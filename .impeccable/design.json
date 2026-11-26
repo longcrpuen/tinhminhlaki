@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T22:20:00+07:00",
+  "title": "Design System: TinhMinhLaKey (Wave 2q)",
+  "extensions": {
+    "themes": {
+      "violet-rose": {
+        "label": "Tím Hồng (Cosmic Amethyst - Default)",
+        "colorScheme": "dark",
+        "base": "#0d0a18",
+        "accent": "#c084fc",
+        "accentSecondary": "#f472b6",
+        "btnPrimaryBg": "#c084fc",
+        "btnPrimaryText": "#0d0b14",
+        "wallpaper": "./backgrounds/bg-2.webp"
+      },
+      "monochrome": {
+        "label": "Trắng Đen (Pure Noir B&W)",
+        "colorScheme": "dark",
+        "base": "#050505",
+        "accent": "#ffffff",
+        "accentSecondary": "#d4d4d4",
+        "btnPrimaryBg": "#ffffff",
+        "btnPrimaryText": "#09090b",
+        "wallpaper": "./backgrounds/bg-noir-mono.webp"
+      },
+      "white-orange": {
+        "label": "Trắng Cam (Warm Milky Liquid Glass)",
+        "colorScheme": "light",
+        "base": "#f8f4ef",
+        "accent": "#ea580c",
+        "accentSecondary": "#c2410c",
+        "btnPrimaryBg": "#ea580c",
+        "btnPrimaryText": "#ffffff",
+        "wallpaper": "./backgrounds/bg-white-orange.webp"
+      },
+      "ascii": {
+        "label": "ASCII 3D Terminal Matrix",
+        "colorScheme": "dark",
+        "base": "#000000",
+        "accent": "#34d399",
+        "accentSecondary": "#fbbf24",
+        "btnPrimaryBg": "#10b981",
+        "btnPrimaryText": "#ffffff",
+        "wallpaper": "canvas:#ascii-bg-canvas (tree | gargantua | cat | slideshow)"
+      }
+    },
+    "colorMeta": {
+      "violet-accent": {
+        "role": "primary",
+        "displayName": "Luminous Lavender",
+        "canonical": "#c084fc",
+        "tonalRamp": ["#2e1065", "#4c1d95", "#6d28d9", "#7c3aed", "#a855f7", "#c084fc", "#d8b4fe", "#f3e8ff"]
+      },
+      "violet-accent-secondary": {
+        "role": "secondary",
+        "displayName": "Rose Pink",
+        "canonical": "#f472b6",
+        "tonalRamp": ["#500724", "#831843", "#be185d", "#db2777", "#ec4899", "#f472b6", "#f9a8d4", "#fce7f3"]
+      },
+      "orange-accent": {
+        "role": "primary",
+        "displayName": "Terracotta Orange",
+        "canonical": "#ea580c",
+        "tonalRamp": ["#431407", "#7c2d12", "#9a3412", "#c2410c", "#ea580c", "#f97316", "#fdba74", "#fff7ed"]
+      },
+      "ascii-accent": {
+        "role": "primary",
+        "displayName": "Emerald Matrix",
+        "canonical": "#34d399",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#10b981", "#34d399", "#6ee7b7", "#d1fae5"]
+      },
+      "ascii-accent-secondary": {
+        "role": "secondary",
+        "displayName": "Starlight Gold",
+        "canonical": "#fbbf24",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fef3c7"]
+      },
+      "mono-accent": {
+        "role": "neutral",
+        "displayName": "Pure Noir White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#050505", "#18181b", "#27272a", "#52525b", "#71717a", "#a1a1aa", "#d4d4d8", "#ffffff"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Poster Display", "purpose": "Hero quote headlines on dark and ASCII themes." },
+      "quote-serif": { "displayName": "Editorial Serif", "purpose": "Warm serif quote styling for White-Orange light theme." },
+      "quote-accent": { "displayName": "Italic Quote Accent", "purpose": "Emphasized center phrase inside the Dashboard quote." },
+      "body": { "displayName": "UI Body Sans", "purpose": "All UI copy, quiz options, explanations, and form inputs." },
+      "mono": { "displayName": "Code Mono", "purpose": "LMS sample format snippets and technical badges only." }
+    },
+    "shadows": [
+      { "name": "lg-card-rest", "value": "inset 0 1.5px 2.5px rgba(255,255,255,0.24), 0 14px 34px -8px rgba(0,0,0,0.55)", "purpose": "Frosted glass card at rest." },
+      { "name": "lg-card-hover", "value": "inset 0 2.5px 4px rgba(255,255,255,0.52), 0 22px 48px -10px rgba(0,0,0,0.72)", "purpose": "Transparent lifted glass card on hover." },
+      { "name": "popup-glass-volume", "value": "inset 1.5px 1.5px 2px rgba(255,255,255,0.68), 0 32px 72px -12px rgba(4,2,10,0.78)", "purpose": "Convex liquid glass modal container." },
+      { "name": "focus-ring", "value": "0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent)", "purpose": "Keyboard focus indicator." }
+    ],
+    "motion": [
+      { "name": "dur-instant", "value": "100ms", "purpose": "Press feedback and active states." },
+      { "name": "dur-fast", "value": "200ms", "purpose": "Button, pill, and icon transitions." },
+      { "name": "dur-norm", "value": "300ms", "purpose": "Card hover, sidebar collapse, and modal reveal." },
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Smooth deceleration curve." },
+      { "name": "ease-spring", "value": "cubic-bezier(0.2, 0.9, 0.3, 1)", "purpose": "Tactile button and card transitions." }
+    ],
+    "breakpoints": [
+      { "name": "xs-mobile-s", "value": "360px" },
+      { "name": "sm-mobile", "value": "480px" },
+      { "name": "md-portrait", "value": "640px" },
+      { "name": "tablet", "value": "768px" },
+      { "name": "shell-switch", "value": "840px" },
+      { "name": "landscape-dock", "value": "960px (max-height: 600px)" },
+      { "name": "desktop-wide", "value": "1380px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-emphasis CTA button for primary study and save actions.",
+      "html": "<button class=\"ds-btn-primary\">Ôn tập hôm nay</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 22px; border-radius: 9999px; border: none; background: var(--btn-primary-bg, #c084fc); color: var(--btn-primary-text, #0d0b14); font-weight: 700; font-size: 0.88rem; cursor: pointer; box-shadow: 0 4px 14px var(--accent-glow, rgba(216,180,254,0.24)); transition: transform 0.2s cubic-bezier(0.2,0.9,0.3,1), background 0.2s ease; } .ds-btn-primary:hover { background: var(--btn-primary-hover, #f472b6); transform: translateY(-1px); } .ds-btn-primary:active { transform: scale(0.96); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg-base, #0d0a18), 0 0 0 4px var(--accent, #c084fc); }"
+    },
+    {
+      "name": "Secondary Glass Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary glass pill button for navigation and filter triggers.",
+      "html": "<button class=\"ds-btn-secondary\">Ôn câu hay sai</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 22px; border-radius: 9999px; border: 1px solid var(--btn-secondary-border, rgba(255,255,255,0.16)); background: var(--btn-secondary-bg, rgba(255,255,255,0.08)); color: var(--btn-secondary-text, #f8fafc); font-weight: 600; font-size: 0.88rem; cursor: pointer; transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease; } .ds-btn-secondary:hover { background: var(--btn-secondary-hover-bg, rgba(192,132,252,0.20)); border-color: var(--btn-secondary-hover-border, rgba(192,132,252,0.50)); transform: translateY(-1px); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg-base, #0d0a18), 0 0 0 4px var(--accent, #c084fc); }"
+    },
+    {
+      "name": "Frosted Liquid Glass Card",
+      "kind": "card",
+      "refersTo": "card-frosted",
+      "description": "Directional 135-degree liquid glass card used for decks and study modes.",
+      "html": "<div class=\"ds-card-frosted\"><h4>Spaced Repetition</h4><p>Xếp lịch ôn lại theo độ nhớ SM-2.</p></div>",
+      "css": ".ds-card-frosted { background: var(--lg-card-rest-bg, linear-gradient(145deg, rgba(38,28,66,0.76) 0%, rgba(22,16,40,0.68) 100%)); backdrop-filter: blur(20px) saturate(180%); border-radius: 24px; padding: 24px; color: var(--text-primary, #f5f3ff); border-top: 1px solid var(--lg-directional-border-top, rgba(255,255,255,0.38)); border-left: 1px solid var(--lg-directional-border-left, rgba(255,255,255,0.28)); border-right: 1px solid var(--lg-directional-border-right, rgba(255,255,255,0.08)); border-bottom: 1px solid var(--lg-directional-border-bottom, rgba(216,180,254,0.18)); box-shadow: var(--lg-card-rest-shadow, 0 14px 34px -8px rgba(0,0,0,0.55)); transition: transform 0.26s ease, background 0.26s ease; } .ds-card-frosted:hover { background: var(--lg-card-hover-bg, rgba(38,28,66,0.14)); transform: translateY(-3px); }"
+    },
+    {
+      "name": "Subject Filter Pill",
+      "kind": "chip",
+      "refersTo": "subject-pill",
+      "description": "Rounded filter pill displaying a subject category with monochrome icon.",
+      "html": "<button class=\"ds-subject-pill ds-active\">Toán Cao Cấp</button>",
+      "css": ".ds-subject-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 9999px; font-size: 0.82rem; font-weight: 600; background: var(--subject-pill-bg, rgba(192,132,252,0.16)); color: var(--subject-pill-text, #e9d5ff); border: 1px solid var(--subject-pill-border, rgba(192,132,252,0.36)); cursor: pointer; } .ds-subject-pill.ds-active { background: var(--subject-pill-active-bg, #c084fc); color: var(--subject-pill-active-text, #0d0b14); border-color: transparent; }"
+    },
+    {
+      "name": "Unified Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "High-contrast sans-serif input field with accent focus glow.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Tìm kiếm câu hỏi, đáp án...\" />",
+      "css": ".ds-input { width: 100%; padding: 12px 16px; border-radius: 16px; background: var(--input-box-bg, rgba(18,14,34,0.88)); border: 1.5px solid var(--input-box-border, rgba(192,132,252,0.48)); color: var(--text-primary, #f5f3ff); font-size: 0.95rem; font-family: inherit; } .ds-input:focus { outline: none; border-color: var(--accent, #c084fc); box-shadow: 0 0 0 3px var(--accent-soft, rgba(192,132,252,0.16)); }"
+    },
+    {
+      "name": "Cyber Dropdown Trigger",
+      "kind": "input",
+      "refersTo": "dropdown-trigger",
+      "description": "Custom themed dropdown button paired with floating listbox menu.",
+      "html": "<button class=\"ds-dropdown-trigger\"><span>Chọn Môn Học</span><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"currentColor\"><path fill-rule=\"evenodd\" d=\"M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z\" clip-rule=\"evenodd\"/></svg></button>",
+      "css": ".ds-dropdown-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 10px 14px; border-radius: 14px; background: var(--dropdown-bg, rgba(24,19,40,0.95)); color: var(--dropdown-text, #f8fafc); border: 1px solid var(--dropdown-border, rgba(192,132,252,0.28)); font-weight: 600; cursor: pointer; } .ds-dropdown-trigger:hover { border-color: var(--accent, #c084fc); box-shadow: 0 0 0 3px var(--accent-soft, rgba(192,132,252,0.16)); }"
+    },
+    {
+      "name": "Topbar HUD Capsule",
+      "kind": "nav",
+      "refersTo": "topbar-hud",
+      "description": "Floating pill housing the 4-theme switcher, ASCII scene trigger, and streak counter.",
+      "html": "<div class=\"ds-topbar-hud\"><span>Tím</span><span>Đen</span><span>Cam</span><span>&gt;_</span><span>7 ngày</span></div>",
+      "css": ".ds-topbar-hud { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 4px 10px; border-radius: 9999px; background: var(--bg-glass-hud, rgba(24,19,40,0.65)); backdrop-filter: blur(20px) saturate(160%); border: 1px solid var(--card-border, rgba(255,255,255,0.10)); color: var(--text-primary, #f5f3ff); font-size: 0.82rem; font-weight: 600; }"
+    },
+    {
+      "name": "Solid 3D Flashcard Face",
+      "kind": "custom",
+      "refersTo": "flashcard-face",
+      "description": "Opaque high-FPS flashcard surface with zero backdrop-filter for 144Hz flips.",
+      "html": "<div class=\"ds-flashcard-face\"><span>MẶT TRƯỚC</span><h3>Đạo hàm của x² là gì?</h3></div>",
+      "css": ".ds-flashcard-face { background: var(--flashcard-solid-bg, #1a142c); border: 1.5px solid var(--flashcard-solid-border, rgba(192,132,252,0.42)); border-radius: 24px; padding: 24px 32px; color: var(--text-primary, #f5f3ff); backdrop-filter: none; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Refracted Study Sanctuary",
+    "overview": "TinhMinhLaKey is a 100% offline-first PWA for personal spaced-repetition (SM-2) study, LaTeX math drills, and timed exam simulation. By Wave 2q, its interface has evolved into a four-theme Frosted Milky Liquid Glass & 3D ASCII Matrix architecture driven by centralized CSS custom properties in css/theme.css and component layouts in css/style.css.",
+    "keyCharacteristics": [
+      "Four selectable visual worlds: Violet-Rose, Monochrome, White-Orange, and ASCII 3D Terminal Matrix.",
+      "135-degree directional specular bevels replacing flat 2D outlines.",
+      "Strictly zero backdrop-filter on .flashcard-face to guarantee smooth 3D card flips on 120–144Hz displays.",
+      "Universal monochrome SVG iconography across navigation, toolbars, subject pills, and study actions.",
+      "Full Mobile Portrait & Landscape ergonomics (Wave 2q)."
+    ],
+    "rules": [
+      { "name": "The Zero-Purple Leakage Rule", "body": "monochrome, white-orange, and ascii themes must never inherit purple glows, purple borders, or purple tints from default :root rules; every component token must be overridden per theme.", "section": "colors" },
+      { "name": "The Solid Flashcard Rule", "body": "Interactive 3D flashcard faces always use opaque --flashcard-solid-bg with backdrop-filter: none so text legibility and 3D flip frame rates remain locked regardless of background image or ASCII canvas movement.", "section": "colors" },
+      { "name": "The Mobile Anti-Zoom Rule", "body": "On mobile viewports (<= 840px or landscape <= 960x600), all text/number inputs and textareas lock to font-size: 16px to prevent iOS Safari automatic viewport zoom.", "section": "typography" },
+      { "name": "The Compositor-First Motion Rule", "body": "Interactive micro-transitions target transform and opacity; backdrop-filter is strictly forbidden on 3D-flipped .flashcard-face elements and paused during background tab hide (body.tab-hidden).", "section": "elevation" }
+    ],
+    "dos": [
+      "Do route all colors, glass fills, borders, and shadows through semantic CSS custom properties in css/theme.css across all 4 themes (violet-rose, monochrome, white-orange, ascii).",
+      "Do keep .flashcard-face opaque (backdrop-filter: none) and reserve animations for transform and opacity.",
+      "Do preserve >= 40x40px touch targets and 16px input font sizes on mobile viewports (<= 840px and landscape <= 960x600).",
+      "Do use monochrome inline SVGs (stroke: currentColor, fill: none) for navigation and toolbar controls.",
+      "Do keep .modal-overlay free of transform, will-change: opacity, and backdrop-filter so .modal-box refracts the underlying UI cleanly."
+    ],
+    "donts": [
+      "Don't leak purple accents or shadows into monochrome, white-orange, or ascii themes.",
+      "Don't apply font-family: var(--font-mono) to general form inputs or quiz textareas.",
+      "Don't use justify-content: center on horizontally scrollable filter strips (causes left-edge item clipping on mobile).",
+      "Don't modify quotes.js or break IndexedDB MindSparksQuizDB schema compatibility.",
+      "Don't animate box-shadow, filter, or backdrop-filter continuously on scroll-heavy card grids."
+    ]
+  }
+}
