@@ -284,18 +284,37 @@ body.tab-hidden *::after {
   text-align: center;
   padding: var(--space-10) var(--space-6);
   gap: var(--space-4);
-  min-height: 240px;
+  min-height: 220px;
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-card);
-  background: rgba(18, 19, 26, 0.4);
+  background: var(--surface-card, var(--bg-surface));
   box-sizing: border-box;
+  width: 100%;
+}
+.empty-state--compact {
+  min-height: 132px;
+  padding: 24px 16px;
+  gap: 10px;
+}
+.empty-state--grid-full {
+  grid-column: 1 / -1;
 }
 .empty-state-icon {
-  font-size: 2.8rem;
+  font-size: 2.5rem;
   line-height: 1;
   color: var(--accent);
   opacity: 0.9;
-  filter: drop-shadow(0 0 14px var(--accent-glow));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.empty-state-icon svg {
+  width: 40px;
+  height: 40px;
+}
+.empty-state--compact .empty-state-icon svg {
+  width: 28px;
+  height: 28px;
 }
 .empty-state-title {
   font-family: var(--font-heading);
@@ -305,9 +324,12 @@ body.tab-hidden *::after {
   letter-spacing: var(--tracking-pixel);
   margin: 0;
 }
+.empty-state--compact .empty-state-title {
+  font-size: 1rem;
+}
 .empty-state-desc {
   font-size: var(--text-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary, var(--text-muted));
   max-width: 440px;
   line-height: var(--leading-normal);
   margin: 0;
@@ -1096,7 +1118,7 @@ body.tab-hidden *::after {
   text-shadow: 0 0 10px var(--accent-glow);
 }
 .daily-radial-sub {
-  font-family: 'SF Mono', Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.58rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -2389,8 +2411,8 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
 .quiz-explanation-box {
   min-height: 84px;
   background: var(--bg-surface-elevated);
-  border-left: 4px solid var(--accent);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  border: 1px solid var(--accent-border, var(--border-color));
+  border-radius: var(--radius-md);
   padding: 16px;
   margin-top: 16px;
   margin-bottom: 16px;
@@ -5764,7 +5786,7 @@ select optgroup {
   white-space: nowrap;
 }
 .lms-sample-snippet {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.80rem;
   line-height: 1.5;
   color: var(--text-secondary) !important;
@@ -8472,9 +8494,8 @@ body.quiz-active .quiz-footer-actions.show {
 [data-theme="white-orange"] .quiz-explanation-box,
 [data-theme="white-orange"] .flashcard-explanation-box {
   background: rgba(255, 247, 237, 0.90) !important;
-  border-left: 4px solid #ea580c !important;
-  border: 1px solid rgba(234, 88, 12, 0.22) !important;
-  border-left-width: 4px !important;
+  border: 1px solid rgba(234, 88, 12, 0.28) !important;
+  border-radius: 16px !important;
 }
 [data-theme="white-orange"] .quiz-explanation-text,
 [data-theme="white-orange"] .flashcard-explanation-text {
@@ -10869,7 +10890,7 @@ html body.perf-compositor-anim #study-progress-fill.quiz-progress-fill {
   html body #energy-wave-mode-badge,
   html body .energy-wave-badge,
   html body .energy-wave-hud > *:last-child {
-    font-size: 0.68rem !important;
+    font-size: 0.75rem !important;
     padding: 4px 8px !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
@@ -12657,7 +12678,7 @@ body[data-theme="ascii"] .ascii-scene-quick-ctrl {
 }
 
 .ascii-popover-sub {
-  font-size: 0.68rem !important;
+  font-size: 0.75rem !important;
   color: #94a3b8 !important;
   margin-top: 1px !important;
 }
@@ -14383,4 +14404,122 @@ html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active {
   .quiz-option-btn::before {
     display: none !important;
   }
+}
+
+/* ==========================================================================
+   PHASE 2S: AUDIT P2/P3 POLISH, KEYBOARD A11Y, DROPDOWN & HYGIENE
+   ========================================================================== */
+
+/* 1. Keyboard-accessible role="button" elements [P1-4] */
+[role="button"][tabindex="0"] {
+  cursor: pointer;
+}
+
+/* 2. Native CSS replacements for cleaned orphaned Tailwind classes [P2-2] */
+.quiz-card-meta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+.quiz-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 3. Loading guard & spinner for async import/export buttons [P2-5] */
+@keyframes btnSpin {
+  to { transform: rotate(360deg); }
+}
+.btn.is-loading,
+.btn[aria-busy="true"] {
+  opacity: 0.78;
+  cursor: wait;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: btnSpin 0.75s linear infinite;
+}
+
+/* 4. Typography floor (>= 0.75rem / 12px) & restore banner close target size [P2-6] */
+.ascii-popover-sub,
+#energy-wave-badge-text,
+html body #theme-energy-chamber .energy-wave-hud .energy-level-pill,
+html body #theme-energy-chamber #energy-wave-mode-badge {
+  font-size: 0.75rem !important;
+}
+#session-restore-banner .icon-btn {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+}
+
+/* 5. Prevent .cyber-dropdown-menu clipping inside .modal-body with contain: layout paint [P2-6] */
+.modal-body.has-open-dropdown,
+.modal-body:has(.cyber-dropdown.open),
+.modal-box.has-open-dropdown,
+.modal-box:has(.cyber-dropdown.open) {
+  overflow: visible !important;
+  contain: none !important;
+  transform: none !important;
+}
+#settings-lofi-section.quiz-card,
+#settings-lofi-section.quiz-card.has-open-dropdown,
+#settings-lofi-section.quiz-card:has(.cyber-dropdown.open) {
+  overflow: visible !important;
+  contain: none !important;
+}
+
+/* 6. Flatten nested Settings boxes on Desktop like Mobile Wave 2q [P3-1] */
+html body #theme-energy-chamber .energy-slider-control-wrap {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 6px 2px 0 2px !important;
+  margin-top: 4px !important;
+}
+html body #theme-energy-chamber .ascii-scene-settings-bar,
+html body #theme-energy-chamber .ascii-scene-settings-bar.is-ascii-inactive {
+  background: transparent !important;
+  border: none !important;
+  border-top: 1px solid var(--border-subtle, var(--glass-border-subtle, rgba(255, 255, 255, 0.14))) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  margin: 6px 0 0 0 !important;
+  padding: 12px 0 0 0 !important;
+}
+
+/* 7. Monochrome SVG icon alignment in ASCII controls & subject collapse button [P2-4] */
+.ascii-popover-icon svg,
+.ascii-scene-cycle-icon svg,
+.ascii-scene-pill-icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.subject-collapse-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
 }

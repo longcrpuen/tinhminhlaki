@@ -4426,6 +4426,231 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
   );
 }
 
+// ==========================================
+// TEST SUITE 50: WAVE 2S AUDIT P2/P3 POLISH, KEYBOARD A11Y, EMPTY STATES & HYGIENE
+// ==========================================
+console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Empty States & Hygiene ---');
+{
+  const vm = require('vm');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
+  const productMd = fs.readFileSync(path.join(__dirname, '../PRODUCT.md'), 'utf8');
+
+  // 1. [P1-4] Keyboard accessibility on study-mode-card, bg-thumb, active-flashcard, subject-group-header, nav-item
+  const studyModeCards = indexHtml.match(/<div class="study-mode-card mode-card"[^>]*>/g) || [];
+  assert(studyModeCards.length === 7 && studyModeCards.every(t => /role="button"/.test(t) && /tabindex="0"/.test(t)),
+    `[P1-4] All 7 .study-mode-card elements declare role="button" and tabindex="0" (${studyModeCards.length} found)`);
+
+  const bgThumbs = indexHtml.match(/<div class="bg-thumb[^"]*"[^>]*>/g) || [];
+  assert(bgThumbs.length === 10 && bgThumbs.every(t => /role="button"/.test(t) && /tabindex="0"/.test(t)),
+    `[P1-4] All 10 .bg-thumb elements declare role="button" and tabindex="0" (${bgThumbs.length} found)`);
+
+  assert(/<div id="active-flashcard"[^>]*role="button"[^>]*tabindex="0"/.test(indexHtml),
+    '[P1-4] #active-flashcard declares role="button" and tabindex="0"');
+
+  assert(
+    appJs.includes('<div class="subject-group-header" role="button" tabindex="0" aria-expanded=') &&
+    appJs.includes('aria-controls="subject-body-${s.id}"'),
+    '[P1-4] .subject-group-header renders with role="button", tabindex="0", aria-expanded, and aria-controls'
+  );
+
+  const navListHtml = indexHtml.slice(indexHtml.indexOf('<ul class="nav-list">'), indexHtml.indexOf('</ul>', indexHtml.indexOf('<ul class="nav-list">')));
+  const navLiTags = navListHtml.match(/<li class="nav-item[^"]*"[^>]*>/g) || [];
+  const navBtnTags = navListHtml.match(/<button type="button"[^>]*onclick="App\.navigateTo\(/g) || [];
+  assert(navLiTags.length === 7 && navLiTags.every(li => !/onclick=/.test(li)) && navBtnTags.length === 7,
+    '[P1-4] Sidebar <li class="nav-item"> has no duplicate onclick; all 7 child <button> handle App.navigateTo()');
+  assert(
+    navListHtml.includes('aria-current="page"') &&
+    indexHtml.includes('class="bottom-nav-item active" data-view="dashboard" onclick="App.navigateTo(\'dashboard\')" aria-current="page"') &&
+    appJs.includes("navBtn.setAttribute('aria-current', 'page')") &&
+    appJs.includes("item.setAttribute('aria-current', 'page')"),
+    '[P1-4] Sidebar and #mobile-bottom-nav synchronize aria-current="page" on active tab'
+  );
+
+  // Behavioral VM test for _handleRoleButtonKey, renderEmptyState, withButtonLoading
+  const appStart = appJs.indexOf('const App = {');
+  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
+  assert(Boolean(appMatch), '[Wave 2s] App object extractable for behavioral verification');
+  if (appMatch) {
+    const sandbox = {
+      document: {
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        getElementById() { return null; },
+        addEventListener() {}
+      },
+      window: {},
+      localStorage: { getItem: () => null, setItem() {} },
+      console,
+      setTimeout,
+      clearTimeout
+    };
+    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
+    const TestApp = sandbox.App;
+
+    // 1b. _handleRoleButtonKey Enter on keydown & Space on keyup (with nested button guard)
+    let clicks = 0;
+    const fakeRoleBtn = {
+      tagName: 'DIV',
+      click() { clicks++; },
+      closest(sel) { return sel.includes('[role="button"]') ? fakeRoleBtn : null; }
+    };
+    let prevented = false;
+    TestApp._handleRoleButtonKey({
+      type: 'keydown', key: 'Enter', code: 'Enter', target: fakeRoleBtn,
+      preventDefault() { prevented = true; }
+    });
+    assert(clicks === 1 && prevented, '[P1-4] _handleRoleButtonKey triggers click on Enter keydown');
+
+    prevented = false;
+    TestApp._handleRoleButtonKey({
+      type: 'keydown', key: ' ', code: 'Space', target: fakeRoleBtn,
+      preventDefault() { prevented = true; }
+    });
+    assert(clicks === 1 && prevented, '[P1-4] _handleRoleButtonKey prevents scroll on Space keydown without premature click');
+
+    TestApp._handleRoleButtonKey({
+      type: 'keyup', key: ' ', code: 'Space', target: fakeRoleBtn,
+      preventDefault() {}
+    });
+    assert(clicks === 2, '[P1-4] _handleRoleButtonKey triggers click on Space keyup');
+
+    const nestedBtn = {
+      tagName: 'BUTTON',
+      closest(sel) {
+        if (sel.includes('[role="button"]')) return fakeRoleBtn;
+        if (sel.includes('button')) return nestedBtn;
+        return null;
+      }
+    };
+    TestApp._handleRoleButtonKey({
+      type: 'keydown', key: 'Enter', code: 'Enter', target: nestedBtn,
+      preventDefault() {}
+    });
+    assert(clicks === 2, '[P1-4] _handleRoleButtonKey skips nested native <button> inside [role="button"]');
+
+    // 2. [P2-5] renderEmptyState & withButtonLoading behavioral tests
+    const emptyHtml = TestApp.renderEmptyState({
+      icon: 'search',
+      title: 'Trống',
+      desc: 'Mô tả',
+      actions: [{ id: 'btn-reset', label: 'Đặt lại', onclick: 'App.resetBankFilters()', variant: 'primary' }]
+    });
+    assert(
+      emptyHtml.includes('class="empty-state"') &&
+      emptyHtml.includes('empty-state-icon') &&
+      emptyHtml.includes('empty-state-title') &&
+      emptyHtml.includes('empty-state-desc') &&
+      emptyHtml.includes('empty-state-actions') &&
+      emptyHtml.includes('id="btn-reset"'),
+      '[P2-5] App.renderEmptyState produces unified .empty-state markup with icon, title, desc, and actions'
+    );
+
+    const mockBtn = {
+      disabled: false,
+      innerHTML: 'Lưu dữ liệu',
+      dataset: {},
+      attrs: {},
+      classList: { set: new Set(), add(c) { this.set.add(c); }, remove(c) { this.set.delete(c); } },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      getAttribute(k) { return this.attrs[k] || null; },
+      removeAttribute(k) { delete this.attrs[k]; }
+    };
+    let runCount = 0;
+    let resolveWork;
+    const pending = TestApp.withButtonLoading(mockBtn, () => new Promise(r => { runCount++; resolveWork = r; }), 'Đang lưu...');
+    assert(mockBtn.disabled === true && mockBtn.attrs['aria-busy'] === 'true' && mockBtn.innerHTML.includes('Đang lưu...'),
+      '[P2-5] withButtonLoading disables button, sets aria-busy="true", and shows loading text while running');
+    // Re-entrant double click while pending must be ignored
+    TestApp.withButtonLoading(mockBtn, async () => { runCount++; }, 'Đang lưu...');
+    assert(runCount === 1, '[P2-5] withButtonLoading blocks duplicate concurrent invocations');
+    resolveWork('done');
+    const loadingBlock = appJs.slice(appJs.indexOf('async withButtonLoading('), appJs.indexOf('_handleRoleButtonKey('));
+    assert(
+      loadingBlock.includes('finally {') &&
+      loadingBlock.includes('el.disabled = false;') &&
+      loadingBlock.includes("el.removeAttribute('aria-busy')"),
+      '[P2-5] withButtonLoading restores button state in finally block after completion or error'
+    );
+  }
+
+  // Verify renderEmptyState wired in all 5 views + Bank 1-click reset + withButtonLoading wired in import/LMS/backup
+  const emptyCalls = (appJs.match(/this\.renderEmptyState\(/g) || []).length;
+  assert(emptyCalls >= 8, `[P2-5] App.renderEmptyState wired across all 5 views (${emptyCalls} call sites)`);
+  assert(
+    appJs.includes('resetBankFilters()') &&
+    appJs.includes("id: 'btn-bank-reset-filters'") &&
+    appJs.includes("label: 'Đặt lại bộ lọc'"),
+    '[P2-5] Question Bank empty state provides 1-click "Đặt lại bộ lọc" action wired to App.resetBankFilters()'
+  );
+  assert(
+    appJs.indexOf('async processImport()') < appJs.indexOf("withButtonLoading(submitBtn", appJs.indexOf('async processImport()')) &&
+    appJs.indexOf('async parseLmsInput()') < appJs.indexOf("withButtonLoading(parseBtn", appJs.indexOf('async parseLmsInput()')) &&
+    appJs.indexOf('async exportBackup()') < appJs.indexOf("withButtonLoading(exportBtn", appJs.indexOf('async exportBackup()')) &&
+    appJs.indexOf('async handleBackupFileChosen(') < appJs.indexOf("withButtonLoading(triggerBtn", appJs.indexOf('async handleBackupFileChosen(')),
+    '[P2-5] withButtonLoading protects processImport, parseLmsInput, exportBackup, and handleBackupFileChosen'
+  );
+
+  // 3. [P2-6] Minimum font sizes >= 0.75rem, restore banner close button >= 36px, modal dropdown clipping fix
+  const popoverSubBlock = styleCss.slice(styleCss.indexOf('.ascii-popover-sub {'), styleCss.indexOf('.ascii-popover-sub {') + 140);
+  assert(popoverSubBlock.includes('font-size: 0.75rem !important;') && styleCss.includes('#energy-wave-badge-text'),
+    '[P2-6] .ascii-popover-sub and #energy-wave-badge-text enforce >= 0.75rem (12px) minimum font size');
+  assert(
+    indexHtml.includes('width: 36px; height: 36px; min-width: 36px; min-height: 36px;') &&
+    styleCss.includes('#session-restore-banner .icon-btn'),
+    '[P2-6] #session-restore-banner close button target size upgraded to 36px'
+  );
+  assert(
+    styleCss.includes('.modal-body.has-open-dropdown') &&
+    styleCss.includes('.modal-body:has(.cyber-dropdown.open)') &&
+    appJs.includes("wrap.closest('.modal-body')") &&
+    lofiJs.includes("wrap.closest('#settings-lofi-section, .quiz-card')"),
+    '[P2-6] Dropdown menus inside .modal-body and #settings-lofi-section bypass contain: layout paint clipping'
+  );
+
+  // 4. [P2-4] Monochrome SVG icon consistency (zero stray emojis or text triangles)
+  assert(
+    !/🖼️|🕳️|🪐|🌲|🐱/.test(indexHtml) &&
+    !appJs.includes("isCollapsed ? '►' : '▼'") &&
+    !appJs.includes("iconEl.textContent = '🌲'") &&
+    !appJs.includes("iconEl.textContent = '🕳️'") &&
+    !appJs.includes("iconEl.textContent = '🐱'") &&
+    appJs.includes("gargantua:") &&
+    appJs.includes("'chevron-down':") &&
+    appJs.includes("image:"),
+    '[P2-4] Stray emojis and text triangles replaced by monochrome getMonoSvg() icons with consistent Gargantua icon'
+  );
+
+  // 5. [P2-2], [P3-1], [P3-2], [P3-4] Hygiene, font-mono, desktop Settings flattening, explanation box, PRODUCT.md
+  const orphanTw = ['bg-gradient-to-r', 'from-primary', 'to-accent', 'space-y-2', 'leading-relaxed', 'active:scale-95', 'px-3.5', 'font-medium'];
+  assert(orphanTw.every(cls => !indexHtml.includes(cls)),
+    '[P2-2] All 8 orphaned Tailwind utility class strings removed from index.html');
+  assert(!/['"]SF Mono['"]|['"]SFMono-Regular['"]/.test(styleCss) && styleCss.includes('font-family: var(--font-mono);'),
+    '[P3-2] Hardcoded SF Mono fonts replaced with var(--font-mono)');
+  const explBase = styleCss.slice(styleCss.indexOf('.quiz-explanation-box {'), styleCss.indexOf('.quiz-explanation-box {') + 250);
+  const explWo = styleCss.slice(styleCss.indexOf('[data-theme="white-orange"] .quiz-explanation-box'), styleCss.indexOf('[data-theme="white-orange"] .quiz-explanation-box') + 260);
+  assert(
+    !explBase.includes('border-left: 4px') &&
+    !explWo.includes('border-left: 4px') &&
+    !explWo.includes('border-left-width: 4px'),
+    '[P3-1] Skewed 4px left border removed from .quiz-explanation-box'
+  );
+  const phase2sCss = styleCss.slice(styleCss.indexOf('PHASE 2S:'));
+  assert(
+    phase2sCss.includes('html body #theme-energy-chamber .energy-slider-control-wrap') &&
+    phase2sCss.includes('html body #theme-energy-chamber .ascii-scene-settings-bar'),
+    '[P3-1] Desktop Settings flattens nested Energy Wave & ASCII containers like Mobile Wave 2q'
+  );
+  assert(
+    productMd.includes('4 Theme') &&
+    productMd.includes('ASCII 3D') &&
+    productMd.includes('Wave 2s'),
+    '[P3-4] PRODUCT.md updated to reflect 4 themes and Wave 2s'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);

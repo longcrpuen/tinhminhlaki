@@ -169,9 +169,13 @@ class LofiMusicPlayer {
         e.stopPropagation();
         const isOpen = wrap.classList.toggle('open');
         trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        const lofiCard = wrap.closest('#settings-lofi-section, .quiz-card');
+        if (lofiCard) lofiCard.classList.toggle('has-open-dropdown', isOpen);
       } else if (!wrap.contains(e.target)) {
         wrap.classList.remove('open');
         trigger.setAttribute('aria-expanded', 'false');
+        const lofiCard = wrap.closest('#settings-lofi-section, .quiz-card');
+        if (lofiCard) lofiCard.classList.remove('has-open-dropdown');
       }
     });
   }
@@ -425,7 +429,11 @@ class LofiMusicPlayer {
     // 4. Cập nhật toàn bộ nhãn tên bài hát trên Trang chủ + trong Cài đặt + đóng Dropdown
     this.updateUI();
     const wrap = document.getElementById('lofi-track-dropdown-wrap');
-    if (wrap) wrap.classList.remove('open');
+    if (wrap) {
+      wrap.classList.remove('open');
+      const lofiCard = wrap.closest('#settings-lofi-section, .quiz-card');
+      if (lofiCard) lofiCard.classList.remove('has-open-dropdown');
+    }
     const menu = document.getElementById('lofi-track-dropdown-menu');
     if (menu) menu.classList.remove('open', 'show');
   }
