@@ -83,45 +83,45 @@
       </div>
 
       <ul class="nav-list">
-        <li class="nav-item active" data-view="dashboard" onclick="App.navigateTo('dashboard')">
-          <button type="button" title="Tổng quan" data-tooltip="Tổng quan">
+        <li class="nav-item active" data-view="dashboard">
+          <button type="button" title="Tổng quan" data-tooltip="Tổng quan" aria-current="page" onclick="App.navigateTo('dashboard')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span class="nav-label">Tổng quan</span>
             
           </button>
         </li>
-        <li class="nav-item" data-view="decks" onclick="App.navigateTo('decks')">
-          <button type="button" title="Thư viện thẻ" data-tooltip="Thư viện thẻ">
+        <li class="nav-item" data-view="decks">
+          <button type="button" title="Thư viện thẻ" data-tooltip="Thư viện thẻ" onclick="App.navigateTo('decks')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="8" height="18" x="3" y="3" rx="1"/><rect width="8" height="18" x="13" y="3" rx="1"/></svg>
             <span class="nav-label">Thư viện thẻ</span>
           </button>
         </li>
-        <li class="nav-item" data-view="bank" onclick="App.navigateTo('bank')">
-          <button type="button" title="Ngân hàng câu hỏi" data-tooltip="Ngân hàng câu hỏi">
+        <li class="nav-item" data-view="bank">
+          <button type="button" title="Ngân hàng câu hỏi" data-tooltip="Ngân hàng câu hỏi" onclick="App.navigateTo('bank')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
             <span class="nav-label">Ngân hàng câu hỏi</span>
           </button>
         </li>
-        <li class="nav-item" data-view="import" onclick="App.navigateTo('import')">
-          <button type="button" title="Dán câu hỏi AI" data-tooltip="Dán câu hỏi AI">
+        <li class="nav-item" data-view="import">
+          <button type="button" title="Dán câu hỏi AI" data-tooltip="Dán câu hỏi AI" onclick="App.navigateTo('import')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
             <span class="nav-label">Dán câu hỏi AI</span>
           </button>
         </li>
-        <li class="nav-item" data-view="import-lms" onclick="App.navigateTo('import-lms')">
-          <button type="button" title="Nhập từ LMS" data-tooltip="Nhập từ LMS">
+        <li class="nav-item" data-view="import-lms">
+          <button type="button" title="Nhập từ LMS" data-tooltip="Nhập từ LMS" onclick="App.navigateTo('import-lms')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 10h6"/><path d="M12 7v6"/></svg>
             <span class="nav-label">Nhập từ LMS</span>
           </button>
         </li>
-        <li class="nav-item" data-view="stats" onclick="App.navigateTo('stats')">
-          <button type="button" title="Thống kê" data-tooltip="Thống kê">
+        <li class="nav-item" data-view="stats">
+          <button type="button" title="Thống kê" data-tooltip="Thống kê" onclick="App.navigateTo('stats')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
             <span class="nav-label">Thống kê</span>
           </button>
         </li>
-        <li class="nav-item" data-view="settings" onclick="App.navigateTo('settings')">
-          <button type="button" title="Cài đặt & Sao lưu" data-tooltip="Cài đặt & Sao lưu">
+        <li class="nav-item" data-view="settings">
+          <button type="button" title="Cài đặt & Sao lưu" data-tooltip="Cài đặt & Sao lưu" onclick="App.navigateTo('settings')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span class="nav-label">Cài đặt & Sao lưu</span>
           </button>
@@ -168,13 +168,13 @@
             <div id="ascii-scene-quick-ctrl" class="ascii-scene-quick-ctrl" style="display: none;">
               <div class="hud-divider"></div>
               <button type="button" id="ascii-scene-cycle-btn" class="ascii-scene-cycle-btn" onclick="App.toggleAsciiScenePopover(event)" title="Chọn hoạt ảnh ASCII: Slideshow / Cây thông / Hố đen" aria-label="Chọn hoạt ảnh ASCII" aria-haspopup="true" aria-expanded="false">
-                <span id="ascii-scene-cycle-icon" class="ascii-scene-cycle-icon">↻</span>
+                <span id="ascii-scene-cycle-icon" class="ascii-scene-cycle-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
               </button>
               <div id="ascii-scene-popover" class="ascii-scene-popover" role="menu" aria-label="Danh sách hoạt ảnh ASCII" style="display: none;">
                 <div class="ascii-popover-header">Hoạt ảnh ASCII</div>
                 <div class="ascii-popover-list">
                   <button type="button" class="ascii-popover-item active" data-ascii-preset="slideshow" role="menuitem" onclick="App.selectAsciiSceneFromPopover('slideshow', event)">
-                    <span class="ascii-popover-icon">↻</span>
+                    <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Slideshow</div>
                       <div class="ascii-popover-sub">Tự động chuyển cảnh</div>
@@ -182,7 +182,7 @@
                     <span class="ascii-popover-check">✓</span>
                   </button>
                   <button type="button" class="ascii-popover-item" data-ascii-preset="tree" role="menuitem" onclick="App.selectAsciiSceneFromPopover('tree', event)">
-                    <span class="ascii-popover-icon">🌲</span>
+                    <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"/><line x1="12" y1="17" x2="12" y2="22"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Cây thông Noel</div>
                       <div class="ascii-popover-sub">Cây 3D & tuyết rơi</div>
@@ -190,7 +190,7 @@
                     <span class="ascii-popover-check">✓</span>
                   </button>
                   <button type="button" class="ascii-popover-item" data-ascii-preset="gargantua" role="menuitem" onclick="App.selectAsciiSceneFromPopover('gargantua', event)">
-                    <span class="ascii-popover-icon">🕳️</span>
+                    <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Hố đen Gargantua</div>
                       <div class="ascii-popover-sub">Đĩa bồi tụ & thấu kính</div>
@@ -198,7 +198,7 @@
                     <span class="ascii-popover-check">✓</span>
                   </button>
                   <button type="button" class="ascii-popover-item" data-ascii-preset="cat" role="menuitem" onclick="App.selectAsciiSceneFromPopover('cat', event)">
-                    <span class="ascii-popover-icon">🐱</span>
+                    <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor"/><circle cx="14.5" cy="12" r=".75" fill="currentColor"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Hiệp sĩ Mèo</div>
                       <div class="ascii-popover-sub">Áo choàng bay & kiếm bạc</div>
@@ -415,7 +415,7 @@
 
             <div class="study-modes-grid" id="study-modes-grid">
               <!-- Mode 1: Luyện tập tự do -->
-              <div class="study-mode-card mode-card" data-mode="free" onclick="App.startSession(null, 'free')">
+              <div class="study-mode-card mode-card" data-mode="free" role="button" tabindex="0" onclick="App.startSession(null, 'free')">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -431,7 +431,7 @@
               </div>
 
               <!-- Mode 2: Ôn lại câu sai -->
-              <div class="study-mode-card mode-card" data-mode="mistakes" onclick="App.startSession(null, 'mistakes')">
+              <div class="study-mode-card mode-card" data-mode="mistakes" role="button" tabindex="0" onclick="App.startSession(null, 'mistakes')">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -447,7 +447,7 @@
               </div>
 
               <!-- Mode 3: Spaced Repetition SM-2 -->
-              <div class="study-mode-card mode-card" data-mode="srs" onclick="App.startSession(null, 'srs')">
+              <div class="study-mode-card mode-card" data-mode="srs" role="button" tabindex="0" onclick="App.startSession(null, 'srs')">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -463,7 +463,7 @@
               </div>
 
               <!-- Mode 4: Kiểm tra có giới hạn thời gian -->
-              <div class="study-mode-card mode-card" data-mode="exam" onclick="App.openExamModal()">
+              <div class="study-mode-card mode-card" data-mode="exam" role="button" tabindex="0" onclick="App.openExamModal()">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -479,7 +479,7 @@
               </div>
 
               <!-- Mode 5: Ôn theo Môn & Chương -->
-              <div class="study-mode-card mode-card" data-mode="topic" id="btn-mode-topic" onclick="App.openTopicPickerModal()">
+              <div class="study-mode-card mode-card" data-mode="topic" id="btn-mode-topic" role="button" tabindex="0" onclick="App.openTopicPickerModal()">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -495,7 +495,7 @@
               </div>
 
               <!-- Mode 6: Đoán trước khi xem đáp án -->
-              <div class="study-mode-card mode-card" data-mode="blind" onclick="App.startSession(null, 'blind')">
+              <div class="study-mode-card mode-card" data-mode="blind" role="button" tabindex="0" onclick="App.startSession(null, 'blind')">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -511,7 +511,7 @@
               </div>
 
               <!-- Mode 7: Ôn nước rút trước thi -->
-              <div class="study-mode-card mode-card" data-mode="sprint" onclick="App.openSprintModal()">
+              <div class="study-mode-card mode-card" data-mode="sprint" role="button" tabindex="0" onclick="App.openSprintModal()">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -741,7 +741,7 @@
               <button id="btn-toggle-blind" type="button" class="blind-toggle-pill" onclick="App.toggleBlindMode()">
                 <svg class="mono-icon" style="width:14px;height:14px;margin-right:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg> Đoán trước: <b id="blind-status-label">Tắt</b>
               </button>
-              <button id="btn-quiz-fast-next" class="btn-quiz-fast-next px-3 py-1 rounded-full text-xs font-semibold bg-gradient-to-r from-primary to-accent text-white shadow-md active:scale-95 transition-all" onclick="App.nextStudyQuestion()" style="display: none;">
+              <button id="btn-quiz-fast-next" class="btn-quiz-fast-next" onclick="App.nextStudyQuestion()" style="display: none;">
                 Tiếp theo
               </button>
               <span id="study-counter" style="font-weight: 700; font-size: 0.9rem; min-width: 50px; text-align: right;">1 / 10</span>
@@ -760,12 +760,12 @@
             <div id="study-quiz-area">
               <div class="quiz-card">
                 <!-- Top Meta Header (Badges on Left, Next Button on Right) -->
-                <div class="quiz-card-meta-header flex items-center justify-between gap-2 mb-3 shrink-0">
+                <div class="quiz-card-meta-header">
                   <!-- Left Side: Topic & Difficulty Badges -->
-                  <div id="quiz-card-tag" class="flex flex-wrap items-center gap-2"></div>
+                  <div id="quiz-card-tag" class="quiz-card-tags"></div>
 
                   <!-- Right Side: Next Button (Visible once answered, strictly text 'Tiếp theo') -->
-                  <button id="btn-quiz-card-next" class="btn-quiz-card-next shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-gradient-to-r from-primary to-accent text-white shadow-md active:scale-95 transition-all" title="Câu tiếp theo" onclick="App.nextStudyQuestion()" style="display: none;">
+                  <button id="btn-quiz-card-next" class="btn-quiz-card-next" title="Câu tiếp theo" onclick="App.nextStudyQuestion()" style="display: none;">
                     Tiếp theo
                   </button>
                 </div>
@@ -811,9 +811,9 @@
                 </div>
 
                 <!-- Explanation Box (Pre-allocated space to prevent layout shift) -->
-                <div id="quiz-explanation-box" class="quiz-explanation-box p-4 space-y-2 mt-4">
+                <div id="quiz-explanation-box" class="quiz-explanation-box">
                   <div class="quiz-explanation-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết</div>
-                  <div id="quiz-explanation-text" class="text-sm leading-relaxed" style="color: var(--text-secondary);"></div>
+                  <div id="quiz-explanation-text" class="quiz-explanation-text" style="color: var(--text-secondary);"></div>
                 </div>
 
                 <!-- Footer Actions with fixed height to prevent layout shift -->
@@ -852,13 +852,13 @@
 
               <!-- Flashcard Interactive Stage (3D Perspective) -->
               <div class="flashcard-stage">
-                <div id="active-flashcard" class="flashcard-card" onclick="App.flipFlashcard()">
+                <div id="active-flashcard" class="flashcard-card" role="button" tabindex="0" aria-label="Lật thẻ flashcard để xem đáp án" onclick="App.flipFlashcard()">
                   <!-- Front Face (Question) -->
                   <div class="flashcard-face flashcard-front">
                     <!-- Top Header: Tags & Hint -->
                     <div class="flashcard-face-header">
                       <div id="flashcard-tag-front" class="flashcard-tags">
-                        <span class="quiz-tag font-medium">MẶT TRƯỚC (CÂU HỎI)</span>
+                        <span class="quiz-tag">MẶT TRƯỚC (CÂU HỎI)</span>
                       </div>
                     </div>
 
@@ -876,7 +876,7 @@
                   <div class="flashcard-face flashcard-back">
                     <!-- Top Header: Status & Hint -->
                     <div class="flashcard-face-header">
-                      <span class="quiz-tag font-medium flashcard-tag-back" style="color: #10B981;">MẶT SAU (ĐÁP ÁN)</span>
+                      <span class="quiz-tag flashcard-tag-back" style="color: #10B981;">MẶT SAU (ĐÁP ÁN)</span>
                     </div>
 
                     <!-- Core Answer & Explanation Content -->
@@ -1103,7 +1103,7 @@
               <div id="import-validation-alert" style="display: none;"></div>
 
               <div class="import-submit-row" style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
-                <button type="button" class="btn btn-primary btn-import-submit" style="padding: 12px 28px;" onclick="App.processImport()">
+                <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit" style="padding: 12px 28px;" onclick="App.processImport()">
                   Lưu vào kho thẻ & Ôn tập
                 </button>
               </div>
@@ -1580,19 +1580,19 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                       </button>
                       <div id="ascii-scene-pill-group" class="ascii-scene-pill-group" role="group" aria-label="Chọn chế độ phát hoạt ảnh ASCII">
                         <button type="button" class="ascii-scene-pill-btn active" data-ascii-preset="slideshow" onclick="App.setAsciiScenePreset('slideshow')">
-                          <span class="ascii-scene-pill-icon">↻</span>
+                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
                           <span>Slideshow tự chuyển</span>
                         </button>
                         <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="tree" onclick="App.setAsciiScenePreset('tree')">
-                          <span class="ascii-scene-pill-icon">🌲</span>
+                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"/><line x1="12" y1="17" x2="12" y2="22"/></svg></span>
                           <span>Cây thông Noel</span>
                         </button>
                         <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="gargantua" onclick="App.setAsciiScenePreset('gargantua')">
-                          <span class="ascii-scene-pill-icon">🪐</span>
+                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"/></svg></span>
                           <span>Hố đen Gargantua</span>
                         </button>
                         <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="cat" onclick="App.setAsciiScenePreset('cat')">
-                          <span class="ascii-scene-pill-icon">🐱</span>
+                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor"/><circle cx="14.5" cy="12" r=".75" fill="currentColor"/></svg></span>
                           <span>Hiệp sĩ Mèo</span>
                         </button>
                       </div>
@@ -1604,43 +1604,43 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div>
                 <div style="font-weight: 600; margin-bottom: 10px;">Hình nền (Backgrounds)</div>
                 <div class="bg-picker-grid" id="bg-picker-grid">
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.webp" onclick="App.setBackground('./backgrounds/bg-pixel-meadow.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-pixel-meadow.webp')">
                     <img src="./backgrounds/bg-pixel-meadow.webp" alt="Đồi Cỏ Mộng Mơ" loading="lazy">
                     <span class="bg-thumb-label">Đồi Cỏ Mộng Mơ</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-starry-garden.webp" onclick="App.setBackground('./backgrounds/bg-starry-garden.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-starry-garden.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-starry-garden.webp')">
                     <img src="./backgrounds/bg-starry-garden.webp" alt="Vườn Sao Lavender" loading="lazy">
                     <span class="bg-thumb-label">Vườn Sao Lavender</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-sunset.webp" onclick="App.setBackground('./backgrounds/bg-sunset.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-sunset.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-sunset.webp')">
                     <img src="./backgrounds/bg-sunset.webp" alt="Hoàng Hôn" loading="lazy">
                     <span class="bg-thumb-label">Hoàng Hôn</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-lofi-purple.webp" onclick="App.setBackground('./backgrounds/bg-lofi-purple.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-lofi-purple.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-lofi-purple.webp')">
                     <img src="./backgrounds/bg-lofi-purple.webp" alt="Lo-fi Tím" loading="lazy">
                     <span class="bg-thumb-label">Lo-fi Tím</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-cyberpunk-teal.webp" onclick="App.setBackground('./backgrounds/bg-cyberpunk-teal.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-cyberpunk-teal.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-cyberpunk-teal.webp')">
                     <img src="./backgrounds/bg-cyberpunk-teal.webp" alt="Cyberpunk" loading="lazy">
                     <span class="bg-thumb-label">Cyberpunk</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-alol.webp" onclick="App.setBackground('./backgrounds/bg-alol.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-alol.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-alol.webp')">
                     <img src="./backgrounds/bg-alol.webp" alt="Alol" loading="lazy">
                     <span class="bg-thumb-label">Alol</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-2.webp" onclick="App.setBackground('./backgrounds/bg-2.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-2.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-2.webp')">
                     <img src="./backgrounds/bg-2.webp" alt="Background 2" loading="lazy">
                     <span class="bg-thumb-label">Background 2</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-white-orange.webp" onclick="App.setBackground('./backgrounds/bg-white-orange.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-white-orange.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-white-orange.webp')">
                     <img src="./backgrounds/bg-white-orange.webp" alt="Trắng Cam Kính Ấm" loading="lazy">
                     <span class="bg-thumb-label">Trắng Cam Kính Ấm</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-noir-mono.webp" onclick="App.setBackground('./backgrounds/bg-noir-mono.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-noir-mono.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-noir-mono.webp')">
                     <img src="./backgrounds/bg-noir-mono.webp" alt="Noir Trắng Đen" loading="lazy">
                     <span class="bg-thumb-label">Noir Trắng Đen</span>
                   </div>
-                  <div class="bg-thumb bg-thumb-none" data-bg="none" onclick="App.setBackground('none')">
+                  <div class="bg-thumb bg-thumb-none" data-bg="none" role="button" tabindex="0" onclick="App.setBackground('none')">
                     <span class="bg-thumb-none-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg></span>
                     <span class="bg-thumb-label">Không nền</span>
                   </div>
@@ -1750,13 +1750,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </p>
 
               <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-                <button class="btn btn-primary" onclick="App.exportBackup()">
+                <button type="button" id="btn-backup-export" class="btn btn-primary" onclick="App.exportBackup()">
                   Xuất file Backup JSON
                 </button>
-                <button class="btn btn-secondary" onclick="App.triggerImportBackup('merge')">
+                <button type="button" id="btn-backup-import-merge" class="btn btn-secondary" onclick="App.triggerImportBackup('merge')">
                   Nhập Backup (Gộp thẻ)
                 </button>
-                <button class="btn btn-danger" onclick="App.triggerImportBackup('replace')">
+                <button type="button" id="btn-backup-import-replace" class="btn btn-danger" onclick="App.triggerImportBackup('replace')">
                   Nhập Backup (Ghi đè)
                 </button>
                 <input type="file" id="backup-file-input" accept=".json" style="display: none;" onchange="App.handleBackupFileChosen(event)">
@@ -1785,7 +1785,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <button type="button" class="bottom-nav-brand" onclick="App.navigateTo('dashboard')" title="TinhMinhLaKey" aria-label="Về trang chủ TinhMinhLaKey">
       <img src="./meo.png" alt="TinhMinhLaKey" class="bottom-nav-brand-img">
     </button>
-    <button type="button" class="bottom-nav-item active" data-view="dashboard" onclick="App.navigateTo('dashboard')">
+    <button type="button" class="bottom-nav-item active" data-view="dashboard" onclick="App.navigateTo('dashboard')" aria-current="page">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
       <span>Trang chủ</span>
     </button>
@@ -2150,7 +2150,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('question', null)">✕ Xóa ảnh</button>
             </div>
             <div id="edit-card-img-prompt-question" class="card-image-prompt-slot">
-              <button type="button" class="btn btn-secondary" style="padding: 3px 10px; font-size: 0.78rem;" onclick="document.getElementById('edit-card-img-file-question').click()">🖼️ Chọn ảnh</button>
+              <button type="button" class="btn btn-secondary" style="padding: 3px 10px; font-size: 0.78rem;" onclick="document.getElementById('edit-card-img-file-question').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh</button>
               <span style="font-size: 0.75rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn <b>Ctrl+V</b> để dán ảnh</span>
             </div>
           </div>
@@ -2171,7 +2171,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('a', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-a" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-a').click()">🖼️ Chọn ảnh A</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-a').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh A</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2189,7 +2189,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('b', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-b" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-b').click()">🖼️ Chọn ảnh B</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-b').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh B</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2207,7 +2207,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('c', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-c" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-c').click()">🖼️ Chọn ảnh C</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-c').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh C</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2225,7 +2225,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('d', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-d" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-d').click()">🖼️ Chọn ảnh D</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-d').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh D</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2498,10 +2498,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   <div id="session-restore-banner" class="restore-banner" style="display: none;">
     <span class="restore-banner-text" style="font-size: 0.88rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto;"><svg class="mono-icon" style="width: 15px; height: 15px; margin-right: 6px; display: inline-block; vertical-align: -2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Bạn có phiên học chưa hoàn tất trước đó.</span>
     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-      <button class="btn btn-primary shrink-0 whitespace-nowrap" style="padding: 8px 18px; font-size: 0.84rem; white-space: nowrap; flex-shrink: 0; border-radius: 9999px;" onclick="App.resumeSavedSession()">
+      <button type="button" class="btn btn-primary" style="padding: 8px 18px; font-size: 0.84rem; white-space: nowrap; flex-shrink: 0; border-radius: 9999px;" onclick="App.resumeSavedSession()">
         Tiếp tục học
       </button>
-      <button type="button" class="icon-btn" style="width: 28px; height: 28px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" aria-label="Bỏ qua thông báo khôi phục phiên học" onclick="App.dismissSavedSession()">✕</button>
+      <button type="button" class="icon-btn" style="width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" aria-label="Bỏ qua thông báo khôi phục phiên học" onclick="App.dismissSavedSession()">✕</button>
     </div>
   </div>
 

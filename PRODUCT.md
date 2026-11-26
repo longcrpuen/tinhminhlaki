@@ -12,11 +12,11 @@ Học sinh, sinh viên, người tự học cần ôn tập kiến thức chuyê
 
 ## Product Purpose
 
-Ứng dụng ôn tập và thi thử cá nhân hóa 100% Offline-First PWA (TinhMinhLaKey). Cho phép tạo/nhập bộ câu hỏi từ AI và LMS Moodle, ôn tập theo chu kỳ tối ưu trí nhớ dài hạn (SM-2), hiển thị công thức toán/lý/hóa LaTeX mượt mà, phân loại theo Môn học và Chương, theo dõi tiến độ học tập chi tiết với giao diện Frosted Milky Liquid Glass cao cấp, Token Architecture tập trung và 3 Theme đặc sắc.
+Ứng dụng ôn tập và thi thử cá nhân hóa 100% Offline-First PWA (TinhMinhLaKey). Cho phép tạo/nhập bộ câu hỏi từ AI và LMS Moodle, ôn tập theo chu kỳ tối ưu trí nhớ dài hạn (SM-2), hiển thị công thức toán/lý/hóa LaTeX mượt mà, phân loại theo Môn học và Chương, theo dõi tiến độ học tập chi tiết với giao diện Frosted Milky Liquid Glass cao cấp, Token Architecture tập trung và **4 Theme đặc sắc**.
 
 ## Positioning
 
-App học tập offline-first hoàn toàn không cần server hay tài khoản bên ngoài; dữ liệu lưu trữ 100% trên máy người dùng (IndexedDB), giao diện chuyển đổi linh hoạt giữa 3 chế độ (Tím Hồng mộng mơ, Trắng Đen Noir, và Trắng Cam Frosted Milky Liquid Glass kiểu Spatial Designer), tốc độ phản hồi tức thì 144+ FPS và hỗ trợ công thức KaTeX không bao giờ bị tràn ngang.
+App học tập offline-first hoàn toàn không cần server hay tài khoản bên ngoài; dữ liệu lưu trữ 100% trên máy người dùng (IndexedDB), giao diện chuyển đổi linh hoạt giữa **4 chế độ** (**Tím Hồng** mộng mơ, **Trắng Đen Noir**, **Trắng Cam Frosted Milky Liquid Glass** kiểu Spatial Designer, và **ASCII 3D** với 4 hoạt ảnh thời gian thực: Slideshow, Cây thông Noel, Hố đen Gargantua, Hiệp sĩ Mèo), tốc độ phản hồi tức thì 144+ FPS và hỗ trợ công thức KaTeX không bao giờ bị tràn ngang.
 
 ## Operating Context
 
@@ -49,9 +49,17 @@ App học tập offline-first hoàn toàn không cần server hay tài khoản b
   - Không animate trực tiếp `box-shadow` hay `filter`.
   - `.flashcard-face` duy trì `backdrop-filter: none;` để đảm bảo 140+ FPS và vượt qua bài benchmark GPU.
   - Đảm bảo FPS $\ge 120-144$Hz, PageSpeed mobile $\ge 90$.
-- **Mobile Ergonomics:**
-  - Cụm Topbar HUD căn gọn góc trên phải, không đè tiêu đề.
-  - Mobile Bottom Nav dạng thanh viên nang kính mờ với 5 tab hiển thị chính.
+- **Mobile Ergonomics (Wave 2q):**
+  - Cụm Topbar HUD căn gọn góc trên phải, không đè tiêu đề (hỗ trợ cả Mobile S `<= 360px` và Landscape).
+  - Mobile Bottom Nav dạng thanh viên nang kính mờ với 5 tab hiển thị chính, zero horizontal overflow và input font `>= 16px` chống auto-zoom iOS.
+- **Accessibility, Contrast & Performance Hardening (Wave 2r):**
+  - Chuẩn hóa WCAG AA trên cả 4 theme (`ascii` `#04130d` trên nền ngọc + kính khói 0.72, `white-orange` cam cháy `#c2410c`, `monochrome` `--text-muted: #a1a1aa` & `--success-text: #6ee7b7`).
+  - Modal dialog ARIA (`role="dialog"`, `aria-modal`, `aria-labelledby`), focus trap (`Tab`/`Shift+Tab`) và trả focus về trigger; Toast `role="status"`/`aria-live="polite"`; thay thế toàn bộ native `alert`/`confirm`/`prompt` bằng `showToast` và `App.openConfirmDialog()`.
+  - Loại bỏ `@import` trùng lặp, `transition: all`/`backdrop-filter`/`box-shadow`, gộp 1 block `prefers-reduced-motion`, xóa `<img src="">` và chống FOUC theme khi khởi động.
+- **A11y Polish, Empty State & Safe Hygiene (Wave 2s):**
+  - Điều hướng bàn phím đầy đủ (`role="button" tabindex="0"` + `Enter`/`Space`) cho 7 `.study-mode-card`, 10 `.bg-thumb`, `#active-flashcard`, `.subject-group-header`; bỏ `onclick` trùng trên `<li class="nav-item">` và đồng bộ `aria-current="page"` trên sidebar & mobile bottom nav.
+  - Thống nhất Empty State qua `App.renderEmptyState()` trên cả 5 màn hình (Dashboard, Decks, Bank kèm nút **"Đặt lại bộ lọc"** 1-click, Stats, Bulk Reassign) và chống bấm đúp dữ liệu qua `App.withButtonLoading()` ở Import AI, Parse/Save LMS và Backup JSON.
+  - Đồng bộ hệ icon SVG monochrome `getMonoSvg()`, nâng cỡ chữ tối thiểu `>= 0.75rem`, nút đóng restore banner `36px`, sửa cắt dropdown trong `.modal-body`, dọn 8 chuỗi Tailwind mồ côi, quy chuẩn `var(--font-mono)`, làm phẳng lồng hộp Settings trên Desktop và bỏ viền trái lệch ở `.quiz-explanation-box`.
 - **Không động vào `quotes.js`**.
 
 ## Brand Commitments
