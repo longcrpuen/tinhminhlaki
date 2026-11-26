@@ -51,6 +51,79 @@ const App = {
     }
   },
 
+  _modalFocusStack: [],
+  _modalTrapBound: false,
+  _resolveConfirmDialog: null,
+
+  _getModalFocusableElements(modalEl) {
+    if (!modalEl || typeof modalEl.querySelectorAll !== 'function') return [];
+    const selector = 'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const candidates = Array.from(modalEl.querySelectorAll(selector));
+    return candidates.filter((node) => {
+      if (!node || node.disabled) return false;
+      if (node.style && (node.style.display === 'none' || node.style.visibility === 'hidden')) return false;
+      if (typeof node.closest === 'function') {
+        const hiddenAncestor = node.closest('[hidden], [style*="display: none"], [style*="display:none"]');
+        if (hiddenAncestor && hiddenAncestor !== modalEl) return false;
+      }
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          const cs = window.getComputedStyle(node);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+        } catch (_) {}
+      }
+      return true;
+    });
+  },
+
+  _handleModalFocusTrap(e) {
+    if (!e || e.key !== 'Tab') return;
+    let activeModal = null;
+    if (Array.isArray(this._modalFocusStack)) {
+      for (let i = this._modalFocusStack.length - 1; i >= 0; i--) {
+        const entry = this._modalFocusStack[i];
+        if (entry && entry.modal && entry.modal.classList && entry.modal.classList.contains('show')) {
+          activeModal = entry.modal;
+          break;
+        }
+      }
+    }
+    if (!activeModal && typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      const openModals = Array.from(document.querySelectorAll('.modal-overlay.show, .modal-overlay.active'));
+      if (openModals.length > 0) activeModal = openModals[openModals.length - 1];
+    }
+    if (!activeModal) return;
+
+    const focusables = this._getModalFocusableElements(activeModal);
+    if (focusables.length === 0) {
+      e.preventDefault();
+      const box = (typeof activeModal.querySelector === 'function' && activeModal.querySelector('.modal-box, .lightbox-content')) || activeModal;
+      if (box && typeof box.focus === 'function') {
+        try { box.focus({ preventScroll: true }); } catch (_) { box.focus(); }
+      }
+      return;
+    }
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const isInside = activeEl && (typeof activeModal.contains === 'function' ? activeModal.contains(activeEl) : focusables.includes(activeEl));
+
+    if (e.shiftKey) {
+      if (!isInside || activeEl === first) {
+        e.preventDefault();
+        if (typeof last.focus === 'function') {
+          try { last.focus({ preventScroll: true }); } catch (_) { last.focus(); }
+        }
+      }
+    } else if (!isInside || activeEl === last) {
+      e.preventDefault();
+      if (typeof first.focus === 'function') {
+        try { first.focus({ preventScroll: true }); } catch (_) { first.focus(); }
+      }
+    }
+  },
+
   _showModal(modal) {
     const el = typeof modal === 'string' ? document.getElementById(modal) : modal;
     if (!el) return;
@@ -58,8 +131,33 @@ const App = {
     el.style.removeProperty('opacity');
     el.style.removeProperty('visibility');
     el.style.removeProperty('pointer-events');
+    if (typeof el.getAttribute === 'function' && typeof el.setAttribute === 'function') {
+      if (!el.getAttribute('role')) el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+    }
+
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const isTriggerInside = activeEl && typeof el.contains === 'function' && el.contains(activeEl);
+    const trigger = (activeEl && activeEl !== document.body && !isTriggerInside) ? activeEl : null;
+
+    if (!Array.isArray(this._modalFocusStack)) this._modalFocusStack = [];
+    this._modalFocusStack = this._modalFocusStack.filter(item => item && item.modal !== el);
+    this._modalFocusStack.push({ modal: el, trigger });
+
+    if (!this._modalTrapBound && typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      this._modalTrapBound = true;
+      document.addEventListener('keydown', (e) => this._handleModalFocusTrap(e));
+    }
+
     el.classList.add('show', 'active');
     document.body.classList.add('modal-open');
+
+    const focusables = this._getModalFocusableElements(el);
+    const fallbackTarget = (typeof el.querySelector === 'function' && el.querySelector('.modal-box, .lightbox-content')) || el;
+    const target = focusables.length > 0 ? focusables[0] : fallbackTarget;
+    if (target && typeof target.focus === 'function') {
+      try { target.focus({ preventScroll: true }); } catch (_) { try { target.focus(); } catch (__) {} }
+    }
   },
 
   _closeModal(modal) {
@@ -68,19 +166,39 @@ const App = {
       return;
     }
     const el = typeof modal === 'string' ? document.getElementById(modal) : modal;
+    let restoreTrigger = null;
     if (el) {
       el.classList.remove('show', 'active');
       el.style.removeProperty('display');
       el.style.removeProperty('opacity');
       el.style.removeProperty('visibility');
       el.style.removeProperty('pointer-events');
+      if (Array.isArray(this._modalFocusStack)) {
+        const idx = this._modalFocusStack.findIndex(item => item && item.modal === el);
+        if (idx !== -1) {
+          restoreTrigger = this._modalFocusStack[idx].trigger || null;
+          this._modalFocusStack.splice(idx, 1);
+        }
+      }
     }
     if (document.querySelectorAll('.modal-overlay.show').length === 0) {
       document.body.classList.remove('modal-open');
     }
+    if (restoreTrigger && typeof restoreTrigger.focus === 'function' && restoreTrigger.isConnected !== false) {
+      try { restoreTrigger.focus({ preventScroll: true }); } catch (_) { try { restoreTrigger.focus(); } catch (__) {} }
+    }
   },
 
   closeAllModals() {
+    if (typeof this._resolveConfirmDialog === 'function') {
+      const resolver = this._resolveConfirmDialog;
+      this._resolveConfirmDialog = null;
+      resolver(false);
+    }
+    const stack = Array.isArray(this._modalFocusStack) ? this._modalFocusStack : [];
+    const bottomTrigger = stack.length > 0 ? (stack[0].trigger || null) : null;
+    this._modalFocusStack = [];
+
     const wasCompletionOpen = document.getElementById('modal-session-complete')?.classList.contains('show');
     document.querySelectorAll('.modal-overlay').forEach(m => {
       m.classList.remove('show', 'active');
@@ -113,7 +231,102 @@ const App = {
 
     if (wasCompletionOpen && this.currentView === 'study') {
       this.navigateTo('decks');
+    } else if (bottomTrigger && typeof bottomTrigger.focus === 'function' && bottomTrigger.isConnected !== false) {
+      try { bottomTrigger.focus({ preventScroll: true }); } catch (_) { try { bottomTrigger.focus(); } catch (__) {} }
     }
+  },
+
+  openConfirmDialog({
+    title = 'Xác nhận thao tác',
+    message = '',
+    confirmText = 'Xác nhận',
+    cancelText = 'Hủy',
+    danger = false,
+    copyText = null,
+    hideCancel = false
+  } = {}) {
+    if (typeof this._resolveConfirmDialog === 'function') {
+      const prevResolve = this._resolveConfirmDialog;
+      this._resolveConfirmDialog = null;
+      prevResolve(false);
+    }
+
+    let modal = document.getElementById('modal-confirm-dialog');
+    if (!modal && typeof document !== 'undefined' && document.body) {
+      modal = document.createElement('div');
+      modal.id = 'modal-confirm-dialog';
+      modal.className = 'modal-overlay modal-confirm-stack';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-labelledby', 'confirm-dialog-title');
+      modal.innerHTML = `
+        <div class="modal-box confirm-dialog-box" tabindex="-1" style="max-width: 460px; padding: 24px;">
+          <div class="modal-header" style="margin-bottom: 12px;">
+            <h3 id="confirm-dialog-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận thao tác</h3>
+            <button type="button" id="btn-confirm-dialog-close" class="icon-btn" aria-label="Đóng hộp thoại xác nhận">✕</button>
+          </div>
+          <div class="modal-body" style="padding: 8px 0 20px 0;">
+            <p id="confirm-dialog-message" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+            <textarea id="confirm-dialog-copy-area" class="form-control" rows="6" readonly style="display: none; margin-top: 12px; font-family: var(--font-mono); font-size: 0.82rem;"></textarea>
+          </div>
+          <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="button" id="btn-confirm-dialog-cancel" class="btn btn-secondary">Hủy</button>
+            <button type="button" id="btn-confirm-dialog-ok" class="btn btn-primary">Xác nhận</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    if (!modal) return Promise.resolve(false);
+
+    const titleEl = document.getElementById('confirm-dialog-title');
+    const msgEl = document.getElementById('confirm-dialog-message');
+    const copyArea = document.getElementById('confirm-dialog-copy-area');
+    const okBtn = document.getElementById('btn-confirm-dialog-ok');
+    const cancelBtn = document.getElementById('btn-confirm-dialog-cancel');
+    const closeBtn = document.getElementById('btn-confirm-dialog-close');
+
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (copyArea) {
+      if (copyText !== null && copyText !== undefined) {
+        copyArea.value = String(copyText);
+        copyArea.style.display = 'block';
+      } else {
+        copyArea.value = '';
+        copyArea.style.display = 'none';
+      }
+    }
+    if (okBtn) {
+      okBtn.textContent = confirmText;
+      okBtn.classList.toggle('btn-danger-solid', Boolean(danger));
+    }
+    if (cancelBtn) {
+      cancelBtn.textContent = cancelText;
+      cancelBtn.style.display = hideCancel ? 'none' : '';
+    }
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        this._resolveConfirmDialog = null;
+        this._closeModal(modal);
+        resolve(Boolean(result));
+      };
+      this._resolveConfirmDialog = finish;
+
+      if (okBtn) okBtn.onclick = () => finish(true);
+      if (cancelBtn) cancelBtn.onclick = () => finish(false);
+      if (closeBtn) closeBtn.onclick = () => finish(false);
+
+      this._showModal(modal);
+      if (copyArea && copyText !== null && copyText !== undefined && typeof copyArea.select === 'function') {
+        try { copyArea.focus(); copyArea.select(); } catch (_) {}
+      }
+    });
   },
 
   getMonoSvg(key, customClass = 'mono-icon') {
@@ -154,6 +367,8 @@ const App = {
             flag: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>`,
       check: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
       warning: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`,
+      'alert-circle': `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`,
+      'x-circle': `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`,
       info: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`,
       crosshair: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>`,
       clock: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`,
@@ -1361,7 +1576,7 @@ const App = {
   },
 
   openImageLightbox(src) {
-    if (!src) return;
+    if (!src || (typeof window !== 'undefined' && src === window.location.href)) return;
     const modal = document.getElementById('modal-lightbox');
     const img = document.getElementById('lightbox-image');
     if (modal && img) {
@@ -1378,7 +1593,7 @@ const App = {
     if (modal) {
       this._closeModal(modal);
       const img = document.getElementById('lightbox-image');
-      if (img) img.src = '';
+      if (img) img.removeAttribute('src');
     }
   },
 
@@ -1400,7 +1615,7 @@ const App = {
         promptSlot.style.display = 'none';
       } else {
         const thumb = previewSlot.querySelector('.card-image-preview-thumb');
-        if (thumb) thumb.src = '';
+        if (thumb) thumb.removeAttribute('src');
         previewSlot.style.display = 'none';
         promptSlot.style.display = 'flex';
       }
@@ -2806,12 +3021,16 @@ const App = {
       if (overlay.classList && overlay.classList.contains('modal-overlay') && (overlay.classList.contains('show') || overlay.classList.contains('active'))) {
         e.preventDefault();
         e.stopPropagation();
+        if (overlay.id === 'modal-confirm-dialog' && typeof this._resolveConfirmDialog === 'function') {
+          this._resolveConfirmDialog(false);
+          return;
+        }
         const isCompletionModal = overlay.id === 'modal-session-complete';
         const isLightbox = overlay.id === 'modal-lightbox';
         this.closeAllModals();
         if (isLightbox) {
           const lightboxImg = document.getElementById('lightbox-image');
-          if (lightboxImg) lightboxImg.src = '';
+          if (lightboxImg) lightboxImg.removeAttribute('src');
         }
         if (isCompletionModal) {
           this.navigateTo('decks');
@@ -2957,6 +3176,13 @@ const App = {
           if (trigger) trigger.focus();
           return;
         }
+        const confirmModal = document.getElementById('modal-confirm-dialog');
+        if (confirmModal && (confirmModal.classList.contains('show') || confirmModal.classList.contains('active')) && typeof this._resolveConfirmDialog === 'function') {
+          e.preventDefault();
+          e.stopPropagation();
+          this._resolveConfirmDialog(false);
+          return;
+        }
         const completeModal = document.getElementById('modal-session-complete');
         if (completeModal && (completeModal.classList.contains('show') || completeModal.classList.contains('active'))) {
           e.preventDefault();
@@ -2986,9 +3212,10 @@ const App = {
         }
       }
 
-      // Keyboard navigation for Study session (ArrowLeft / ArrowRight) (Prompt 1r Mục 5 & Prompt 1q Mục 6)
+      // Keyboard navigation & Flashcard shortcuts (Guarded against inputs and open modals — Wave 2r P0-1)
       const isInput = e.target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable);
-      if (!isInput && this.currentView === 'study' && !document.querySelector('.modal-overlay.show, .modal-overlay.active')) {
+      const hasOpenModal = !!document.querySelector('.modal-overlay.show, .modal-overlay.active');
+      if (!isInput && !hasOpenModal && this.currentView === 'study' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           this.prevStudyQuestion();
@@ -3010,20 +3237,20 @@ const App = {
             return;
           }
         }
-      }
 
-      if (this.currentView === 'study' && this.activeSession?.mode === 'flashcard') {
-        if (e.code === 'Space') {
-          e.preventDefault();
-          this.flipFlashcard();
-        } else if (e.key === '1') {
-          this.rateFlashcard(1);
-        } else if (e.key === '2') {
-          this.rateFlashcard(2);
-        } else if (e.key === '3') {
-          this.rateFlashcard(3);
-        } else if (e.key === '4') {
-          this.rateFlashcard(4);
+        if (this.activeSession?.mode === 'flashcard') {
+          if (e.code === 'Space') {
+            e.preventDefault();
+            this.flipFlashcard();
+          } else if (e.key === '1') {
+            this.rateFlashcard(1);
+          } else if (e.key === '2') {
+            this.rateFlashcard(2);
+          } else if (e.key === '3') {
+            this.rateFlashcard(3);
+          } else if (e.key === '4') {
+            this.rateFlashcard(4);
+          }
         }
       }
     });
@@ -3720,7 +3947,7 @@ const App = {
               <button class="btn btn-sm btn-secondary" onclick="App.openManageSubjectModal('${s.id}')" title="Chỉnh sửa hoặc xóa môn">
                 ${this.getMonoSvg('settings')} Quản lý
               </button>
-              <button class="icon-btn subject-collapse-btn" onclick="App.toggleSubjectCollapse('${s.id}')" title="Thu gọn / Mở rộng" style="width: 28px; height: 28px;">
+              <button type="button" class="icon-btn subject-collapse-btn" onclick="App.toggleSubjectCollapse('${s.id}')" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
                 ${isCollapsed ? '►' : '▼'}
               </button>
             </div>
@@ -3789,11 +4016,14 @@ const App = {
       modal = document.createElement('div');
       modal.id = 'modal-confirm-delete-deck';
       modal.className = 'modal-overlay';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-labelledby', 'modal-confirm-delete-deck-title');
       modal.innerHTML = `
-        <div class="modal-box" style="max-width: 440px; padding: 24px;">
+        <div class="modal-box" tabindex="-1" style="max-width: 440px; padding: 24px;">
           <div class="modal-header" style="margin-bottom: 12px;">
-            <h3 class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
-            <button type="button" class="icon-btn modal-close" onclick="App._closeModal(document.getElementById('modal-confirm-delete-deck'))">✕</button>
+            <h3 id="modal-confirm-delete-deck-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
+            <button type="button" class="icon-btn modal-close" aria-label="Đóng" onclick="App._closeModal(document.getElementById('modal-confirm-delete-deck'))">✕</button>
           </div>
           <div class="modal-body" style="padding: 8px 0 20px 0;">
             <p id="confirm-delete-deck-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
@@ -6323,7 +6553,13 @@ const App = {
         this.showToast(`Đã sao chép Prompt AI chuẩn (${count} câu) vào clipboard! Dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn.`, 'success');
       })
       .catch(() => {
-        window.prompt('Sao chép prompt dưới đây:', promptText);
+        this.openConfirmDialog({
+          title: 'Sao chép Prompt AI thủ công',
+          message: 'Trình duyệt chặn truy cập clipboard tự động. Hãy sao chép nội dung dưới đây:',
+          copyText: promptText,
+          confirmText: 'Đóng',
+          hideCancel: true
+        });
       });
   },
 
@@ -7699,7 +7935,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const imgD = this._editCardImages?.['d'] || null;
 
     if (!question) {
-      alert('Vui lòng nhập nội dung câu hỏi.');
+      this.showToast('Vui lòng nhập nội dung câu hỏi.', 'warning');
       return;
     }
 
@@ -7708,7 +7944,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (optD || imgD) options.push(optD);
 
     if (options.length < 2) {
-      alert('Cần ít nhất 2 lựa chọn A và B.');
+      this.showToast('Cần ít nhất 2 lựa chọn A và B.', 'warning');
       return;
     }
 
@@ -8623,13 +8859,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             <span style="font-size: 0.78rem;">${srsCountdown}</span>
           </div>
           <div style="display: flex; gap: 6px;">
-            <button class="btn-card-action ${isBookmarked ? 'active-bookmark' : ''}" title="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" onclick="App.toggleBankCardBookmark('${card.id}')">
+            <button type="button" class="btn-card-action ${isBookmarked ? 'active-bookmark' : ''}" title="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" aria-label="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" onclick="App.toggleBankCardBookmark('${card.id}')">
               ${isBookmarked ? this.getMonoSvg('star', 'mono-icon') : '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>'}
             </button>
-            <button class="btn-card-action ${isFlagged ? 'active-flag' : ''}" title="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" onclick="App.toggleBankCardFlag('${card.id}')">
+            <button type="button" class="btn-card-action ${isFlagged ? 'active-flag' : ''}" title="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" aria-label="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" onclick="App.toggleBankCardFlag('${card.id}')">
               ${this.getMonoSvg('flag', 'mono-icon')}
             </button>
-            <button class="btn-card-action" title="Sửa nhanh nội dung" onclick="App.openEditCardById('${card.id}')">
+            <button type="button" class="btn-card-action" title="Sửa nhanh nội dung" aria-label="Sửa nhanh nội dung câu hỏi" onclick="App.openEditCardById('${card.id}')">
               ${this.getMonoSvg('edit', 'mono-icon')}
             </button>
           </div>
@@ -8952,7 +9188,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     navigator.clipboard.writeText(promptText).then(() => {
       this.showToast(`Đã sao chép Prompt AI viết lại chuẩn hóa cho ${flagged.length} câu hỏi gắn cờ!`, 'success');
     }).catch(err => {
-      alert('Không thể sao chép: ' + err.message);
+      this.showToast('Không thể sao chép: ' + err.message, 'error');
     });
   },
 
@@ -9003,7 +9239,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       URL.revokeObjectURL(url);
       this.showToast('Đã tải xuống file backup JSON thành công!', 'success');
     } catch (err) {
-      alert('Lỗi xuất dữ liệu: ' + err.message);
+      this.showToast('Lỗi xuất dữ liệu: ' + err.message, 'error');
     }
   },
 
@@ -9035,7 +9271,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           this.showDuplicateSubjectsModal(dupGroups);
         }
       } catch (err) {
-        alert('Lỗi đọc file backup: ' + err.message);
+        this.showToast('Lỗi đọc file backup: ' + err.message, 'error');
       }
     };
     reader.readAsText(file);
@@ -9049,11 +9285,14 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       modal = document.createElement('div');
       modal.id = 'modal-suggest-merge-subjects';
       modal.className = 'modal-overlay';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-labelledby', 'modal-suggest-merge-subjects-title');
       modal.innerHTML = `
-        <div class="modal-box" style="max-width: 480px; padding: 24px;">
+        <div class="modal-box" tabindex="-1" style="max-width: 480px; padding: 24px;">
           <div class="modal-header" style="margin-bottom: 12px;">
-            <h3 class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Gợi ý gộp môn học trùng tên</h3>
-            <button type="button" class="icon-btn modal-close" onclick="App._closeModal(document.getElementById('modal-suggest-merge-subjects'))">✕</button>
+            <h3 id="modal-suggest-merge-subjects-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Gợi ý gộp môn học trùng tên</h3>
+            <button type="button" class="icon-btn modal-close" aria-label="Đóng" onclick="App._closeModal(document.getElementById('modal-suggest-merge-subjects'))">✕</button>
           </div>
           <div class="modal-body" style="padding: 8px 0 20px 0;">
             <p id="suggest-merge-subjects-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
@@ -9100,25 +9339,34 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       container.className = 'toast-container';
       document.body.appendChild(container);
     }
+    if (typeof container.setAttribute === 'function') {
+      container.setAttribute('role', 'status');
+      container.setAttribute('aria-live', 'polite');
+      container.setAttribute('aria-atomic', 'false');
+    }
+
+    const normalizedType = (type === 'danger' || type === 'error')
+      ? 'error'
+      : (type === 'success' || type === 'warning' ? type : 'info');
 
     const toast = document.createElement('div');
-    toast.className = 'toast';
-    
+    toast.className = `toast toast-${normalizedType}`;
+
     let iconSvg = this.getMonoSvg('info', 'mono-icon');
-    if (type === 'success') iconSvg = this.getMonoSvg('check', 'mono-icon');
-    if (type === 'warning') iconSvg = this.getMonoSvg('warning', 'mono-icon');
-    if (type === 'danger' || type === 'error') iconSvg = this.getMonoSvg('trash', 'mono-icon');
+    if (normalizedType === 'success') iconSvg = this.getMonoSvg('check', 'mono-icon');
+    if (normalizedType === 'warning') iconSvg = this.getMonoSvg('warning', 'mono-icon');
+    if (normalizedType === 'error') iconSvg = this.getMonoSvg('alert-circle', 'mono-icon');
 
     // Clean any trailing emoji from message string
     const cleanMessage = String(message || '').replace(/\p{Extended_Pictographic}/gu, '').trim();
 
-    toast.innerHTML = `<span style="display:inline-flex; align-items:center;">${iconSvg}</span><span>${this._escapeHtml(cleanMessage)}</span>`;
+    toast.innerHTML = `<span class="toast-icon" aria-hidden="true" style="display:inline-flex; align-items:center;">${iconSvg}</span><span>${this._escapeHtml(cleanMessage)}</span>`;
     container.appendChild(toast);
 
     setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
-      toast.style.transition = 'all 0.3s ease';
+      toast.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
       setTimeout(() => toast.remove(), 300);
     }, 3200);
   },
@@ -9251,7 +9499,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (grid) {
       grid.innerHTML = this.SUBJECT_ICON_PRESETS.map(preset => {
         const isActive = preset.key === currentIcon;
-        return `<button type="button" class="btn btn-secondary subject-icon-btn emoji-preset-btn ${isActive ? 'active selected' : ''}" style="height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;" data-icon-key="${preset.key}" data-emoji="${preset.key}" aria-pressed="${isActive ? 'true' : 'false'}" onclick="App.selectSubjectIcon('${mode}', '${preset.key}', this)" title="${preset.name}">${this.getMonoSvg(preset.key)}</button>`;
+        return `<button type="button" class="btn btn-secondary subject-icon-btn emoji-preset-btn ${isActive ? 'active selected' : ''}" style="height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;" data-icon-key="${preset.key}" data-emoji="${preset.key}" aria-pressed="${isActive ? 'true' : 'false'}" aria-label="Chọn biểu tượng ${preset.name}" onclick="App.selectSubjectIcon('${mode}', '${preset.key}', this)" title="${preset.name}">${this.getMonoSvg(preset.key)}</button>`;
       }).join('');
     }
   },
@@ -9308,13 +9556,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const color = document.getElementById('create-subject-color')?.value || '#8b5cf6';
 
     if (!name) {
-      alert('Vui lòng nhập tên môn học.');
+      this.showToast('Vui lòng nhập tên môn học.', 'warning');
       return;
     }
 
     const existing = await db.findSubjectByName(name);
     if (existing) {
-      alert(`Môn học "${name}" đã tồn tại!`);
+      this.showToast(`Môn học "${name}" đã tồn tại!`, 'warning');
       return;
     }
 
@@ -9538,7 +9786,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const color = document.getElementById('manage-subject-color')?.value || '#8b5cf6';
 
     if (!id || !name) {
-      alert('Vui lòng nhập tên môn học.');
+      this.showToast('Vui lòng nhập tên môn học.', 'warning');
       return;
     }
 
@@ -9564,14 +9812,20 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const targetId = document.getElementById('manage-subject-merge-target')?.value;
 
     if (!currentId || !targetId) {
-      alert('Vui lòng chọn môn học đích để gộp.');
+      this.showToast('Vui lòng chọn môn học đích để gộp.', 'warning');
       return;
     }
 
     const currentSubj = await db.getSubject(currentId);
     const targetSubj = await db.getSubject(targetId);
 
-    if (!confirm(`Bạn có chắc chắn muốn gộp môn "${currentSubj.name}" vào môn "${targetSubj.name}"? Toàn bộ bộ thẻ sẽ được chuyển sang "${targetSubj.name}".`)) {
+    const confirmed = await this.openConfirmDialog({
+      title: 'Xác nhận gộp môn học',
+      message: `Bạn có chắc chắn muốn gộp môn "${currentSubj.name}" vào môn "${targetSubj.name}"? Toàn bộ bộ thẻ sẽ được chuyển sang "${targetSubj.name}".`,
+      confirmText: 'Gộp môn',
+      cancelText: 'Hủy'
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -9595,7 +9849,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (!currentId) return;
 
     if (currentId === 'subj_unassigned') {
-      alert('Không thể xóa môn mặc định "Chưa phân loại".');
+      this.showToast('Không thể xóa môn mặc định "Chưa phân loại".', 'warning');
       return;
     }
 
@@ -9606,15 +9860,29 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (decks.length > 0) {
       targetId = document.getElementById('manage-subject-delete-target')?.value;
       if (!targetId) {
-        alert('Môn học này vẫn còn bộ thẻ. Bạn phải chọn một môn để chuyển toàn bộ thẻ sang trước khi xóa!');
+        this.showToast('Môn học này vẫn còn bộ thẻ. Bạn phải chọn một môn để chuyển toàn bộ thẻ sang trước khi xóa!', 'warning');
         return;
       }
       const targetSubj = await db.getSubject(targetId);
-      if (!confirm(`Môn "${currentSubj.name}" đang có ${decks.length} bộ thẻ. Xóa môn này sẽ chuyển toàn bộ thẻ sang "${targetSubj.name}". Bạn có chắc chắn không?`)) {
+      const confirmed = await this.openConfirmDialog({
+        title: 'Xác nhận xóa môn học',
+        message: `Môn "${currentSubj.name}" đang có ${decks.length} bộ thẻ. Xóa môn này sẽ chuyển toàn bộ thẻ sang "${targetSubj.name}". Bạn có chắc chắn không?`,
+        confirmText: 'Xóa môn học',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!confirmed) {
         return;
       }
     } else {
-      if (!confirm(`Bạn có chắc chắn muốn xóa môn "${currentSubj.name}"?`)) {
+      const confirmed = await this.openConfirmDialog({
+        title: 'Xác nhận xóa môn học',
+        message: `Bạn có chắc chắn muốn xóa môn "${currentSubj.name}"?`,
+        confirmText: 'Xóa môn học',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!confirmed) {
         return;
       }
     }
@@ -9780,13 +10048,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   async applyBulkReassignDecks() {
     const targetId = document.getElementById('bulk-reassign-target-subject')?.value;
     if (!targetId) {
-      alert('Vui lòng chọn môn học đích.');
+      this.showToast('Vui lòng chọn môn học đích.', 'warning');
       return;
     }
 
     const checked = Array.from(document.querySelectorAll('.bulk-deck-checkbox:checked')).map(cb => cb.value);
     if (checked.length === 0) {
-      alert('Vui lòng chọn ít nhất 1 bộ thẻ để chuyển môn.');
+      this.showToast('Vui lòng chọn ít nhất 1 bộ thẻ để chuyển môn.', 'warning');
       return;
     }
 
