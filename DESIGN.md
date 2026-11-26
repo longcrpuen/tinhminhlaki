@@ -1,98 +1,261 @@
 ---
 name: TinhMinhLaKey Design System
-description: 100% Offline-First PWA Study App - Google Material 3 Expressive, Frosted Milky Liquid Glass, 4-Layer Glass Physics, Dual Exam Mode, Smooth 3D Card Flip, Universal Monochrome SVG Icons & Comprehensive Architecture Graph (Phase 1h)
-themes:
-  violet-rose:
-    label: "Tím Hồng (Violet Rose - Default)"
-    base: "#0c0916"
-    accent: "#c084fc"
-    accentSecondary: "#f472b6"
-    btnPrimaryBg: "#c084fc"
-    btnPrimaryText: "#0d0b14"
-    wallpaper: "./backgrounds/bg-2.webp"
-  monochrome:
-    label: "Trắng Đen (Monochrome - Pure Noir B&W)"
-    base: "#09090b"
-    accent: "#ffffff"
-    accentSecondary: "#e4e4e7"
-    btnPrimaryBg: "#ffffff"
-    btnPrimaryText: "#09090b"
-    wallpaper: "./backgrounds/bg-noir-mono.webp"
-  white-orange:
-    label: "Trắng Cam Liquid Glass (White Orange Claude UI)"
-    base: "#fff7ed"
-    accent: "#ea580c"
-    accentSecondary: "#c2410c"
-    btnPrimaryBg: "#ea580c"
-    btnPrimaryText: "#ffffff"
-    wallpaper: "./backgrounds/bg-white-orange.webp"
+description: 100% Offline-First PWA Study App (Wave 2q) — 4-Theme Frosted Liquid Glass & ASCII 3D Terminal Matrix Design System
+colors:
+  violet-base: "#0d0a18"
+  violet-surface-card: "rgba(22, 17, 38, 0.62)"
+  violet-surface-elevated: "rgba(32, 25, 54, 0.78)"
+  violet-surface-dropdown: "#18132c"
+  violet-flashcard-solid: "#1a142c"
+  violet-text-primary: "#f5f3ff"
+  violet-text-secondary: "#cdc4e6"
+  violet-text-muted: "#9a8fb8"
+  violet-accent: "#c084fc"
+  violet-accent-light: "#d8b4fe"
+  violet-accent-secondary: "#f472b6"
+  violet-on-accent: "#0d0b14"
+  violet-glass-border: "rgba(216, 180, 254, 0.20)"
+  mono-base: "#050505"
+  mono-surface-card: "rgba(16, 16, 16, 0.56)"
+  mono-surface-elevated: "rgba(24, 24, 24, 0.78)"
+  mono-flashcard-solid: "#141418"
+  mono-text-primary: "#ffffff"
+  mono-text-secondary: "#b3b3b3"
+  mono-text-muted: "#737373"
+  mono-accent: "#ffffff"
+  mono-accent-secondary: "#d4d4d4"
+  mono-on-accent: "#09090b"
+  mono-glass-border: "rgba(255, 255, 255, 0.16)"
+  orange-base: "#f8f4ef"
+  orange-surface-card: "rgba(255, 255, 255, 0.62)"
+  orange-surface-elevated: "rgba(255, 250, 245, 0.82)"
+  orange-flashcard-solid: "#fffcf8"
+  orange-text-primary: "#1c1410"
+  orange-text-secondary: "#524339"
+  orange-text-muted: "#7c6a5e"
+  orange-accent: "#ea580c"
+  orange-accent-strong: "#c2410c"
+  orange-accent-neon: "#ff6b2b"
+  orange-on-accent: "#ffffff"
+  orange-glass-border: "rgba(255, 255, 255, 0.82)"
+  ascii-base: "#000000"
+  ascii-surface-card: "rgba(22, 24, 30, 0.44)"
+  ascii-surface-elevated: "rgba(26, 29, 36, 0.66)"
+  ascii-flashcard-solid: "#111318"
+  ascii-text-primary: "#f8fafc"
+  ascii-text-secondary: "#cbd5e1"
+  ascii-text-muted: "#94a3b8"
+  ascii-accent: "#34d399"
+  ascii-accent-primary: "#10b981"
+  ascii-accent-secondary: "#fbbf24"
+  ascii-on-accent: "#04130d"
+  ascii-glass-border: "rgba(255, 255, 255, 0.16)"
+  status-success: "#10b981"
+  status-success-dark: "#059669"
+  status-danger: "#f43f5e"
+  status-danger-light: "#dc2626"
+  status-warning: "#f59e0b"
+  status-info: "#38bdf8"
 typography:
-  posterDisplay:
+  display:
     fontFamily: "'Montserrat', 'Be Vietnam Pro', 'Arial Black', sans-serif"
-    fontSize: "clamp(2.6rem, 6.2vw, 4.8rem)"
+    fontSize: "clamp(1.85rem, 3.5vw + 1rem, 2.75rem)"
     fontWeight: 900
-    lineHeight: 1.08
+    lineHeight: 1.15
     letterSpacing: "-0.035em"
-    strokeWidth: "1.1px"
-  quoteSerifWhiteOrange:
+  quote-serif:
     fontFamily: "'Newsreader', 'PT Serif', Georgia, serif"
-    fontStyle: "normal"
+    fontSize: "clamp(1.85rem, 3.5vw + 1rem, 2.75rem)"
     fontWeight: 600
-    letterSpacing: "-0.02em"
-  quoteAccentWhiteOrange:
-    fontFamily: "'Playfair Display', 'Instrument Serif', Georgia, serif"
-    fontStyle: "italic"
+    lineHeight: 1.15
+    letterSpacing: "-0.025em"
+  quote-accent:
+    fontFamily: "'Playfair Display', 'Newsreader', 'Instrument Serif', Georgia, serif"
+    fontSize: "clamp(1.85rem, 3.5vw + 1rem, 2.75rem)"
     fontWeight: 400
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
+  headline:
+    fontFamily: "'Plus Jakarta Sans', 'Be Vietnam Pro', 'Inter', system-ui, sans-serif"
+    fontSize: "clamp(1.4rem, 2.2vw + 0.8rem, 2rem)"
+    fontWeight: 800
+    lineHeight: 1.2
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "'Plus Jakarta Sans', 'Be Vietnam Pro', 'Inter', system-ui, sans-serif"
+    fontSize: "clamp(1.15rem, 1.5vw + 0.7rem, 1.5rem)"
+    fontWeight: 700
+    lineHeight: 1.35
     letterSpacing: "-0.02em"
-  quoteAccentClaude:
-    fontFamily: "'Instrument Serif', 'Playfair Display', 'Caveat', Georgia, serif"
-    fontStyle: "italic"
-    fontWeight: 600
-  bodyFont:
-    fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif"
+  body:
+    fontFamily: "'Plus Jakarta Sans', 'Be Vietnam Pro', 'Inter', system-ui, sans-serif"
+    fontSize: "clamp(0.92rem, 0.4vw + 0.8rem, 1rem)"
     fontWeight: 500
+    lineHeight: 1.55
+    letterSpacing: "-0.025em"
+  label:
+    fontFamily: "'Plus Jakarta Sans', 'Be Vietnam Pro', 'Inter', system-ui, sans-serif"
+    fontSize: "clamp(0.72rem, 0.15vw + 0.68rem, 0.78rem)"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "0.04em"
+  mono:
+    fontFamily: "'JetBrains Mono', 'Fira Code', 'Courier New', monospace"
+    fontSize: "0.85rem"
+    fontWeight: 500
+    lineHeight: 1.5
+    letterSpacing: "0em"
+rounded:
+  xs: "6px"
+  sm: "10px"
+  md: "14px"
+  lg: "20px"
+  card-sm: "18px"
+  card: "24px"
+  card-lg: "28px"
+  modal: "32px"
+  full: "9999px"
+spacing:
+  1: "4px"
+  2: "8px"
+  3: "12px"
+  4: "16px"
+  5: "20px"
+  6: "24px"
+  8: "32px"
+  10: "40px"
+  12: "48px"
+components:
+  button-primary:
+    backgroundColor: "{colors.violet-accent}"
+    textColor: "{colors.violet-on-accent}"
+    typography: "{typography.body}"
+    rounded: "{rounded.full}"
+    padding: "10px 22px"
+    height: "44px"
+  button-primary-hover:
+    backgroundColor: "{colors.violet-accent-secondary}"
+    textColor: "{colors.violet-on-accent}"
+    rounded: "{rounded.full}"
+  button-secondary:
+    backgroundColor: "rgba(255, 255, 255, 0.08)"
+    textColor: "{colors.violet-text-primary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.full}"
+    padding: "10px 22px"
+    height: "44px"
+  button-danger:
+    backgroundColor: "rgba(244, 63, 94, 0.18)"
+    textColor: "{colors.status-danger}"
+    rounded: "{rounded.full}"
+    padding: "10px 22px"
+    height: "44px"
+  button-icon:
+    backgroundColor: "{colors.violet-surface-card}"
+    textColor: "{colors.violet-text-secondary}"
+    rounded: "{rounded.full}"
+    width: "44px"
+    height: "44px"
+  card-frosted:
+    backgroundColor: "{colors.violet-surface-card}"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.card}"
+    padding: "24px"
+  card-stat:
+    backgroundColor: "rgba(255, 255, 255, 0.05)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "4px"
+    padding: "16px"
+  input-field:
+    backgroundColor: "rgba(18, 14, 34, 0.88)"
+    textColor: "{colors.violet-text-primary}"
+    typography: "{typography.body}"
+    rounded: "16px"
+    padding: "12px 16px"
+  dropdown-trigger:
+    backgroundColor: "rgba(24, 19, 40, 0.95)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.md}"
+    padding: "10px 14px"
+    height: "44px"
+  dropdown-menu:
+    backgroundColor: "rgba(20, 16, 34, 0.96)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.md}"
+    padding: "6px"
+  modal-box:
+    backgroundColor: "rgba(44, 30, 74, 0.56)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.modal}"
+    padding: "24px"
+  sidebar-nav:
+    backgroundColor: "rgba(18, 14, 32, 0.48)"
+    textColor: "{colors.violet-text-secondary}"
+    width: "280px"
+    padding: "24px 16px"
+  topbar-hud:
+    backgroundColor: "rgba(24, 19, 40, 0.65)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "4px"
+  mobile-bottom-nav:
+    backgroundColor: "rgba(22, 18, 38, 0.78)"
+    textColor: "{colors.violet-text-secondary}"
+    rounded: "{rounded.full}"
+    height: "68px"
+  subject-pill:
+    backgroundColor: "rgba(192, 132, 252, 0.16)"
+    textColor: "#e9d5ff"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "6px 14px"
+  subject-pill-active:
+    backgroundColor: "{colors.violet-accent}"
+    textColor: "{colors.violet-on-accent}"
+    rounded: "{rounded.full}"
+  quiz-option:
+    backgroundColor: "rgba(28, 22, 48, 0.72)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.md}"
+    padding: "14px 18px"
+  flashcard-face:
+    backgroundColor: "{colors.violet-flashcard-solid}"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.card}"
+    padding: "24px 32px"
+  toast-pill:
+    backgroundColor: "rgba(26, 20, 44, 0.82)"
+    textColor: "{colors.violet-text-primary}"
+    rounded: "{rounded.full}"
+    padding: "10px 18px"
 ---
 
-# TinhMinhLaKey Design System (Đợt 1h)
+# Design System: TinhMinhLaKey (Wave 2q)
 
-## 1. Tổng Quan & Triết Lý Thiết Kế (Overview & Philosophy)
-
-**TinhMinhLaKey** là ứng dụng học tập và thi thử cá nhân hóa 100% Offline-First PWA. Bước sang phiên bản **1h**, hệ thống giao diện đạt chuẩn **Frosted Milky Liquid Glass** chuẩn cao cấp lấy cảm hứng từ thiết kế không gian hiện đại và vật lý ánh sáng:
-
-- **Frosted Milky Liquid Glass (Chuẩn 4 Lớp Vật Lý)**:
-  1. *Lớp 1 - Tán xạ mờ sâu (Deep Diffusion Blur)*: `backdrop-filter: blur(40px...44px) saturate(180%)`. Tán nhuyễn các mảng màu nền phía sau như nhung mịn, triệt tiêu hoàn toàn hiện tượng chữ đâm xuyên gây nhiễu thị giác.
-  2. *Lớp 2 - Độ đặc nền (Milky / Smoked Translucent Body)*: Ở Light Mode (`white-orange`) là kính trắng kem mờ đục cao cấp (`rgba(255, 253, 250, 0.84)` đến `rgba(248, 238, 228, 0.74)`), chữ màu nâu đen `#1c1917` đầm chắc. Ở Dark Mode là kính khói hổ phách/obsidian mờ đục.
-  3. *Lớp 3 - Viền khúc xạ ánh sáng (Specular Refractive Rim)*: Viền bán trong suốt kết hợp ánh sáng nội tâm (`inset 0 1.5px 2px`) tạo độ dày thật của kính chất lỏng.
-  4. *Lớp 4 - Bo góc lớn*: `border-radius: 28px` cho modal box và thẻ giao diện chính.
-- **Khắc Phục Tận Gốc Lỗi Backdrop Root Isolation**: Gỡ bỏ hoàn toàn `transform`, `will-change: opacity`, và `animation` trên `.modal-overlay`, giúp `.modal-box` thực sự làm mờ các chi tiết trang web phía sau.
-- **Xóa Bỏ Con Trỏ Ô Vuông & Ánh Tím Dưới Quote**: Loại bỏ hoàn toàn `#hero-glass-matrix`, `.hero-title-accent::after`, và `.hero-card::before`. Trỏ chuột vào Quote ở Mode Trắng Đen và Trắng Cam hoàn toàn sạch sẽ, không còn lòi ánh sáng tím.
-- **Đồng Bộ Ô Thống Kê & Chế Độ Học**: Đã xóa `01 //`..`04 //` khỏi 4 ô thống kê; ở Mode Trắng Cam, ô thống kê lúc nghỉ là kính trắng kem, hover đổi sang màu cam đào hiện đại. Các thẻ chế độ học và bộ thẻ khi hover trở nên trong suốt hơn (`alpha ~0.48`) kèm viền sáng cam tinh tế.
-- **Lật Thẻ Flashcard 3D & Chuyển Câu Mượt 140+ FPS**: `rateFlashcard()` ghi dữ liệu SM-2 ngầm bất đồng bộ không chặn UI thread, áp dụng hiệu ứng trượt thẻ hai pha (`.switching-out` -> `.switching-in-start`) chuyển câu tức thì không khựng giật hay quay ngược lại mặt cũ.
-- **Chế Độ Bài Thi 2 Mode (Dual Exam Mode)**: Lựa chọn linh hoạt giữa (1) `single`: Từng câu một tập trung và (2) `all`: Toàn bộ câu hỏi cuộn dọc như LMS Moodle, đi kèm thanh Question Palette (1..N) nhảy câu mượt mà và nút nộp bài thi.
-- **Đánh Dấu Bookmark & Cờ Flag Nổi Bật**: Biểu tượng SVG bôi đặc 100% (`fill: currentColor !important`) trên nền vàng hổ phách (`#f59e0b`) hoặc đỏ san hô (`#ef4444`).
-- **Đồng Nhất Font Chữ Ô Nhập Liệu**: Xóa hoàn toàn `font-family: var(--font-mono)` khỏi mọi `textarea` và `.form-control`, quy về một font Sans-serif sắc nét, độ tương phản cao, dễ đọc.
-- **Sửa Lỗi Dropdown Chọn Môn Trong Modal**: Loại bỏ việc truyền chuỗi SVG vào thuộc tính `onclick`, chuyển sang gán sự kiện an toàn qua DOM API với `data-target-subj-id` và luôn hỗ trợ mục "Chưa phân loại" (`subj_unassigned`).
-- **Nút "Ôn Cả Môn" Hoạt Động Tuyệt Đối Trên Dữ Liệu Thực**: Cập nhật `db.getCardsBySubject()` truy vấn cả `card.subjectId` và `deck.subjectId`, hỗ trợ đầy đủ `'all'` và `'subj_unassigned'`.
-- **Bản Đồ Kiến Trúc Toàn App**: Tạo lập đầy đủ `docs/ARCHITECTURE_GRAPH.md` định vị rõ ràng 9 nhánh cấu trúc, ma trận liên kết component dùng chung và luồng dữ liệu.
-
----
-
-## 2. Danh Mục Token Trung Tâm (`css/theme.css`)
-
-Mỗi Theme được điều phối thông qua 7 nhóm biến CSS cốt lõi:
-1. **Liquid Glass Slab**: `--glass-slab-bg`, `--glass-slab-border`, `--glass-slab-shadow`, `--glass-slab-blur`.
-2. **Frosted Card**: `--card-frosted-bg`, `--card-frosted-border`, `--card-frosted-shadow`, `--card-frosted-blur`.
-3. **Stat Box Hover**: `--stat-box-hover-bg`, `--stat-box-hover-border`, `--stat-box-hover-shadow`, `--stat-box-hover-color`.
-4. **Spotlight & Tương Tác**: `--spotlight-color-1`, `--spotlight-color-2`, `--accent`, `--accent-soft`.
-5. **Dropdown**: `--dropdown-bg`, `--dropdown-menu-bg`, `--dropdown-border`, `--dropdown-item-hover-bg`, `--dropdown-item-active-bg`.
-6. **Subject Badges**: `--subject-pill-bg`, `--subject-pill-text`, `--subject-pill-border`.
-7. **Input & Form Controls**: `--input-bg`, `--input-border`, `--input-text`, `--input-placeholder`.
-
----
-
-## 3. Quy Chuẩn Kỹ Thuật Nghiệm Thu (Quality Floor)
-
-- **Backdrop-Filter Performance**: `.flashcard-face` áp dụng `backdrop-filter: none;` để bảo toàn tốc độ khung hình >1000 FPS trên Chrome và 140+ FPS trên màn hình tần số quét cao.
-- **Layout Stability**: 0px Layout Shift khi chuyển câu hỏi, mở dropdown hoặc lật thẻ.
-- **Bảo toàn dữ liệu**: Database `MindSparksQuizDB` và sao lưu JSON toàn vẹn 100%.
-- **Tương thích toàn diện**: Vượt qua 100% bài test tự động (`npm test`: 283/283 passed, specialized tests 37, 38, 39, 40, 41 passed) và build production (`npm run build`: 100% success).
+<!-- impeccable:design-map -->
+Name: TinhMinhLaKey Design System
+Colors: primary: violet-accent #c084fc; secondary: violet-accent-secondary #f472b6; neutral: mono-accent #ffffff; primary: orange-accent #ea580c; primary: ascii-accent #34d399 (+1 more in the sidecar)
+Fonts: Montserrat (display); Newsreader (quote-serif); Playfair Display (quote-accent); Plus Jakarta Sans (headline, title, body, label); JetBrains Mono (mono)
+Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 20px, 6 24px, 8 32px, 10 40px, 12 48px
+Radius: xs 6px, sm 10px, md 14px, lg 20px, card-sm 18px, card 24px, card-lg 28px, modal 32px, full 9999px
+North Star: "The Refracted Study Sanctuary"
+Rules:
+- The Zero-Purple Leakage Rule. `monochrome`, `white-orange`, and `ascii` themes must never inherit purple glows, purple borders, or purple tints from default `:root` rules; every component token must be overridden per theme.
+- The Solid Flashcard Rule. Interactive 3D flashcard faces always use opaque `--flashcard-solid-bg` with `backdrop-filter: none` so text legibility and 3D flip frame rates remain locked regardless of background image or ASCII canvas movement.
+- The Mobile Anti-Zoom Rule. On mobile viewports (`<= 840px` or landscape `<= 960x600`), all text/number inputs and textareas lock to `font-size: 16px` to prevent iOS Safari automatic viewport zoom.
+- The Compositor-First Motion Rule. Interactive micro-transitions target `transform` and `opacity`; `backdrop-filter` is strictly forbidden on 3D-flipped `.flashcard-face` elements and paused during background tab hide (`body.tab-hidden`).
+Elevation:
+- Card Rest (--lg-card-rest-shadow): Subtle top-left specular inset + ambient drop shadow (0 14px 34px -8px rgba(0,0,0,0.55..0.75)).
+- (+3 more)
+Don't:
+- Don't leak purple accents or shadows into `monochrome`, `white-orange`, or `ascii` themes.
+- Don't apply `font-family: var(--font-mono)` to general form inputs or quiz textareas.
+- Don't use `justify-content: center` on horizontally scrollable filter strips (causes left-edge item clipping on mobile).
+- Don't modify `quotes.js` or break IndexedDB `MindSparksQuizDB` schema compatibility.
+- Don't animate `box-shadow`, `filter`, or `backdrop-filter` continuously on scroll-heavy card grids.
+Map: css/theme.css
+Map: css/style.css
+Map: lib/katex/katex.min.css
+Map: quotes.js
+Full: .impeccable/design-full.md (read a section when you need its detail)
