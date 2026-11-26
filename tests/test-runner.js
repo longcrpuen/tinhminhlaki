@@ -4177,6 +4177,255 @@ console.log('\n--- Test Suite 48: Wave 2q Full Mobile Audit (Portrait & Landscap
   );
 }
 
+console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
+{
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+
+  // 1. [P0-1] Flashcard keyboard shortcuts guarded by !isInput && !hasOpenModal
+  const keydownSection = appJs.slice(appJs.indexOf('hasOpenModal'), appJs.indexOf('rateFlashcard(4)') + 60);
+  assert(
+    keydownSection.includes('!isInput && !hasOpenModal') &&
+    keydownSection.includes("e.code === 'Space'") &&
+    keydownSection.includes('this.flipFlashcard()') &&
+    keydownSection.includes('this.rateFlashcard(1)'),
+    '[P0-1] Flashcard Space and 1-4 shortcuts are guarded by !isInput && !hasOpenModal'
+  );
+
+  // 2. [P0-4] All 11 modals + shared confirm dialog have dialog ARIA + focus trap + focus restoration
+  const expectedModals = [
+    ['modal-exam-setup', 'modal-exam-setup-title'],
+    ['modal-topic-picker', 'modal-topic-picker-title'],
+    ['modal-sprint-setup', 'modal-sprint-setup-title'],
+    ['modal-session-complete', 'modal-session-complete-title'],
+    ['modal-edit-card', 'modal-edit-card-title'],
+    ['modal-create-subject', 'modal-create-subject-title'],
+    ['modal-manage-subject', 'manage-subject-modal-title'],
+    ['modal-bulk-reassign-decks', 'modal-bulk-reassign-title'],
+    ['modal-confirm-delete-deck', 'modal-confirm-delete-deck-title'],
+    ['modal-suggest-merge-subjects', 'modal-suggest-merge-subjects-title'],
+    ['modal-lightbox', 'modal-lightbox-title'],
+    ['modal-confirm-dialog', 'confirm-dialog-title']
+  ];
+  const allDialogsValid = expectedModals.every(([modalId, titleId]) => {
+    const tagRe = new RegExp(`<div\\s+id="${modalId}"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="${titleId}"`, 'i');
+    return tagRe.test(indexHtml) && indexHtml.includes(`id="${titleId}"`);
+  });
+  assert(allDialogsValid, '[P0-4] All 11 existing modals and #modal-confirm-dialog declare role="dialog", aria-modal="true", and valid aria-labelledby');
+
+  assert(
+    appJs.includes('_handleModalFocusTrap(') &&
+    appJs.includes('_getModalFocusableElements(') &&
+    appJs.includes('_modalFocusStack') &&
+    appJs.includes("e.key !== 'Tab'"),
+    '[P0-4] js/app.js implements modal focus trap (Tab/Shift+Tab) and trigger focus restoration stack'
+  );
+
+  // Behavioral test for _showModal / _handleModalFocusTrap / _closeModal
+  {
+    const vm = require('vm');
+    const match = appJs.match(/const App = \{[\s\S]*?\r?\n\};\r?\n/);
+    assert(Boolean(match), '[P0-4] App object extractable for modal focus trap behavioral verification');
+    if (match) {
+      const makeBtn = (id) => {
+        const b = { id, tagName: 'BUTTON', disabled: false, style: {}, focused: false, focus() { this.focused = true; doc.activeElement = this; }, closest() { return null; } };
+        return b;
+      };
+      const triggerBtn = makeBtn('trigger-btn');
+      const modalBtn1 = makeBtn('m-btn-1');
+      const modalBtn2 = makeBtn('m-btn-2');
+      const modalBox = { focus() { doc.activeElement = this; } };
+      const modalEl = {
+        id: 'modal-test',
+        style: { removeProperty() {} },
+        attrs: {},
+        classList: {
+          set: new Set(),
+          add(...cls) { cls.forEach(c => this.set.add(c)); },
+          remove(...cls) { cls.forEach(c => this.set.delete(c)); },
+          contains(c) { return this.set.has(c); }
+        },
+        getAttribute(k) { return this.attrs[k] || null; },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        contains(node) { return node === modalBtn1 || node === modalBtn2 || node === modalBox; },
+        querySelector(sel) { return sel.includes('modal-box') ? modalBox : null; },
+        querySelectorAll() { return [modalBtn1, modalBtn2]; }
+      };
+      const doc = {
+        activeElement: triggerBtn,
+        body: { classList: { add() {}, remove() {} } },
+        listeners: {},
+        getElementById(id) { return id === 'modal-test' ? modalEl : null; },
+        querySelector() { return null; },
+        querySelectorAll() { return modalEl.classList.contains('show') ? [modalEl] : []; },
+        addEventListener(ev, fn) { this.listeners[ev] = fn; }
+      };
+      const sandbox = {
+        document: doc,
+        window: { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
+        localStorage: { getItem: () => null, setItem() {} },
+        console,
+        setTimeout,
+        clearTimeout,
+        requestAnimationFrame: (cb) => cb()
+      };
+      vm.runInNewContext(match[0].replace(/^const App =/, 'this.App ='), sandbox);
+      const TestApp = sandbox.App;
+      TestApp._showModal(modalEl);
+      assert(doc.activeElement === modalBtn1, '[P0-4] _showModal automatically moves focus to first focusable control inside modal');
+
+      // Tab from last element wraps to first
+      doc.activeElement = modalBtn2;
+      let prevented = false;
+      TestApp._handleModalFocusTrap({ key: 'Tab', shiftKey: false, preventDefault() { prevented = true; } });
+      assert(prevented && doc.activeElement === modalBtn1, '[P0-4] Tab on last modal element wraps focus back to first');
+
+      // Shift+Tab from first element wraps to last
+      prevented = false;
+      TestApp._handleModalFocusTrap({ key: 'Tab', shiftKey: true, preventDefault() { prevented = true; } });
+      assert(prevented && doc.activeElement === modalBtn2, '[P0-4] Shift+Tab on first modal element wraps focus to last');
+
+      // _closeModal restores focus to trigger button
+      TestApp._closeModal(modalEl);
+      assert(doc.activeElement === triggerBtn, '[P0-4] _closeModal restores focus back to the trigger button');
+    }
+  }
+
+  // 3. [P1-5] All icon-only buttons have aria-label and :focus-visible rule exists
+  const btnMatches = [...indexHtml.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/gi)];
+  const missingAriaBtns = btnMatches.filter((m) => {
+    const b = m[0];
+    if (/aria-label\s*=/.test(b)) return false;
+    const inner = b.replace(/^<button[^>]*>/i, '').replace(/<\/button>$/i, '').replace(/<svg[\s\S]*?<\/svg>/gi, '').replace(/<[^>]+>/g, '').trim();
+    return inner === '' || /^[^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF]+$/.test(inner);
+  });
+  assert(missingAriaBtns.length === 0, `[P1-5] Zero icon-only buttons in index.html lack aria-label (found ${missingAriaBtns.length})`);
+  assert(
+    appJs.includes('subject-collapse-btn') &&
+    appJs.includes("aria-label=\"${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}\"") &&
+    appJs.includes("aria-label=\"${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}\"") &&
+    appJs.includes("aria-label=\"${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}\"") &&
+    appJs.includes('aria-label="Sửa nhanh nội dung câu hỏi"') &&
+    appJs.includes('aria-label="Chọn biểu tượng ${preset.name}"'),
+    '[P1-5] Dynamically rendered icon buttons in js/app.js include descriptive aria-label'
+  );
+  assert(
+    styleCss.includes(':focus-visible') &&
+    styleCss.includes('outline: 2px solid var(--accent) !important;'),
+    '[P1-5] css/style.css defines visible keyboard :focus-visible ring'
+  );
+
+  // 4. [P1-9] Toast live region, semantic classes & error icon
+  const showToastBlock = appJs.slice(appJs.indexOf("showToast(message, type = 'info')"), appJs.indexOf('async renderSubjectPerformanceTable('));
+  assert(
+    showToastBlock.includes("container.setAttribute('role', 'status')") &&
+    showToastBlock.includes("container.setAttribute('aria-live', 'polite')") &&
+    showToastBlock.includes('toast-${normalizedType}') &&
+    showToastBlock.includes("this.getMonoSvg('alert-circle', 'mono-icon')") &&
+    !showToastBlock.includes("this.getMonoSvg('trash'"),
+    '[P1-9] showToast configures role="status", aria-live="polite", semantic toast-* class, and alert-circle error icon'
+  );
+  assert(
+    styleCss.includes('.toast.toast-success') &&
+    styleCss.includes('.toast.toast-warning') &&
+    styleCss.includes('.toast.toast-error'),
+    '[P1-9] css/style.css defines .toast-success, .toast-warning, and .toast-error semantic styling'
+  );
+
+  // 5. [P1-7] Zero native alert/confirm/prompt calls in js/app.js + openConfirmDialog helper
+  const nonCommentLines = appJs.split(/\r?\n/).filter(l => !/^\s*\/\//.test(l));
+  const nativeDialogs = nonCommentLines.filter(l =>
+    (/(^|[^\w$.])(alert|confirm)\s*\(/.test(l) || /\bwindow\.prompt\s*\(/.test(l))
+  );
+  assert(nativeDialogs.length === 0, `[P1-7] Zero native alert()/confirm()/window.prompt() calls remain in js/app.js (found ${nativeDialogs.length})`);
+  assert(appJs.includes('openConfirmDialog(') && appJs.includes('this.openConfirmDialog({'), '[P1-7] App.openConfirmDialog shared Liquid Glass helper implemented and wired');
+
+  // 6. [P0-2] ASCII theme WCAG AA contrast & smoked glass opacity
+  const asciiThemeBlock = themeCss.slice(themeCss.indexOf('[data-theme="ascii"]'));
+  assert(
+    asciiThemeBlock.includes('--btn-primary-text: #04130d;') &&
+    asciiThemeBlock.includes('--dropdown-item-active-text: #04130d;') &&
+    asciiThemeBlock.includes('--subject-pill-active-text: #04130d;') &&
+    asciiThemeBlock.includes('color: #04130d !important;'),
+    '[P0-2] ASCII theme uses dark #04130d text on emerald #10b981 / #34d399 surfaces'
+  );
+  assert(
+    asciiThemeBlock.includes('--surface-card: rgba(16, 19, 25, 0.72);') &&
+    asciiThemeBlock.includes('--lg-card-hover-bg: rgba(24, 28, 36, 0.58);') &&
+    styleCss.includes('html[data-theme="ascii"] .hero-heading-scrim'),
+    '[P0-2] ASCII theme raises glass surface opacity (0.68-0.78 rest, >=0.56 hover) and adds dark hero heading scrim'
+  );
+
+  // 7. [P0-3] White-orange WCAG AA contrast
+  const woStart = themeCss.indexOf('[data-theme="white-orange"]');
+  const woEnd = themeCss.indexOf('/* ==========================================================================\n   PHASE 1F');
+  const woBlock = themeCss.slice(woStart, woEnd);
+  assert(
+    woBlock.includes('--text-accent: #c2410c;') &&
+    woBlock.includes('--btn-primary-bg: #c2410c;') &&
+    woBlock.includes('--btn-primary-hover: #9a3412;') &&
+    themeCss.includes('/* Wave 2r [P0-3]') &&
+    themeCss.includes('color: #047857 !important;'),
+    '[P0-3] White-orange theme enforces burnt orange #c2410c (hover #9a3412) and #047857 flashcard answer text'
+  );
+
+  // 8. [P1-1 & P1-2] Monochrome & secondary accents contrast
+  const monoStart = themeCss.indexOf('[data-theme="monochrome"]');
+  const monoEnd = themeCss.indexOf('THEME 3: WHITE-ORANGE');
+  const monoBlock = themeCss.slice(monoStart, monoEnd);
+  assert(
+    monoBlock.includes('--text-muted: #a1a1aa;') &&
+    monoBlock.includes('--success-text: #6ee7b7;') &&
+    !monoBlock.includes('--success-text: #047857;'),
+    '[P1-1] Monochrome updates --text-muted to #a1a1aa and --success-text to #6ee7b7'
+  );
+  assert(
+    styleCss.includes('.ascii-popover-header') && styleCss.includes('color: #94a3b8 !important;') &&
+    styleCss.includes('.sm2-stage-review .sm2-stage-num { color: #818cf8; }') &&
+    styleCss.includes('background: #be123c;'),
+    '[P1-2] .ascii-popover-header, .sm2-stage-review, and .btn-danger:hover achieve WCAG AA contrast'
+  );
+
+  // 9. [P0-5] Zero duplicate @import in css/style.css
+  assert(!/@import\b/i.test(styleCss), '[P0-5] css/style.css contains zero duplicate @import statements');
+  const linkOrderIdx = [
+    indexHtml.indexOf('./css/theme.css'),
+    indexHtml.indexOf('./css/fonts.css'),
+    indexHtml.indexOf('./lib/katex/katex.min.css'),
+    indexHtml.indexOf('./css/style.css')
+  ];
+  assert(linkOrderIdx.every((v, i, arr) => v !== -1 && (i === 0 || v > arr[i - 1])), '[P0-5] index.html preserves stylesheet <link> load order');
+
+  // 10. [P1-6 & P1-8] Compositor transitions, resting will-change cleanup & single reduced-motion block
+  const hasBackdropTransition = /transition\s*:[^;]*backdrop-filter/i.test(styleCss) || /transition\s*:[^;]*backdrop-filter/i.test(themeCss);
+  const hasAllTransition = /transition\s*:\s*all\b/i.test(styleCss) || /transition\s*:\s*all\b/i.test(themeCss);
+  const hasBoxShadowTransition = /transition\s*:[^;]*box-shadow/i.test(styleCss) || /transition\s*:[^;]*box-shadow/i.test(themeCss);
+  assert(!hasBackdropTransition && !hasAllTransition && !hasBoxShadowTransition, '[P1-6] Zero transition: backdrop-filter, transition: all, or transition: box-shadow remain in CSS');
+  assert(
+    themeCss.includes('.scroll-reveal-item.is-revealed') &&
+    themeCss.includes('will-change: auto;') &&
+    styleCss.includes('backdrop-filter: blur('),
+    '[P1-6] Resting will-change cleared after reveal while preserving Liquid Glass backdrop-filter aesthetics'
+  );
+  const reducedMotionBlocks = styleCss.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) || [];
+  assert(
+    reducedMotionBlocks.length === 1 &&
+    styleCss.includes('*:not(#per-q-timer-bar):not(.per-q-timer-fill)'),
+    '[P1-8] css/style.css consolidates prefers-reduced-motion into 1 block exempting #per-q-timer-bar'
+  );
+
+  // 11. [P2-3 & P2-7] Empty img src removed & anti-FOUC theme boot
+  assert(!/<img\b[^>]*\bsrc=["']\s*["']/i.test(indexHtml), '[P2-3] Zero empty src="" attributes remain on <img> tags in index.html');
+  assert(appJs.includes("removeAttribute('src')"), '[P2-3] js/app.js removes src attribute instead of assigning empty string');
+  assert(
+    indexHtml.includes('<html lang="vi" data-theme="violet-rose">') &&
+    indexHtml.includes("localStorage.getItem('mindsparks_theme')"),
+    '[P2-7] index.html boots with data-theme="violet-rose" and synchronous anti-FOUC inline script'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);
