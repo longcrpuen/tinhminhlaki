@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="dark">
+<html lang="vi" data-theme="violet-rose">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -8,6 +8,20 @@
   <meta name="description" content="Ứng dụng Quiz & Lặp lại ngắt quãng (Spaced Repetition) cá nhân hoá, 100% Offline-First PWA, không phụ thuộc API ngoài.">
   <meta name="theme-color" content="#a78bfa">
   <meta name="color-scheme" content="dark">
+  <script>
+    (function() {
+      try {
+        var saved = localStorage.getItem('mindsparks_theme');
+        var valid = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
+        var theme = valid.indexOf(saved) !== -1 ? saved : 'violet-rose';
+        var modeMap = { 'violet-rose': 'purple-pink', 'monochrome': 'bw-dark', 'white-orange': 'white-orange', 'ascii': 'ascii' };
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.setAttribute('data-color-mode', modeMap[theme] || theme);
+        var csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute('content', theme === 'white-orange' ? 'light' : 'dark');
+      } catch (e) {}
+    })();
+  </script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -221,7 +235,7 @@
                   <span class="hero-title-sub">BẠN CŨNG THẾ</span>
                 </h2>
                 <div class="hero-lofi-bar" id="hero-lofi-bar">
-                  <button type="button" class="lofi-ctrl-btn" id="btn-lofi-toggle" onclick="LofiPlayer.togglePlay()" title="Phát / Tạm dừng nhạc nền học tập">
+                  <button type="button" class="lofi-ctrl-btn" id="btn-lofi-toggle" onclick="LofiPlayer.togglePlay()" title="Phát / Tạm dừng nhạc nền học tập" aria-label="Phát hoặc tạm dừng nhạc nền Lofi">
                     <svg id="lofi-play-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                   </button>
                   <div class="lofi-eq-bars" id="lofi-eq-bars" aria-hidden="true">
@@ -230,10 +244,10 @@
                   <span class="lofi-status-text">
                     Đang phát: <strong id="lofi-current-track-name">Midnight Rain in Hanoi (Lofi Chill)</strong>
                   </span>
-                  <button type="button" class="lofi-ctrl-btn" onclick="LofiPlayer.nextTrack()" title="Đổi bài nhạc khác">
+                  <button type="button" class="lofi-ctrl-btn" onclick="LofiPlayer.nextTrack()" title="Đổi bài nhạc khác" aria-label="Đổi bài nhạc khác">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
                   </button>
-                  <button type="button" class="lofi-ctrl-btn" onclick="LofiPlayer.triggerUpload()" title="Tải nhạc .mp3 / .m4a của bạn lên">
+                  <button type="button" class="lofi-ctrl-btn" onclick="LofiPlayer.triggerUpload()" title="Tải nhạc .mp3 / .m4a của bạn lên" aria-label="Tải nhạc cá nhân lên">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                   </button>
                   <input type="file" id="lofi-file-upload" accept=".mp3,.m4a,.wav,.ogg,audio/mp3,audio/mpeg,audio/mp4,audio/x-m4a" multiple style="display: none;" onchange="LofiPlayer.handleFilesUpload(event)">
@@ -759,10 +773,10 @@
                 <!-- Secondary Action Toolbar (Star, Flag, Edit, Focus aligned to the right) -->
                 <div class="card-actions-toolbar">
                   <div class="card-utility-actions-group" style="margin-left: auto;">
-                    <button id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" onclick="App.toggleCurrentCardBookmark()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
-                    <button id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" onclick="App.toggleCurrentCardFlag()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
-                    <button id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" onclick="App.openEditCurrentCardModal()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
-                    <button id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" onclick="App.toggleFocusMode()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
+                    <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" onclick="App.toggleCurrentCardBookmark()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+                    <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" onclick="App.toggleCurrentCardFlag()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                    <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" onclick="App.openEditCurrentCardModal()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+                    <button type="button" id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" aria-label="Bật hoặc tắt chế độ tập trung" onclick="App.toggleFocusMode()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
                   </div>
                 </div>
                 <h3 id="quiz-card-question" class="quiz-question-text">Câu hỏi đang tải...</h3>
@@ -830,9 +844,9 @@
                   </button>
                 </div>
                 <div class="card-utility-actions-group">
-                  <button id="btn-flashcard-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" onclick="event.stopPropagation(); App.toggleCurrentCardBookmark()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
-                  <button id="btn-flashcard-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" onclick="event.stopPropagation(); App.toggleCurrentCardFlag()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
-                  <button id="btn-flashcard-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" onclick="event.stopPropagation(); App.openEditCurrentCardModal()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+                  <button type="button" id="btn-flashcard-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" onclick="event.stopPropagation(); App.toggleCurrentCardBookmark()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+                  <button type="button" id="btn-flashcard-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" onclick="event.stopPropagation(); App.toggleCurrentCardFlag()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                  <button type="button" id="btn-flashcard-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" onclick="event.stopPropagation(); App.openEditCurrentCardModal()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
                 </div>
               </div>
 
@@ -1803,11 +1817,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </nav>
 
   <!-- MODAL: Exam Setup -->
-  <div id="modal-exam-setup" class="modal-overlay">
-    <div class="modal-box">
+  <div id="modal-exam-setup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-exam-setup-title">
+    <div class="modal-box" tabindex="-1">
       <div class="modal-header">
-        <h3 class="modal-title">Cấu Hình Bài Thi Thử</h3>
-        <button class="icon-btn modal-close" style="width: 32px; height: 32px;">✕</button>
+        <h3 id="modal-exam-setup-title" class="modal-title">Cấu Hình Bài Thi Thử</h3>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ cấu hình bài thi">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -1908,11 +1922,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Topic & Subject Picker for Mode 5 -->
-  <div id="modal-topic-picker" class="modal-overlay">
-    <div class="modal-box" style="max-width: 580px;">
+  <div id="modal-topic-picker" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-topic-picker-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 580px;">
       <div class="modal-header">
-        <h3 class="modal-title">5. Ôn Theo Môn Học & Chương</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;">✕</button>
+        <h3 id="modal-topic-picker-title" class="modal-title">5. Ôn Theo Môn Học & Chương</h3>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ chọn môn học và chương">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom: 16px;">
@@ -1942,11 +1956,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Sprint Cram Setup for Mode 7 -->
-  <div id="modal-sprint-setup" class="modal-overlay">
-    <div class="modal-box" style="max-width: 500px;">
+  <div id="modal-sprint-setup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-sprint-setup-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 500px;">
       <div class="modal-header">
-        <h3 class="modal-title">Cấu Hình Ôn Nước Rút (Mode 7)</h3>
-        <button class="icon-btn modal-close" style="width: 32px; height: 32px;">✕</button>
+        <h3 id="modal-sprint-setup-title" class="modal-title">Cấu Hình Ôn Nước Rút (Mode 7)</h3>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ cấu hình ôn nước rút">✕</button>
       </div>
       <div class="modal-body">
         <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5;">
@@ -1992,9 +2006,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     </div>
   </div>
 
-  <div id="modal-session-complete" class="modal-overlay">
-    <div class="modal-box" style="max-width: 400px;">
+  <div id="modal-session-complete" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-session-complete-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 400px;">
       <div class="modal-body summary-card">
+        <h3 id="modal-session-complete-title" class="sr-only">Kết quả hoàn thành phiên ôn tập</h3>
 
         <!-- Horizontal Segmented Pixel Battery — Retro 8-bit / 10 Blocks -->
         <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; margin-bottom: 20px;">
@@ -2045,11 +2060,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
 
   <!-- MODAL: Quick Edit Card (Section 5) -->
-  <div id="modal-edit-card" class="modal-overlay">
-    <div class="modal-box" style="max-width: 650px;">
+  <div id="modal-edit-card" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-card-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 650px;">
       <div class="modal-header">
-        <h3 class="modal-title">Sửa Nhanh Nội Dung Câu Hỏi</h3>
-        <button class="icon-btn modal-close" style="width: 32px; height: 32px;">✕</button>
+        <h3 id="modal-edit-card-title" class="modal-title">Sửa Nhanh Nội Dung Câu Hỏi</h3>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ sửa câu hỏi">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="edit-card-id">
@@ -2131,7 +2146,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <div id="edit-card-img-zone-question" class="card-image-upload-zone" tabindex="0">
             <input type="file" id="edit-card-img-file-question" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'question')">
             <div id="edit-card-img-preview-question" class="card-image-preview-slot" style="display: none;">
-              <img src="" alt="Ảnh câu hỏi" class="card-image-preview-thumb" onclick="App.openImageLightbox(this.src)" title="Bấm để phóng to">
+              <img alt="Ảnh câu hỏi" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
               <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('question', null)">✕ Xóa ảnh</button>
             </div>
             <div id="edit-card-img-prompt-question" class="card-image-prompt-slot">
@@ -2152,7 +2167,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-a" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-a" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'a')">
                 <div id="edit-card-img-preview-a" class="card-image-preview-slot" style="display: none;">
-                  <img src="" alt="Ảnh đáp án A" class="card-image-preview-thumb" onclick="App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án A" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('a', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-a" class="card-image-prompt-slot">
@@ -2170,7 +2185,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-b" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-b" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'b')">
                 <div id="edit-card-img-preview-b" class="card-image-preview-slot" style="display: none;">
-                  <img src="" alt="Ảnh đáp án B" class="card-image-preview-thumb" onclick="App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án B" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('b', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-b" class="card-image-prompt-slot">
@@ -2188,7 +2203,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-c" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-c" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'c')">
                 <div id="edit-card-img-preview-c" class="card-image-preview-slot" style="display: none;">
-                  <img src="" alt="Ảnh đáp án C" class="card-image-preview-thumb" onclick="App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án C" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('c', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-c" class="card-image-prompt-slot">
@@ -2206,7 +2221,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-d" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-d" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'd')">
                 <div id="edit-card-img-preview-d" class="card-image-preview-slot" style="display: none;">
-                  <img src="" alt="Ảnh đáp án D" class="card-image-preview-thumb" onclick="App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án D" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('d', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-d" class="card-image-prompt-slot">
@@ -2276,11 +2291,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Create New Subject -->
-  <div id="modal-create-subject" class="modal-overlay">
-    <div class="modal-box" style="max-width: 520px;">
+  <div id="modal-create-subject" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-create-subject-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 520px;">
       <div class="modal-header">
-        <h3 class="modal-title">Tạo Môn Học Mới</h3>
-        <button class="icon-btn modal-close" style="width: 32px; height: 32px;">✕</button>
+        <h3 id="modal-create-subject-title" class="modal-title">Tạo Môn Học Mới</h3>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ tạo môn học">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom: 16px;">
@@ -2303,11 +2318,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Manage Subject (Edit, Merge, Delete) -->
-  <div id="modal-manage-subject" class="modal-overlay">
-    <div class="modal-box" style="max-width: 540px;">
+  <div id="modal-manage-subject" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="manage-subject-modal-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 540px;">
       <div class="modal-header">
         <h3 class="modal-title" id="manage-subject-modal-title">Quản Lý Môn Học</h3>
-        <button class="icon-btn modal-close" style="width: 32px; height: 32px;">✕</button>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ quản lý môn học">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="manage-subject-id">
@@ -2375,11 +2390,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Bulk Reassign Decks to Subject -->
-  <div id="modal-bulk-reassign-decks" class="modal-overlay">
-    <div class="modal-box" style="max-width: 580px;">
+  <div id="modal-bulk-reassign-decks" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-bulk-reassign-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 580px;">
       <div class="modal-header">
-        <h3 class="modal-title">Gán Lại Môn Học Hàng Loạt</h3>
-        <button class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng">✕</button>
+        <h3 id="modal-bulk-reassign-title" class="modal-title">Gán Lại Môn Học Hàng Loạt</h3>
+        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom: 16px;">
@@ -2419,10 +2434,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Xác nhận xóa bộ thẻ (Liquid Glass) -->
-  <div id="modal-confirm-delete-deck" class="modal-overlay">
-    <div class="modal-box" style="max-width: 440px; padding: 24px;">
+  <div id="modal-confirm-delete-deck" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-delete-deck-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 440px; padding: 24px;">
       <div class="modal-header" style="margin-bottom: 12px;">
-        <h3 class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
+        <h3 id="modal-confirm-delete-deck-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body" style="padding: 8px 0 20px 0;">
@@ -2436,10 +2451,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Gợi ý gộp môn học trùng tên khi khôi phục backup (Liquid Glass) -->
-  <div id="modal-suggest-merge-subjects" class="modal-overlay">
-    <div class="modal-box" style="max-width: 480px; padding: 24px;">
+  <div id="modal-suggest-merge-subjects" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-suggest-merge-subjects-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 480px; padding: 24px;">
       <div class="modal-header" style="margin-bottom: 12px;">
-        <h3 class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Gợi ý gộp môn học trùng tên</h3>
+        <h3 id="modal-suggest-merge-subjects-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Gợi ý gộp môn học trùng tên</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body" style="padding: 8px 0 20px 0;">
@@ -2452,11 +2467,30 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     </div>
   </div>
 
+  <!-- MODAL: Shared Liquid Glass Confirmation Dialog (Wave 2r P1-7) -->
+  <div id="modal-confirm-dialog" class="modal-overlay modal-confirm-stack" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+    <div class="modal-box confirm-dialog-box" tabindex="-1" style="max-width: 460px; padding: 24px;">
+      <div class="modal-header" style="margin-bottom: 12px;">
+        <h3 id="confirm-dialog-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận thao tác</h3>
+        <button type="button" id="btn-confirm-dialog-close" class="icon-btn" aria-label="Đóng hộp thoại xác nhận">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 8px 0 20px 0;">
+        <p id="confirm-dialog-message" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+        <textarea id="confirm-dialog-copy-area" class="form-control" rows="6" readonly style="display: none; margin-top: 12px; font-family: var(--font-mono); font-size: 0.82rem;"></textarea>
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button type="button" id="btn-confirm-dialog-cancel" class="btn btn-secondary">Hủy</button>
+        <button type="button" id="btn-confirm-dialog-ok" class="btn btn-primary">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: Lightbox phóng to ảnh (Prompt 2c) -->
-  <div id="modal-lightbox" class="modal-overlay modal-lightbox" onclick="App.closeImageLightbox(event)">
-    <div class="lightbox-content" onclick="event.stopPropagation()">
-      <button type="button" class="icon-btn lightbox-close" onclick="App.closeImageLightbox()" title="Đóng (Esc)">✕</button>
-      <img id="lightbox-image" src="" alt="Ảnh phóng to" class="lightbox-img">
+  <div id="modal-lightbox" class="modal-overlay modal-lightbox" role="dialog" aria-modal="true" aria-labelledby="modal-lightbox-title" onclick="App.closeImageLightbox(event)">
+    <div class="lightbox-content" tabindex="-1" onclick="event.stopPropagation()">
+      <span id="modal-lightbox-title" class="sr-only">Xem ảnh phóng to</span>
+      <button type="button" class="icon-btn lightbox-close" onclick="App.closeImageLightbox()" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
+      <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img">
     </div>
   </div>
 
@@ -2467,7 +2501,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       <button class="btn btn-primary shrink-0 whitespace-nowrap" style="padding: 8px 18px; font-size: 0.84rem; white-space: nowrap; flex-shrink: 0; border-radius: 9999px;" onclick="App.resumeSavedSession()">
         Tiếp tục học
       </button>
-      <button class="icon-btn" style="width: 28px; height: 28px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" onclick="App.dismissSavedSession()">✕</button>
+      <button type="button" class="icon-btn" style="width: 28px; height: 28px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" aria-label="Bỏ qua thông báo khôi phục phiên học" onclick="App.dismissSavedSession()">✕</button>
     </div>
   </div>
 
