@@ -377,9 +377,87 @@ const App = {
       arrowLeft: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>`,
       arrowRight: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>`,
       ban: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>`,
-      inbox: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>`
+      inbox: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>`,
+      image: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>`,
+      'chevron-right': `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>`,
+      'chevron-down': `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`,
+      'chevron-up': `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>`,
+      refresh: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>`,
+      tree: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"></polygon><line x1="12" y1="17" x2="12" y2="22"></line></svg>`,
+      gargantua: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" fill="currentColor"></circle><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"></ellipse></svg>`,
+      blackhole: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4" fill="currentColor"></circle><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"></ellipse></svg>`,
+      cat: `<svg class="${customClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"></path><circle cx="9.5" cy="12" r=".75" fill="currentColor"></circle><circle cx="14.5" cy="12" r=".75" fill="currentColor"></circle></svg>`
     };
     return svgs[k] || svgs.book;
+  },
+
+  renderEmptyState({ icon = 'inbox', title = '', desc = '', actions = [], compact = false, extraClass = '' } = {}) {
+    const classes = ['empty-state'];
+    if (compact) classes.push('empty-state--compact');
+    if (extraClass) classes.push(extraClass);
+    const actionsHtml = Array.isArray(actions) && actions.length > 0
+      ? `<div class="empty-state-actions">${actions.map(a => {
+          const variant = a.variant || 'primary';
+          const idAttr = a.id ? ` id="${this._escapeHtml(a.id)}"` : '';
+          const onclickAttr = a.onclick ? ` onclick="${a.onclick}"` : '';
+          return `<button type="button"${idAttr} class="btn btn-${variant}"${onclickAttr}>${this._escapeHtml(a.label || '')}</button>`;
+        }).join('')}</div>`
+      : '';
+    return `
+      <div class="${classes.join(' ')}">
+        <div class="empty-state-icon" aria-hidden="true">${this.getMonoSvg(icon, 'mono-icon')}</div>
+        ${title ? `<h3 class="empty-state-title">${this._escapeHtml(title)}</h3>` : ''}
+        ${desc ? `<p class="empty-state-desc">${this._escapeHtml(desc)}</p>` : ''}
+        ${actionsHtml}
+      </div>
+    `;
+  },
+
+  async withButtonLoading(btn, asyncFn, loadingText = 'Đang xử lý...') {
+    const el = typeof btn === 'string' ? document.querySelector(btn) : btn;
+    if (!el) return await asyncFn();
+    if (el.dataset?.loading === 'true' || el.disabled || (typeof el.getAttribute === 'function' && el.getAttribute('aria-busy') === 'true')) {
+      return undefined;
+    }
+    const prevHtml = el.innerHTML;
+    if (el.dataset) el.dataset.loading = 'true';
+    el.disabled = true;
+    if (typeof el.setAttribute === 'function') el.setAttribute('aria-busy', 'true');
+    if (el.classList && typeof el.classList.add === 'function') el.classList.add('is-loading');
+    el.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${this._escapeHtml(loadingText)}</span>`;
+    try {
+      return await asyncFn();
+    } finally {
+      el.innerHTML = prevHtml;
+      el.disabled = false;
+      if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-busy');
+      if (el.dataset) delete el.dataset.loading;
+      if (el.classList && typeof el.classList.remove === 'function') el.classList.remove('is-loading');
+    }
+  },
+
+  _handleRoleButtonKey(e) {
+    if (!e || !e.target || typeof e.target.closest !== 'function') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable;
+    if (isInput) return;
+    const roleBtn = e.target.closest('[role="button"][tabindex="0"]');
+    if (!roleBtn) return;
+    if (e.target !== roleBtn && e.target.closest('button, a, input, textarea, select')) return;
+
+    const isEnter = e.key === 'Enter';
+    const isSpace = e.key === ' ' || e.code === 'Space';
+    if (e.type === 'keydown') {
+      if (isEnter) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof roleBtn.click === 'function') roleBtn.click();
+      } else if (isSpace) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+      }
+    } else if (e.type === 'keyup' && isSpace) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof roleBtn.click === 'function') roleBtn.click();
+    }
   },
 
   renderSubjectIcon(iconOrKey, customClass = 'mono-icon') {
@@ -2066,19 +2144,19 @@ const App = {
     const btnEl = document.getElementById('ascii-scene-cycle-btn');
     if (iconEl) {
       if (curPreset === 'slideshow') {
-        iconEl.textContent = '↻';
+        iconEl.innerHTML = this.getMonoSvg('refresh', 'mono-icon');
         if (labelEl) labelEl.textContent = 'Slideshow';
         if (btnEl) btnEl.title = 'Chế độ ASCII: Slideshow (Bấm để chọn hoạt ảnh)';
       } else if (curPreset === 'tree') {
-        iconEl.textContent = '🌲';
+        iconEl.innerHTML = this.getMonoSvg('tree', 'mono-icon');
         if (labelEl) labelEl.textContent = 'Cây thông';
         if (btnEl) btnEl.title = 'Chế độ ASCII: Cây thông Noel 3D (Bấm để chọn hoạt ảnh)';
       } else if (curPreset === 'cat') {
-        iconEl.textContent = '🐱';
+        iconEl.innerHTML = this.getMonoSvg('cat', 'mono-icon');
         if (labelEl) labelEl.textContent = 'Hiệp sĩ Mèo';
         if (btnEl) btnEl.title = 'Chế độ ASCII: Hiệp sĩ Mèo (Bấm để chọn hoạt ảnh)';
       } else {
-        iconEl.textContent = '🕳️';
+        iconEl.innerHTML = this.getMonoSvg('gargantua', 'mono-icon');
         if (labelEl) labelEl.textContent = 'Hố đen';
         if (btnEl) btnEl.title = 'Chế độ ASCII: Hố đen Gargantua (Bấm để chọn hoạt ảnh)';
       }
@@ -2706,12 +2784,27 @@ const App = {
       }
     }
 
-    // Update nav classes synchronously
+    // Update nav classes & aria-current="page" synchronously [P1-4]
     document.querySelectorAll('.nav-item').forEach(item => {
-      item.classList.toggle('active', item.dataset.view === viewName);
+      const isActive = item.dataset.view === viewName;
+      item.classList.toggle('active', isActive);
+      const navBtn = item.querySelector('button');
+      if (navBtn) {
+        if (isActive) {
+          navBtn.setAttribute('aria-current', 'page');
+        } else {
+          navBtn.removeAttribute('aria-current');
+        }
+      }
     });
     document.querySelectorAll('.bottom-nav-item').forEach(item => {
-      item.classList.toggle('active', item.dataset.view === viewName);
+      const isActive = item.dataset.view === viewName;
+      item.classList.toggle('active', isActive);
+      if (isActive) {
+        item.setAttribute('aria-current', 'page');
+      } else {
+        item.removeAttribute('aria-current');
+      }
     });
 
     // Toggle view sections with strict mutual exclusivity
@@ -2914,9 +3007,10 @@ const App = {
     if (this._listenersInitialized) return;
     this._listenersInitialized = true;
 
-    // Navigation clicks (skip elements that already carry inline onclick to prevent double/triple execution)
+    // Navigation clicks (skip elements that already carry inline onclick or wrap a button[onclick] to prevent double execution)
     document.querySelectorAll('[data-view]').forEach(btn => {
       if (btn.hasAttribute('onclick')) return;
+      if (btn.classList && btn.classList.contains('nav-item') && btn.querySelector('button[onclick]')) return;
       btn.addEventListener('click', (e) => {
         const view = e.currentTarget.dataset.view;
         this.navigateTo(view);
@@ -3064,6 +3158,10 @@ const App = {
         }
       }
     });
+
+    // Keyboard activation for [role="button"][tabindex="0"] (Enter on keydown, Space on keyup) [P1-4]
+    document.addEventListener('keydown', (e) => this._handleRoleButtonKey(e));
+    document.addEventListener('keyup', (e) => this._handleRoleButtonKey(e));
 
     // Universal keyboard navigation for Cyber Violet dropdowns & ASCII Popover
     document.addEventListener('keydown', (e) => {
@@ -3240,8 +3338,11 @@ const App = {
 
         if (this.activeSession?.mode === 'flashcard') {
           if (e.code === 'Space') {
-            e.preventDefault();
-            this.flipFlashcard();
+            const onCardRoleBtn = e.target && (e.target.id === 'active-flashcard' || (typeof e.target.closest === 'function' && e.target.closest('#active-flashcard')));
+            if (!onCardRoleBtn) {
+              e.preventDefault();
+              this.flipFlashcard();
+            }
           } else if (e.key === '1') {
             this.rateFlashcard(1);
           } else if (e.key === '2') {
@@ -3698,14 +3799,13 @@ const App = {
     const grid = document.getElementById('dashboard-decks-grid');
     if (grid) {
       if (decks.length === 0) {
-        grid.innerHTML = `
-          <div style="grid-column: 1/-1; text-align: center; padding: 40px 20px; background: var(--bg-surface); border-radius: var(--radius-card); border: 1px dashed var(--border-color);">
-            <p style="color: var(--text-secondary); margin-bottom: 16px;">Bạn chưa có bộ câu hỏi nào.</p>
-            <button class="btn btn-primary" onclick="App.navigateTo('import')">
-              + Dán câu hỏi từ AI ngay
-            </button>
-          </div>
-        `;
+        grid.innerHTML = this.renderEmptyState({
+          icon: 'cards',
+          title: 'Chưa có bộ câu hỏi nào',
+          desc: 'Dán câu hỏi từ AI hoặc nhập từ LMS để bắt đầu ôn tập ngay.',
+          actions: [{ label: '+ Dán câu hỏi từ AI ngay', onclick: "App.navigateTo('import')", variant: 'primary' }],
+          extraClass: 'empty-state--grid-full'
+        });
       } else {
         const currentFilter = this.currentDashboardSubjectFilter || 'all';
         const displayDecks = currentFilter === 'all'
@@ -3713,14 +3813,14 @@ const App = {
           : decks.filter(d => (d.subjectId || 'subj_unassigned') === currentFilter);
 
         if (displayDecks.length === 0) {
-          grid.innerHTML = `
-            <div style="grid-column: 1/-1; text-align: center; padding: 30px 20px; background: var(--bg-surface); border-radius: var(--radius-card); border: 1px dashed var(--border-color);">
-              <p style="color: var(--text-secondary); margin-bottom: 12px;">Chưa có bộ câu hỏi nào thuộc môn này.</p>
-              <button class="btn btn-secondary btn-sm" onclick="App.filterDashboardDecks('all')">
-                Xem tất cả môn
-              </button>
-            </div>
-          `;
+          grid.innerHTML = this.renderEmptyState({
+            icon: 'folder',
+            title: 'Chưa có bộ câu hỏi nào thuộc môn này',
+            desc: 'Chuyển về tất cả môn hoặc thêm bộ câu hỏi mới vào môn này.',
+            actions: [{ label: 'Xem tất cả môn', onclick: "App.filterDashboardDecks('all')", variant: 'secondary btn-sm' }],
+            compact: true,
+            extraClass: 'empty-state--grid-full'
+          });
         } else {
           let html = '';
           for (const deck of displayDecks) {
@@ -3905,17 +4005,15 @@ const App = {
     const totalDecksCount = summaries.reduce((acc, s) => acc + (s.decks?.length || 0), 0);
 
     if (totalDecksCount === 0 && summaries.length <= 1) {
-      container.innerHTML = `
-        <div style="text-align: center; padding: 48px; background: var(--bg-surface); border-radius: var(--radius-lg); border: 1px dashed var(--border-color);">
-          <div style="font-size: 2.5rem; margin-bottom: 12px;"><svg class="mono-icon" style="width:48px;height:48px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></div>
-          <h3>Chưa có bộ thẻ nào</h3>
-          <p style="color: var(--text-secondary); margin: 12px 0 20px;">Dán câu hỏi do AI tạo hoặc nhập từ LMS để bắt đầu học ngay.</p>
-          <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-            <button class="btn btn-primary" onclick="App.navigateTo('import')">+ Tạo hoặc Dán Thẻ Mới</button>
-            <button class="btn btn-secondary" onclick="App.openCreateSubjectModal()">Môn học mới</button>
-          </div>
-        </div>
-      `;
+      container.innerHTML = this.renderEmptyState({
+        icon: 'cards',
+        title: 'Chưa có bộ thẻ nào',
+        desc: 'Dán câu hỏi do AI tạo hoặc nhập từ LMS để bắt đầu học ngay.',
+        actions: [
+          { label: '+ Tạo hoặc Dán Thẻ Mới', onclick: "App.navigateTo('import')", variant: 'primary' },
+          { label: 'Môn học mới', onclick: 'App.openCreateSubjectModal()', variant: 'secondary' }
+        ]
+      });
       return;
     }
 
@@ -3930,7 +4028,7 @@ const App = {
 
       html += `
         <div class="subject-group" data-subject-id="${s.id}">
-          <div class="subject-group-header" onclick="App.toggleSubjectCollapse('${s.id}')">
+          <div class="subject-group-header" role="button" tabindex="0" aria-expanded="${!isCollapsed ? 'true' : 'false'}" aria-controls="subject-body-${s.id}" onclick="App.toggleSubjectCollapse('${s.id}')">
             <div class="subject-group-title">
               <span class="subject-icon">${this.renderSubjectIcon(s.icon)}</span>
               <span class="subject-name">${this._escapeHtml(s.name)}</span>
@@ -3948,7 +4046,7 @@ const App = {
                 ${this.getMonoSvg('settings')} Quản lý
               </button>
               <button type="button" class="icon-btn subject-collapse-btn" onclick="App.toggleSubjectCollapse('${s.id}')" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
-                ${isCollapsed ? '►' : '▼'}
+                ${this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon')}
               </button>
             </div>
           </div>
@@ -3956,14 +4054,13 @@ const App = {
       `;
 
       if (s.decks.length === 0) {
-        html += `
-          <div style="text-align: center; padding: 24px; color: var(--text-secondary); font-size: 0.9rem;">
-            Chưa có bộ thẻ nào trong môn này.
-            <div style="margin-top: 10px;">
-              <button class="btn btn-sm btn-secondary" onclick="App.navigateTo('import', { subjectId: '${s.id}' })">+ Thêm bộ thẻ vào môn</button>
-            </div>
-          </div>
-        `;
+        html += this.renderEmptyState({
+          icon: 'folder',
+          title: 'Chưa có bộ thẻ nào trong môn này',
+          desc: 'Thêm bộ câu hỏi vào môn để bắt đầu ôn tập.',
+          actions: [{ label: '+ Thêm bộ thẻ vào môn', onclick: `App.navigateTo('import', { subjectId: '${s.id}' })`, variant: 'secondary btn-sm' }],
+          compact: true
+        });
       } else {
         html += '<div class="decks-grid">';
         for (const item of s.decks) {
@@ -4081,8 +4178,13 @@ const App = {
       const isCollapsed = this.collapsedSubjectIds.has(subjectId);
       body.style.display = isCollapsed ? 'none' : 'block';
       body.classList.toggle('collapsed', isCollapsed);
+      const header = body.parentElement?.querySelector('.subject-group-header');
+      if (header) header.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
       const btn = body.parentElement?.querySelector('.subject-collapse-btn');
-      if (btn) btn.textContent = isCollapsed ? '►' : '▼';
+      if (btn) {
+        btn.innerHTML = this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon');
+        btn.setAttribute('aria-label', isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học');
+      }
     }
   },
 
@@ -6570,126 +6672,129 @@ const App = {
       return;
     }
 
-    const alertBox = document.getElementById('import-validation-alert');
+    const submitBtn = document.getElementById('btn-import-submit') || document.querySelector('.btn-import-submit');
+    return this.withButtonLoading(submitBtn, async () => {
+      const alertBox = document.getElementById('import-validation-alert');
 
-    try {
-      const parsed = AIParser.parse(rawInput);
+      try {
+        const parsed = AIParser.parse(rawInput);
 
-      // Handle validation warnings / errors & shortfall detection
-      const alertItems = [];
-      if (parsed.missingCount && parsed.missingCount > 0) {
-        alertItems.push(`<li><b>Thiếu số câu yêu cầu:</b> AI khai báo ${parsed.expectedCount} câu nhưng chỉ bóc tách được ${parsed.cards.length} câu hợp lệ (thiếu ${parsed.missingCount} câu). Hãy kiểm tra lại phản hồi AI để bổ sung phần còn thiếu.</li>`);
-      }
-      if (parsed.errors && parsed.errors.length > 0) {
-        parsed.errors.forEach(e => {
-          alertItems.push(`<li><b>Câu ${e.index} (${e.id}):</b> ${this._escapeHtml(e.message)}</li>`);
-        });
-      }
+        // Handle validation warnings / errors & shortfall detection
+        const alertItems = [];
+        if (parsed.missingCount && parsed.missingCount > 0) {
+          alertItems.push(`<li><b>Thiếu số câu yêu cầu:</b> AI khai báo ${parsed.expectedCount} câu nhưng chỉ bóc tách được ${parsed.cards.length} câu hợp lệ (thiếu ${parsed.missingCount} câu). Hãy kiểm tra lại phản hồi AI để bổ sung phần còn thiếu.</li>`);
+        }
+        if (parsed.errors && parsed.errors.length > 0) {
+          parsed.errors.forEach(e => {
+            alertItems.push(`<li><b>Câu ${e.index} (${e.id}):</b> ${this._escapeHtml(e.message)}</li>`);
+          });
+        }
 
-      if (alertItems.length > 0) {
+        if (alertItems.length > 0) {
+          if (alertBox) {
+            const titleText = parsed.errors && parsed.errors.length > 0
+              ? `Phát hiện ${parsed.errors.length} câu hỏi sai định dạng${parsed.missingCount > 0 ? ` và thiếu ${parsed.missingCount} câu` : ''}:`
+              : `Cảnh báo thiếu ${parsed.missingCount} câu so với khai báo (${parsed.cards.length}/${parsed.expectedCount}):`;
+            alertBox.innerHTML = `
+              <div class="validation-alert-box">
+                <div class="validation-alert-title">
+                  ${titleText}
+                </div>
+                <ul class="validation-alert-list">
+                  ${alertItems.join('')}
+                </ul>
+              </div>
+            `;
+            alertBox.style.display = 'block';
+          }
+        } else if (alertBox) {
+          alertBox.style.display = 'none';
+          alertBox.innerHTML = '';
+        }
+
+        if (parsed.cards.length === 0) {
+          this.showToast('Không có câu hỏi hợp lệ nào để lưu! Vui lòng kiểm tra lỗi bên dưới.', 'danger');
+          return;
+        }
+
+        const select = document.getElementById('import-deck-select');
+        let targetDeckId = select ? select.value : '__new__';
+
+        let targetSubjectId = document.getElementById('import-subject-select')?.value || this.lastUsedSubjectId;
+        if (parsed.subject && typeof parsed.subject === 'string' && parsed.subject.trim()) {
+          const found = await db.findSubjectByName(parsed.subject.trim());
+          if (found) {
+            targetSubjectId = found.id;
+          } else {
+            const created = await db.saveSubject({ name: parsed.subject.trim(), order: 100 });
+            targetSubjectId = created.id;
+          }
+        }
+        if (!targetSubjectId) {
+          const def = await db.ensureDefaultSubject();
+          targetSubjectId = def.id;
+        }
+        this.setLastUsedSubject(targetSubjectId);
+
+        if (targetDeckId === '__new__') {
+          const inputName = document.getElementById('import-new-deck-name')?.value;
+          const inputDesc = document.getElementById('import-new-deck-desc')?.value;
+          const deckName = inputName?.trim() || parsed.deckName || 'Bộ thẻ mới';
+          const deckDesc = inputDesc?.trim() || parsed.description || '';
+
+          const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
+          targetDeckId = newDeck.id;
+        }
+
+        // Attach targetDeckId and guaranteed collision-proof unique ID to all cards
+        const cardsToSave = parsed.cards.map(c => ({
+          ...c,
+          id: db.generateUniqueCardId(),
+          deckId: targetDeckId,
+          subjectId: targetSubjectId,
+          source: c.source || 'ai'
+        }));
+
+        // Create snapshot backup before saving
+        await db.createSnapshot('before_import_' + targetDeckId);
+
+        await db.saveCardsBatch(cardsToSave, { forceNew: true });
+
+        // Safely update in-memory active session if user is currently studying this deck
+        if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+          this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
+        }
+
+        let msg = parsed.mergedBlockCount > 1
+          ? `Đã tự động gộp ${parsed.mergedBlockCount} khối JSON và lưu thành công ${cardsToSave.length} câu hỏi!`
+          : `Đã lưu thành công ${cardsToSave.length} câu hỏi vào bộ thẻ!`;
+        if (parsed.errors && parsed.errors.length > 0) {
+          msg = `Đã lưu ${cardsToSave.length} câu hợp lệ (Bỏ qua ${parsed.errors.length} câu bị lỗi).`;
+        } else if (parsed.missingCount > 0) {
+          msg = `Đã lưu ${cardsToSave.length}/${parsed.expectedCount} câu (AI xuất thiếu ${parsed.missingCount} câu).`;
+        }
+
+        this.showToast(msg, parsed.missingCount > 0 ? 'warning' : 'success');
+        Confetti.fire({ count: 60, duration: 2500 });
+
+        // Clear input
+        document.getElementById('import-raw-input').value = '';
+        await this.updateGlobalStats();
+        this.navigateTo('decks');
+      } catch (err) {
+        console.error(err);
         if (alertBox) {
-          const titleText = parsed.errors && parsed.errors.length > 0
-            ? `Phát hiện ${parsed.errors.length} câu hỏi sai định dạng${parsed.missingCount > 0 ? ` và thiếu ${parsed.missingCount} câu` : ''}:`
-            : `Cảnh báo thiếu ${parsed.missingCount} câu so với khai báo (${parsed.cards.length}/${parsed.expectedCount}):`;
           alertBox.innerHTML = `
             <div class="validation-alert-box">
-              <div class="validation-alert-title">
-                ${titleText}
-              </div>
-              <ul class="validation-alert-list">
-                ${alertItems.join('')}
-              </ul>
+              <div class="validation-alert-title">Lỗi dữ liệu:</div>
+              <p style="color: var(--text-secondary); font-size: 0.9rem;">${this._escapeHtml(err.message)}</p>
             </div>
           `;
           alertBox.style.display = 'block';
         }
-      } else if (alertBox) {
-        alertBox.style.display = 'none';
-        alertBox.innerHTML = '';
+        this.showToast(err.message, 'danger');
       }
-
-      if (parsed.cards.length === 0) {
-        this.showToast('Không có câu hỏi hợp lệ nào để lưu! Vui lòng kiểm tra lỗi bên dưới.', 'danger');
-        return;
-      }
-
-      const select = document.getElementById('import-deck-select');
-      let targetDeckId = select ? select.value : '__new__';
-
-      let targetSubjectId = document.getElementById('import-subject-select')?.value || this.lastUsedSubjectId;
-      if (parsed.subject && typeof parsed.subject === 'string' && parsed.subject.trim()) {
-        const found = await db.findSubjectByName(parsed.subject.trim());
-        if (found) {
-          targetSubjectId = found.id;
-        } else {
-          const created = await db.saveSubject({ name: parsed.subject.trim(), order: 100 });
-          targetSubjectId = created.id;
-        }
-      }
-      if (!targetSubjectId) {
-        const def = await db.ensureDefaultSubject();
-        targetSubjectId = def.id;
-      }
-      this.setLastUsedSubject(targetSubjectId);
-
-      if (targetDeckId === '__new__') {
-        const inputName = document.getElementById('import-new-deck-name')?.value;
-        const inputDesc = document.getElementById('import-new-deck-desc')?.value;
-        const deckName = inputName?.trim() || parsed.deckName || 'Bộ thẻ mới';
-        const deckDesc = inputDesc?.trim() || parsed.description || '';
-
-        const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
-        targetDeckId = newDeck.id;
-      }
-
-      // Attach targetDeckId and guaranteed collision-proof unique ID to all cards
-      const cardsToSave = parsed.cards.map(c => ({
-        ...c,
-        id: db.generateUniqueCardId(),
-        deckId: targetDeckId,
-        subjectId: targetSubjectId,
-        source: c.source || 'ai'
-      }));
-
-      // Create snapshot backup before saving
-      await db.createSnapshot('before_import_' + targetDeckId);
-
-      await db.saveCardsBatch(cardsToSave, { forceNew: true });
-
-      // Safely update in-memory active session if user is currently studying this deck
-      if (this.activeSession && this.activeSession.deckId === targetDeckId) {
-        this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
-      }
-
-      let msg = parsed.mergedBlockCount > 1
-        ? `Đã tự động gộp ${parsed.mergedBlockCount} khối JSON và lưu thành công ${cardsToSave.length} câu hỏi!`
-        : `Đã lưu thành công ${cardsToSave.length} câu hỏi vào bộ thẻ!`;
-      if (parsed.errors && parsed.errors.length > 0) {
-        msg = `Đã lưu ${cardsToSave.length} câu hợp lệ (Bỏ qua ${parsed.errors.length} câu bị lỗi).`;
-      } else if (parsed.missingCount > 0) {
-        msg = `Đã lưu ${cardsToSave.length}/${parsed.expectedCount} câu (AI xuất thiếu ${parsed.missingCount} câu).`;
-      }
-
-      this.showToast(msg, parsed.missingCount > 0 ? 'warning' : 'success');
-      Confetti.fire({ count: 60, duration: 2500 });
-
-      // Clear input
-      document.getElementById('import-raw-input').value = '';
-      await this.updateGlobalStats();
-      this.navigateTo('decks');
-    } catch (err) {
-      console.error(err);
-      if (alertBox) {
-        alertBox.innerHTML = `
-          <div class="validation-alert-box">
-            <div class="validation-alert-title">Lỗi dữ liệu:</div>
-            <p style="color: var(--text-secondary); font-size: 0.9rem;">${this._escapeHtml(err.message)}</p>
-          </div>
-        `;
-        alertBox.style.display = 'block';
-      }
-      this.showToast(err.message, 'danger');
-    }
+    }, 'Đang lưu...');
   },
 
   // --- LMS / MOODLE RAW IMPORT CONTROLLER ---
@@ -6895,47 +7000,50 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       return;
     }
 
-    let questions = null;
-    if (typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.USE_WEB_WORKER) {
-      try {
-        const workerRes = await this.callWorker('PARSE_LMS', { rawText: rawInput });
-        if (Array.isArray(workerRes) && workerRes.length > 0) {
-          questions = workerRes;
+    const parseBtn = document.getElementById('btn-lms-parse');
+    return this.withButtonLoading(parseBtn, async () => {
+      let questions = null;
+      if (typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.USE_WEB_WORKER) {
+        try {
+          const workerRes = await this.callWorker('PARSE_LMS', { rawText: rawInput });
+          if (Array.isArray(workerRes) && workerRes.length > 0) {
+            questions = workerRes;
+          }
+        } catch (err) {
+          console.warn('[WebWorker] LMS parse error, falling back:', err);
         }
-      } catch (err) {
-        console.warn('[WebWorker] LMS parse error, falling back:', err);
       }
-    }
 
-    if (!questions) {
-      const parser = typeof LMSParser !== 'undefined' ? LMSParser : (window.LMSParser || null);
-      if (!parser) {
-        this.showToast('Module LMSParser chưa sẵn sàng!', 'danger');
+      if (!questions) {
+        const parser = typeof LMSParser !== 'undefined' ? LMSParser : (window.LMSParser || null);
+        if (!parser) {
+          this.showToast('Module LMSParser chưa sẵn sàng!', 'danger');
+          return;
+        }
+        const parsed = parser.parse(rawInput);
+        questions = Array.isArray(parsed) ? parsed : (parsed?.questions || []);
+      }
+
+      if (!questions || questions.length === 0) {
+        this.showToast('Không tìm thấy câu hỏi nào trong dữ liệu dán vào. Vui lòng kiểm tra lại định dạng.', 'warning');
         return;
       }
-      const parsed = parser.parse(rawInput);
-      questions = Array.isArray(parsed) ? parsed : (parsed?.questions || []);
-    }
 
-    if (!questions || questions.length === 0) {
-      this.showToast('Không tìm thấy câu hỏi nào trong dữ liệu dán vào. Vui lòng kiểm tra lại định dạng.', 'warning');
-      return;
-    }
+      this._lmsParsedQuestions = questions;
 
-    this._lmsParsedQuestions = questions;
+      // Show panels
+      const countEl = document.getElementById('lms-preview-count');
+      if (countEl) countEl.textContent = questions.length;
 
-    // Show panels
-    const countEl = document.getElementById('lms-preview-count');
-    if (countEl) countEl.textContent = questions.length;
+      const batchPanel = document.getElementById('lms-batch-panel');
+      if (batchPanel) batchPanel.style.display = 'block';
 
-    const batchPanel = document.getElementById('lms-batch-panel');
-    if (batchPanel) batchPanel.style.display = 'block';
+      const previewContainer = document.getElementById('lms-preview-container');
+      if (previewContainer) previewContainer.style.display = 'block';
 
-    const previewContainer = document.getElementById('lms-preview-container');
-    if (previewContainer) previewContainer.style.display = 'block';
-
-    this.renderLmsPreview();
-    this.showToast(`Đã bóc tách thành công ${questions.length} câu hỏi từ LMS!`, 'success');
+      this.renderLmsPreview();
+      this.showToast(`Đã bóc tách thành công ${questions.length} câu hỏi từ LMS!`, 'success');
+    }, 'Đang phân tích...');
   },
 
   renderLmsPreview() {
@@ -7247,93 +7355,96 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       return;
     }
 
-    let targetDeckId = document.getElementById('lms-deck-select')?.value;
-    const targetSubjectId = document.getElementById('lms-subject-select')?.value || this.lastUsedSubjectId || (await db.ensureDefaultSubject()).id;
-    this.setLastUsedSubject(targetSubjectId);
-    const batchTopic = document.getElementById('lms-batch-topic')?.value?.trim() || '';
+    const saveBtn = document.getElementById('btn-lms-save');
+    return this.withButtonLoading(saveBtn, async () => {
+      let targetDeckId = document.getElementById('lms-deck-select')?.value;
+      const targetSubjectId = document.getElementById('lms-subject-select')?.value || this.lastUsedSubjectId || (await db.ensureDefaultSubject()).id;
+      this.setLastUsedSubject(targetSubjectId);
+      const batchTopic = document.getElementById('lms-batch-topic')?.value?.trim() || '';
 
-    // Create new deck if needed
-    if (!targetDeckId || targetDeckId === '__new__') {
-      const inputName = document.getElementById('lms-new-deck-name')?.value;
-      const inputDesc = document.getElementById('lms-new-deck-desc')?.value;
-      const deckName = inputName?.trim() || (batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS');
-      const deckDesc = inputDesc?.trim() || 'Nhập từ LMS Moodle';
+      // Create new deck if needed
+      if (!targetDeckId || targetDeckId === '__new__') {
+        const inputName = document.getElementById('lms-new-deck-name')?.value;
+        const inputDesc = document.getElementById('lms-new-deck-desc')?.value;
+        const deckName = inputName?.trim() || (batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS');
+        const deckDesc = inputDesc?.trim() || 'Nhập từ LMS Moodle';
 
-      const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
-      targetDeckId = newDeck.id;
-    }
+        const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
+        targetDeckId = newDeck.id;
+      }
 
-    const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-    const cardsToSave = questions.map((q, idx) => {
-      const isNumeric = q.type === 'numeric';
-      const rawOptions = (!isNumeric && q.options) ? q.options.map((o, optIdx) => ({
-        id: o.id || defaultLetters[optIdx] || `${optIdx + 1}`,
-        text: o.text || (typeof o === 'string' ? o : '')
-      })) : [];
+      const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+      const cardsToSave = questions.map((q, idx) => {
+        const isNumeric = q.type === 'numeric';
+        const rawOptions = (!isNumeric && q.options) ? q.options.map((o, optIdx) => ({
+          id: o.id || defaultLetters[optIdx] || `${optIdx + 1}`,
+          text: o.text || (typeof o === 'string' ? o : '')
+        })) : [];
 
-      const optStrings = rawOptions.map(o => o.text);
-      const chosenId = q.correct_option_id || 'a';
-      const ansIdx = rawOptions.findIndex(o => o.id === chosenId);
+        const optStrings = rawOptions.map(o => o.text);
+        const chosenId = q.correct_option_id || 'a';
+        const ansIdx = rawOptions.findIndex(o => o.id === chosenId);
 
-      return {
-        id: db.generateUniqueCardId(),
-        deckId: targetDeckId,
-        subjectId: targetSubjectId,
-        type: isNumeric ? 'numeric' : 'multiple_choice',
-        question: q.question,
-        options: isNumeric ? [] : optStrings,
-        rawOptions: isNumeric ? [] : rawOptions,
-        correct_option_id: isNumeric ? null : chosenId,
-        correctOptionId: isNumeric ? null : chosenId,
-        correct_answer: isNumeric ? (q.correct_answer !== undefined && q.correct_answer !== null ? String(q.correct_answer).trim() : '') : null,
-        answerIndex: ansIdx !== -1 ? ansIdx : 0,
-        explanation: q.explanation || '',
-        topic: q.topic || batchTopic || 'LMS',
-        tag: q.topic || batchTopic || 'LMS',
-        tags: ['Nguồn: LMS', ...(q.topic ? [q.topic] : []), ...(batchTopic ? [batchTopic] : [])],
-        difficulty: q.difficulty || 'medium',
-        source: 'lms', // Explicit LMS source for Part A
-        needsReview: Boolean(q.needs_review || q.needsReview),
-        needs_review: Boolean(q.needs_review || q.needsReview),
-        reviewReason: q.reviewReason || q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
-        reviewWarning: q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        srs: {
-          repetition: 0,
-          interval: 0,
-          easeFactor: 2.5,
-          dueDate: Date.now(),
-          state: 'new'
-        },
-        stats: {
-          reviewsCount: 0,
-          correctCount: 0,
-          incorrectCount: 0,
-          lastReviewed: null
-        }
-      };
-    });
+        return {
+          id: db.generateUniqueCardId(),
+          deckId: targetDeckId,
+          subjectId: targetSubjectId,
+          type: isNumeric ? 'numeric' : 'multiple_choice',
+          question: q.question,
+          options: isNumeric ? [] : optStrings,
+          rawOptions: isNumeric ? [] : rawOptions,
+          correct_option_id: isNumeric ? null : chosenId,
+          correctOptionId: isNumeric ? null : chosenId,
+          correct_answer: isNumeric ? (q.correct_answer !== undefined && q.correct_answer !== null ? String(q.correct_answer).trim() : '') : null,
+          answerIndex: ansIdx !== -1 ? ansIdx : 0,
+          explanation: q.explanation || '',
+          topic: q.topic || batchTopic || 'LMS',
+          tag: q.topic || batchTopic || 'LMS',
+          tags: ['Nguồn: LMS', ...(q.topic ? [q.topic] : []), ...(batchTopic ? [batchTopic] : [])],
+          difficulty: q.difficulty || 'medium',
+          source: 'lms', // Explicit LMS source for Part A
+          needsReview: Boolean(q.needs_review || q.needsReview),
+          needs_review: Boolean(q.needs_review || q.needsReview),
+          reviewReason: q.reviewReason || q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
+          reviewWarning: q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          srs: {
+            repetition: 0,
+            interval: 0,
+            easeFactor: 2.5,
+            dueDate: Date.now(),
+            state: 'new'
+          },
+          stats: {
+            reviewsCount: 0,
+            correctCount: 0,
+            incorrectCount: 0,
+            lastReviewed: null
+          }
+        };
+      });
 
-    // Create snapshot backup before saving
-    await db.createSnapshot('before_lms_import_' + targetDeckId);
-    await db.saveCardsBatch(cardsToSave, { forceNew: true });
+      // Create snapshot backup before saving
+      await db.createSnapshot('before_lms_import_' + targetDeckId);
+      await db.saveCardsBatch(cardsToSave, { forceNew: true });
 
-    // Update active session if studying this deck
-    if (this.activeSession && this.activeSession.deckId === targetDeckId) {
-      this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
-    }
+      // Update active session if studying this deck
+      if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+        this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
+      }
 
-    this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
-    Confetti.fire({ count: 60, duration: 2500 });
+      this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
+      Confetti.fire({ count: 60, duration: 2500 });
 
-    // Clear preview & input
-    const rawInput = document.getElementById('lms-raw-input');
-    if (rawInput) rawInput.value = '';
-    this.clearLmsPreview();
+      // Clear preview & input
+      const rawInput = document.getElementById('lms-raw-input');
+      if (rawInput) rawInput.value = '';
+      this.clearLmsPreview();
 
-    await this.updateGlobalStats();
-    this.navigateTo('bank');
+      await this.updateGlobalStats();
+      this.navigateTo('bank');
+    }, 'Đang lưu...');
   },
 
   // --- STATS VIEW ---
@@ -7437,7 +7548,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const logList = document.getElementById('stats-recent-logs');
     if (logList) {
       if (logs.length === 0) {
-        logList.innerHTML = '<p style="color: var(--text-muted); text-align: center;">Chưa có lịch sử học tập.</p>';
+        logList.innerHTML = this.renderEmptyState({
+          icon: 'clock',
+          title: 'Chưa có lịch sử học tập',
+          desc: 'Hoàn thành phiên ôn tập đầu tiên để ghi nhận tiến độ.',
+          actions: [{ label: 'Bắt đầu ôn tập', onclick: "App.navigateTo('dashboard')", variant: 'secondary btn-sm' }],
+          compact: true
+        });
       } else {
         let html = '';
         logs.slice(0, 15).forEach(l => {
@@ -8297,7 +8414,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       list = Object.values(topicsMap);
     }
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">Chưa có chủ đề nào.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="5">${this.renderEmptyState({
+        icon: 'chart',
+        title: 'Chưa có chủ đề nào',
+        desc: 'Thêm câu hỏi có chủ đề để phân tích điểm mạnh và điểm yếu.',
+        compact: true
+      })}</td></tr>`;
       return;
     }
 
@@ -8664,13 +8786,15 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (!listContainer) return;
 
     if (filtered.length === 0) {
-      listContainer.innerHTML = `
-        <div style="text-align: center; padding: 48px; background: var(--bg-surface); border-radius: var(--radius-lg); border: 1px dashed var(--border-color);">
-          <div style="font-size: 2.5rem; margin-bottom: 12px;"><svg class="mono-icon" style="width:48px;height:48px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></div>
-          <h3 style="margin-bottom: 8px;">Không tìm thấy câu hỏi nào phù hợp</h3>
-          <p style="color: var(--text-secondary); font-size: 0.9rem;">Hãy thử nới lỏng bộ lọc hoặc thêm câu hỏi mới từ AI / LMS.</p>
-        </div>
-      `;
+      listContainer.innerHTML = this.renderEmptyState({
+        icon: 'search',
+        title: 'Không tìm thấy câu hỏi nào phù hợp',
+        desc: 'Hãy thử đặt lại bộ lọc hoặc thêm câu hỏi mới từ AI / LMS.',
+        actions: [
+          { id: 'btn-bank-reset-filters', label: 'Đặt lại bộ lọc', onclick: 'App.resetBankFilters()', variant: 'primary' },
+          { label: '+ Thêm từ AI', onclick: "App.navigateTo('import')", variant: 'secondary' }
+        ]
+      });
       return;
     }
 
@@ -8986,6 +9110,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       wrap.closest('.lms-preview-card'),
       wrap.closest('.quiz-card'),
       wrap.closest('.lms-config-card'),
+      wrap.closest('.modal-body'),
       wrap.closest('.modal-box'),
       wrap.closest('.settings-card')
     ];
@@ -9098,6 +9223,32 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     } else {
       this._bankFilterDebounceTimer = setTimeout(applyFilter, 90);
     }
+  },
+
+  resetBankFilters() {
+    this.currentBankSubjectId = '__all__';
+    this.bankFilters = {
+      search: '',
+      topic: '',
+      difficulty: '',
+      source: '',
+      bookmarkOnly: false,
+      flagOnly: false,
+      reviewOnly: false
+    };
+    const searchInput = document.getElementById('bank-search-input');
+    if (searchInput) searchInput.value = '';
+    const topicSelect = document.getElementById('bank-topic-filter');
+    if (topicSelect) topicSelect.value = '';
+    const diffSelect = document.getElementById('bank-difficulty-filter');
+    if (diffSelect) diffSelect.value = '';
+    const sourceSelect = document.getElementById('bank-source-filter');
+    if (sourceSelect) sourceSelect.value = '';
+    ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.classList.remove('btn-primary', 'active');
+    });
+    this.renderQuestionBank();
   },
 
   toggleBankFilter(type) {
@@ -9225,22 +9376,25 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   },
 
   async exportBackup() {
-    try {
-      const data = await db.exportAll();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const dateStr = new Date().toISOString().slice(0, 10);
-      a.href = url;
-      a.download = `tinhminhlakey-backup-${dateStr}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      this.showToast('Đã tải xuống file backup JSON thành công!', 'success');
-    } catch (err) {
-      this.showToast('Lỗi xuất dữ liệu: ' + err.message, 'error');
-    }
+    const exportBtn = document.getElementById('btn-backup-export');
+    return this.withButtonLoading(exportBtn, async () => {
+      try {
+        const data = await db.exportAll();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStr = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `tinhminhlakey-backup-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        this.showToast('Đã tải xuống file backup JSON thành công!', 'success');
+      } catch (err) {
+        this.showToast('Lỗi xuất dữ liệu: ' + err.message, 'error');
+      }
+    }, 'Đang xuất...');
   },
 
   triggerImportBackup(mode = 'merge') {
@@ -9255,27 +9409,37 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const file = e.target.files[0];
     if (!file) return;
     const mode = e.target.dataset.mode || 'merge';
+    const triggerBtn = document.getElementById(
+      mode === 'replace' ? 'btn-backup-import-replace' : 'btn-backup-import-merge'
+    );
 
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const json = JSON.parse(event.target.result);
-        const res = await db.importAll(json, mode);
-        this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');
-        this.updateGlobalStats();
-        this.renderDashboard();
+    try {
+      await this.withButtonLoading(triggerBtn, async () => {
+        try {
+          const text = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (event) => resolve(event.target.result);
+            reader.onerror = () => reject(new Error('Không thể đọc file backup.'));
+            reader.readAsText(file);
+          });
+          const json = JSON.parse(text);
+          const res = await db.importAll(json, mode);
+          this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');
+          this.updateGlobalStats();
+          this.renderDashboard();
 
-        // Kiểm tra thông minh môn học trùng lặp khi gộp dữ liệu Backup (Prompt 1q Mục 3)
-        const dupGroups = await db.findDuplicateSubjectGroups();
-        if (dupGroups && dupGroups.length > 0) {
-          this.showDuplicateSubjectsModal(dupGroups);
+          // Kiểm tra thông minh môn học trùng lặp khi gộp dữ liệu Backup (Prompt 1q Mục 3)
+          const dupGroups = await db.findDuplicateSubjectGroups();
+          if (dupGroups && dupGroups.length > 0) {
+            this.showDuplicateSubjectsModal(dupGroups);
+          }
+        } catch (err) {
+          this.showToast('Lỗi đọc file backup: ' + err.message, 'error');
         }
-      } catch (err) {
-        this.showToast('Lỗi đọc file backup: ' + err.message, 'error');
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = ''; // Reset input
+      }, 'Đang khôi phục...');
+    } finally {
+      e.target.value = ''; // Reset input
+    }
   },
 
   showDuplicateSubjectsModal(dupGroups) {
@@ -9453,7 +9617,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     if (count === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">Chưa có môn học nào.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="6">${this.renderEmptyState({
+        icon: 'book',
+        title: 'Chưa có môn học nào',
+        desc: 'Tạo môn học và bắt đầu ôn tập để xem bảng phân tích.',
+        compact: true
+      })}</td></tr>`;
       return;
     }
 
@@ -9964,7 +10133,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const listEl = document.getElementById('bulk-reassign-deck-list');
     if (listEl) {
       if (decks.length === 0) {
-        listEl.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 16px 0;">Chưa có bộ thẻ nào.</p>';
+        listEl.innerHTML = this.renderEmptyState({
+          icon: 'inbox',
+          title: 'Chưa có bộ thẻ nào',
+          desc: 'Tạo ít nhất một bộ thẻ trước khi gán lại môn học hàng loạt.',
+          compact: true
+        });
       } else {
         let html = '';
         decks.forEach(d => {
