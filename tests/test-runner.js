@@ -4651,6 +4651,126 @@ console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Emp
   );
 }
 
+// ==========================================
+// TEST SUITE 51: WAVE 2T FINAL AUDIT POLISH
+// ==========================================
+console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
+{
+  const vm = require('vm');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
+  const perfConfig = require('../js/perf-config.js');
+
+  // 1. Range slider :focus-visible [P1]
+  const themeRangeIdx = themeCss.indexOf('input[type="range"].lofi-volume-slider,');
+  const themeRangeBlock = themeCss.slice(themeRangeIdx, themeRangeIdx + 360);
+  assert(themeRangeIdx !== -1 && !themeRangeBlock.includes('outline: none !important;'),
+    '[Wave 2t-1] css/theme.css removes outline: none !important from range slider base rule');
+
+  const styleRangeIdx = styleCss.indexOf('html body #theme-energy-slider,\r\nhtml body .theme-energy-slider,') !== -1
+    ? styleCss.indexOf('html body #theme-energy-slider,\r\nhtml body .theme-energy-slider,')
+    : styleCss.indexOf('html body #theme-energy-slider,\nhtml body .theme-energy-slider,');
+  const styleRangeBlock = styleCss.slice(styleRangeIdx, styleRangeIdx + 550);
+  assert(styleRangeIdx !== -1 && !styleRangeBlock.includes('outline: none !important;'),
+    '[Wave 2t-1] css/style.css removes outline: none !important from range slider base rule');
+
+  const phase2tCss = styleCss.slice(styleCss.indexOf('PHASE 2T:'));
+  assert(
+    phase2tCss.includes('html body input[type="range"]:focus-visible') &&
+    phase2tCss.includes('html body #theme-energy-slider:focus-visible') &&
+    phase2tCss.includes('html body #view-settings input[type="range"]:focus-visible') &&
+    phase2tCss.includes('outline: 2px solid var(--accent) !important;') &&
+    phase2tCss.includes('box-shadow: var(--focus-ring,'),
+    '[Wave 2t-1] css/style.css enforces visible --focus-ring on all range sliders via :focus-visible'
+  );
+
+  // 2. Keyboard Lightbox on .card-image-preview-thumb & renderCardImageHtml()
+  const previewThumbs = indexHtml.match(/<img\b[^>]*class="card-image-preview-thumb"[^>]*>/g) || [];
+  assert(
+    previewThumbs.length === 5 &&
+    previewThumbs.every(t => /role="button"/.test(t) && /tabindex="0"/.test(t) && /aria-label="Phóng to ảnh"/.test(t)),
+    `[Wave 2t-2] All 5 .card-image-preview-thumb <img> tags declare role="button", tabindex="0", and aria-label (${previewThumbs.length} found)`
+  );
+
+  const appStart = appJs.indexOf('const App = {');
+  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
+  assert(Boolean(appMatch), '[Wave 2t-2] App object extractable for keyboard Lightbox verification');
+  if (appMatch) {
+    const sandbox = {
+      document: { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
+      window: {},
+      localStorage: { getItem: () => null, setItem() {} },
+      console, setTimeout, clearTimeout
+    };
+    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
+    const TestApp = sandbox.App;
+
+    const renderedImgHtml = TestApp.renderCardImageHtml('https://example.com/sample.webp', 'Ảnh minh họa', true);
+    assert(
+      renderedImgHtml.includes('role="button"') &&
+      renderedImgHtml.includes('tabindex="0"') &&
+      renderedImgHtml.includes('aria-label="Phóng to ảnh"') &&
+      renderedImgHtml.includes('App.openImageLightbox(this.src)'),
+      '[Wave 2t-2] App.renderCardImageHtml() renders keyboard-accessible <img> with role="button", tabindex="0", and aria-label'
+    );
+
+    let imgClicks = 0;
+    let stopped = 0;
+    const fakeImg = {
+      tagName: 'IMG',
+      closest(sel) { return sel.includes('[role="button"]') ? fakeImg : null; },
+      click() { imgClicks++; }
+    };
+    TestApp._handleRoleButtonKey({
+      type: 'keydown', key: 'Enter', code: 'Enter', target: fakeImg,
+      preventDefault() {}, stopPropagation() { stopped++; }
+    });
+    TestApp._handleRoleButtonKey({
+      type: 'keyup', key: ' ', code: 'Space', target: fakeImg,
+      preventDefault() {}, stopPropagation() { stopped++; }
+    });
+    assert(imgClicks === 2 && stopped === 2,
+      '[Wave 2t-2] _handleRoleButtonKey activates <img role="button"> on Enter/Space and stops propagation');
+  }
+
+  // 3. Desktop & Mobile .modal-close unified to 40px
+  assert(
+    !/class="icon-btn modal-close"[^>]*32px/.test(indexHtml) &&
+    phase2tCss.includes('.modal-header .modal-close') &&
+    phase2tCss.includes('width: 40px;') &&
+    phase2tCss.includes('height: 40px;'),
+    '[Wave 2t-3] Inline 32px overrides removed from .modal-close in index.html; Desktop & Mobile unified at 40x40px'
+  );
+
+  // 4. Reduced motion refinement & unused transition: filter / PRE_BLURRED_BG cleanup
+  const rmStart = styleCss.indexOf('@media (prefers-reduced-motion: reduce)');
+  const rmBlock = styleCss.slice(rmStart, styleCss.indexOf('PHASE 2S:'));
+  assert(
+    rmBlock.includes('*:not(#per-q-timer-bar):not(.per-q-timer-fill):not(.btn-spinner)') &&
+    rmBlock.includes('.btn-spinner {') &&
+    rmBlock.includes('transition-property: opacity, border-color !important;') &&
+    rmBlock.includes('transition-duration: 120ms !important;'),
+    '[Wave 2t-4] prefers-reduced-motion exempts .btn-spinner and preserves 120ms opacity/border-color transitions'
+  );
+
+  const waveSvgStart = styleCss.indexOf('.energy-wave-svg {');
+  const waveSvgBlock = styleCss.slice(waveSvgStart, styleCss.indexOf('}', waveSvgStart) + 1);
+  assert(!waveSvgBlock.includes('transition: filter'),
+    '[Wave 2t-4] Unused transition: filter removed from .energy-wave-svg');
+
+  assert(
+    !('PRE_BLURRED_BG' in perfConfig) &&
+    perfConfig.USE_WEB_WORKER === true &&
+    perfConfig.KATEX_CACHE === true &&
+    perfConfig.CONTENT_VISIBILITY === true &&
+    perfConfig.COMPOSITOR_ONLY_ANIM === true &&
+    perfConfig.IDLE_PAUSE === true,
+    '[Wave 2t-4] Unused PRE_BLURRED_BG flag removed from js/perf-config.js without affecting active flags'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);
