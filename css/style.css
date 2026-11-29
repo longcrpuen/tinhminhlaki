@@ -9405,7 +9405,6 @@ body,
   height: 100% !important;
   pointer-events: none !important;
   filter: drop-shadow(0 4px 16px rgba(168, 85, 247, 0.35)) !important;
-  transition: filter 0.3s ease !important;
 }
 
 /* Hộp chữ nằm gọn ở tầng trên cùng, có lớp đệm kính mờ bảo vệ tương phản 100%, không bị sóng cắt ngang chữ */
@@ -9515,7 +9514,6 @@ html[data-theme="white-orange"] .energy-slider-control-wrap::after {
   border-radius: 999px;
   background: var(--range-track-bg, rgba(255, 255, 255, 0.14)) !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  outline: none;
   cursor: pointer;
 }
 
@@ -10732,7 +10730,6 @@ html body #view-settings input[type="range"] {
   width: 100% !important;
   height: 8px !important;
   border-radius: 999px !important;
-  outline: none !important;
   cursor: pointer !important;
   /* Chuẩn 100%: Phía bên trái nút kéo (0% -> --slider-pct) có màu sáng tượng trưng cho mức đang có;
      phía bên phải nút kéo (--slider-pct -> 100%) là rãnh tối chưa kéo tới */
@@ -14374,15 +14371,44 @@ html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active {
   }
 }
 
-/* 6. Single Consolidated Reduced Motion Rule (Exempts #per-q-timer-bar) [P1-8] */
+/* 6. Single Consolidated Reduced Motion Rule (Exempts #per-q-timer-bar & .btn-spinner) [P1-8, Wave 2t] */
 @media (prefers-reduced-motion: reduce) {
-  *:not(#per-q-timer-bar):not(.per-q-timer-fill),
-  *:not(#per-q-timer-bar):not(.per-q-timer-fill)::before,
-  *:not(#per-q-timer-bar):not(.per-q-timer-fill)::after {
+  *:not(#per-q-timer-bar):not(.per-q-timer-fill):not(.btn-spinner),
+  *:not(#per-q-timer-bar):not(.per-q-timer-fill):not(.btn-spinner)::before,
+  *:not(#per-q-timer-bar):not(.per-q-timer-fill):not(.btn-spinner)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .btn-spinner {
+    animation-duration: 1.5s;
+  }
+
+  .btn,
+  .icon-btn,
+  .quiz-option-btn,
+  .deck-card,
+  .stat-card,
+  .quiz-card,
+  .bank-card-item,
+  .modal-overlay,
+  .modal-box,
+  .toast,
+  .cyber-dropdown-menu,
+  .cyber-dropdown-trigger,
+  .nav-item button,
+  .bottom-nav-item,
+  .form-control,
+  .srs-btn,
+  .btn-card-action,
+  .card-media-wrap img,
+  .btn-remove-card-image,
+  .study-mode-card,
+  .bg-thumb {
+    transition-property: opacity, border-color !important;
+    transition-duration: 120ms !important;
   }
 
   .deck-card,
@@ -14522,4 +14548,31 @@ html body #theme-energy-chamber .ascii-scene-settings-bar.is-ascii-inactive {
   width: 15px;
   height: 15px;
   display: block;
+}
+
+/* ==========================================================================
+   PHASE 2T: FINAL AUDIT POLISH (RANGE FOCUS RING & MODAL CLOSE 40PX)
+   ========================================================================== */
+
+/* 1. Ensure visible --focus-ring on all range sliders [P1] */
+html body input[type="range"]:focus-visible,
+html body #theme-energy-slider:focus-visible,
+html body .theme-energy-slider:focus-visible,
+html body #lofi-volume-slider:focus-visible,
+html body #setting-lofi-volume:focus-visible,
+html body input[type="range"].lofi-volume-slider:focus-visible,
+html body input[type="range"].lofi-volume-range:focus-visible,
+html body #view-settings input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 4px !important;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent)) !important;
+}
+
+/* 2. Unified 40x40px modal close button across Desktop & Mobile */
+.modal-header .modal-close {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
 }
