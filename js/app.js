@@ -450,12 +450,15 @@ const App = {
     if (e.type === 'keydown') {
       if (isEnter) {
         if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
         if (typeof roleBtn.click === 'function') roleBtn.click();
       } else if (isSpace) {
         if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
       }
     } else if (e.type === 'keyup' && isSpace) {
       if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
       if (typeof roleBtn.click === 'function') roleBtn.click();
     }
   },
@@ -1650,7 +1653,7 @@ const App = {
     const cleanSrc = src.trim();
     const cleanAlt = this._escapeHtml(alt || 'Hình minh họa');
     const compactClass = compact ? ' card-media-compact' : '';
-    return `<div class="card-media-wrap${compactClass}"><img src="${this._escapeHtml(cleanSrc)}" alt="${cleanAlt}" loading="lazy" decoding="async" onclick="event.stopPropagation(); App.openImageLightbox(this.src)" title="Bấm để phóng to"></div>`;
+    return `<div class="card-media-wrap${compactClass}"><img src="${this._escapeHtml(cleanSrc)}" alt="${cleanAlt}" role="button" tabindex="0" aria-label="Phóng to ảnh" loading="lazy" decoding="async" onclick="event.stopPropagation(); App.openImageLightbox(this.src)" title="Bấm để phóng to"></div>`;
   },
 
   openImageLightbox(src) {

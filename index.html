@@ -1821,7 +1821,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-exam-setup-title" class="modal-title">Cấu Hình Bài Thi Thử</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ cấu hình bài thi">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình bài thi">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -1926,7 +1926,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1" style="max-width: 580px;">
       <div class="modal-header">
         <h3 id="modal-topic-picker-title" class="modal-title">5. Ôn Theo Môn Học & Chương</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ chọn môn học và chương">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ chọn môn học và chương">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom: 16px;">
@@ -1960,7 +1960,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1" style="max-width: 500px;">
       <div class="modal-header">
         <h3 id="modal-sprint-setup-title" class="modal-title">Cấu Hình Ôn Nước Rút (Mode 7)</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ cấu hình ôn nước rút">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình ôn nước rút">✕</button>
       </div>
       <div class="modal-body">
         <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5;">
@@ -2064,7 +2064,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1" style="max-width: 650px;">
       <div class="modal-header">
         <h3 id="modal-edit-card-title" class="modal-title">Sửa Nhanh Nội Dung Câu Hỏi</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ sửa câu hỏi">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ sửa câu hỏi">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="edit-card-id">
@@ -2146,7 +2146,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <div id="edit-card-img-zone-question" class="card-image-upload-zone" tabindex="0">
             <input type="file" id="edit-card-img-file-question" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'question')">
             <div id="edit-card-img-preview-question" class="card-image-preview-slot" style="display: none;">
-              <img alt="Ảnh câu hỏi" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
+              <img alt="Ảnh câu hỏi" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
               <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('question', null)">✕ Xóa ảnh</button>
             </div>
             <div id="edit-card-img-prompt-question" class="card-image-prompt-slot">
@@ -2167,7 +2167,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-a" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-a" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'a')">
                 <div id="edit-card-img-preview-a" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án A" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án A" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('a', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-a" class="card-image-prompt-slot">
@@ -2185,7 +2185,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-b" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-b" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'b')">
                 <div id="edit-card-img-preview-b" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án B" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án B" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('b', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-b" class="card-image-prompt-slot">
@@ -2203,7 +2203,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-c" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-c" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'c')">
                 <div id="edit-card-img-preview-c" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án C" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án C" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('c', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-c" class="card-image-prompt-slot">
@@ -2221,7 +2221,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="edit-card-img-zone-d" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
                 <input type="file" id="edit-card-img-file-d" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'd')">
                 <div id="edit-card-img-preview-d" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án D" class="card-image-preview-thumb" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
+                  <img alt="Ảnh đáp án D" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
                   <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('d', null)">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-d" class="card-image-prompt-slot">
@@ -2295,7 +2295,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1" style="max-width: 520px;">
       <div class="modal-header">
         <h3 id="modal-create-subject-title" class="modal-title">Tạo Môn Học Mới</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ tạo môn học">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ tạo môn học">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom: 16px;">
@@ -2322,7 +2322,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1" style="max-width: 540px;">
       <div class="modal-header">
         <h3 class="modal-title" id="manage-subject-modal-title">Quản Lý Môn Học</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng cửa sổ quản lý môn học">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ quản lý môn học">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="manage-subject-id">
@@ -2394,7 +2394,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="modal-box" tabindex="-1" style="max-width: 580px;">
       <div class="modal-header">
         <h3 id="modal-bulk-reassign-title" class="modal-title">Gán Lại Môn Học Hàng Loạt</h3>
-        <button type="button" class="icon-btn modal-close" style="width: 32px; height: 32px;" aria-label="Đóng">✕</button>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-group" style="margin-bottom: 16px;">
