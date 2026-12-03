@@ -75,6 +75,8 @@ const assetsToCopy = [
   { src: 'index.html', dest: 'index.html' },
   { src: 'manifest.json', dest: 'manifest.json' },
   { src: 'sw.js', dest: 'sw.js' },
+  { src: '_headers', dest: '_headers' },
+  { src: '_redirects', dest: '_redirects', optional: true },
   { src: 'quotes.js', dest: 'quotes.js' },
   { src: 'meo.png', dest: 'meo.png' },
   { src: 'assets', dest: 'assets' },
@@ -95,7 +97,7 @@ for (const item of assetsToCopy) {
   if (fs.existsSync(srcPath)) {
     copyRecursiveSync(srcPath, destPath);
     console.log(`   + Copied ${item.src} -> dist/${item.dest}`);
-  } else {
+  } else if (!item.optional) {
     console.warn(`   ⚠️ Warning: Asset not found: ${item.src}`);
   }
 }
@@ -161,6 +163,7 @@ const criticalChecks = [
   'index.html',
   'manifest.json',
   'sw.js',
+  '_headers',
   'quotes.js',
   'css/style.css',
   'css/theme.css',
