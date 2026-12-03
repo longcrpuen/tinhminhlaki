@@ -4771,6 +4771,228 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
   );
 }
 
+// ==========================================
+// TEST SUITE 52: JSON LaTeX Escape Sanitization & Prompt Template Sync
+// ==========================================
+console.log('\n--- Test Suite 52: JSON LaTeX Escape Sanitization & Prompt Template Sync ---');
+{
+  const { AIParser } = require('../js/parser.js');
+
+  // 1. Invalid JSON escapes (\max, \min, \lambda_i, \le, \ge, \cdot, \partial, \sum, \in, \mathbb, \langle, \rangle, \underline)
+  const rawInvalidEscapesJson = `{
+    "quiz_title": "Tối ưu hóa & Đại số",
+    "total_questions": 2,
+    "questions": [
+      {
+        "id": "q1",
+        "topic": "KKT",
+        "difficulty": "medium",
+        "question": "Xét bài toán $\\max f(x)$ với $\\min g(x)$, nhân tử $\\lambda_i \\ge 0$ và $g_i(x) \\le 0$ trên $\\mathbb{R}^n$?",
+        "options": [
+          { "id": "a", "text": "$\\sum_{i=1}^m \\lambda_i g_i(x) = 0$" },
+          { "id": "b", "text": "$\\partial L / \\partial x \\cdot d \\in \\langle x, y \\rangle$" },
+          { "id": "c", "text": "$\\underline{x} = 0$" },
+          { "id": "d", "text": "$\\lambda_i < 0$" }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Áp dụng $\\lambda_i \\ge 0$, $\\max$ và $\\min$ theo điều kiện KKT."
+      },
+      {
+        "id": "q2",
+        "topic": "Tích phân",
+        "difficulty": "easy",
+        "question": "Tìm $\\langle u, v \\rangle$ với $u \\in \\mathbb{R}^2$",
+        "options": [
+          { "id": "a", "text": "$u \\cdot v$" },
+          { "id": "b", "text": "$0$" },
+          { "id": "c", "text": "$1$" },
+          { "id": "d", "text": "$-1$" }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Tích vô hướng ký hiệu $\\langle u, v \\rangle$."
+      }
+    ]
+  }`.replace(/\\\\/g, '\\');
+
+  const parsedInvalid = AIParser.parse(rawInvalidEscapesJson);
+  assert(parsedInvalid.cards.length === 2 && parsedInvalid.errors.length === 0,
+    'Parses JSON with single-backslash invalid JSON escapes (\\max, \\min, \\lambda_i, \\le, \\ge, \\mathbb, \\langle, \\underline) with 0 errors');
+  assert(
+    parsedInvalid.cards[0].question.includes('$\\max f(x)$') &&
+    parsedInvalid.cards[0].question.includes('$\\min g(x)$') &&
+    parsedInvalid.cards[0].question.includes('$\\lambda_i \\ge 0$') &&
+    parsedInvalid.cards[0].question.includes('$\\mathbb{R}^n$'),
+    'Preserves \\max, \\min, \\lambda_i, \\ge, \\mathbb intact in question'
+  );
+  assert(
+    parsedInvalid.cards[0].rawOptions[0].text === '$\\sum_{i=1}^m \\lambda_i g_i(x) = 0$' &&
+    parsedInvalid.cards[0].rawOptions[1].text === '$\\partial L / \\partial x \\cdot d \\in \\langle x, y \\rangle$' &&
+    parsedInvalid.cards[0].rawOptions[2].text === '$\\underline{x} = 0$',
+    'Preserves \\sum, \\partial, \\cdot, \\in, \\langle, \\rangle, \\underline intact in options'
+  );
+
+  // 2. Single-backslash b, f, n, r, t LaTeX commands inside $...$ and $$...$$ (MUST NOT be swallowed as control chars)
+  // Also test fenced ```json wrapper (Fast-Path 2) & no invalid-escape fallback (tests Fast-Path 1/2 directly!)
+  const rawControlTrapJson = '```json\n' + `{
+    "quiz_title": "Bẫy ký tự điều khiển b/f/n/r/t",
+    "total_questions": 2,
+    "questions": [
+      {
+        "id": "q1",
+        "question": "Tính $\\frac{1}{2}$, $\\nabla f(x)$, và giới hạn $x \\to \\min$ với $\\forall x \\neq 0$, $\\beta, \\rho, \\theta, \\tau \\times \\text{hệ số}$?",
+        "options": [
+          { "id": "a", "text": "$$\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$$" },
+          { "id": "b", "text": "$\\right| x \\times \\tau \\right|$" },
+          { "id": "c", "text": "$\\beta + \\rho + \\theta$" },
+          { "id": "d", "text": "$\\forall x \\neq 0$" }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Dùng $\\frac{1}{2}$, $\\nabla f(x)$, $x \\to \\min$, $\\begin{pmatrix} a \\\\ b \\end{pmatrix}$."
+      },
+      {
+        "id": "q2",
+        "question": "Chỉ có b/f/n/r/t (không có escape lỗi JSON để thử Fast-Path): $\\frac{1}{2} + \\nabla f(x) + \\to 0 + \\beta + \\rho$",
+        "options": [
+          { "id": "a", "text": "$\\theta \\times \\tau$" },
+          { "id": "b", "text": "$\\forall x \\neq 1$" }
+        ],
+        "correct_option_id": "a",
+        "explanation": "Kiểm tra $\\text{Fast-Path}$ giữ nguyên $\\frac{1}{2}$."
+      }
+    ]
+  }`.replace(/\\\\(?!\\)/g, '\\') + '\n```';
+
+  const parsedTrap = AIParser.parse(rawControlTrapJson);
+  assert(parsedTrap.cards.length === 2 && parsedTrap.errors.length === 0,
+    'Parses single-backslash b/f/n/r/t LaTeX commands inside $...$ / $$...$$ without control-char corruption');
+  const q1 = parsedTrap.cards[0];
+  assert(
+    q1.question.includes('\\frac{1}{2}') &&
+    q1.question.includes('\\nabla f(x)') &&
+    q1.question.includes('\\to \\min') &&
+    q1.question.includes('\\forall x \\neq 0') &&
+    q1.question.includes('\\beta, \\rho, \\theta, \\tau \\times \\text{hệ số}'),
+    'Card 1 question keeps \\frac, \\nabla, \\to, \\min, \\forall, \\neq, \\beta, \\rho, \\theta, \\tau, \\times, \\text intact'
+  );
+  assert(
+    q1.rawOptions[0].text.includes('\\begin{pmatrix}') &&
+    q1.rawOptions[1].text.includes('\\right|'),
+    'Card 1 options keep \\begin{pmatrix} and \\right| intact'
+  );
+  assert(
+    !/[\x08\x0c\r\t\n]/.test(q1.question) &&
+    !/[\x08\x0c\r\t\n]/.test(parsedTrap.cards[1].question),
+    'Zero control characters (\\b, \\f, \\r, \\t, \\n) leaked into parsed LaTeX questions'
+  );
+  assert(
+    parsedTrap.cards[1].question.includes('\\frac{1}{2}') &&
+    parsedTrap.cards[1].question.includes('\\nabla f(x)') &&
+    parsedTrap.cards[1].question.includes('\\to 0') &&
+    parsedTrap.cards[1].question.includes('\\beta') &&
+    parsedTrap.cards[1].question.includes('\\rho') &&
+    parsedTrap.cards[1].explanation.includes('\\text{Fast-Path}'),
+    'Fast-Path with ONLY b/f/n/r/t LaTeX commands rescues all commands cleanly'
+  );
+
+  // 3. Valid JSON preservation: real \n outside math, \" and \\ and \uXXXX, multiline $$\nf(x)\n$$, escaped currency \$50, sample-deck.json
+  const validComplexJson = JSON.stringify({
+    quiz_title: "Bảo toàn JSON hợp lệ",
+    total_questions: 2,
+    questions: [
+      {
+        id: "q1",
+        question: "Dòng 1: \"Trích dẫn\" và đường dẫn C:\\\\Users\\\\test\nDòng 2: Ký tự Unicode \u221e và giá \\$50 với $$\nf(x) = \\frac{1}{2} + \\nabla g(x)\n$$",
+        options: [
+          { id: "a", text: "Đáp án \"A\" (\\frac{1}{2})" },
+          { id: "b", text: "Đáp án \\\\B" }
+        ],
+        correct_option_id: "a",
+        explanation: "Dòng 1\nDòng 2 với \\\"ngoặc kép\\\" và $\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}$."
+      },
+      {
+        id: "q2",
+        question: "```c\nprintf(\"%d\\n\", a);\n```\nNgoài vùng toán: \\t tab và \\n xuống dòng.",
+        options: [
+          { id: "a", text: "1" },
+          { id: "b", text: "2" }
+        ],
+        correct_option_id: "a",
+        explanation: "Giữ nguyên \\n và \\t."
+      }
+    ]
+  });
+
+  const parsedValidComplex = AIParser.parse(validComplexJson);
+  const expectedObj = JSON.parse(validComplexJson);
+  assert(
+    parsedValidComplex.cards[0].question === expectedObj.questions[0].question,
+    'Valid JSON with \\n outside math, \\", \\\\, \\uXXXX, \\$50, and multiline $$\\nf(x)\\n$$ is 100% preserved'
+  );
+  assert(
+    parsedValidComplex.cards[0].explanation === expectedObj.questions[0].explanation,
+    'Valid JSON explanation with \\n, \\", and double-escaped matrix \\\\\\\\ is 100% preserved'
+  );
+  assert(
+    parsedValidComplex.cards[1].question === expectedObj.questions[1].question,
+    'Valid JSON C code block with \\n, \\", \\\\n, and \\t outside math is 100% preserved'
+  );
+
+  const sampleDeckRaw = fs.readFileSync(path.join(__dirname, '../data/sample-deck.json'), 'utf8');
+  assert(
+    AIParser._sanitizeJsonLatexEscapes(sampleDeckRaw) === sampleDeckRaw,
+    'sample-deck.json is byte-for-byte unchanged by _sanitizeJsonLatexEscapes'
+  );
+
+  // Explicit raw \uXXXX literal test (must NOT be double-escaped)
+  const rawUnicodeLiteral = '{"quiz_title":"Unicode \\u221e","questions":[{"id":"q1","question":"Ký hiệu \\u221e và $' + '\\max' + '(a, b)$","options":[{"id":"a","text":"\\u221e"},{"id":"b","text":"0"}],"correct_option_id":"a"}]}';
+  const parsedUnicode = AIParser.parse(rawUnicodeLiteral);
+  assert(
+    parsedUnicode.deckName === 'Unicode ∞' &&
+    parsedUnicode.cards[0].question === 'Ký hiệu ∞ và $\\max(a, b)$' &&
+    parsedUnicode.cards[0].rawOptions[0].text === '∞',
+    'Preserves valid \\uXXXX JSON escapes while sanitizing single-backslash \\max in the same string'
+  );
+
+  // 4. Fallback repair (trailing comma + single-backslash LaTeX)
+  const fallbackLatexJson = `{
+    "quiz_title": "Fallback LaTeX",
+    "questions": [
+      {
+        "id": "q1",
+        "question": "Tìm $\\max f(x)$ biết $\\nabla f(x) = 0$?",
+        "options": [
+          { "id": "a", "text": "$\\frac{1}{2}$" },
+          { "id": "b", "text": "$0$" },
+        ],
+        "correct_option_id": "a",
+      },
+    ]
+  }`.replace(/\\\\/g, '\\');
+  const parsedFallbackLatex = AIParser.parse(fallbackLatexJson);
+  assert(
+    parsedFallbackLatex.cards.length === 1 &&
+    parsedFallbackLatex.cards[0].question.includes('\\max f(x)') &&
+    parsedFallbackLatex.cards[0].question.includes('\\nabla f(x)') &&
+    parsedFallbackLatex.cards[0].rawOptions[0].text === '$\\frac{1}{2}$',
+    'Fallback JSON repair (trailing commas + single-backslash LaTeX) succeeds and preserves formulas'
+  );
+
+  // 5. Updated 3 lines in AIParser.generateAIPromptTemplate
+  const updatedPrompt = AIParser.generateAIPromptTemplate({ topic: 'Tối ưu hóa', count: 12 });
+  assert(
+    updatedPrompt.includes('Escape đúng \\" và \\\\ cho MỌI lệnh LaTeX (kể cả lệnh ngắn như \\\\max, \\\\min, \\\\lambda, \\\\to, \\\\nabla, \\\\frac, \\\\le, \\\\ge và ký tự C như \\\\0, \\\\n — CẤM gõ 1 dấu \\ đơn trong JSON). Trong văn bản giải thích/câu hỏi, ưu tiên dùng backtick `...` thay cho ngoặc kép " để hạn chế lỗi escape.'),
+    'Prompt Rule 3 Escape line updated with exact LaTeX double-backslash mandate'
+  );
+  assert(
+    updatedPrompt.includes('phân bổ đều `correct_option_id` giữa `a, b, c, d` (~25% mỗi loại, CẤM lặp cùng 1 chữ cái quá 2 câu liên tiếp).'),
+    'Prompt Rule 5 distribution clause updated to enforce uniform ~25% a/b/c/d spread'
+  );
+  assert(
+    updatedPrompt.includes('(5) Mọi lệnh LaTeX đều đã dùng 2 dấu \\\\ (không sót `\\max`, `\\min`, `\\lambda`, `\\frac`...) và `correct_option_id` rải đều a/b/c/d.'),
+    'Prompt final self-check checklist appends item (5)'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);

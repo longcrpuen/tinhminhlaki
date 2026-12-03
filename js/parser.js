@@ -36,9 +36,172 @@ const AIParser = {
   },
 
   /**
+   * 0b. Tiền xử lý an toàn chuỗi JSON trước JSON.parse():
+   *     Chỉ tác động bên trong JSON string literal ("..."), bảo toàn các escape JSON hợp lệ
+   *     (\", \\, \/, \uXXXX, và \b/\f/\n/\r/\t ngoài vùng toán học).
+   *     - Nhân đôi '\' cho mọi escape không hợp lệ theo chuẩn JSON (\max, \min, \lambda...).
+   *     - Trong vùng toán học ($...$, $$...$$, \(...\), \[...\]), nhân đôi '\' cho lệnh LaTeX
+   *       bắt đầu bằng b, f, n, r, t (\begin, \beta, \frac, \forall, \nabla, \neq, \right, \rho, \times, \to, \text, \theta, \tau...)
+   *       khi bị viết 1 dấu '\' đơn để JSON.parse() không nuốt thành ký tự điều khiển.
+   */
+  _sanitizeJsonLatexEscapes(str) {
+    if (!str || typeof str !== 'string' || str.indexOf('\\') === -1) return str || '';
+
+    const latexNRe = /^(?:nabla|natural|natnums|ncong|nearrow|neg(?:medspace|thickspace|thinspace)?|neq|newline|ne|nexists|ngeqq|ngeqslant|ngeq|ngtr|ni|n[lL]eftarrow|n[lL]eftrightarrow|nleqq|nleqslant|nleq|nless|nmid|nobreakspace|nobreak|noexpand|nolimits|nonumber|normalsize|notin|notni|notag|not|nparallel|npreceq|nprec|n[rR]ightarrow|nshortmid|nshortparallel|nsim|nsubseteqq|nsubseteq|nsucceq|nsucc|nsupseteqq|nsupseteq|ntrianglelefteq|ntriangleleft|ntrianglerighteq|ntriangleright|numberwithin|null|nu|n[vV]Dash|n[vV]dash|nwarrow|newcommand)(?![a-zA-Z])/;
+    const latexTRe = /^(?:tag|tanh|tan|tau|tbinom|text[a-zA-Z]*|tfrac|tg|therefore|thetasym|theta|thickapprox|thicksim|thickspace|thinspace|tilde|times|tiny|tmspace|top|to|triangledown|trianglelefteq|triangleleft|triangleq|trianglerighteq|triangleright|triangle|tt|twoheadleftarrow|twoheadrightarrow)(?![a-zA-Z])/;
+
+    let result = '';
+    let inString = false;
+    let mathMode = null; // null | '$' | '$$' | '\\)' | '\\]'
+    let jsBackslashes = 0;
+
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+
+      if (!inString) {
+        result += ch;
+        if (ch === '"') {
+          inString = true;
+          mathMode = null;
+          jsBackslashes = 0;
+        }
+        continue;
+      }
+
+      if (ch === '\\') {
+        const next = str[i + 1];
+        if (next === undefined) {
+          result += '\\';
+          jsBackslashes = 0;
+          continue;
+        }
+
+        if (next === '\\') {
+          result += '\\\\';
+          jsBackslashes += 1;
+          i += 1;
+          continue;
+        }
+
+        if (next === '"' || next === '/') {
+          result += '\\' + next;
+          jsBackslashes = 0;
+          i += 1;
+          continue;
+        }
+
+        if (next === 'u') {
+          if (/^[0-9a-fA-F]{4}$/.test(str.slice(i + 2, i + 6))) {
+            result += str.slice(i, i + 6);
+            jsBackslashes = 0;
+            i += 5;
+          } else {
+            result += '\\\\u';
+            jsBackslashes = 0;
+            i += 1;
+          }
+          continue;
+        }
+
+        if (next === 'b' || next === 'f' || next === 'n' || next === 'r' || next === 't') {
+          if (mathMode !== null) {
+            if (next === 'b' || next === 'f' || next === 'r') {
+              const after = str[i + 2];
+              if (after && /[a-zA-Z]/.test(after)) {
+                result += '\\\\' + next;
+                jsBackslashes = 0;
+                i += 1;
+                continue;
+              }
+            } else {
+              const lookahead = str.slice(i + 1, i + 25);
+              if ((next === 'n' && latexNRe.test(lookahead)) || (next === 't' && latexTRe.test(lookahead))) {
+                result += '\\\\' + next;
+                jsBackslashes = 0;
+                i += 1;
+                continue;
+              }
+              if (next === 'n' && mathMode === '$') {
+                mathMode = null;
+              }
+            }
+          }
+          result += '\\' + next;
+          jsBackslashes = 0;
+          i += 1;
+          continue;
+        }
+
+        // Escape không hợp lệ theo chuẩn JSON (\max, \min, \lambda, \le, \{, \[, \(, \$...) -> nhân đôi '\'
+        result += '\\\\' + next;
+        if (mathMode === null) {
+          if (next === '(') mathMode = '\\)';
+          else if (next === '[') mathMode = '\\]';
+        } else if ((mathMode === '\\)' && next === ')') || (mathMode === '\\]' && next === ']')) {
+          mathMode = null;
+        }
+        jsBackslashes = 0;
+        i += 1;
+        continue;
+      }
+
+      if (ch === '"') {
+        result += ch;
+        inString = false;
+        mathMode = null;
+        jsBackslashes = 0;
+        continue;
+      }
+
+      if (ch === '$' && (jsBackslashes % 2 === 0)) {
+        if (mathMode === '$$' && str[i + 1] === '$') {
+          result += '$$';
+          mathMode = null;
+          i += 1;
+        } else if (mathMode === '$') {
+          result += '$';
+          mathMode = null;
+        } else if (mathMode === null) {
+          if (str[i + 1] === '$') {
+            result += '$$';
+            mathMode = '$$';
+            i += 1;
+          } else {
+            result += '$';
+            mathMode = '$';
+          }
+        } else {
+          result += '$';
+        }
+        jsBackslashes = 0;
+        continue;
+      }
+
+      if ((jsBackslashes % 2 === 1)) {
+        if (mathMode === null) {
+          if (ch === '(') mathMode = '\\)';
+          else if (ch === '[') mathMode = '\\]';
+        } else if ((mathMode === '\\)' && ch === ')') || (mathMode === '\\]' && ch === ']')) {
+          mathMode = null;
+        }
+      }
+
+      if ((ch === '\n' || ch === '\r') && mathMode === '$') {
+        mathMode = null;
+      }
+
+      result += ch;
+      jsBackslashes = 0;
+    }
+
+    return result;
+  },
+
+  /**
    * 1. Làm sạch lỗi cú pháp phổ biến của LLM:
    *    - BOM / ký tự zero-width vô hình
    *    - Phép nối chuỗi kiểu code: " + " hoặc ' + '
+   *    - Escape LaTeX thiếu nhân đôi '\' trong chuỗi JSON
    *    - Comment kiểu JS/JSONC (// ..., /* ... *\/) ngoài string literal
    *    - Dấu chấm lửng bỏ lửng (... / …) ngoài string literal
    *    - Xuống dòng thô (raw newline) / ký tự điều khiển trong chuỗi JSON literal
@@ -53,6 +216,9 @@ const AIParser = {
     // Xóa phép nối chuỗi kiểu JS code: " + " hoặc ' + '
     cleaned = cleaned.replace(/(?<!\\)"\s*\+\s*"/g, '');
     cleaned = cleaned.replace(/(?<!\\)'\s*\+\s*'/g, '');
+
+    // Tiền xử lý escape LaTeX 1 dấu '\' đơn trước khi vào vòng lặp sanitize JSON
+    cleaned = this._sanitizeJsonLatexEscapes(cleaned);
 
     // Helper: bỏ qua khoảng trắng, comment //, /* */ và dấu ... ngoài chuỗi để peek ký tự tiếp theo
     const peekNextSignificant = (src, startIdx) => {
@@ -818,14 +984,16 @@ const AIParser = {
 
     // =========================================================================
     // FAST-PATH 1: Thử parse trực tiếp input gốc bằng JSON.parse chuẩn
-    // Tuyệt đối không can thiệp chuỗi, không qua regex hay tách block nếu JSON đã chuẩn
+    // Tiền xử lý escape LaTeX an toàn trong string literal trước khi JSON.parse
     // =========================================================================
-    try {
-      const directParsed = JSON.parse(trimmed);
-      if (this._isQuizJsonData(directParsed)) {
-        return this._normalizeJsonData(directParsed, { mergedBlockCount: 1 });
-      }
-    } catch (_) {}
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const directParsed = JSON.parse(this._sanitizeJsonLatexEscapes(trimmed));
+        if (this._isQuizJsonData(directParsed)) {
+          return this._normalizeJsonData(directParsed, { mergedBlockCount: 1 });
+        }
+      } catch (_) {}
+    }
 
     // =========================================================================
     // FAST-PATH 2: Nếu toàn bộ input được bọc trong cặp ```json ... ``` ngoài cùng
@@ -836,7 +1004,7 @@ const AIParser = {
       if (outerFenceMatch) {
         const unboxed = outerFenceMatch[2].trim();
         try {
-          const directUnboxed = JSON.parse(unboxed);
+          const directUnboxed = JSON.parse(this._sanitizeJsonLatexEscapes(unboxed));
           if (this._isQuizJsonData(directUnboxed)) {
             return this._normalizeJsonData(directUnboxed, { mergedBlockCount: 1 });
           }
@@ -1346,7 +1514,7 @@ Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt 
 - CẤM TUYỆT ĐỐI: nối chuỗi kiểu code (" + ", ' + '), xuống dòng thô trong chuỗi JSON (mọi xuống dòng phải dùng \\n), hoặc tự ngắt để viết lại từ q1 giữa chừng khi gặp câu có hình ảnh/bảng biểu.
 - CẤM TUYỆT ĐỐI việc chèn các ký hiệu trích dẫn nguồn hoặc đánh dấu trang/đoạn (như [cite: 1, 2], [cite_start], [cite_end], [1], [2], [source], 【1†source】). Mọi lựa chọn và câu hỏi phải có văn phong đồng nhất.
 - Chỉ xuất tiếp ở lượt sau nếu chạm giới hạn độ dài của model (mỗi lượt là 1 block JSON hoàn chỉnh, nối tiếp thứ tự câu, tuyệt đối không lặp lại câu cũ).
-- Escape đúng \\" và \\\\ (đặc biệt với LaTeX như \\\\frac, \\\\le, \\\\ge và ký tự C như \\\\0, \\\\n). Trong văn bản giải thích/câu hỏi, ưu tiên dùng backtick \`...\` thay cho ngoặc kép " để hạn chế lỗi escape.
+- Escape đúng \\" và \\\\ cho MỌI lệnh LaTeX (kể cả lệnh ngắn như \\\\max, \\\\min, \\\\lambda, \\\\to, \\\\nabla, \\\\frac, \\\\le, \\\\ge và ký tự C như \\\\0, \\\\n — CẤM gõ 1 dấu \\ đơn trong JSON). Trong văn bản giải thích/câu hỏi, ưu tiên dùng backtick \`...\` thay cho ngoặc kép " để hạn chế lỗi escape.
 - Nếu đề bài hoặc phương án có ký hiệu đô-la tiền tệ (ví dụ $50), bắt buộc ghi chữ USD (ví dụ: 50 USD) thay vì ký hiệu $ để không làm vỡ bộ render công thức toán LaTeX ($...$, $$...$$) của app.
 - Với mã nguồn/lệnh máy tính trong câu hỏi hoặc giải thích:
   + Đoạn code nhiều dòng dùng block \`\`\`c\\n...\\n\`\`\` hoặc \`\`\`text\\n...\\n\`\`\` (có \\n tách khỏi câu hỏi, tuyệt đối không dính liền 1 dòng).
@@ -1362,7 +1530,7 @@ Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt 
 - Tiêu chuẩn 4 phương án lựa chọn (chặn phương án nhiễu kém chất lượng):
   + 4 lựa chọn phải đồng đều độ dài, đồng nhất cấu trúc ngữ pháp và mức độ chi tiết (CẤM đáp án đúng quá dài/chi tiết trong khi 3 đáp án nhiễu quá ngắn sơ sài hoặc ngược lại).
   + 3 phương án nhiễu phải hợp lý về mặt học thuật: xây dựng từ lỗi sai nhận thức phổ biến, khái niệm gần nghĩa, nhầm điều kiện biên hoặc sai bước suy luận bám sát tài liệu gốc.
-  + CẤM tạo đáp án nhiễu lộ liễu, vô lý, hài hước hoặc lệch chủ đề; CẤM lặp y nguyên cụm từ khóa đặc trưng từ đề bài chỉ vào đáp án đúng; CẤM dùng lựa chọn lười biếng kiểu "Tất cả đều đúng", "Cả A và B", "Không có đáp án nào đúng" (trừ khi trích nguyên văn từ đề thi gốc); phân bổ cân bằng \`correct_option_id\` giữa \`a, b, c, d\`.
+  + CẤM tạo đáp án nhiễu lộ liễu, vô lý, hài hước hoặc lệch chủ đề; CẤM lặp y nguyên cụm từ khóa đặc trưng từ đề bài chỉ vào đáp án đúng; CẤM dùng lựa chọn lười biếng kiểu "Tất cả đều đúng", "Cả A và B", "Không có đáp án nào đúng" (trừ khi trích nguyên văn từ đề thi gốc); phân bổ đều \`correct_option_id\` giữa \`a, b, c, d\` (~25% mỗi loại, CẤM lặp cùng 1 chữ cái quá 2 câu liên tiếp).
 - Quy tắc BẮT BUỘC cho trường "explanation" (1–2 câu cực ngắn gọn, đi thẳng vào công thức/lỗi sai, bám sát tài liệu gốc):
   + CẤM GỌI TÊN CHỮ CÁI ĐÁP ÁN (như A, B, C, D, "phương án A", "loại B, C, D") vì app có tính năng đảo thứ tự đáp án (shuffle); bắt buộc phải giải thích trực tiếp bằng nội dung, giá trị hoặc đặc điểm của phương án (ví dụ: "Phương án $x^2$ sai do...", "Loại các phương án trừ $x_4$ hoặc thêm biến giả $x_1^g$...").
   + Nêu rõ TẠI SAO đáp án đúng là đúng dựa trên kiến thức/công thức trong tài liệu gốc (1 câu súc tích).
@@ -1370,7 +1538,7 @@ Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt 
   + CẤM TUYỆT ĐỐI viết câu mẫu sáo rỗng hoặc chung chung kiểu "Theo quy tắc chuẩn, đáp án đúng là...".
   + CHỐNG LƯỜI KHI SINH NHIỀU CÂU: Mỗi câu hỏi phải có lời giải thích riêng biệt bám sát ngữ cảnh đề bài, không lặp lại khuôn mẫu câu.
 
-KIỂM TRA BẮT BUỘC TRƯỚC KHI ĐÓNG \`\`\`: (1) Duy nhất 1 khối \`\`\`json hợp lệ, không văn bản ngoài khối; (2) Tự đối chiếu đếm đủ đúng ${safeCount} câu từ "q1" đến "q${safeCount}" khớp "total_questions": ${safeCount}, không viết tắt \`...\`; (3) Đã quét toàn bộ từ đầu đến cuối tài liệu, phân bổ đều mọi phần và có câu combine kiến thức liên phần; (4) 4 lựa chọn đồng đều độ dài, nhiễu hợp lý học thuật, giải thích bám sát tài liệu gốc và không gọi chữ cái đáp án.`;
+KIỂM TRA BẮT BUỘC TRƯỚC KHI ĐÓNG \`\`\`: (1) Duy nhất 1 khối \`\`\`json hợp lệ, không văn bản ngoài khối; (2) Tự đối chiếu đếm đủ đúng ${safeCount} câu từ "q1" đến "q${safeCount}" khớp "total_questions": ${safeCount}, không viết tắt \`...\`; (3) Đã quét toàn bộ từ đầu đến cuối tài liệu, phân bổ đều mọi phần và có câu combine kiến thức liên phần; (4) 4 lựa chọn đồng đều độ dài, nhiễu hợp lý học thuật, giải thích bám sát tài liệu gốc và không gọi chữ cái đáp án; (5) Mọi lệnh LaTeX đều đã dùng 2 dấu \\\\ (không sót \`\\max\`, \`\\min\`, \`\\lambda\`, \`\\frac\`...) và \`correct_option_id\` rải đều a/b/c/d.`;
   },
 
   /**
