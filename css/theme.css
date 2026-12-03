@@ -363,6 +363,15 @@ body[data-theme="purple-pink"] {
   --spotlight-color-2: rgba(167, 139, 250, 0.04);
   --accent-soft: rgba(192, 132, 252, 0.16);
 
+  /* M3E Connected Pill Stepper Tonal Tokens (surfaceContainerHigh / surfaceContainerLowest) */
+  --stepper-btn-bg: rgba(48, 38, 78, 0.88);
+  --stepper-btn-text: #f5f3ff;
+  --stepper-btn-hover-bg: rgba(192, 132, 252, 0.28);
+  --stepper-btn-hover-text: #ffffff;
+  --stepper-btn-active-bg: rgba(216, 180, 254, 0.36);
+  --stepper-input-bg: rgba(14, 10, 26, 0.90);
+  --stepper-input-text: #f5f3ff;
+
 }
 
 /* ==========================================================================
@@ -613,6 +622,15 @@ html[data-theme="monochrome"] {
   --spotlight-color-1: rgba(255, 255, 255, 0.12);
   --spotlight-color-2: rgba(255, 255, 255, 0.03);
   --accent-soft: rgba(255, 255, 255, 0.14);
+
+  /* M3E Connected Pill Stepper Tonal Tokens */
+  --stepper-btn-bg: rgba(42, 42, 46, 0.90);
+  --stepper-btn-text: #ffffff;
+  --stepper-btn-hover-bg: rgba(255, 255, 255, 0.22);
+  --stepper-btn-hover-text: #ffffff;
+  --stepper-btn-active-bg: rgba(255, 255, 255, 0.30);
+  --stepper-input-bg: rgba(10, 10, 12, 0.92);
+  --stepper-input-text: #ffffff;
 
 }
 
@@ -876,6 +894,15 @@ html[data-theme="white-orange"] {
   --stat-box-hover-bg: #c2410c;
   --stat-box-hover-border: #c2410c;
   --stat-box-hover-text: #ffffff;
+
+  /* M3E Connected Pill Stepper Tonal Tokens (Warm Orange Light Tonal) */
+  --stepper-btn-bg: rgba(255, 237, 213, 0.92);
+  --stepper-btn-text: #1c1410;
+  --stepper-btn-hover-bg: rgba(254, 215, 170, 0.96);
+  --stepper-btn-hover-text: #7c2d12;
+  --stepper-btn-active-bg: rgba(253, 186, 116, 0.96);
+  --stepper-input-bg: rgba(255, 255, 255, 0.96);
+  --stepper-input-text: #1c1410;
 }
 
 
@@ -1446,7 +1473,7 @@ html[data-theme="white-orange"] .hero-quote-line .hero-title-accent {
 /* KHÔI PHỤC RÕ NÉT 100% KHUNG INPUT, SEARCH & TEXTAREA TRÊN CẢ 3 THEME (MỤC 3.1) */
 input[type="text"],
 input[type="search"],
-input[type="number"],
+input[type="number"]:not(.m3e-stepper-input),
 textarea,
 .form-control,
 .cyber-input,
@@ -1474,7 +1501,7 @@ textarea,
   visibility: visible !important;
 }
 
-input:focus,
+input:not(.m3e-stepper-input):focus,
 textarea:focus,
 .form-control:focus,
 #bank-search-input:focus,
@@ -3675,6 +3702,15 @@ html[data-color-mode="ascii"] {
   --ascii-pill-active-border: var(--accent);
   --ascii-pill-active-text: var(--text-accent);
   --ascii-pill-active-shadow: 0 0 14px var(--accent-glow), var(--glass-specular);
+
+  /* M3E Connected Pill Stepper Tonal Tokens (Smoked Liquid Glass) */
+  --stepper-btn-bg: rgba(34, 39, 49, 0.88);
+  --stepper-btn-text: #f8fafc;
+  --stepper-btn-hover-bg: rgba(52, 211, 153, 0.22);
+  --stepper-btn-hover-text: #ffffff;
+  --stepper-btn-active-bg: rgba(52, 211, 153, 0.32);
+  --stepper-input-bg: rgba(10, 12, 16, 0.90);
+  --stepper-input-text: #f8fafc;
 }
 
 /* Theme 4 LMS & Exam Palette Sync (Neutral Smoked Glass, Zero Purple) */
