@@ -662,14 +662,20 @@ const App = {
 
       const dailyGoal = await db.getMeta('dailyGoal', 20);
       const goalInput = document.getElementById('setting-daily-goal');
-      if (goalInput) goalInput.value = dailyGoal;
+      if (goalInput) {
+        goalInput.value = dailyGoal;
+        this.syncNumberStepper(goalInput);
+      }
 
       const perQTimer = await db.getMeta('perQTimerEnabled', false);
       const perQSec = await db.getMeta('perQSeconds', 30);
       const perQToggle = document.getElementById('setting-per-q-timer');
       const perQInput = document.getElementById('setting-per-q-seconds');
       if (perQToggle) perQToggle.checked = perQTimer;
-      if (perQInput) perQInput.value = perQSec;
+      if (perQInput) {
+        perQInput.value = perQSec;
+        this.syncNumberStepper(perQInput);
+      }
 
       // Load collapsed sidebar state
       const sidebarCollapsed = await db.getMeta('sidebarCollapsed', false);
@@ -3060,6 +3066,9 @@ const App = {
         this.showToast(e.target.checked ? 'Đã bật âm thanh chuyển tab' : 'Đã tắt âm thanh chuyển tab', 'info');
       });
     }
+
+    // M3E Connected Pill Stepper initialization (must run before settings listeners so clamping precedes save)
+    this.initNumberSteppers();
 
     // Daily goal input
     const goalInput = document.getElementById('setting-daily-goal');
@@ -6644,6 +6653,101 @@ const App = {
       textarea.value = sample;
       this.showToast('Đã dán dữ liệu mẫu chuẩn mục 3!', 'info');
     }
+  },
+
+  // ==========================================
+  // M3E CONNECTED PILL STEPPER (.m3e-stepper)
+  // ==========================================
+  _getStepperMeta(input) {
+    const rawMin = input.getAttribute ? input.getAttribute('min') : input.min;
+    const rawMax = input.getAttribute ? input.getAttribute('max') : input.max;
+    const rawStep = input.getAttribute ? input.getAttribute('step') : input.step;
+    const min = (rawMin !== null && rawMin !== '' && Number.isFinite(Number(rawMin))) ? Number(rawMin) : -Infinity;
+    const max = (rawMax !== null && rawMax !== '' && Number.isFinite(Number(rawMax))) ? Number(rawMax) : Infinity;
+    const stepNum = Number(rawStep);
+    const step = (rawStep !== null && rawStep !== '' && Number.isFinite(stepNum) && stepNum > 0) ? stepNum : 1;
+    const stepStr = String(step);
+    const decimals = stepStr.includes('.') ? stepStr.split('.')[1].length : 0;
+    return { min, max, step, decimals };
+  },
+
+  _roundStepperValue(val, decimals) {
+    if (!Number.isFinite(val)) return val;
+    if (decimals <= 0) return Math.round(val);
+    const factor = Math.pow(10, decimals);
+    return Math.round(val * factor) / factor;
+  },
+
+  syncNumberStepper(input) {
+    if (!input) return;
+    const stepper = input.closest ? input.closest('.m3e-stepper') : null;
+    if (!stepper) return;
+    const decBtn = stepper.querySelector('.m3e-stepper-dec');
+    const incBtn = stepper.querySelector('.m3e-stepper-inc');
+    const { min, max } = this._getStepperMeta(input);
+    const current = Number(input.value);
+    const hasNum = input.value !== '' && Number.isFinite(current);
+    if (decBtn) decBtn.disabled = input.disabled || (hasNum && current <= min);
+    if (incBtn) incBtn.disabled = input.disabled || (hasNum && current >= max);
+  },
+
+  initNumberSteppers(root = document) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    const steppers = root.querySelectorAll('.m3e-stepper');
+    steppers.forEach((stepper) => {
+      const input = stepper.querySelector('.m3e-stepper-input');
+      const decBtn = stepper.querySelector('.m3e-stepper-dec');
+      const incBtn = stepper.querySelector('.m3e-stepper-inc');
+      if (!input) return;
+
+      if (stepper.dataset && stepper.dataset.stepperInit === '1') {
+        this.syncNumberStepper(input);
+        return;
+      }
+      if (stepper.dataset) stepper.dataset.stepperInit = '1';
+
+      const applyDelta = (delta) => {
+        if (input.disabled || input.readOnly) return;
+        const { min, max, step, decimals } = this._getStepperMeta(input);
+        const rawVal = Number(input.value);
+        const fallback = Number.isFinite(Number(input.defaultValue)) && input.defaultValue !== ''
+          ? Number(input.defaultValue)
+          : (Number.isFinite(min) ? min : 0);
+        const current = (input.value !== '' && Number.isFinite(rawVal)) ? rawVal : fallback;
+        const next = this._roundStepperValue(Math.min(max, Math.max(min, current + delta * step)), decimals);
+        const nextStr = String(next);
+        const changed = input.value !== nextStr;
+        input.value = nextStr;
+        this.syncNumberStepper(input);
+        if (changed && typeof input.dispatchEvent === 'function' && typeof Event === 'function') {
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      };
+
+      const clampDirectInput = () => {
+        const { min, max, decimals } = this._getStepperMeta(input);
+        const rawVal = Number(input.value);
+        const fallback = Number.isFinite(Number(input.defaultValue)) && input.defaultValue !== ''
+          ? Number(input.defaultValue)
+          : (Number.isFinite(min) ? min : 0);
+        const base = (input.value !== '' && Number.isFinite(rawVal)) ? rawVal : fallback;
+        const clamped = this._roundStepperValue(Math.min(max, Math.max(min, base)), decimals);
+        const clampedStr = String(clamped);
+        if (input.value !== clampedStr) {
+          input.value = clampedStr;
+        }
+        this.syncNumberStepper(input);
+      };
+
+      if (decBtn) decBtn.addEventListener('click', () => applyDelta(-1));
+      if (incBtn) incBtn.addEventListener('click', () => applyDelta(1));
+      input.addEventListener('input', () => this.syncNumberStepper(input));
+      input.addEventListener('change', clampDirectInput);
+      input.addEventListener('blur', clampDirectInput);
+
+      this.syncNumberStepper(input);
+    });
   },
 
   copyAIPrompt() {

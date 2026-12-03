@@ -4771,6 +4771,211 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
   );
 }
 
+// ==========================================
+// TEST SUITE 52: WAVE 2U M3E CONNECTED PILL STEPPER
+// ==========================================
+console.log('\n--- Test Suite 52: Wave 2u M3E Connected Pill Stepper ---');
+{
+  const vm = require('vm');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
+
+  // 1. HTML structure & preserved attributes on all 3 number inputs
+  const stepperBlocks = indexHtml.match(/<div class="m3e-stepper">[\s\S]*?<\/div>/g) || [];
+  assert(
+    stepperBlocks.length === 3,
+    `[Wave 2u-1] index.html wraps all 3 numeric inputs in .m3e-stepper (${stepperBlocks.length} found)`
+  );
+
+  const requiredIds = [
+    { id: 'import-prompt-count', min: '1', max: '200', value: '10' },
+    { id: 'setting-daily-goal', min: '5', max: '200', value: '20' },
+    { id: 'setting-per-q-seconds', min: '5', max: '300', value: '30' }
+  ];
+  for (const spec of requiredIds) {
+    const block = stepperBlocks.find(b => b.includes(`id="${spec.id}"`));
+    assert(
+      Boolean(block) &&
+      block.includes('class="m3e-stepper-btn m3e-stepper-dec"') &&
+      block.includes('aria-label="Giảm"') &&
+      block.includes('class="m3e-stepper-btn m3e-stepper-inc"') &&
+      block.includes('aria-label="Tăng"') &&
+      (block.match(/width="18"\s+height="18"[^>]*stroke-width="2"/g) || []).length === 2 &&
+      block.includes('type="number"') &&
+      block.includes('inputmode="numeric"') &&
+      block.includes('class="m3e-stepper-input"') &&
+      block.includes(`min="${spec.min}"`) &&
+      block.includes(`max="${spec.max}"`) &&
+      block.includes('step="1"') &&
+      block.includes(`value="${spec.value}"`),
+      `[Wave 2u-1] #${spec.id} preserves id/min/max/step/value inside .m3e-stepper with 18x18 2px SVG dec/inc buttons`
+    );
+  }
+
+  // 2. CSS geometry, spinbutton suppression, typography & responsive 48px
+  const phase2uIdx = styleCss.indexOf('PHASE 2U:');
+  const phase2uCss = phase2uIdx !== -1 ? styleCss.slice(phase2uIdx) : '';
+  assert(
+    phase2uCss.includes('display: inline-flex;') &&
+    phase2uCss.includes('gap: 2px;') &&
+    phase2uCss.includes('::-webkit-inner-spin-button') &&
+    phase2uCss.includes('::-webkit-outer-spin-button') &&
+    phase2uCss.includes('-webkit-appearance: none;') &&
+    phase2uCss.includes('-moz-appearance: textfield;') &&
+    phase2uCss.includes('min-width: 44px;') &&
+    phase2uCss.includes('width: 52px;') &&
+    phase2uCss.includes('height: 40px;') &&
+    phase2uCss.includes('font-size: 16px;') &&
+    phase2uCss.includes('font-weight: 600;') &&
+    phase2uCss.includes('text-align: center;') &&
+    phase2uCss.includes('font-variant-numeric: tabular-nums;') &&
+    phase2uCss.includes('border-radius: 20px 4px 4px 20px;') &&
+    phase2uCss.includes('border-radius: 4px 20px 20px 4px;'),
+    '[Wave 2u-2] css/style.css defines M3E stepper geometry, hides native spinbuttons, and enforces 16px tabular-nums'
+  );
+
+  assert(
+    phase2uCss.includes('@media (max-width: 768px)') &&
+    phase2uCss.includes('height: 48px;') &&
+    phase2uCss.includes('width: 48px;') &&
+    phase2uCss.includes('border-radius: 24px 4px 4px 24px;') &&
+    phase2uCss.includes('border-radius: 4px 24px 24px 4px;'),
+    '[Wave 2u-2] css/style.css upgrades .m3e-stepper touch targets to 48px on mobile <= 768px'
+  );
+
+  // 3. Tonal elevation tokens across all 4 themes & WCAG/a11y states
+  const stepperTokenOccurrences = themeCss.match(/--stepper-btn-bg:/g) || [];
+  const stepperInputTokenOccurrences = themeCss.match(/--stepper-input-bg:/g) || [];
+  assert(
+    stepperTokenOccurrences.length === 4 &&
+    stepperInputTokenOccurrences.length === 4 &&
+    themeCss.includes('input[type="number"]:not(.m3e-stepper-input)') &&
+    themeCss.includes('input:not(.m3e-stepper-input):focus'),
+    '[Wave 2u-3] css/theme.css defines tonal --stepper-* tokens across all 4 themes and exempts .m3e-stepper-input from legacy borders'
+  );
+
+  assert(
+    phase2uCss.includes('.m3e-stepper-btn:disabled') &&
+    phase2uCss.includes('opacity: 0.38;') &&
+    phase2uCss.includes('pointer-events: none;') &&
+    phase2uCss.includes('.m3e-stepper-btn:focus-visible') &&
+    phase2uCss.includes('.m3e-stepper-input:focus-visible'),
+    '[Wave 2u-3] css/style.css defines disabled (0.38, pointer-events: none) and :focus-visible states'
+  );
+
+  // 4. Expressive Spring 360ms linear(...) & consolidated prefers-reduced-motion
+  assert(
+    phase2uCss.includes('360ms linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.077 20.4%, 1.121 22.8%, 1.133 25.1%, 1.113 28.4%, 1.023 36.1%, 0.988 41.3%, 0.979 45.4%, 1.003 60%, 1)') &&
+    phase2uCss.includes('.m3e-stepper-dec:active:not(:disabled)') &&
+    phase2uCss.includes('border-radius: 8px 4px 4px 8px;') &&
+    phase2uCss.includes('.m3e-stepper-inc:active:not(:disabled)') &&
+    phase2uCss.includes('border-radius: 4px 8px 8px 4px;'),
+    '[Wave 2u-4] css/style.css applies Spatial Fast 360ms linear() spring and active 8px corner morph'
+  );
+
+  const rmStart = styleCss.indexOf('@media (prefers-reduced-motion: reduce)');
+  const rmBlock = styleCss.slice(rmStart, styleCss.indexOf('PHASE 2S:'));
+  assert(
+    (styleCss.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) || []).length === 1 &&
+    rmBlock.includes('.m3e-stepper-btn') &&
+    rmBlock.includes('.m3e-stepper-dec:active:not(:disabled)'),
+    '[Wave 2u-4] Single consolidated prefers-reduced-motion block disables .m3e-stepper-btn spring morph'
+  );
+
+  // 5. Behavioral JS tests for initNumberSteppers & syncNumberStepper
+  assert(
+    appJs.includes('this.initNumberSteppers()') &&
+    appJs.includes('this.syncNumberStepper(goalInput)') &&
+    appJs.includes('this.syncNumberStepper(perQInput)'),
+    '[Wave 2u-5] App wires initNumberSteppers() in setupEventListeners and syncNumberStepper() on settings load'
+  );
+
+  const appStart = appJs.indexOf('const App = {');
+  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
+  assert(Boolean(appMatch), '[Wave 2u-5] App object extractable for behavioral stepper verification');
+  if (appMatch) {
+    class MockEvent {
+      constructor(type, opts = {}) { this.type = type; this.bubbles = Boolean(opts.bubbles); }
+    }
+    const makeEl = (attrs = {}) => {
+      const listeners = {};
+      const el = {
+        ...attrs,
+        dataset: {},
+        disabled: false,
+        readOnly: false,
+        getAttribute(k) { return k in el._attrs ? String(el._attrs[k]) : null; },
+        _attrs: { ...attrs },
+        addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+        dispatchEvent(ev) {
+          for (const fn of (listeners[ev.type] || [])) fn(ev);
+          return true;
+        },
+        click() { el.dispatchEvent(new MockEvent('click', { bubbles: true })); }
+      };
+      return el;
+    };
+
+    const buildStepper = ({ min, max, step, value }) => {
+      const decBtn = makeEl({});
+      const incBtn = makeEl({});
+      const input = makeEl({ min, max, step, value: String(value), defaultValue: String(value) });
+      const stepper = {
+        dataset: {},
+        querySelector(sel) {
+          if (sel === '.m3e-stepper-input') return input;
+          if (sel === '.m3e-stepper-dec') return decBtn;
+          if (sel === '.m3e-stepper-inc') return incBtn;
+          return null;
+        }
+      };
+      input.closest = (sel) => (sel === '.m3e-stepper' ? stepper : null);
+      return { stepper, decBtn, incBtn, input };
+    };
+
+    const s1 = buildStepper({ min: 1, max: 3, step: 1, value: 2 });
+    const s2 = buildStepper({ min: 0, max: 1, step: 0.5, value: 0.5 });
+    const fakeRoot = { querySelectorAll: (sel) => (sel === '.m3e-stepper' ? [s1.stepper, s2.stepper] : []) };
+    const sandbox = {
+      document: fakeRoot,
+      window: {},
+      Event: MockEvent,
+      localStorage: { getItem: () => null, setItem() {} },
+      console, setTimeout, clearTimeout
+    };
+    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
+    const TestApp = sandbox.App;
+
+    let inputCount = 0;
+    let changeCount = 0;
+    s1.input.addEventListener('input', () => { inputCount++; });
+    s1.input.addEventListener('change', () => { changeCount++; });
+
+    TestApp.initNumberSteppers(fakeRoot);
+    assert(!s1.decBtn.disabled && !s1.incBtn.disabled, '[Wave 2u-5] Initial mid-range value keeps both -/+ enabled');
+
+    s1.incBtn.click();
+    assert(s1.input.value === '3' && s1.incBtn.disabled === true && s1.decBtn.disabled === false && inputCount === 1 && changeCount === 1,
+      '[Wave 2u-5] Incrementing to max updates value, disables +, and dispatches input/change events');
+
+    s1.decBtn.click();
+    s1.decBtn.click();
+    assert(s1.input.value === '1' && s1.decBtn.disabled === true && s1.incBtn.disabled === false,
+      '[Wave 2u-5] Decrementing to min clamps to min and disables -');
+
+    s1.input.value = '999';
+    s1.input.dispatchEvent(new MockEvent('change'));
+    assert(s1.input.value === '3' && s1.incBtn.disabled === true && s1.decBtn.disabled === false,
+      '[Wave 2u-5] Direct out-of-range input clamps to [min, max] on change and syncs disabled');
+
+    s2.incBtn.click();
+    assert(s2.input.value === '1' && s2.incBtn.disabled === true,
+      '[Wave 2u-5] Decimal step (0.5) increments accurately without floating-point drift');
+  }
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);

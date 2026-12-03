@@ -3397,7 +3397,7 @@ body.flashcard-active .flashcard-back {
 .form-control,
 .cyber-input,
 input[type="text"],
-input[type="number"],
+input[type="number"]:not(.m3e-stepper-input),
 input[type="url"],
 input[type="password"],
 input[type="search"],
@@ -3427,7 +3427,7 @@ textarea::placeholder,
 .form-control:focus,
 .cyber-input:focus,
 input[type="text"]:focus,
-input[type="number"]:focus,
+input[type="number"]:not(.m3e-stepper-input):focus,
 input[type="url"]:focus,
 input[type="password"]:focus,
 input[type="search"]:focus,
@@ -13782,7 +13782,7 @@ html[data-theme="white-orange"] .energy-phase-gate .phase-gate-diamond {
     flex-wrap: wrap !important;
   }
 
-  html body #import-prompt-count {
+  html body #import-prompt-count:not(.m3e-stepper-input) {
     width: 82px !important;
     min-height: 44px !important;
     height: 44px !important;
@@ -14411,6 +14411,19 @@ html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active {
     transition-duration: 120ms !important;
   }
 
+  .m3e-stepper-btn {
+    transition-property: background-color, color !important;
+    transition-duration: 120ms !important;
+  }
+
+  .m3e-stepper-dec:active:not(:disabled) {
+    border-radius: var(--m3e-dec-radius, 20px 4px 4px 20px) !important;
+  }
+
+  .m3e-stepper-inc:active:not(:disabled) {
+    border-radius: var(--m3e-inc-radius, 4px 20px 20px 4px) !important;
+  }
+
   .deck-card,
   .stat-card,
   .quiz-card,
@@ -14575,4 +14588,153 @@ html body #view-settings input[type="range"]:focus-visible {
   min-width: 40px;
   min-height: 40px;
   flex-shrink: 0;
+}
+
+/* ==========================================================================
+   PHASE 2U: MATERIAL 3 EXPRESSIVE CONNECTED PILL STEPPER (.m3e-stepper)
+   ========================================================================== */
+.m3e-stepper {
+  --m3e-dec-radius: 20px 4px 4px 20px;
+  --m3e-inc-radius: 4px 20px 20px 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  vertical-align: middle;
+}
+
+.m3e-stepper-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  box-shadow: none;
+  background: var(--stepper-btn-bg);
+  color: var(--stepper-btn-text);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-radius 360ms linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.077 20.4%, 1.121 22.8%, 1.133 25.1%, 1.113 28.4%, 1.023 36.1%, 0.988 41.3%, 0.979 45.4%, 1.003 60%, 1),
+              background-color 150ms ease,
+              color 150ms ease;
+}
+
+.m3e-stepper-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.m3e-stepper-dec {
+  border-radius: 20px 4px 4px 20px;
+}
+
+.m3e-stepper-inc {
+  border-radius: 4px 20px 20px 4px;
+}
+
+.m3e-stepper-btn:hover:not(:disabled) {
+  background-color: var(--stepper-btn-hover-bg);
+  color: var(--stepper-btn-hover-text);
+}
+
+.m3e-stepper-btn:active:not(:disabled) {
+  background-color: var(--stepper-btn-active-bg);
+}
+
+.m3e-stepper-dec:active:not(:disabled) {
+  border-radius: 8px 4px 4px 8px;
+}
+
+.m3e-stepper-inc:active:not(:disabled) {
+  border-radius: 4px 8px 8px 4px;
+}
+
+.m3e-stepper-btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.m3e-stepper-input {
+  min-width: 44px;
+  width: 52px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 4px;
+  margin: 0;
+  border: none;
+  border-radius: 4px;
+  box-shadow: none;
+  background: var(--stepper-input-bg);
+  color: var(--stepper-input-text);
+  font-family: var(--font-sans, 'Plus Jakarta Sans', 'Inter', sans-serif);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.m3e-stepper-input::-webkit-inner-spin-button,
+.m3e-stepper-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.m3e-stepper-input:focus {
+  outline: none;
+}
+
+.m3e-stepper-btn:focus-visible,
+.m3e-stepper-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent));
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 768px) {
+  .m3e-stepper {
+    --m3e-dec-radius: 24px 4px 4px 24px;
+    --m3e-inc-radius: 4px 24px 24px 4px;
+    height: 48px;
+  }
+
+  .m3e-stepper-btn {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .m3e-stepper-dec {
+    border-radius: 24px 4px 4px 24px;
+  }
+
+  .m3e-stepper-inc {
+    border-radius: 4px 24px 24px 4px;
+  }
+
+  .m3e-stepper-input {
+    height: 48px;
+    min-height: 48px;
+    font-size: 16px;
+  }
 }
