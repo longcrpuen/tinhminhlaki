@@ -1007,11 +1007,12 @@
                 <div style="font-weight: 700; font-size: 1rem;">Mẫu Prompt AI chuẩn hóa</div>
                 <div class="import-prompt-controls" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <label for="import-prompt-count" style="font-size: 0.82rem; color: var(--text-secondary); font-weight: 600; white-space: nowrap;">Số câu:</label>
+                  <button type="button" id="import-prompt-auto-btn" class="btn btn-secondary" onclick="App.togglePromptAutoMode()" style="font-size: 0.82rem; padding: 8px 12px;" aria-pressed="false" title="Tự động đếm/phủ 100% nội dung tài liệu">Tự động</button>
                   <div class="m3e-stepper">
                     <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
-                    <input type="number" inputmode="numeric" id="import-prompt-count" class="m3e-stepper-input" min="1" max="200" step="1" value="10" aria-label="Số lượng câu hỏi AI cần sinh">
+                    <input type="number" inputmode="numeric" id="import-prompt-count" class="m3e-stepper-input" min="1" max="200" step="1" value="10" placeholder="Auto" data-allow-auto="1" aria-label="Số lượng câu hỏi AI cần sinh">
                     <button type="button" class="m3e-stepper-btn m3e-stepper-inc" aria-label="Tăng">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
@@ -1022,7 +1023,7 @@
                 </div>
               </div>
               <p style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5;">
-                Bạn có tài liệu học tập hoặc sách giáo trình? Chọn số câu mong muốn, bấm <b>"Sao chép Prompt AI"</b>, dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn, sau đó sao chép toàn bộ phản hồi của AI dán vào ô bên dưới!
+                Bạn có tài liệu học tập hoặc sách giáo trình? Chọn số câu mong muốn (hoặc bấm <b>Tự động</b> / để trống để AI tự quét đủ 100% tài liệu), bấm <b>"Sao chép Prompt AI"</b>, dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn, sau đó sao chép toàn bộ phản hồi của AI dán vào ô bên dưới!
               </p>
             </div>
 

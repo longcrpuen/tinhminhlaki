@@ -5199,6 +5199,321 @@ console.log('\n--- Test Suite 52: JSON LaTeX Escape Sanitization & Prompt Templa
   );
 }
 
+// ==========================================
+// TEST SUITE 54: Auto Question Count Prompt, UI Toggle & Large Multi-Block LaTeX Import
+// ==========================================
+console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large Multi-Block LaTeX Import ---');
+{
+  const vm = require('vm');
+  const { AIParser } = require('../js/parser.js');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+
+  // (a) Auto mode generateAIPromptTemplate checks ('auto', 0, '', null)
+  for (const autoArg of ['auto', 0, '0', '', null]) {
+    const autoPrompt = AIParser.generateAIPromptTemplate({ topic: 'Giải tích 1', count: autoArg, difficulty: 'hard' });
+    assert(
+      !autoPrompt.includes('CHÍNH XÁC 10 câu') &&
+      !autoPrompt.includes('"total_questions": 10') &&
+      !autoPrompt.includes('"q10"') &&
+      !autoPrompt.includes('đủ đúng 10 câu'),
+      `Auto mode (${JSON.stringify(autoArg)}) removes all hardcoded 10-question constraints`
+    );
+    assert(
+      autoPrompt.includes('"q1"') &&
+      autoPrompt.includes('"qN"') &&
+      autoPrompt.includes('200–303+') &&
+      autoPrompt.includes('tự quét và đếm toàn bộ số câu thực tế (N)') &&
+      autoPrompt.includes('phủ kín 100% các mục/chương trọng tâm') &&
+      autoPrompt.includes('CHỈ KHI chạm giới hạn output token của model') &&
+      autoPrompt.includes('đóng sạch mảng `questions` và đóng ``` thành 1 JSON hợp lệ `JSON.parse()`') &&
+      autoPrompt.includes('gõ `"tiếp"` sẽ xuất nối tiếp từ `q{k+1}`') &&
+      autoPrompt.includes('tuyệt đối không lặp câu cũ'),
+      `Auto mode (${JSON.stringify(autoArg)}) enforces full scan, auto count N, and clean token-limit continuation`
+    );
+    assert(
+      autoPrompt.includes('KIỂM TRA BẮT BUỘC TRƯỚC KHI ĐÓNG ```:') &&
+      autoPrompt.includes('Khớp `"total_questions"` với đúng số câu thực tế có trong mảng `"questions"` của khối JSON này'),
+      `Auto mode (${JSON.stringify(autoArg)}) syncs final self-check checklist with per-block total_questions`
+    );
+
+    const autoSampleMatch = autoPrompt.match(/(?:^|\r?\n)```json\s*\r?\n([\s\S]*?)\r?\n```/);
+    assert(autoSampleMatch && autoSampleMatch[1], `Auto mode (${JSON.stringify(autoArg)}) embeds valid JSON schema sample`);
+    const parsedAutoSample = AIParser.parse(autoSampleMatch[1]);
+    assert(
+      parsedAutoSample.cards.length === 1 && parsedAutoSample.errors.length === 0 && parsedAutoSample.expectedCount === 1,
+      `Auto mode (${JSON.stringify(autoArg)}) schema sample parses cleanly with 0 errors`
+    );
+  }
+
+  // (b) Fixed count mode backward compatibility (10, 40)
+  const fixed10 = AIParser.generateAIPromptTemplate({ topic: 'Hệ điều hành', count: 10, difficulty: 'medium' });
+  const fixed40 = AIParser.generateAIPromptTemplate({ topic: 'Hệ điều hành', count: 40, difficulty: 'easy' });
+  assert(
+    fixed10.includes('CHÍNH XÁC 10 câu hỏi') &&
+    fixed10.includes('"q10"') &&
+    fixed10.includes('"total_questions": 10'),
+    'Fixed count 10 preserves exact legacy prompt behavior'
+  );
+  assert(
+    fixed40.includes('CHÍNH XÁC 40 câu hỏi') &&
+    fixed40.includes('"q40"') &&
+    fixed40.includes('"total_questions": 40') &&
+    fixed40.includes('Tự đối chiếu đếm đủ đúng 40 câu từ "q1" đến "q40" khớp "total_questions": 40'),
+    'Fixed count 40 preserves exact count rules and final checklist'
+  );
+
+  // (c) Multi-block consecutive ```json paste (303 questions across 3 turns + single-backslash LaTeX)
+  const makeLatexBlock = (blockNum, startQ, count) => {
+    const questions = [];
+    for (let i = 0; i < count; i++) {
+      const n = startQ + i;
+      questions.push({
+        id: `q${i + 1}`, // Simulates AI restarting ids q1..qK in each turn
+        topic: `Chương ${blockNum}`,
+        difficulty: 'medium',
+        question: `Câu ${n}: Tìm $\\max_{x} \\frac{x + ${n}}{2}$ khi $\\nabla f(x) \\to 0$?`,
+        options: [
+          { id: 'a', text: `$\\frac{${n}}{2}$` },
+          { id: 'b', text: `$\\min(${n}, 2)$` },
+          { id: 'c', text: `$\\lambda_${n}$` },
+          { id: 'd', text: '$0$' }
+        ],
+        correct_option_id: 'a',
+        explanation: `Áp dụng điều kiện $\\nabla f(x) \\to 0$ với tham số $${n}$ cho giá trị $\\frac{${n}}{2}$.`
+      });
+    }
+    return '```json\n' + JSON.stringify({
+      quiz_title: 'Ngân hàng đề 303 câu',
+      total_questions: count,
+      questions
+    }).replace(/\\\\/g, '\\') + '\n```';
+  };
+
+  const largeMultiTurnPaste = [
+    makeLatexBlock(1, 1, 100),
+    'tiếp',
+    makeLatexBlock(2, 101, 100),
+    'tiếp tục phần cuối',
+    makeLatexBlock(3, 201, 103)
+  ].join('\n');
+
+  const parsedLarge = AIParser.parse(largeMultiTurnPaste);
+  assert(
+    parsedLarge.cards.length === 303 &&
+    parsedLarge.errors.length === 0 &&
+    parsedLarge.mergedBlockCount === 3 &&
+    parsedLarge.expectedCount === 303 &&
+    parsedLarge.missingCount === 0,
+    'Multi-block import merges 303 questions across 3 consecutive ```json blocks with 0 errors and exact total_questions 303'
+  );
+  assert(
+    parsedLarge.cards[0].id === 'q1' &&
+    parsedLarge.cards[100].id === 'q101' &&
+    parsedLarge.cards[302].id === 'q303' &&
+    parsedLarge.cards[0].question.includes('Câu 1:') &&
+    parsedLarge.cards[302].question.includes('Câu 303:'),
+    'Merged 303 cards preserve exact order and unique sequential IDs q1..q303'
+  );
+  assert(
+    parsedLarge.cards[0].question.includes('\\max_{x} \\frac{x + 1}{2}') &&
+    parsedLarge.cards[0].question.includes('\\nabla f(x) \\to 0') &&
+    parsedLarge.cards[302].rawOptions[0].text === '$\\frac{303}{2}$' &&
+    !/[\u0008\f\r\t\n]/.test(parsedLarge.cards[302].rawOptions[0].text),
+    'Merged multi-block cards sanitize single-backslash LaTeX (\\frac, \\max, \\nabla, \\to) without control-char corruption'
+  );
+
+  // (d) UI & App integration checks for Auto toggle, empty/0 count, and copyAIPrompt
+  assert(
+    indexHtml.includes('id="import-prompt-auto-btn"') &&
+    indexHtml.includes('onclick="App.togglePromptAutoMode()"') &&
+    indexHtml.includes('data-allow-auto="1"') &&
+    indexHtml.includes('placeholder="Auto"'),
+    'index.html adds Auto toggle button and data-allow-auto="1" on #import-prompt-count'
+  );
+
+  const appStart = appJs.indexOf('const App = {');
+  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
+  assert(Boolean(appMatch), 'App object extractable for Auto prompt UI behavioral verification');
+  if (appMatch) {
+    class MockEvent {
+      constructor(type, opts = {}) { this.type = type; this.bubbles = Boolean(opts.bubbles); }
+    }
+    const makeEl = (attrs = {}) => {
+      const listeners = {};
+      const classes = new Set((attrs.className || '').split(/\s+/).filter(Boolean));
+      const el = {
+        ...attrs,
+        dataset: { ...(attrs.dataset || {}) },
+        disabled: false,
+        readOnly: false,
+        _attrs: { ...attrs },
+        classList: {
+          toggle(cls, force) {
+            if (force === undefined) {
+              if (classes.has(cls)) { classes.delete(cls); return false; }
+              classes.add(cls); return true;
+            }
+            if (force) classes.add(cls); else classes.delete(cls);
+            return Boolean(force);
+          },
+          contains(cls) { return classes.has(cls); }
+        },
+        getAttribute(k) { return k in el._attrs ? String(el._attrs[k]) : null; },
+        setAttribute(k, v) { el._attrs[k] = String(v); },
+        addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+        dispatchEvent(ev) {
+          for (const fn of (listeners[ev.type] || [])) fn(ev);
+          return true;
+        },
+        click() { el.dispatchEvent(new MockEvent('click', { bubbles: true })); }
+      };
+      return el;
+    };
+
+    const decBtn = makeEl({});
+    const incBtn = makeEl({});
+    const countInput = makeEl({
+      id: 'import-prompt-count',
+      min: '1',
+      max: '200',
+      step: '1',
+      value: '10',
+      defaultValue: '10',
+      'data-allow-auto': '1',
+      dataset: { allowAuto: '1' }
+    });
+    const autoBtn = makeEl({ id: 'import-prompt-auto-btn', 'aria-pressed': 'false', className: 'btn btn-secondary' });
+    const deckNameEl = makeEl({ id: 'import-new-deck-name', value: 'Mạng máy tính' });
+    const stepper = {
+      dataset: {},
+      querySelector(sel) {
+        if (sel === '.m3e-stepper-input') return countInput;
+        if (sel === '.m3e-stepper-dec') return decBtn;
+        if (sel === '.m3e-stepper-inc') return incBtn;
+        return null;
+      }
+    };
+    countInput.closest = (sel) => (sel === '.m3e-stepper' ? stepper : null);
+
+    const copiedPrompts = [];
+    const toastMessages = [];
+    const byId = {
+      'import-prompt-count': countInput,
+      'import-prompt-auto-btn': autoBtn,
+      'import-new-deck-name': deckNameEl
+    };
+    const sandbox = {
+      document: {
+        querySelectorAll: (sel) => (sel === '.m3e-stepper' ? [stepper] : []),
+        getElementById: (id) => byId[id] || null
+      },
+      window: {},
+      Event: MockEvent,
+      AIParser,
+      navigator: {
+        clipboard: {
+          writeText(txt) {
+            copiedPrompts.push(txt);
+            return Promise.resolve();
+          }
+        }
+      },
+      localStorage: { getItem: () => null, setItem() {} },
+      console, setTimeout, clearTimeout
+    };
+    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
+    const TestApp = sandbox.App;
+    TestApp.showToast = (msg) => toastMessages.push(msg);
+
+    TestApp.initNumberSteppers(sandbox.document);
+    assert(autoBtn.getAttribute('aria-pressed') === 'false' && countInput.value === '10', 'Initial state defaults to fixed 10 with Auto inactive');
+
+    // Toggle Auto ON
+    TestApp.togglePromptAutoMode();
+    assert(
+      countInput.value === '' &&
+      autoBtn.getAttribute('aria-pressed') === 'true' &&
+      autoBtn.classList.contains('btn-primary') &&
+      decBtn.disabled === true &&
+      incBtn.disabled === false,
+      'togglePromptAutoMode() clears input, highlights Auto button, disables -, and keeps + enabled'
+    );
+
+    // Copy in Auto mode
+    TestApp.copyAIPrompt();
+    assert(
+      copiedPrompts.length === 1 &&
+      !copiedPrompts[0].includes('CHÍNH XÁC 10 câu') &&
+      copiedPrompts[0].includes('"qN"'),
+      'copyAIPrompt() generates Auto prompt when Auto mode is active'
+    );
+
+    // Clicking + from Auto transitions to 1 and deactivates Auto
+    incBtn.click();
+    assert(
+      countInput.value === '1' &&
+      autoBtn.getAttribute('aria-pressed') === 'false' &&
+      autoBtn.classList.contains('btn-secondary'),
+      'Clicking + from Auto exits Auto mode and sets count to 1'
+    );
+
+    // Typing 0 and blurring keeps Auto active without clamping back to 10
+    countInput.value = '0';
+    countInput.dispatchEvent(new MockEvent('blur'));
+    assert(
+      countInput.value === '0' &&
+      autoBtn.getAttribute('aria-pressed') === 'true',
+      'Typing 0 and blurring keeps 0 and activates Auto mode'
+    );
+    TestApp.copyAIPrompt();
+    assert(
+      copiedPrompts.length === 2 &&
+      !copiedPrompts[1].includes('CHÍNH XÁC 10 câu') &&
+      copiedPrompts[1].includes('"qN"'),
+      'copyAIPrompt() generates Auto prompt when input value is 0'
+    );
+
+    // Typing 40 and blurring restores fixed count behavior
+    countInput.value = '40';
+    countInput.dispatchEvent(new MockEvent('change'));
+    assert(
+      countInput.value === '40' &&
+      autoBtn.getAttribute('aria-pressed') === 'false',
+      'Entering 40 disables Auto mode'
+    );
+    TestApp.copyAIPrompt();
+    assert(
+      copiedPrompts.length === 3 &&
+      copiedPrompts[2].includes('CHÍNH XÁC 40 câu hỏi') &&
+      copiedPrompts[2].includes('"total_questions": 40'),
+      'copyAIPrompt() preserves fixed count 40 behavior'
+    );
+  }
+
+  // (e) Topic cataloging rules (3-8 broad topics < 35 chars, exact reuse, no per-question topic) & dropdown overflow CSS
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  for (const modeLabel of ['auto', 20]) {
+    const p = AIParser.generateAIPromptTemplate({ topic: 'Tối ưu hóa', count: modeLabel });
+    assert(
+      p.includes('Chỉ định nghĩa tối đa 3 đến 8 tên Chương / Chủ đề lớn') &&
+      p.includes('dưới 35 ký tự') &&
+      p.includes('tái sử dụng đúng cùng một chuỗi `"topic"` giống hệt nhau từng ký tự') &&
+      p.includes('CẤM TUYỆT ĐỐI viết `"topic"` mô tả chi tiết từng câu hỏi lẻ') &&
+      p.includes('tối đa 3–8 `"topic"` Chương/Chủ đề lớn (< 35 ký tự)'),
+      `Prompt (${modeLabel}) enforces 3-8 broad topics < 35 chars, exact string reuse, and bans per-question topics`
+    );
+  }
+  assert(
+    styleCss.includes('.cyber-dropdown-menu {') &&
+    styleCss.includes('overflow-x: hidden;') &&
+    styleCss.includes('white-space: normal;') &&
+    styleCss.includes('overflow-wrap: anywhere;') &&
+    styleCss.includes('.cyber-dropdown-item > span:first-child'),
+    'css/style.css prevents horizontal scrollbar in .cyber-dropdown-menu and wraps long topic labels cleanly'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);

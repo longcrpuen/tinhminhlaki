@@ -954,6 +954,9 @@ const AIParser = {
         totalQuestions = declaredCounts.reduce((acc, n) => acc + n, 0);
       }
     }
+    if (declaredCounts.length < blocks.length && totalQuestions !== null && totalQuestions < mergedQuestions.length) {
+      totalQuestions = mergedQuestions.length;
+    }
 
     const mergedObj = {
       quiz_title: deckName,
@@ -1458,36 +1461,87 @@ const AIParser = {
    * Generates standard AI Prompt template adhering to JSON schema & pedagogical standards
    */
   generateAIPromptTemplate({ topic = '', count = 10, difficulty = 'medium' } = {}) {
-    const parsedCount = parseInt(count, 10);
-    const safeCount = Number.isFinite(parsedCount) && parsedCount >= 1 ? parsedCount : 10;
+    const rawCountStr = count === undefined ? undefined : String(count).trim().toLowerCase();
+    const parsedCount = count === undefined || count === null || rawCountStr === '' ? NaN : parseInt(rawCountStr, 10);
+    const isAutoCount = count === null || rawCountStr === '' || rawCountStr === 'auto' || (Number.isFinite(parsedCount) && parsedCount <= 0);
+    const safeCount = isAutoCount ? null : (Number.isFinite(parsedCount) && parsedCount >= 1 ? parsedCount : 10);
     const rawDiff = String(difficulty || 'medium').trim().toLowerCase();
     const safeDifficulty = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'medium';
+    const topicLabel = topic || '[DÁN NỘI DUNG / CHỦ ĐỀ / TÀI LIỆU TẠI ĐÂY]';
 
-    return `CHỈ XUẤT DUY NHẤT 1 KHỐI \`\`\`json CHỨA TOÀN BỘ 100% CÂU HỎI TRONG 1 LẦN TRẢ LỜI. Toàn bộ phản hồi PHẢI bắt đầu ngay bằng \`\`\`json và kết thúc ngay bằng \`\`\` duy nhất; CẤM TUYỆT ĐỐI tự ý chia thành Phần 1/Phần 2, CẤM mở block \`\`\`json thứ hai, CẤM dừng giữa chừng bảo người dùng gõ 'tiếp', CẤM viết lời dẫn đầu/cuối, CẤM chèn lời giải thích rườm rà hay bình luận // giữa các câu hỏi.
+    const openingRule = isAutoCount
+      ? `ƯU TIÊN XUẤT DUY NHẤT 1 KHỐI \`\`\`json CHỨA TOÀN BỘ 100% CÂU HỎI TRONG 1 LẦN TRẢ LỜI. Toàn bộ phản hồi PHẢI bắt đầu ngay bằng \`\`\`json và kết thúc ngay bằng \`\`\`; CẤM tự ý chia nhỏ thành Phần 1/Phần 2 khi chưa chạm giới hạn độ dài, CẤM viết lời dẫn đầu/cuối, CẤM chèn lời giải thích rườm rà hay bình luận // giữa các câu hỏi. CHỈ KHI chạm giới hạn output token của model mới dừng giữa tài liệu: phải đóng sạch mảng \`questions\` và đóng \`\`\` thành 1 JSON hợp lệ \`JSON.parse()\` tại câu hoàn chỉnh cuối cùng xuất được, để lượt sau người dùng gõ \`"tiếp"\` sẽ xuất nối tiếp từ \`q{k+1}\` thành 1 khối \`\`\`json hợp lệ kế tiếp (tuyệt đối không lặp câu cũ).`
+      : `CHỈ XUẤT DUY NHẤT 1 KHỐI \`\`\`json CHỨA TOÀN BỘ 100% CÂU HỎI TRONG 1 LẦN TRẢ LỜI. Toàn bộ phản hồi PHẢI bắt đầu ngay bằng \`\`\`json và kết thúc ngay bằng \`\`\` duy nhất; CẤM TUYỆT ĐỐI tự ý chia thành Phần 1/Phần 2, CẤM mở block \`\`\`json thứ hai, CẤM dừng giữa chừng bảo người dùng gõ 'tiếp', CẤM viết lời dẫn đầu/cuối, CẤM chèn lời giải thích rườm rà hay bình luận // giữa các câu hỏi.`;
 
-Hãy đóng vai một chuyên gia giáo dục và biên soạn CHÍNH XÁC ${safeCount} câu hỏi trắc nghiệm ôn tập chất lượng cao (đánh số thứ tự rõ ràng từ 1 đến ${safeCount}, tương ứng \`"id": "q1"\` đến \`"q${safeCount}"\`) về chủ đề: "${topic || '[DÁN NỘI DUNG / CHỦ ĐỀ / TÀI LIỆU TẠI ĐÂY]'}".
+    const roleLine = isAutoCount
+      ? `Hãy đóng vai một chuyên gia giáo dục và biên soạn TỰ ĐỘNG ĐẦY ĐỦ TOÀN BỘ câu hỏi trắc nghiệm ôn tập chất lượng cao theo đúng cấu trúc và dung lượng thực tế của tài liệu (đánh số thứ tự liên tục từ \`"q1"\` đến \`"qN"\` với N là tổng số câu xác định được) về chủ đề: "${topicLabel}".`
+      : `Hãy đóng vai một chuyên gia giáo dục và biên soạn CHÍNH XÁC ${safeCount} câu hỏi trắc nghiệm ôn tập chất lượng cao (đánh số thứ tự rõ ràng từ 1 đến ${safeCount}, tương ứng \`"id": "q1"\` đến \`"q${safeCount}"\`) về chủ đề: "${topicLabel}".`;
 
-Yêu cầu thực hiện nghiêm ngặt 5 nguyên tắc sau:
+    const topicCatalogRule = `- Bước lập danh mục \`"topic"\` BẮT BUỘC trước khi sinh câu (Áp dụng cho mọi bộ đề):
+  + Chỉ định nghĩa tối đa 3 đến 8 tên Chương / Chủ đề lớn cho toàn bộ bộ đề, ngắn gọn dưới 35 ký tự (ví dụ: \`"Chương 1: Khái niệm cơ bản"\`, \`"Chương 2: Hàm lồi & Gradient"\`, \`"Chương 4: Điều kiện KKT"\`).
+  + BẮT BUỘC tái sử dụng đúng cùng một chuỗi \`"topic"\` giống hệt nhau từng ký tự cho tất cả câu hỏi thuộc cùng chương/chủ đề đó (mỗi topic phải gom được nhiều câu).
+  + CẤM TUYỆT ĐỐI viết \`"topic"\` mô tả chi tiết từng câu hỏi lẻ kiểu mỗi câu 1 topic riêng hoặc gắn hậu tố đánh số lẻ như \`(1)\`.`;
 
-1. QUY TRÌNH ĐỌC HẾT TÀI LIỆU, COMBINE KIẾN THỨC & ÉP ĐỦ 100% SỐ CÂU (1 -> ${safeCount}):
+    const principle1 = isAutoCount
+      ? `1. QUY TRÌNH ĐỌC HẾT TÀI LIỆU, TỰ XÁC ĐỊNH SỐ CÂU (N) & XUẤT ĐỦ 100% ("q1" -> "qN"):
 - Quy trình phân tích tài liệu nguồn BẮT BUỘC trước khi sinh câu hỏi:
   + Bước 1 — Quét toàn văn: Bắt buộc quét toàn bộ từ đầu đến cuối tất cả các mục/chương/slide, định nghĩa, bảng biểu, ví dụ và phần kết luận của tài liệu nguồn; tuyệt đối không chỉ lấy vài trang/slide đầu rồi bỏ sót phần giữa và phần cuối.
-  + Bước 2 — Phân bổ đều phủ kín mọi phần: Phân bổ đều ${safeCount} câu hỏi phủ kín 100% các mục/chương/slide trọng tâm của tài liệu nguồn; ghi rõ tên Chương/Mục cụ thể vào trường \`"topic"\` của từng câu để không dồn cục một phần.
+  + Bước 2 — Tự xác định tổng số câu (N) & phân bổ phủ kín 100% nội dung:
+    * Nếu tài liệu là đề thi / ngân hàng câu hỏi có sẵn: BẮT BUỘC tự quét và đếm toàn bộ số câu thực tế (N) từ đầu đến cuối tài liệu (kể cả ngân hàng đề lớn 200–303+ câu), xuất đủ 100% từ \`"q1"\` đến \`"qN"\` (không tự ý cắt giảm, không bỏ sót bất kỳ câu nào).
+    * Nếu tài liệu là slide / giáo trình lý thuyết: tự xác định số lượng câu hỏi (N) vừa đủ để phủ kín 100% các mục/chương trọng tâm (không bỏ sót phần giữa/cuối); ghi rõ tên Chương/Chủ đề lớn vào trường \`"topic"\` của từng câu để không dồn cục một phần.
+  + Bước 3 — Kết hợp kiến thức liên phần: Với tài liệu lý thuyết/tự biên soạn, phân tầng tư duy hợp lý (Nhận biết ~25–30%, Thông hiểu ~35–40%, Vận dụng/Phân tích ~30–40%) và BẮT BUỘC kết hợp (combine) kiến thức liên kết giữa các phần/chương/slide khác nhau (so sánh cơ chế, đối chiếu điều kiện, xâu chuỗi nhân-quả hoặc áp dụng nguyên lý ở mục này vào tình huống ở mục khác), tuyệt đối không cắt dán nguyên văn 1 câu đơn lẻ. Với đề thi/ngân hàng đề có sẵn, giữ nguyên 100% nội dung đề bài, số liệu và đáp án chuẩn xác.
+${topicCatalogRule}
+- Cơ chế xuất đủ 100% & đóng JSON sạch khi chạm trần output token:
+  + Đánh số thứ tự liên tục từ \`"q1"\` đến \`"qN"\`; trong mỗi khối JSON xuất ra, trường \`"total_questions"\` PHẢI khớp đúng bằng số câu thực tế có trong mảng \`"questions"\` của khối JSON đó.
+  + Ưu tiên xuất liền mạch 100% trong 1 khối \`\`\`json duy nhất; CẤM viết tắt kiểu \`...\`, \`// các câu còn lại tương tự\`, CẤM gộp câu, CẤM tự ý giảm số lượng câu.
+  + CHỈ KHI chạm giới hạn output token của model: đóng sạch mảng \`questions\` và đóng \`\`\` thành 1 JSON hợp lệ \`JSON.parse()\` tại câu hoàn chỉnh cuối cùng \`q{k}\` xuất được, để lượt sau người dùng gõ \`"tiếp"\` sẽ xuất nối tiếp từ \`q{k+1}\` thành 1 khối \`\`\`json hợp lệ kế tiếp (tuyệt đối không lặp câu cũ).
+- Ghép ảnh & Đủ 100% số câu: Ưu tiên xuất toàn bộ câu hỏi trong 1 khối \`\`\`json duy nhất. Nếu input gồm nhiều ảnh chụp lộn xộn thứ tự, phải tự đối chiếu số câu và ngữ cảnh để ghép nối phần đầu - phần cuối bị cắt qua mép ảnh lại thành câu hoàn chỉnh trước khi xuất. Mỗi câu phải có đủ 4 đáp án (a, b, c, d), 4 đáp án (a, b, c, d) bắt buộc phải khác nhau hoàn toàn, cấm trùng lặp nội dung; bảng số liệu chuyển thành bảng Markdown (\`|...|\`). Với bài toán lời văn dài quen thuộc từ sách giáo khoa/đề mẫu, hãy diễn đạt lại câu dẫn ngắn gọn, tự nhiên (giữ nguyên 100% số liệu, bảng biểu, công thức và đáp án) để tránh bị bộ lọc hệ thống ngắt giữa chừng.`
+      : `1. QUY TRÌNH ĐỌC HẾT TÀI LIỆU, COMBINE KIẾN THỨC & ÉP ĐỦ 100% SỐ CÂU (1 -> ${safeCount}):
+- Quy trình phân tích tài liệu nguồn BẮT BUỘC trước khi sinh câu hỏi:
+  + Bước 1 — Quét toàn văn: Bắt buộc quét toàn bộ từ đầu đến cuối tất cả các mục/chương/slide, định nghĩa, bảng biểu, ví dụ và phần kết luận của tài liệu nguồn; tuyệt đối không chỉ lấy vài trang/slide đầu rồi bỏ sót phần giữa và phần cuối.
+  + Bước 2 — Phân bổ đều phủ kín mọi phần: Phân bổ đều ${safeCount} câu hỏi phủ kín 100% các mục/chương/slide trọng tâm của tài liệu nguồn; ghi rõ tên Chương/Chủ đề lớn vào trường \`"topic"\` của từng câu để không dồn cục một phần.
   + Bước 3 — Kết hợp kiến thức liên phần: Phân tầng tư duy hợp lý (Nhận biết ~25–30%, Thông hiểu ~35–40%, Vận dụng/Phân tích ~30–40%). Với các câu hỏi mức độ hiểu và vận dụng/phân tích, BẮT BUỘC kết hợp (combine) kiến thức liên kết giữa các phần/chương/slide khác nhau (so sánh cơ chế, đối chiếu điều kiện, xâu chuỗi nhân-quả hoặc áp dụng nguyên lý ở mục này vào tình huống ở mục khác), tuyệt đối không cắt dán nguyên văn 1 câu đơn lẻ.
+${topicCatalogRule}
 - Cơ chế ép đủ chính xác ${safeCount} câu hỏi:
   + Đánh số thứ tự liên tục từ \`"q1"\` đến \`"q${safeCount}"\` và khai báo \`"total_questions": ${safeCount}\`.
   + Trước khi kết thúc mảng \`questions\`, BẮT BUỘC tự đối chiếu đếm đủ đúng ${safeCount} câu (không thiếu dù chỉ 1 câu); CẤM viết tắt kiểu \`...\`, \`// các câu còn lại tương tự\`, CẤM gộp câu, CẤM tự ý giảm số lượng câu hoặc dừng giữa chừng.
-- Ghép ảnh & Đủ 100% số câu: Xuất toàn bộ câu hỏi trong 1 khối \`\`\`json duy nhất. Nếu input gồm nhiều ảnh chụp lộn xộn thứ tự, phải tự đối chiếu số câu và ngữ cảnh để ghép nối phần đầu - phần cuối bị cắt qua mép ảnh lại thành câu hoàn chỉnh trước khi xuất. Mỗi câu phải có đủ 4 đáp án (a, b, c, d), 4 đáp án (a, b, c, d) bắt buộc phải khác nhau hoàn toàn, cấm trùng lặp nội dung; bảng số liệu chuyển thành bảng Markdown (\`|...|\`). Với bài toán lời văn dài quen thuộc từ sách giáo khoa/đề mẫu, hãy diễn đạt lại câu dẫn ngắn gọn, tự nhiên (giữ nguyên 100% số liệu, bảng biểu, công thức và đáp án) để tránh bị bộ lọc hệ thống ngắt giữa chừng.
+- Ghép ảnh & Đủ 100% số câu: Xuất toàn bộ câu hỏi trong 1 khối \`\`\`json duy nhất. Nếu input gồm nhiều ảnh chụp lộn xộn thứ tự, phải tự đối chiếu số câu và ngữ cảnh để ghép nối phần đầu - phần cuối bị cắt qua mép ảnh lại thành câu hoàn chỉnh trước khi xuất. Mỗi câu phải có đủ 4 đáp án (a, b, c, d), 4 đáp án (a, b, c, d) bắt buộc phải khác nhau hoàn toàn, cấm trùng lặp nội dung; bảng số liệu chuyển thành bảng Markdown (\`|...|\`). Với bài toán lời văn dài quen thuộc từ sách giáo khoa/đề mẫu, hãy diễn đạt lại câu dẫn ngắn gọn, tự nhiên (giữ nguyên 100% số liệu, bảng biểu, công thức và đáp án) để tránh bị bộ lọc hệ thống ngắt giữa chừng.`;
 
-Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt buộc giữ nguyên tên trường):
+    const schemaHeader = isAutoCount
+      ? `Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt buộc giữ nguyên tên trường; \`"total_questions"\` phải khớp đúng với số câu thực tế trong mảng \`"questions"\` của khối JSON này):`
+      : `Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt buộc giữ nguyên tên trường):`;
+
+    const schemaTotalCount = isAutoCount ? 1 : safeCount;
+
+    const rule3BlockLine = isAutoCount
+      ? `- Ưu tiên xuất duy nhất 1 khối \`\`\`json ... \`\`\` liền mạch, không viết văn bản trước/sau khối, không chèn comment \`//\` hoặc \`/* */\`, không thêm dấu phẩy thừa ở phần tử cuối.`
+      : `- Xuất duy nhất 1 khối \`\`\`json ... \`\`\` liền mạch, không viết văn bản trước/sau khối, không chèn comment \`//\` hoặc \`/* */\`, không thêm dấu phẩy thừa ở phần tử cuối.`;
+
+    const rule3TokenLine = isAutoCount
+      ? `- CHỈ KHI chạm giới hạn output token của model mới dừng giữa tài liệu: đóng sạch mảng \`questions\` và đóng \`\`\` thành 1 JSON hợp lệ \`JSON.parse()\` tại câu hoàn chỉnh cuối cùng \`q{k}\`, để lượt sau người dùng gõ \`"tiếp"\` sẽ xuất nối tiếp từ \`q{k+1}\` thành 1 khối \`\`\`json hợp lệ kế tiếp (tuyệt đối không lặp lại câu cũ).`
+      : `- Chỉ xuất tiếp ở lượt sau nếu chạm giới hạn độ dài của model (mỗi lượt là 1 block JSON hoàn chỉnh, nối tiếp thứ tự câu, tuyệt đối không lặp lại câu cũ).`;
+
+    const finalChecklist = isAutoCount
+      ? `KIỂM TRA BẮT BUỘC TRƯỚC KHI ĐÓNG \`\`\`: (1) Khối \`\`\`json hợp lệ \`JSON.parse()\`, không văn bản ngoài khối, không dấu phẩy thừa; (2) Khớp \`"total_questions"\` với đúng số câu thực tế có trong mảng \`"questions"\` của khối JSON này (xuất đủ 100% từ \`"q1"\` đến \`"qN"\` không bỏ sót, không viết tắt \`...\`; nếu chạm giới hạn output token thì dừng sạch ở câu hoàn chỉnh \`q{k}\` để lượt sau gõ \`"tiếp"\` xuất tiếp từ \`q{k+1}\` và tuyệt đối không lặp câu cũ); (3) Đã quét toàn bộ từ đầu đến cuối tài liệu, phân bổ đều mọi phần và có câu combine kiến thức liên phần (với giáo trình/slide); (4) 4 lựa chọn đồng đều độ dài, nhiễu hợp lý học thuật, giải thích bám sát tài liệu gốc và không gọi chữ cái đáp án; (5) Mọi lệnh LaTeX đều đã dùng 2 dấu \\\\ (không sót \`\\max\`, \`\\min\`, \`\\lambda\`, \`\\frac\`...) và \`correct_option_id\` rải đều a/b/c/d. (6) Toàn bộ bộ đề chỉ dùng tối đa 3–8 \`"topic"\` Chương/Chủ đề lớn (< 35 ký tự), tái sử dụng giống hệt nhau từng ký tự, không tạo topic lẻ theo từng câu.`
+      : `KIỂM TRA BẮT BUỘC TRƯỚC KHI ĐÓNG \`\`\`: (1) Duy nhất 1 khối \`\`\`json hợp lệ, không văn bản ngoài khối; (2) Tự đối chiếu đếm đủ đúng ${safeCount} câu từ "q1" đến "q${safeCount}" khớp "total_questions": ${safeCount}, không viết tắt \`...\`; (3) Đã quét toàn bộ từ đầu đến cuối tài liệu, phân bổ đều mọi phần và có câu combine kiến thức liên phần; (4) 4 lựa chọn đồng đều độ dài, nhiễu hợp lý học thuật, giải thích bám sát tài liệu gốc và không gọi chữ cái đáp án; (5) Mọi lệnh LaTeX đều đã dùng 2 dấu \\\\ (không sót \`\\max\`, \`\\min\`, \`\\lambda\`, \`\\frac\`...) và \`correct_option_id\` rải đều a/b/c/d. (6) Toàn bộ bộ đề chỉ dùng tối đa 3–8 \`"topic"\` Chương/Chủ đề lớn (< 35 ký tự), tái sử dụng giống hệt nhau từng ký tự, không tạo topic lẻ theo từng câu.`;
+
+    return `${openingRule}
+
+${roleLine}
+
+Yêu cầu thực hiện nghiêm ngặt 5 nguyên tắc sau:
+
+${principle1}
+
+${schemaHeader}
 \`\`\`json
 {
   "quiz_title": "${topic || 'Chương 3: Đạo hàm'}",
-  "total_questions": ${safeCount},
+  "total_questions": ${schemaTotalCount},
   "questions": [
     {
       "id": "q1",
-      "topic": "${topic || 'Đạo hàm'}",
+      "topic": "${topic || 'Chương 3: Đạo hàm'}",
       "difficulty": "${safeDifficulty}",
       "question": "Đạo hàm của $f(x) = x^2$ là gì?",
       "image": "",
@@ -1510,10 +1564,10 @@ Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt 
    - Nếu câu cần xem hình vẽ/đồ thị gốc mà không đọc được tọa độ: giữ nguyên câu hỏi, để "image": "" và ghi \`[Cần hình minh họa]\` ở cuối \`question\`.
 
 3. KỶ LUẬT CÚ PHÁP JSON & ĐẦU RA DUY NHẤT 1 BLOCK (CHỐNG LỖI PARSE):
-- Xuất duy nhất 1 khối \`\`\`json ... \`\`\` liền mạch, không viết văn bản trước/sau khối, không chèn comment \`//\` hoặc \`/* */\`, không thêm dấu phẩy thừa ở phần tử cuối.
+${rule3BlockLine}
 - CẤM TUYỆT ĐỐI: nối chuỗi kiểu code (" + ", ' + '), xuống dòng thô trong chuỗi JSON (mọi xuống dòng phải dùng \\n), hoặc tự ngắt để viết lại từ q1 giữa chừng khi gặp câu có hình ảnh/bảng biểu.
 - CẤM TUYỆT ĐỐI việc chèn các ký hiệu trích dẫn nguồn hoặc đánh dấu trang/đoạn (như [cite: 1, 2], [cite_start], [cite_end], [1], [2], [source], 【1†source】). Mọi lựa chọn và câu hỏi phải có văn phong đồng nhất.
-- Chỉ xuất tiếp ở lượt sau nếu chạm giới hạn độ dài của model (mỗi lượt là 1 block JSON hoàn chỉnh, nối tiếp thứ tự câu, tuyệt đối không lặp lại câu cũ).
+${rule3TokenLine}
 - Escape đúng \\" và \\\\ cho MỌI lệnh LaTeX (kể cả lệnh ngắn như \\\\max, \\\\min, \\\\lambda, \\\\to, \\\\nabla, \\\\frac, \\\\le, \\\\ge và ký tự C như \\\\0, \\\\n — CẤM gõ 1 dấu \\ đơn trong JSON). Trong văn bản giải thích/câu hỏi, ưu tiên dùng backtick \`...\` thay cho ngoặc kép " để hạn chế lỗi escape.
 - Nếu đề bài hoặc phương án có ký hiệu đô-la tiền tệ (ví dụ $50), bắt buộc ghi chữ USD (ví dụ: 50 USD) thay vì ký hiệu $ để không làm vỡ bộ render công thức toán LaTeX ($...$, $$...$$) của app.
 - Với mã nguồn/lệnh máy tính trong câu hỏi hoặc giải thích:
@@ -1538,7 +1592,7 @@ Schema JSON chuẩn tuyệt đối tương thích 100% với bộ parser (bắt 
   + CẤM TUYỆT ĐỐI viết câu mẫu sáo rỗng hoặc chung chung kiểu "Theo quy tắc chuẩn, đáp án đúng là...".
   + CHỐNG LƯỜI KHI SINH NHIỀU CÂU: Mỗi câu hỏi phải có lời giải thích riêng biệt bám sát ngữ cảnh đề bài, không lặp lại khuôn mẫu câu.
 
-KIỂM TRA BẮT BUỘC TRƯỚC KHI ĐÓNG \`\`\`: (1) Duy nhất 1 khối \`\`\`json hợp lệ, không văn bản ngoài khối; (2) Tự đối chiếu đếm đủ đúng ${safeCount} câu từ "q1" đến "q${safeCount}" khớp "total_questions": ${safeCount}, không viết tắt \`...\`; (3) Đã quét toàn bộ từ đầu đến cuối tài liệu, phân bổ đều mọi phần và có câu combine kiến thức liên phần; (4) 4 lựa chọn đồng đều độ dài, nhiễu hợp lý học thuật, giải thích bám sát tài liệu gốc và không gọi chữ cái đáp án; (5) Mọi lệnh LaTeX đều đã dùng 2 dấu \\\\ (không sót \`\\max\`, \`\\min\`, \`\\lambda\`, \`\\frac\`...) và \`correct_option_id\` rải đều a/b/c/d.`;
+${finalChecklist}`;
   },
 
   /**
