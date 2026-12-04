@@ -6427,14 +6427,15 @@ select optgroup {
 .badge-review-flag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 0.72rem;
+  gap: 5px;
+  font-size: 0.74rem;
   font-weight: 700;
-  padding: 2px 8px;
+  line-height: 1.35;
+  padding: 3px 9px;
   border-radius: 9999px;
-  background: rgba(239, 68, 68, 0.18);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.45);
 }
 .badge-review-flag:hover {
   animation: pulse-soft 2s infinite ease-in-out;
@@ -6444,11 +6445,15 @@ select optgroup {
   50% { opacity: 0.75; }
 }
 
-/* Question Bank Review Filter Active */
+/* Question Bank Review Filter States */
+#bank-filter-review.has-items {
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
 #bank-filter-review.active {
   background: rgba(239, 68, 68, 0.25);
   border-color: #ef4444;
-  color: #fca5a5;
+  color: #fecaca;
   box-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
 }
 
@@ -14354,6 +14359,155 @@ html[data-theme="white-orange"] .toast.toast-warning .toast-icon {
 }
 html[data-theme="white-orange"] .toast.toast-error .toast-icon {
   color: #b91c1c !important;
+}
+
+/* 3b. Needs-Review Badge, Filter Button (4-Theme WCAG AA) & Toast Action CTA */
+.toast.toast-has-action {
+  gap: 12px;
+  max-width: min(560px, calc(100vw - 32px));
+}
+.toast-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.4;
+}
+.toast-action-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+.toast-action-btn:hover {
+  background: rgba(245, 158, 11, 0.34);
+  transform: translateY(-1px);
+}
+@media (max-width: 640px) {
+  html body .toast.toast-has-action {
+    border-radius: 16px !important;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+  html body .toast.toast-has-action .toast-action-btn {
+    margin-left: auto;
+  }
+}
+
+.bank-card-item.is-needs-review {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+/* Theme 2: Monochrome (bw) */
+html[data-theme="monochrome"] .badge-review-flag,
+body[data-theme="monochrome"] .badge-review-flag,
+html[data-color-mode="bw-dark"] .badge-review-flag {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+}
+html[data-theme="monochrome"] #bank-filter-review.has-items,
+body[data-theme="monochrome"] #bank-filter-review.has-items,
+html[data-color-mode="bw-dark"] #bank-filter-review.has-items {
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  color: #ffffff !important;
+}
+html[data-theme="monochrome"] #bank-filter-review.active,
+body[data-theme="monochrome"] #bank-filter-review.active,
+html[data-color-mode="bw-dark"] #bank-filter-review.active {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #0a0a0a !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.25) !important;
+}
+html[data-theme="monochrome"] .toast-action-btn,
+body[data-theme="monochrome"] .toast-action-btn,
+html[data-color-mode="bw-dark"] .toast-action-btn {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #0a0a0a !important;
+}
+html[data-theme="monochrome"] .toast-action-btn:hover,
+body[data-theme="monochrome"] .toast-action-btn:hover,
+html[data-color-mode="bw-dark"] .toast-action-btn:hover {
+  background: #e5e5e5 !important;
+}
+
+/* Theme 3: White-Orange (orange / solar-light) */
+html[data-theme="white-orange"] .badge-review-flag,
+body[data-theme="white-orange"] .badge-review-flag,
+html[data-color-mode="solar-light"] .badge-review-flag {
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+  border: 1px solid #f87171 !important;
+}
+html[data-theme="white-orange"] #bank-filter-review.has-items,
+body[data-theme="white-orange"] #bank-filter-review.has-items,
+html[data-color-mode="solar-light"] #bank-filter-review.has-items {
+  border-color: #dc2626 !important;
+  color: #991b1b !important;
+  background: #fef2f2 !important;
+}
+html[data-theme="white-orange"] #bank-filter-review.active,
+body[data-theme="white-orange"] #bank-filter-review.active,
+html[data-color-mode="solar-light"] #bank-filter-review.active {
+  background: #b91c1c !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.24) !important;
+}
+html[data-theme="white-orange"] .toast-action-btn,
+body[data-theme="white-orange"] .toast-action-btn,
+html[data-color-mode="solar-light"] .toast-action-btn {
+  background: #b45309 !important;
+  border-color: #92400e !important;
+  color: #ffffff !important;
+}
+html[data-theme="white-orange"] .toast-action-btn:hover,
+body[data-theme="white-orange"] .toast-action-btn:hover,
+html[data-color-mode="solar-light"] .toast-action-btn:hover {
+  background: #92400e !important;
+}
+
+/* Theme 4: ASCII (ascii / retro-green) */
+html[data-theme="ascii"] .badge-review-flag,
+body[data-theme="ascii"] .badge-review-flag,
+html[data-color-mode="retro-green"] .badge-review-flag {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fde68a !important;
+  border: 1px solid rgba(245, 158, 11, 0.55) !important;
+  font-family: var(--font-mono, monospace) !important;
+}
+html[data-theme="ascii"] #bank-filter-review.has-items,
+body[data-theme="ascii"] #bank-filter-review.has-items,
+html[data-color-mode="retro-green"] #bank-filter-review.has-items {
+  border-color: rgba(245, 158, 11, 0.65) !important;
+  color: #fde68a !important;
+}
+html[data-theme="ascii"] #bank-filter-review.active,
+body[data-theme="ascii"] #bank-filter-review.active,
+html[data-color-mode="retro-green"] #bank-filter-review.active {
+  background: #f59e0b !important;
+  border-color: #fbbf24 !important;
+  color: #04130d !important;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.35) !important;
+}
+html[data-theme="ascii"] .toast-action-btn,
+body[data-theme="ascii"] .toast-action-btn,
+html[data-color-mode="retro-green"] .toast-action-btn {
+  background: #10b981 !important;
+  border-color: #34d399 !important;
+  color: #04130d !important;
+}
+html[data-theme="ascii"] .toast-action-btn:hover,
+body[data-theme="ascii"] .toast-action-btn:hover,
+html[data-color-mode="retro-green"] .toast-action-btn:hover {
+  background: #34d399 !important;
 }
 
 /* 4. Shared Liquid Glass Confirmation Dialog Stacking & Danger Button [P1-7] */
