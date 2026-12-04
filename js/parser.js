@@ -54,6 +54,7 @@ const AIParser = {
     let inString = false;
     let mathMode = null; // null | '$' | '$$' | '\\)' | '\\]'
     let jsBackslashes = 0;
+    let unescapedLatexEnv = false;
 
     for (let i = 0; i < str.length; i++) {
       const ch = str[i];
@@ -64,6 +65,7 @@ const AIParser = {
           inString = true;
           mathMode = null;
           jsBackslashes = 0;
+          unescapedLatexEnv = false;
         }
         continue;
       }
@@ -77,6 +79,17 @@ const AIParser = {
         }
 
         if (next === '\\') {
+          if (unescapedLatexEnv && mathMode !== null && jsBackslashes === 0) {
+            const afterPair = str[i + 2];
+            const afterNext = str[i + 3];
+            if ((afterPair !== undefined && afterPair !== '\\' && (/\s/.test(afterPair) || afterPair === '[')) ||
+                (afterPair === '\\' && (afterNext === 'n' || afterNext === 'r'))) {
+              result += '\\\\\\\\';
+              jsBackslashes = 0;
+              i += 1;
+              continue;
+            }
+          }
           result += '\\\\';
           jsBackslashes += 1;
           i += 1;
@@ -108,6 +121,9 @@ const AIParser = {
             if (next === 'b' || next === 'f' || next === 'r') {
               const after = str[i + 2];
               if (after && /[a-zA-Z]/.test(after)) {
+                if (next === 'b' && str.slice(i + 1, i + 7) === 'begin{') {
+                  unescapedLatexEnv = true;
+                }
                 result += '\\\\' + next;
                 jsBackslashes = 0;
                 i += 1;
@@ -139,6 +155,7 @@ const AIParser = {
           else if (next === '[') mathMode = '\\]';
         } else if ((mathMode === '\\)' && next === ')') || (mathMode === '\\]' && next === ']')) {
           mathMode = null;
+          unescapedLatexEnv = false;
         }
         jsBackslashes = 0;
         i += 1;
@@ -150,6 +167,7 @@ const AIParser = {
         inString = false;
         mathMode = null;
         jsBackslashes = 0;
+        unescapedLatexEnv = false;
         continue;
       }
 
@@ -157,10 +175,12 @@ const AIParser = {
         if (mathMode === '$$' && str[i + 1] === '$') {
           result += '$$';
           mathMode = null;
+          unescapedLatexEnv = false;
           i += 1;
         } else if (mathMode === '$') {
           result += '$';
           mathMode = null;
+          unescapedLatexEnv = false;
         } else if (mathMode === null) {
           if (str[i + 1] === '$') {
             result += '$$';
@@ -183,11 +203,13 @@ const AIParser = {
           else if (ch === '[') mathMode = '\\]';
         } else if ((mathMode === '\\)' && ch === ')') || (mathMode === '\\]' && ch === ']')) {
           mathMode = null;
+          unescapedLatexEnv = false;
         }
       }
 
       if ((ch === '\n' || ch === '\r') && mathMode === '$') {
         mathMode = null;
+        unescapedLatexEnv = false;
       }
 
       result += ch;
@@ -1569,6 +1591,7 @@ ${rule3BlockLine}
 - CẤM TUYỆT ĐỐI việc chèn các ký hiệu trích dẫn nguồn hoặc đánh dấu trang/đoạn (như [cite: 1, 2], [cite_start], [cite_end], [1], [2], [source], 【1†source】). Mọi lựa chọn và câu hỏi phải có văn phong đồng nhất.
 ${rule3TokenLine}
 - Escape đúng \\" và \\\\ cho MỌI lệnh LaTeX (kể cả lệnh ngắn như \\\\max, \\\\min, \\\\lambda, \\\\to, \\\\nabla, \\\\frac, \\\\le, \\\\ge và ký tự C như \\\\0, \\\\n — CẤM gõ 1 dấu \\ đơn trong JSON). Trong văn bản giải thích/câu hỏi, ưu tiên dùng backtick \`...\` thay cho ngoặc kép " để hạn chế lỗi escape.
+- Quy tắc hiển thị hệ phương trình & bài toán tối ưu (BẮT BUỘC): Với bài toán tối ưu (QHTT, quy hoạch lồi, KKT), hệ phương trình, hệ bất phương trình hoặc hàm phân nhánh, BẮT BUỘC trình bày hàm mục tiêu (nếu có) bằng block $$...$$ riêng và đặt toàn bộ hệ ràng buộc/phương trình vào khối ngoặc nhọn $$\\\\begin{cases} ... \\\\\\\\ ... \\\\end{cases}$$ (mỗi điều kiện 1 dòng rõ ràng; trong chuỗi JSON cần escape \`\\\\\\\\\` cho dấu xuống dòng LaTeX \`\\\\\` và \`\\\\begin{cases}\` / \`\\\\end{cases}\`). CẤM viết dồn hàm mục tiêu và các ràng buộc thành một dòng văn xuôi nối bằng dấu chấm phẩy \`;\` hay cụm "với các ràng buộc ...".
 - Nếu đề bài hoặc phương án có ký hiệu đô-la tiền tệ (ví dụ $50), bắt buộc ghi chữ USD (ví dụ: 50 USD) thay vì ký hiệu $ để không làm vỡ bộ render công thức toán LaTeX ($...$, $$...$$) của app.
 - Với mã nguồn/lệnh máy tính trong câu hỏi hoặc giải thích:
   + Đoạn code nhiều dòng dùng block \`\`\`c\\n...\\n\`\`\` hoặc \`\`\`text\\n...\\n\`\`\` (có \\n tách khỏi câu hỏi, tuyệt đối không dính liền 1 dòng).
