@@ -1561,7 +1561,7 @@ ${schemaHeader}
 2. Xử lý câu bị thiếu dữ kiện/ảnh:
    - Nếu vẫn thiếu phần đề bài sau khi đã ghép các ảnh: ưu tiên dùng tìm kiếm (nếu có) theo dữ kiện sẵn có; chỉ lấy bổ sung khi tìm được câu gốc khớp chính xác 100% số liệu/ngữ cảnh (cấm tự bịa số liệu). Nếu không tìm được, bỏ câu đó khỏi mảng \`questions\` và ghi chú số câu bị thiếu vào trường \`"description"\` ngay bên trong JSON (tuyệt đối không viết văn bản ngoài khối \`\`\`json).
    - Nếu đã đủ đề bài và đáp án đúng nhưng chỉ bị cắt mất 1 đáp án nhiễu: tự bổ sung 1 phương án nhiễu hợp lý cho đủ 4 lựa chọn và ghi \`[Đã bổ sung nhiễu]\` ở cuối \`question\`.
-   - Nếu câu cần xem hình vẽ/đồ thị gốc mà không đọc được tọa độ: giữ nguyên câu hỏi, để "image": "" và ghi \`[Cần hình minh họa]\` ở cuối \`question\`.
+   - Quy tắc gắn thẻ hình minh họa (CHẶT CHẼ): CHỈ được gắn khi câu hỏi BẮT BUỘC phải nhìn hình vẽ/đồ thị/sơ đồ gốc mới trả lời được (ví dụ: "hình dưới đây", "phần diện tích thứ 1/2/3/4"); CẤM gắn cho các bài toán lời văn đã có đủ 100% số liệu bằng chữ (kể cả khi đề có nhắc cụm "dùng phương pháp hình học"). Khi gắn, giữ nguyên câu hỏi, để \`"image": ""\` và BẮT BUỘC ghi rõ vị trí nguồn ảnh ngay trong thẻ theo định dạng \`[Cần hình minh họa: <tên file/trang/số câu gốc + mô tả ngắn hình>]\` (ví dụ: \`[Cần hình minh họa: Câu 12 trang 4 - đồ thị miền nghiệm]\`) ở cuối \`question\` (hoặc \`options[].text\`) để người dùng biết chính xác lấy ảnh nào dán vào.
 
 3. KỶ LUẬT CÚ PHÁP JSON & ĐẦU RA DUY NHẤT 1 BLOCK (CHỐNG LỖI PARSE):
 ${rule3BlockLine}
