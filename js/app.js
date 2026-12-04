@@ -6678,6 +6678,14 @@ const App = {
     return Math.round(val * factor) / factor;
   },
 
+  _isAutoCountStepperInput(input) {
+    return Boolean(
+      input &&
+      ((input.dataset && input.dataset.allowAuto === '1') ||
+        (typeof input.getAttribute === 'function' && input.getAttribute('data-allow-auto') === '1'))
+    );
+  },
+
   syncNumberStepper(input) {
     if (!input) return;
     const stepper = input.closest ? input.closest('.m3e-stepper') : null;
@@ -6685,10 +6693,25 @@ const App = {
     const decBtn = stepper.querySelector('.m3e-stepper-dec');
     const incBtn = stepper.querySelector('.m3e-stepper-inc');
     const { min, max } = this._getStepperMeta(input);
-    const current = Number(input.value);
-    const hasNum = input.value !== '' && Number.isFinite(current);
-    if (decBtn) decBtn.disabled = input.disabled || (hasNum && current <= min);
-    if (incBtn) incBtn.disabled = input.disabled || (hasNum && current >= max);
+    const rawTrimmed = String(input.value ?? '').trim();
+    const current = Number(rawTrimmed);
+    const hasNum = rawTrimmed !== '' && Number.isFinite(current);
+    const allowAuto = this._isAutoCountStepperInput(input);
+    const isAuto = allowAuto && (rawTrimmed === '' || (hasNum && current <= 0));
+    if (decBtn) decBtn.disabled = input.disabled || isAuto || (hasNum && current <= min);
+    if (incBtn) incBtn.disabled = input.disabled || (!isAuto && hasNum && current >= max);
+    if (input.id === 'import-prompt-count' && typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+      const autoBtn = document.getElementById('import-prompt-auto-btn');
+      if (autoBtn) {
+        if (typeof autoBtn.setAttribute === 'function') {
+          autoBtn.setAttribute('aria-pressed', isAuto ? 'true' : 'false');
+        }
+        if (autoBtn.classList && typeof autoBtn.classList.toggle === 'function') {
+          autoBtn.classList.toggle('btn-primary', isAuto);
+          autoBtn.classList.toggle('btn-secondary', !isAuto);
+        }
+      }
+    }
   },
 
   initNumberSteppers(root = document) {
@@ -6709,11 +6732,14 @@ const App = {
       const applyDelta = (delta) => {
         if (input.disabled || input.readOnly) return;
         const { min, max, step, decimals } = this._getStepperMeta(input);
-        const rawVal = Number(input.value);
+        const allowAuto = this._isAutoCountStepperInput(input);
+        const rawTrimmed = String(input.value ?? '').trim();
+        const rawVal = Number(rawTrimmed);
+        const isAuto = allowAuto && (rawTrimmed === '' || (Number.isFinite(rawVal) && rawVal <= 0));
         const fallback = Number.isFinite(Number(input.defaultValue)) && input.defaultValue !== ''
           ? Number(input.defaultValue)
           : (Number.isFinite(min) ? min : 0);
-        const current = (input.value !== '' && Number.isFinite(rawVal)) ? rawVal : fallback;
+        const current = isAuto ? 0 : ((rawTrimmed !== '' && Number.isFinite(rawVal)) ? rawVal : fallback);
         const next = this._roundStepperValue(Math.min(max, Math.max(min, current + delta * step)), decimals);
         const nextStr = String(next);
         const changed = input.value !== nextStr;
@@ -6727,11 +6753,24 @@ const App = {
 
       const clampDirectInput = () => {
         const { min, max, decimals } = this._getStepperMeta(input);
-        const rawVal = Number(input.value);
+        const allowAuto = this._isAutoCountStepperInput(input);
+        const rawTrimmed = String(input.value ?? '').trim();
+        const rawVal = Number(rawTrimmed);
+        if (allowAuto) {
+          if (rawTrimmed === '' || (Number.isFinite(rawVal) && rawVal === 0)) {
+            this.syncNumberStepper(input);
+            return;
+          }
+          if (Number.isFinite(rawVal) && rawVal < 0) {
+            input.value = '';
+            this.syncNumberStepper(input);
+            return;
+          }
+        }
         const fallback = Number.isFinite(Number(input.defaultValue)) && input.defaultValue !== ''
           ? Number(input.defaultValue)
           : (Number.isFinite(min) ? min : 0);
-        const base = (input.value !== '' && Number.isFinite(rawVal)) ? rawVal : fallback;
+        const base = (rawTrimmed !== '' && Number.isFinite(rawVal)) ? rawVal : fallback;
         const clamped = this._roundStepperValue(Math.min(max, Math.max(min, base)), decimals);
         const clampedStr = String(clamped);
         if (input.value !== clampedStr) {
@@ -6750,16 +6789,34 @@ const App = {
     });
   },
 
+  togglePromptAutoMode() {
+    const input = document.getElementById('import-prompt-count');
+    if (!input) return;
+    const autoBtn = document.getElementById('import-prompt-auto-btn');
+    const rawTrimmed = String(input.value ?? '').trim();
+    const currentlyAuto = (autoBtn?.getAttribute('aria-pressed') === 'true') || rawTrimmed === '' || (Number.isFinite(Number(rawTrimmed)) && Number(rawTrimmed) <= 0);
+    input.value = currentlyAuto ? (input.defaultValue || '10') : '';
+    this.syncNumberStepper(input);
+  },
+
   copyAIPrompt() {
     const topic = document.getElementById('import-new-deck-name')?.value?.trim() || '';
-    const rawCount = parseInt(document.getElementById('import-prompt-count')?.value, 10);
-    const count = Number.isFinite(rawCount) && rawCount >= 1 ? Math.min(rawCount, 200) : 10;
+    const countEl = document.getElementById('import-prompt-count');
+    const autoBtn = document.getElementById('import-prompt-auto-btn');
+    const rawCountStr = String(countEl?.value ?? '').trim();
+    const parsedCount = parseInt(rawCountStr, 10);
+    const isAuto = Boolean(
+      (autoBtn && autoBtn.getAttribute('aria-pressed') === 'true') ||
+      (countEl && (rawCountStr === '' || (Number.isFinite(parsedCount) && parsedCount <= 0)))
+    );
+    const count = isAuto ? 'auto' : (Number.isFinite(parsedCount) && parsedCount >= 1 ? Math.min(parsedCount, 200) : 10);
     const rawDiff = document.getElementById('import-prompt-difficulty')?.value || 'medium';
     const difficulty = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'medium';
     const promptText = AIParser.generateAIPromptTemplate({ topic, count, difficulty });
+    const toastCountLabel = isAuto ? 'Tự động theo tài liệu' : `${count} câu`;
     navigator.clipboard.writeText(promptText)
       .then(() => {
-        this.showToast(`Đã sao chép Prompt AI chuẩn (${count} câu) vào clipboard! Dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn.`, 'success');
+        this.showToast(`Đã sao chép Prompt AI chuẩn (${toastCountLabel}) vào clipboard! Dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn.`, 'success');
       })
       .catch(() => {
         this.openConfirmDialog({
@@ -8725,9 +8782,10 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       `;
       uniqueTopics.forEach(topName => {
         const isActive = curTopic === topName;
+        const escapedTopic = this._escapeHtml(topName);
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectBankTopic('${topName.replace(/'/g, "\\'")}')">
-            <span>${topName}</span>
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedTopic}" onclick="App.selectBankTopic('${topName.replace(/'/g, "\\'")}')">
+            <span>${escapedTopic}</span>
             <span class="item-count">(${topicCounts[topName]})</span>
           </button>
         `;

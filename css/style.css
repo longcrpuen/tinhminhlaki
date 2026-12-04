@@ -5393,6 +5393,7 @@ body.focus-mode-active #btn-exit-focus {
 }
 .cyber-dropdown-label {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5417,6 +5418,7 @@ body.focus-mode-active #btn-exit-focus {
   max-width: 340px;
   max-height: 280px;
   overflow-y: auto;
+  overflow-x: hidden;
   background-color: var(--surface-dropdown-menu) !important; color: var(--text-primary) !important;
   border: 1px solid var(--dropdown-border) !important;
   border-radius: 12px;
@@ -5440,7 +5442,10 @@ body.focus-mode-active #btn-exit-focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 0.85rem;
@@ -5451,7 +5456,14 @@ body.focus-mode-active #btn-exit-focus {
   cursor: pointer;
   text-align: left;
   transition: background-color 0.15s ease, color 0.15s ease;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.cyber-dropdown-item > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .cyber-dropdown-item:hover,
 .cyber-dropdown-item.active,
@@ -5461,6 +5473,8 @@ body.focus-mode-active #btn-exit-focus {
   outline: none !important;
 }
 .cyber-dropdown-item .item-count {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: 0.75rem;
   color: #71717a;
   margin-left: 10px;
