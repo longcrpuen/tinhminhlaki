@@ -5336,6 +5336,23 @@ body.focus-mode-active #btn-exit-focus {
     width: 100%;
     min-width: 100%;
   }
+  .bank-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .bank-filter-bar .bank-search-input,
+  .bank-filter-bar .cyber-dropdown {
+    width: 100%;
+    min-width: 0;
+  }
+  .bank-filter-bar .cyber-dropdown-trigger {
+    min-height: 44px;
+  }
+  .bank-filter-bar .cyber-dropdown-menu {
+    width: 100%;
+    max-width: 100%;
+  }
   /* Task 4: Responsive Custom Background Row */
   .bg-custom-bar {
     flex-direction: column !important;
@@ -5892,6 +5909,47 @@ select optgroup {
 .bank-card-header {
   display: flex; justify-content: space-between;
   align-items: flex-start; gap: 12px; margin-bottom: 10px;
+}
+.bank-deck-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: inherit;
+  line-height: 1.35;
+  color: var(--text-muted);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  max-width: 100%;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+.bank-deck-badge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bank-deck-badge.is-static {
+  cursor: default;
+}
+.bank-deck-badge:not(.is-static):hover,
+.bank-deck-badge:not(.is-static):focus-visible {
+  color: var(--accent);
+  background: var(--accent-subtle-bg);
+  border-color: var(--accent-border);
+  transform: translateY(-1px);
+  outline: none;
+}
+.bank-deck-badge:not(.is-static):focus-visible {
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent));
+}
+.bank-deck-badge.is-active {
+  color: var(--accent);
+  background: var(--accent-subtle-bg);
+  border-color: var(--accent);
 }
 
 /* ========== SESSION RESTORE BANNER ========== */
@@ -14495,6 +14553,26 @@ body[data-theme="monochrome"] .toast-action-btn:hover,
 html[data-color-mode="bw-dark"] .toast-action-btn:hover {
   background: #e5e5e5 !important;
 }
+html[data-theme="monochrome"] .bank-deck-badge,
+body[data-theme="monochrome"] .bank-deck-badge,
+html[data-color-mode="bw-dark"] .bank-deck-badge {
+  background: rgba(255, 255, 255, 0.08);
+  color: #d4d4d8;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+html[data-theme="monochrome"] .bank-deck-badge:not(.is-static):hover,
+body[data-theme="monochrome"] .bank-deck-badge:not(.is-static):hover,
+html[data-color-mode="bw-dark"] .bank-deck-badge:not(.is-static):hover,
+html[data-theme="monochrome"] .bank-deck-badge:not(.is-static):focus-visible,
+body[data-theme="monochrome"] .bank-deck-badge:not(.is-static):focus-visible,
+html[data-color-mode="bw-dark"] .bank-deck-badge:not(.is-static):focus-visible,
+html[data-theme="monochrome"] .bank-deck-badge.is-active,
+body[data-theme="monochrome"] .bank-deck-badge.is-active,
+html[data-color-mode="bw-dark"] .bank-deck-badge.is-active {
+  background: #ffffff;
+  color: #0a0a0a;
+  border-color: #ffffff;
+}
 
 /* Theme 3: White-Orange (orange / solar-light) */
 html[data-theme="white-orange"] .badge-review-flag,
@@ -14531,6 +14609,26 @@ body[data-theme="white-orange"] .toast-action-btn:hover,
 html[data-color-mode="solar-light"] .toast-action-btn:hover {
   background: #92400e !important;
 }
+html[data-theme="white-orange"] .bank-deck-badge,
+body[data-theme="white-orange"] .bank-deck-badge,
+html[data-color-mode="solar-light"] .bank-deck-badge {
+  background: #fff7ed;
+  color: #9a3412;
+  border-color: #fdba74;
+}
+html[data-theme="white-orange"] .bank-deck-badge:not(.is-static):hover,
+body[data-theme="white-orange"] .bank-deck-badge:not(.is-static):hover,
+html[data-color-mode="solar-light"] .bank-deck-badge:not(.is-static):hover,
+html[data-theme="white-orange"] .bank-deck-badge:not(.is-static):focus-visible,
+body[data-theme="white-orange"] .bank-deck-badge:not(.is-static):focus-visible,
+html[data-color-mode="solar-light"] .bank-deck-badge:not(.is-static):focus-visible,
+html[data-theme="white-orange"] .bank-deck-badge.is-active,
+body[data-theme="white-orange"] .bank-deck-badge.is-active,
+html[data-color-mode="solar-light"] .bank-deck-badge.is-active {
+  background: #ea580c;
+  color: #ffffff;
+  border-color: #ea580c;
+}
 
 /* Theme 4: ASCII (ascii / retro-green) */
 html[data-theme="ascii"] .badge-review-flag,
@@ -14566,6 +14664,27 @@ html[data-theme="ascii"] .toast-action-btn:hover,
 body[data-theme="ascii"] .toast-action-btn:hover,
 html[data-color-mode="retro-green"] .toast-action-btn:hover {
   background: #34d399 !important;
+}
+html[data-theme="ascii"] .bank-deck-badge,
+body[data-theme="ascii"] .bank-deck-badge,
+html[data-color-mode="retro-green"] .bank-deck-badge {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.4);
+  font-family: var(--font-mono, monospace);
+}
+html[data-theme="ascii"] .bank-deck-badge:not(.is-static):hover,
+body[data-theme="ascii"] .bank-deck-badge:not(.is-static):hover,
+html[data-color-mode="retro-green"] .bank-deck-badge:not(.is-static):hover,
+html[data-theme="ascii"] .bank-deck-badge:not(.is-static):focus-visible,
+body[data-theme="ascii"] .bank-deck-badge:not(.is-static):focus-visible,
+html[data-color-mode="retro-green"] .bank-deck-badge:not(.is-static):focus-visible,
+html[data-theme="ascii"] .bank-deck-badge.is-active,
+body[data-theme="ascii"] .bank-deck-badge.is-active,
+html[data-color-mode="retro-green"] .bank-deck-badge.is-active {
+  background: #10b981;
+  color: #04130d;
+  border-color: #34d399;
 }
 
 /* 4. Shared Liquid Glass Confirmation Dialog Stacking & Danger Button [P1-7] */
