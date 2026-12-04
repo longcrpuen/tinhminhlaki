@@ -970,17 +970,31 @@ const App = {
     return texts;
   },
 
+  _hasMissingImageTag(text) {
+    return /\[Cần hình minh họa[^\]]*\]/i.test(String(text || ''));
+  },
+
+  _stripMissingImageTag(text) {
+    if (typeof text !== 'string' || !text) return text || '';
+    return text
+      .replace(/[ \t]*\[Cần hình minh họa[^\]]*\][ \t]*/gi, ' ')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  },
+
   isQuestionMissingImage(card) {
     if (!card) return false;
     if (this._cardHasAnyImage(card)) return false;
+    if (card.ignoreMissingImage) return false;
 
     const q = String(card.question || '');
     const optTexts = this._getCardOptionTexts(card);
 
     if (card.needsImage || card.missingImage) return true;
 
-    // 1. Chứa tag rõ ràng ở câu hỏi hoặc đáp án
-    if (q.includes('[Cần hình minh họa]') || optTexts.some(t => t.includes('[Cần hình minh họa]'))) {
+    // 1. Chứa tag rõ ràng ở câu hỏi hoặc đáp án ([Cần hình minh họa] hoặc [Cần hình minh họa: nguồn])
+    if (this._hasMissingImageTag(q) || optTexts.some(t => this._hasMissingImageTag(t))) {
       return true;
     }
     if (!q) return false;
@@ -1012,11 +1026,6 @@ const App = {
     }
 
     const q = String(card.question || '');
-    const optTexts = this._getCardOptionTexts(card);
-    if (q.includes('[Đã bổ sung nhiễu]') || optTexts.some(t => t.includes('[Đã bổ sung nhiễu]'))) {
-      addReason('Đã bổ sung nhiễu');
-    }
-
     if (Boolean(card.hasDuplicateOptions) || q.includes('[Cần kiểm tra: trùng đáp án]')) {
       addReason('Trùng đáp án');
     }
@@ -1057,13 +1066,20 @@ const App = {
     };
   },
 
-  renderMissingImageBadgeHtml(card) {
+  renderMissingImageBadgeHtml(card, options = {}) {
     let html = '';
     if (this.isQuestionMissingImage(card)) {
+      const safeId = card && card.id
+        ? this._escapeHtml(String(card.id)).replace(/'/g, "\\'")
+        : '';
+      const dismissBtnHtml = safeId && options.allowDismiss !== false
+        ? `<button type="button" class="btn-dismiss-missing-image" onclick="event.stopPropagation(); App.dismissMissingImageWarning('${safeId}', this)" title="Gỡ cảnh báo nếu câu hỏi đã đủ dữ kiện, không cần ảnh">Không cần ảnh</button>`
+        : '';
       html += `
         <div class="card-missing-image-badge" role="alert">
           <span class="missing-image-icon">⚠️</span>
           <span class="missing-image-text">Câu hỏi này cần hình minh họa gốc — bấm biểu tượng ✏️ <strong>Sửa thẻ</strong> để dán/tải ảnh lên</span>
+          ${dismissBtnHtml}
         </div>
       `;
     }
@@ -1076,6 +1092,123 @@ const App = {
       `;
     }
     return html;
+  },
+
+  async dismissMissingImageWarning(cardId, btnEl = null) {
+    if (!cardId) return null;
+    const card = await db.getCard(cardId);
+    if (!card) return null;
+
+    const wasNeedsReview = this.isCardNeedsReview(card);
+    const stripOptList = (list) => Array.isArray(list)
+      ? list.map(opt => {
+          if (typeof opt === 'string') return this._stripMissingImageTag(opt);
+          if (opt && typeof opt === 'object') {
+            return { ...opt, text: this._stripMissingImageTag(opt.text || '') };
+          }
+          return opt;
+        })
+      : list;
+
+    const updates = {
+      question: this._stripMissingImageTag(card.question || ''),
+      rawOptions: stripOptList(card.rawOptions),
+      options: stripOptList(card.options),
+      needsImage: false,
+      missingImage: false,
+      ignoreMissingImage: true
+    };
+    if (/thiếu hình/i.test(String(card.reviewReason || card.reviewWarning || ''))) {
+      updates.needsReview = false;
+      updates.needs_review = false;
+      updates.reviewReason = '';
+      updates.reviewWarning = '';
+    }
+
+    const savedCard = await db.updateCardContent(cardId, updates);
+    const updatedCard = savedCard || { ...card, ...updates };
+    const stillNeedsReview = this.isCardNeedsReview(updatedCard);
+
+    if (this.activeSession && Array.isArray(this.activeSession.cards)) {
+      const idx = this.activeSession.cards.findIndex(c => c.id === cardId);
+      if (idx !== -1) {
+        Object.assign(this.activeSession.cards[idx], updates);
+      }
+    }
+
+    if (Array.isArray(this.currentFilteredBankCards)) {
+      const fIdx = this.currentFilteredBankCards.findIndex(c => c.id === cardId);
+      if (fIdx !== -1) {
+        if (this.bankFilters?.reviewOnly && !stillNeedsReview) {
+          this.currentFilteredBankCards.splice(fIdx, 1);
+        } else {
+          Object.assign(this.currentFilteredBankCards[fIdx], updates);
+        }
+      }
+    }
+
+    if (typeof document !== 'undefined') {
+      if (wasNeedsReview && !stillNeedsReview) {
+        const rCountEl = document.getElementById('bank-count-review');
+        if (rCountEl) {
+          const curCount = parseInt(rCountEl.textContent, 10) || 0;
+          const nextCount = Math.max(0, curCount - 1);
+          rCountEl.textContent = String(nextCount);
+          const rBtnEl = document.getElementById('bank-filter-review');
+          if (rBtnEl && !this.bankFilters?.reviewOnly) {
+            rBtnEl.classList.toggle('has-items', nextCount > 0);
+          }
+        }
+      }
+
+      const cardEl = document.getElementById(`bank-item-${cardId}`);
+      if (cardEl) {
+        if (this.bankFilters?.reviewOnly && !stillNeedsReview) {
+          cardEl.remove();
+          const listContainer = document.getElementById('bank-cards-list');
+          if (listContainer && listContainer.querySelectorAll('.bank-card-item').length === 0) {
+            await this.renderQuestionBank();
+          }
+        } else {
+          cardEl.classList?.toggle('is-needs-review', stillNeedsReview);
+          cardEl.querySelectorAll?.('.card-missing-image-badge:not(.card-duplicate-warning-badge)')?.forEach(el => el.remove());
+
+          const flagBadge = cardEl.querySelector?.('.badge-review-flag');
+          if (flagBadge) {
+            if (!stillNeedsReview) {
+              flagBadge.remove();
+            } else {
+              const reasons = this.getCardReviewReasons(updatedCard);
+              flagBadge.title = reasons.join(' • ') || 'Cần kiểm tra lại';
+            }
+          }
+
+          const qEl = cardEl.querySelector?.('.bank-question-text');
+          if (qEl) {
+            qEl.innerHTML = this.formatRichText(updatedCard.question);
+          }
+
+          const optCells = cardEl.querySelectorAll?.('.bank-option-text');
+          if (optCells && optCells.length > 0) {
+            const ansIdx = this.getCorrectOptionIndex(updatedCard);
+            optCells.forEach((optTextEl, i) => {
+              const rawText = this.getCardRawOptionAt(updatedCard, i);
+              const { letter, cleanText } = this.cleanOptionText(rawText, i);
+              const rawOpt = updatedCard.rawOptions && updatedCard.rawOptions[i];
+              const opt = updatedCard.options && updatedCard.options[i];
+              const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
+              optTextEl.innerHTML = `${cleanText ? this.formatRichText(cleanText) : ''} ${i === ansIdx ? '✓' : ''}${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}`;
+            });
+          }
+        }
+      } else if (btnEl && typeof btnEl.closest === 'function') {
+        const badgeEl = btnEl.closest('.card-missing-image-badge');
+        if (badgeEl) badgeEl.remove();
+      }
+    }
+
+    this.showToast('Đã gỡ cảnh báo thiếu hình minh họa', 'success');
+    return updatedCard;
   },
 
   // --- REMAP EXPLANATION LETTERS ON SHUFFLE ---
@@ -8408,7 +8541,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         needsReview: false,
         needs_review: false,
         reviewReason: '',
-        reviewWarning: ''
+        reviewWarning: '',
+        ...(this._hasMissingImageTag(question) || cleanOpts.some(t => this._hasMissingImageTag(t)) ? { ignoreMissingImage: false } : {})
       };
 
       await db.updateCardContent(cardId, updates);
