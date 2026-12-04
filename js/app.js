@@ -8947,6 +8947,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   // --- UNIFIED QUESTION BANK CONTROLLER ---
   bankFilters: {
     search: '',
+    deckId: '',
     topic: '',
     difficulty: '',
     source: '',
@@ -9021,9 +9022,66 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const decksMap = {};
     decks.forEach(d => { decksMap[d.id] = d.name; });
 
-    // Safely extract unique string topics from allCards without placeholder or object leaks
-    const topicCounts = {};
+    // Count cards per deck (scoped to current subject)
+    const deckCounts = {};
     allCards.forEach(c => {
+      if (c.deckId) {
+        deckCounts[c.deckId] = (deckCounts[c.deckId] || 0) + 1;
+      }
+    });
+
+    if (this.bankFilters.deckId && !decksMap[this.bankFilters.deckId] && !deckCounts[this.bankFilters.deckId]) {
+      this.bankFilters.deckId = '';
+    }
+    const curDeckId = this.bankFilters.deckId || '';
+
+    const deckSelect = document.getElementById('bank-deck-filter');
+    if (deckSelect) {
+      deckSelect.innerHTML = `<option value="">Mọi bộ thẻ (${allCards.length})</option>`;
+      decks.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = `${d.name} (${deckCounts[d.id] || 0})`;
+        if (d.id === curDeckId) opt.selected = true;
+        deckSelect.appendChild(opt);
+      });
+      deckSelect.value = curDeckId;
+    }
+
+    const deckLabel = document.getElementById('bank-deck-dropdown-label');
+    if (deckLabel) {
+      deckLabel.textContent = (curDeckId && decksMap[curDeckId])
+        ? `${decksMap[curDeckId]} (${deckCounts[curDeckId] || 0})`
+        : 'Mọi bộ thẻ';
+    }
+
+    const deckMenu = document.getElementById('bank-deck-dropdown-menu');
+    if (deckMenu) {
+      let deckMenuHtml = `
+        <button type="button" class="cyber-dropdown-item ${curDeckId === '' ? 'active' : ''}" onclick="App.selectBankDeck('')">
+          <span>Mọi bộ thẻ</span>
+          <span class="item-count">(${allCards.length})</span>
+        </button>
+      `;
+      decks.forEach(d => {
+        const isActive = curDeckId === d.id;
+        const escapedDeckName = this._escapeHtml(d.name);
+        const escapedDeckIdJs = this._escapeHtml(String(d.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+        deckMenuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedDeckName}" onclick="App.selectBankDeck('${escapedDeckIdJs}')">
+            <span>${escapedDeckName}</span>
+            <span class="item-count">(${deckCounts[d.id] || 0})</span>
+          </button>
+        `;
+      });
+      deckMenu.innerHTML = deckMenuHtml;
+    }
+
+    const deckScopedCards = curDeckId ? allCards.filter(c => c.deckId === curDeckId) : allCards;
+
+    // Safely extract unique string topics from deckScopedCards without placeholder or object leaks
+    const topicCounts = {};
+    deckScopedCards.forEach(c => {
       let t = c.topic || c.tag;
       if (typeof t === 'object' && t !== null) {
         t = t.name || t.title || t.topic || t.label || '';
@@ -9058,7 +9116,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       let menuHtml = `
         <button type="button" class="cyber-dropdown-item ${curTopic === '' ? 'active' : ''}" onclick="App.selectBankTopic('')">
           <span>Tất cả chủ đề</span>
-          <span class="item-count">(${allCards.length})</span>
+          <span class="item-count">(${deckScopedCards.length})</span>
         </button>
       `;
       uniqueTopics.forEach(topName => {
@@ -9078,7 +9136,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (chipsContainer) {
       let chipsHtml = `
         <button type="button" class="topic-filter-chip ${curTopic === '' ? 'active' : ''}" onclick="App.selectBankTopic('')">
-          Tất cả (${allCards.length})
+          Tất cả (${deckScopedCards.length})
         </button>
       `;
       uniqueTopics.forEach(topName => {
@@ -9094,7 +9152,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     // Count cards by normalized difficulty
     const diffCounts = { easy: 0, medium: 0, hard: 0 };
-    allCards.forEach(c => {
+    deckScopedCards.forEach(c => {
       const d = this.normalizeDifficulty(c.difficulty);
       diffCounts[d] = (diffCounts[d] || 0) + 1;
     });
@@ -9104,7 +9162,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const curDiff = this.bankFilters.difficulty || '';
     if (diffSelect) {
       diffSelect.innerHTML = `
-        <option value="">Mọi độ khó (${allCards.length})</option>
+        <option value="">Mọi độ khó (${deckScopedCards.length})</option>
         <option value="easy" ${curDiff === 'easy' ? 'selected' : ''}>Dễ (Easy) (${diffCounts.easy})</option>
         <option value="medium" ${curDiff === 'medium' ? 'selected' : ''}>Vừa (Medium) (${diffCounts.medium})</option>
         <option value="hard" ${curDiff === 'hard' ? 'selected' : ''}>Khó (Hard) (${diffCounts.hard})</option>
@@ -9126,7 +9184,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const diffEasyCount = document.getElementById('bank-diff-count-easy');
     const diffMedCount = document.getElementById('bank-diff-count-medium');
     const diffHardCount = document.getElementById('bank-diff-count-hard');
-    if (diffAllCount) diffAllCount.textContent = `(${allCards.length})`;
+    if (diffAllCount) diffAllCount.textContent = `(${deckScopedCards.length})`;
     if (diffEasyCount) diffEasyCount.textContent = `(${diffCounts.easy})`;
     if (diffMedCount) diffMedCount.textContent = `(${diffCounts.medium})`;
     if (diffHardCount) diffHardCount.textContent = `(${diffCounts.hard})`;
@@ -9156,10 +9214,10 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       (typeof c.flagged === 'object' && c.flagged !== null ? (c.flagged.isFlagged ?? c.flagged.flagged ?? false) : false)
     );
 
-    // Update count labels
-    const bookmarkCount = allCards.filter(isCardBookmarked).length;
-    const flagCount = allCards.filter(isCardFlagged).length;
-    const reviewCount = allCards.filter(c => this.isCardNeedsReview(c)).length;
+    // Update count labels (synced with selected deck)
+    const bookmarkCount = deckScopedCards.filter(isCardBookmarked).length;
+    const flagCount = deckScopedCards.filter(isCardFlagged).length;
+    const reviewCount = deckScopedCards.filter(c => this.isCardNeedsReview(c)).length;
     const bCountEl = document.getElementById('bank-count-bookmark');
     const fCountEl = document.getElementById('bank-count-flag');
     const rCountEl = document.getElementById('bank-count-review');
@@ -9201,7 +9259,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       });
     }
 
-    const filtered = allCards.filter(c => {
+    const filtered = deckScopedCards.filter(c => {
       if (this.bankFilters.bookmarkOnly && !isCardBookmarked(c)) return false;
       if (this.bankFilters.flagOnly && !isCardFlagged(c)) return false;
       if (this.bankFilters.reviewOnly && !this.isCardNeedsReview(c)) return false;
@@ -9431,6 +9489,15 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       }
     }
 
+    const rawDeckId = card.deckId ? String(card.deckId) : '';
+    const isActiveDeck = Boolean(rawDeckId && this.bankFilters?.deckId === rawDeckId);
+    const escapedDeckName = this._escapeHtml(deckName);
+    const escapedDeckIdJs = this._escapeHtml(rawDeckId.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    const deckBadgeIcon = '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+    const deckBadgeHtml = rawDeckId
+      ? `<button type="button" class="bank-deck-badge${isActiveDeck ? ' is-active' : ''}" data-deck-id="${this._escapeHtml(rawDeckId)}" title="Lọc nhanh theo bộ thẻ: ${escapedDeckName}" aria-label="Lọc nhanh theo bộ thẻ ${escapedDeckName}" aria-pressed="${isActiveDeck ? 'true' : 'false'}" onclick="App.selectBankDeck('${escapedDeckIdJs}')">${deckBadgeIcon}<span>${escapedDeckName}</span></button>`
+      : `<span class="bank-deck-badge is-static">${deckBadgeIcon}<span>${escapedDeckName}</span></span>`;
+
     return `
       <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}" id="bank-item-${card.id}">
         <div class="bank-card-header">
@@ -9439,7 +9506,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             ${reviewBadge}
             <span class="topic-badge"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(displayTopic)}</span>
             <span class="difficulty-badge difficulty-${diff}">● ${diffLabel}</span>
-            <span style="font-size: 0.78rem; color: var(--text-muted); background: var(--bg-surface-elevated); padding: 3px 8px; border-radius: var(--radius-full);"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>${this._escapeHtml(deckName)}</span>
+            ${deckBadgeHtml}
             <span style="font-size: 0.78rem;">${srsCountdown}</span>
           </div>
           <div style="display: flex; gap: 6px;">
@@ -9505,9 +9572,26 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (subjectId !== '__all__') {
       this.setLastUsedSubject(subjectId);
     }
+    this.bankFilters.deckId = '';
     this.bankFilters.topic = '';
+    const deckSelect = document.getElementById('bank-deck-filter');
+    if (deckSelect) deckSelect.value = '';
+    const topicSelect = document.getElementById('bank-topic-filter');
+    if (topicSelect) topicSelect.value = '';
     this.closeAllCyberDropdowns();
-    this.renderQuestionBank();
+    return this.renderQuestionBank();
+  },
+
+  toggleBankDeckDropdown(e) {
+    this._toggleCyberDropdownById('bank-deck-dropdown-wrap', e);
+  },
+
+  selectBankDeck(deckId) {
+    this.bankFilters.deckId = deckId || '';
+    const deckSelect = document.getElementById('bank-deck-filter');
+    if (deckSelect) deckSelect.value = this.bankFilters.deckId;
+    this.closeAllCyberDropdowns();
+    return this.renderQuestionBank();
   },
 
   toggleBankTopicDropdown(e) {
@@ -9666,11 +9750,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     const applyFilter = () => {
       const searchInput = document.getElementById('bank-search-input');
+      const deckSelect = document.getElementById('bank-deck-filter');
       const topicSelect = document.getElementById('bank-topic-filter');
       const diffSelect = document.getElementById('bank-difficulty-filter');
       const sourceSelect = document.getElementById('bank-source-filter');
 
       this.bankFilters.search = searchInput?.value || '';
+      if (deckSelect) this.bankFilters.deckId = deckSelect.value || '';
       this.bankFilters.topic = topicSelect?.value || '';
       this.bankFilters.difficulty = diffSelect?.value || '';
       this.bankFilters.source = sourceSelect?.value || '';
@@ -9689,6 +9775,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     this.currentBankSubjectId = '__all__';
     this.bankFilters = {
       search: '',
+      deckId: '',
       topic: '',
       difficulty: '',
       source: '',
@@ -9698,6 +9785,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     };
     const searchInput = document.getElementById('bank-search-input');
     if (searchInput) searchInput.value = '';
+    const deckSelect = document.getElementById('bank-deck-filter');
+    if (deckSelect) deckSelect.value = '';
     const topicSelect = document.getElementById('bank-topic-filter');
     if (topicSelect) topicSelect.value = '';
     const diffSelect = document.getElementById('bank-difficulty-filter');
@@ -9745,6 +9834,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
     this.bankFilters = {
       search: '',
+      deckId: '',
       topic: '',
       difficulty: '',
       source: '',
@@ -9754,6 +9844,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     };
     const searchInput = document.getElementById('bank-search-input');
     if (searchInput) searchInput.value = '';
+    const deckSelect = document.getElementById('bank-deck-filter');
+    if (deckSelect) deckSelect.value = '';
     const topicSelect = document.getElementById('bank-topic-filter');
     if (topicSelect) topicSelect.value = '';
     const diffSelect = document.getElementById('bank-difficulty-filter');
@@ -9860,12 +9952,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       return;
     }
 
-    this._shuffleArray(cards);
+    const sessionCards = [...cards];
+    this._shuffleArray(sessionCards);
     this.activeSession = {
       mode: 'free',
       deckId: null,
-      title: `Luyện Tập Ngân Hàng (${cards.length} câu)`,
-      cards: [...cards],
+      title: `Luyện Tập Ngân Hàng (${sessionCards.length} câu)`,
+      cards: sessionCards,
       currentIndex: 0,
       score: 0,
       correctCount: 0,

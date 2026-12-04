@@ -5780,6 +5780,265 @@ console.log('\n--- Test Suite 55: Needs-Review Detection, Post-Import Notificati
   );
 }
 
+// ==========================================
+// TEST SUITE 56: QUESTION BANK DECK FILTER & LATEX CASES PROMPT/PARSER
+// ==========================================
+console.log('\n--- Test Suite 56: Question Bank Deck Filter & LaTeX Cases Prompt/Parser ---');
+{
+  const { execFileSync } = require('child_process');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+
+  // (a1) Static HTML & 4-theme + mobile <=640px CSS checks for Question Bank Deck filter & card deck badge
+  const subjIdx = indexHtml.indexOf('id="bank-subject-dropdown-wrap"');
+  const deckIdx = indexHtml.indexOf('id="bank-deck-dropdown-wrap"');
+  const topicIdx = indexHtml.indexOf('id="bank-topic-dropdown-wrap"');
+  assert(
+    subjIdx !== -1 && deckIdx !== -1 && topicIdx !== -1 && subjIdx < deckIdx && deckIdx < topicIdx,
+    'index.html places #bank-deck-dropdown-wrap right after #bank-subject-dropdown-wrap and before #bank-topic-dropdown-wrap'
+  );
+  assert(
+    indexHtml.includes('id="bank-deck-dropdown-label">Mọi bộ thẻ</span>') &&
+    indexHtml.includes('id="bank-deck-filter"') &&
+    indexHtml.includes('App.toggleBankDeckDropdown(event)'),
+    'index.html includes #bank-deck-dropdown-label ("Mọi bộ thẻ"), hidden #bank-deck-filter, and toggleBankDeckDropdown handler'
+  );
+  assert(
+    styleCss.includes('.bank-deck-badge {') &&
+    styleCss.includes('cursor: pointer;') &&
+    styleCss.includes('html[data-theme="monochrome"] .bank-deck-badge') &&
+    styleCss.includes('html[data-theme="white-orange"] .bank-deck-badge') &&
+    styleCss.includes('html[data-theme="ascii"] .bank-deck-badge') &&
+    styleCss.includes('@media (max-width: 640px)') &&
+    styleCss.includes('.bank-filter-bar .cyber-dropdown'),
+    'css/style.css defines clickable .bank-deck-badge across all 4 themes and responsive <=640px .bank-filter-bar rules'
+  );
+
+  // (a2) Runtime probe: Deck dropdown population, deckId filter, Needs-Review counter sync, startSessionFromBank, subject-change reset, and card badge click
+  const deckFilterProbe = `
+    const path = require('path');
+    const appMod = require(${JSON.stringify(path.join(__dirname, '../js/app.js'))});
+    const App = appMod.App;
+    (async () => {
+      const subjects = [
+        { id: 'subj-1', name: 'Toán Tối Ưu', icon: 'book' },
+        { id: 'subj-2', name: 'Giải Tích', icon: 'book' }
+      ];
+      const decks = [
+        { id: 'd1', subjectId: 'subj-1', name: 'tuh leak' },
+        { id: 'd2', subjectId: 'subj-1', name: 'tuh leak 40' },
+        { id: 'd3', subjectId: 'subj-2', name: 'Giải tích 1' }
+      ];
+      const cards = [
+        { id: 'c1', deckId: 'd1', question: 'Q1 [Cần hình minh họa: Hình 1]', image: '', options: ['A. 1', 'B. 2'], answerIndex: 0, topic: 'Chương 1', difficulty: 'easy', source: 'ai' },
+        { id: 'c2', deckId: 'd1', question: 'Q2', image: '', options: ['A. 1', 'B. 2'], answerIndex: 0, topic: 'Chương 1', difficulty: 'medium', source: 'ai', needsReview: true },
+        { id: 'c3', deckId: 'd1', question: 'Q3', image: '', options: ['A. 1', 'B. 2'], answerIndex: 1, topic: 'Chương 2', difficulty: 'hard', source: 'lms' },
+        { id: 'c4', deckId: 'd2', question: 'Q4 [Cần hình minh họa: Hình 4]', image: '', options: ['A. 1', 'B. 2'], answerIndex: 0, topic: 'Chương 1', difficulty: 'easy', source: 'ai' },
+        { id: 'c5', deckId: 'd2', question: 'Q5', image: '', options: ['A. 1', 'B. 2'], answerIndex: 1, topic: 'Chương 2', difficulty: 'medium', source: 'manual' },
+        { id: 'c6', deckId: 'd3', question: 'Q6', image: '', options: ['A. 1', 'B. 2'], answerIndex: 0, topic: 'Giới hạn', difficulty: 'easy', source: 'ai' }
+      ];
+
+      global.db = {
+        getAllSubjects: async () => subjects,
+        getAllDecks: async () => decks,
+        getDecksBySubject: async (sid) => decks.filter(d => d.subjectId === sid),
+        getAllCards: async () => cards,
+        getCardsBySubject: async (sid) => {
+          const dIds = new Set(decks.filter(d => d.subjectId === sid).map(d => d.id));
+          return cards.filter(c => dIds.has(c.deckId));
+        }
+      };
+
+      const makeEl = (id) => ({
+        id,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        children: [],
+        style: {},
+        attrs: {},
+        classList: {
+          _set: new Set(),
+          add(...c) { c.forEach(x => this._set.add(x)); },
+          remove(...c) { c.forEach(x => this._set.delete(x)); },
+          toggle(c, force) { if (force === undefined ? !this._set.has(c) : force) this._set.add(c); else this._set.delete(c); },
+          contains(c) { return this._set.has(c); }
+        },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] || ''; },
+        appendChild(child) { this.children.push(child); },
+        querySelector() { return null; },
+        querySelectorAll() { return []; }
+      });
+
+      const ids = [
+        'bank-subject-dropdown-label', 'bank-subject-dropdown-icon', 'bank-subject-filter', 'bank-subject-dropdown-menu',
+        'bank-deck-filter', 'bank-deck-dropdown-label', 'bank-deck-dropdown-menu',
+        'bank-topic-filter', 'bank-topic-dropdown-menu', 'bank-topic-dropdown-label', 'bank-topic-chips',
+        'bank-difficulty-filter', 'bank-diff-dropdown-label', 'bank-diff-count-all', 'bank-diff-count-easy',
+        'bank-diff-count-medium', 'bank-diff-count-hard', 'bank-diff-dropdown-menu',
+        'bank-count-bookmark', 'bank-count-flag', 'bank-count-review', 'bank-filter-review',
+        'bank-source-dropdown-label', 'bank-source-dropdown-menu', 'bank-cards-list'
+      ];
+      const elMap = Object.fromEntries(ids.map(id => [id, makeEl(id)]));
+      global.document = {
+        getElementById: (id) => elMap[id] || null,
+        querySelectorAll: () => [],
+        createElement: (tag) => makeEl(tag),
+        createDocumentFragment: () => ({ children: [], appendChild(c) { this.children.push(c); } })
+      };
+
+      App.currentBankSubjectId = 'subj-1';
+      App.bankFilters = { search: '', deckId: '', topic: '', difficulty: '', source: '', bookmarkOnly: false, flagOnly: false, reviewOnly: false };
+      App.navigateTo = () => {};
+      App.renderActiveStudyCard = () => {};
+      App.showToast = () => {};
+
+      // 1. Initial render on subj-1
+      await App.renderQuestionBank();
+      const deckMenu1 = elMap['bank-deck-dropdown-menu'].innerHTML;
+      if (!deckMenu1.includes('Mọi bộ thẻ') || !deckMenu1.includes('(5)')) throw new Error('Deck menu missing Mọi bộ thẻ (5)');
+      if (!deckMenu1.includes('tuh leak') || !deckMenu1.includes('(3)')) throw new Error('Deck menu missing tuh leak (3)');
+      if (!deckMenu1.includes('tuh leak 40') || !deckMenu1.includes('(2)')) throw new Error('Deck menu missing tuh leak 40 (2)');
+      if (elMap['bank-count-review'].textContent !== 3) throw new Error('Expected subj-1 review count 3, got ' + elMap['bank-count-review'].textContent);
+      if (App.currentFilteredBankCards.length !== 5) throw new Error('Expected 5 filtered cards on subj-1');
+
+      // 2. Filter by deck d2 via selectBankDeck
+      await App.selectBankDeck('d2');
+      if (App.bankFilters.deckId !== 'd2') throw new Error('bankFilters.deckId not set to d2');
+      if (App.currentFilteredBankCards.length !== 2 || !App.currentFilteredBankCards.every(c => c.deckId === 'd2')) {
+        throw new Error('Filtered cards did not isolate d2');
+      }
+      if (elMap['bank-count-review'].textContent !== 1) {
+        throw new Error('Review counter did not sync to d2 (expected 1, got ' + elMap['bank-count-review'].textContent + ')');
+      }
+      if (elMap['bank-deck-dropdown-label'].textContent !== 'tuh leak 40 (2)') {
+        throw new Error('Unexpected deck label: ' + elMap['bank-deck-dropdown-label'].textContent);
+      }
+
+      // 3. Practice filtered list uses exact deck-filtered cards
+      App.startSessionFromBank();
+      if (!App.activeSession || App.activeSession.cards.length !== 2 || !App.activeSession.cards.every(c => c.deckId === 'd2')) {
+        throw new Error('startSessionFromBank did not use deck-filtered cards');
+      }
+
+      // 4. Card badge quick-filter click
+      const decksMap = { d1: 'tuh leak', d2: 'tuh leak 40' };
+      const card1Html = App._generateBankCardHtml(cards[0], decksMap, () => false, () => false);
+      if (!card1Html.includes('class="bank-deck-badge"') ||
+          !card1Html.includes('title="Lọc nhanh theo bộ thẻ: tuh leak"') ||
+          !card1Html.includes('onclick="App.selectBankDeck(\\'d1\\')"')) {
+        throw new Error('Card HTML missing clickable .bank-deck-badge or selectBankDeck handler');
+      }
+      const clickMatch = card1Html.match(/onclick="App\\.selectBankDeck\\('([^']+)'\\)"/);
+      if (!clickMatch) throw new Error('Could not extract onclick deckId from card HTML');
+      await App.selectBankDeck(clickMatch[1]);
+      if (App.bankFilters.deckId !== 'd1' || App.currentFilteredBankCards.length !== 3) {
+        throw new Error('Badge click failed to filter d1');
+      }
+      if (elMap['bank-count-review'].textContent !== 2) {
+        throw new Error('Review counter did not sync to d1 (expected 2, got ' + elMap['bank-count-review'].textContent + ')');
+      }
+      const card1ActiveHtml = App._generateBankCardHtml(cards[0], decksMap, () => false, () => false);
+      if (!card1ActiveHtml.includes('bank-deck-badge is-active') || !card1ActiveHtml.includes('aria-pressed="true"')) {
+        throw new Error('Active deck badge missing is-active / aria-pressed="true"');
+      }
+
+      // 5. Subject switch auto-resets deckId to '' and reloads deck list
+      await App.selectBankSubject('subj-2');
+      if (App.bankFilters.deckId !== '') throw new Error('selectBankSubject did not reset bankFilters.deckId');
+      if (elMap['bank-deck-dropdown-label'].textContent !== 'Mọi bộ thẻ') {
+        throw new Error('Deck dropdown label did not reset on subject change');
+      }
+      const deckMenu2 = elMap['bank-deck-dropdown-menu'].innerHTML;
+      if (!deckMenu2.includes('Giải tích 1') || deckMenu2.includes('tuh leak')) {
+        throw new Error('Deck dropdown menu did not update to subj-2 decks');
+      }
+      if (App.currentFilteredBankCards.length !== 1 || App.currentFilteredBankCards[0].id !== 'c6') {
+        throw new Error('Filtered cards did not update after subject switch');
+      }
+
+      console.log('DECK_FILTER_PROBE_OK');
+    })().catch(e => { console.error(e); process.exit(1); });
+  `;
+  const deckProbeOut = execFileSync(process.execPath, ['-e', deckFilterProbe], { encoding: 'utf8' });
+  assert(
+    deckProbeOut.includes('DECK_FILTER_PROBE_OK'),
+    'Runtime check: Question Bank deck dropdown, deckId filter, review counter sync, practice session, card badge click, and subject-switch reset all work'
+  );
+
+  // (b) AIParser.generateAIPromptTemplate() LaTeX cases rule across Auto and fixed counts
+  for (const modeCount of ['auto', '', null, 10, 40]) {
+    const prompt = AIParser.generateAIPromptTemplate({ topic: 'Quy hoạch tuyến tính', count: modeCount });
+    assert(
+      prompt.includes('$$\\\\begin{cases} ... \\\\\\\\ ... \\\\end{cases}$$') &&
+      prompt.includes('QHTT') &&
+      prompt.includes('quy hoạch lồi') &&
+      prompt.includes('KKT') &&
+      prompt.includes('hệ phương trình') &&
+      prompt.includes('hệ bất phương trình') &&
+      prompt.includes('hàm phân nhánh') &&
+      prompt.includes('block $$...$$ riêng') &&
+      prompt.includes('CẤM viết dồn hàm mục tiêu và các ràng buộc thành một dòng văn xuôi nối bằng dấu chấm phẩy `;` hay cụm "với các ràng buộc ..."'),
+      `generateAIPromptTemplate({ count: ${JSON.stringify(modeCount)} }) includes mandatory LaTeX \\begin{cases} rule and bans semicolon prose constraints`
+    );
+    assert(
+      prompt.includes('tối đa 3 đến 8 tên Chương / Chủ đề lớn') &&
+      prompt.includes('[Cần hình minh họa:') &&
+      prompt.includes('Escape đúng \\" và \\\\ cho MỌI lệnh LaTeX'),
+      `generateAIPromptTemplate({ count: ${JSON.stringify(modeCount)} }) preserves existing topic, image tag, and escape rules`
+    );
+  }
+
+  // (c) AIParser.parse() with escaped and unescaped $$\\begin{cases} ... \\\\ ... \\end{cases}$$
+  const escapedCasesJson = JSON.stringify({
+    quiz_title: 'Bài toán Quy hoạch tuyến tính',
+    total_questions: 1,
+    questions: [
+      {
+        id: 'q1',
+        topic: 'Chương 1: QHTT',
+        difficulty: 'medium',
+        question: 'Giải bài toán quy hoạch tuyến tính:\n$$\\min f(x) = 2x_1 + 3x_2$$\n$$\\begin{cases} x_1 + x_2 \\ge 4 \\\\ 2x_1 - x_2 \\le 5 \\\\ x_1, x_2 \\ge 0 \\end{cases}$$',
+        image: '',
+        options: [
+          { id: 'a', text: '$f_{\\min} = 8$', image: '' },
+          { id: 'b', text: '$f_{\\min} = 9$', image: '' },
+          { id: 'c', text: '$f_{\\min} = 10$', image: '' },
+          { id: 'd', text: '$f_{\\min} = 12$', image: '' }
+        ],
+        correct_option_id: 'a',
+        explanation: 'Thay đỉnh cực tiểu $(4, 0)$ vào $f(x)$ được $8$.'
+      }
+    ]
+  });
+  const parsedEscapedCases = AIParser.parse(escapedCasesJson);
+  assert(
+    parsedEscapedCases.errors.length === 0 &&
+    parsedEscapedCases.cards.length === 1 &&
+    parsedEscapedCases.cards[0].question.includes('$$\\min f(x) = 2x_1 + 3x_2$$') &&
+    parsedEscapedCases.cards[0].question.includes('$$\\begin{cases} x_1 + x_2 \\ge 4 \\\\ 2x_1 - x_2 \\le 5 \\\\ x_1, x_2 \\ge 0 \\end{cases}$$'),
+    'AIParser.parse() cleanly parses properly-escaped $$\\\\begin{cases} ... \\\\\\\\ ... \\\\end{cases}$$ JSON'
+  );
+
+  // Unescaped AI mistake: single backslash on \begin{cases}, \end{cases}, \min, \ge, \le AND two backslashes \\ instead of \\\\
+  // Build raw literal with single \begin, \end, \min, \ge, \le and literal \\ row-break
+  const exactUnescapedRaw = '{"quiz_title":"Unescaped Cases","total_questions":1,"questions":[{"id":"q1","topic":"Chương 1","difficulty":"medium","question":"Tìm cực tiểu: $$' + '\\min' + ' f(x) = x_1 + x_2$$ $$' + '\\begin{cases}' + ' x_1 + 2x_2 ' + '\\ge' + ' 4 ' + '\\\\' + ' x_1 - x_2 ' + '\\le' + ' 1 ' + '\\end{cases}' + '$$","options":[{"id":"a","text":"$2$"},{"id":"b","text":"$3$"},{"id":"c","text":"$4$"},{"id":"d","text":"$5$"}],"correct_option_id":"a","explanation":"Tại $(2,1)$ dùng $' + '\\nabla' + ' f$."}]}';
+
+  const parsedUnescaped = AIParser.parse(exactUnescapedRaw);
+  assert(
+    parsedUnescaped.errors.length === 0 &&
+    parsedUnescaped.cards.length === 1 &&
+    !/[\x08\x0c\r\t\n]/.test(parsedUnescaped.cards[0].question) &&
+    parsedUnescaped.cards[0].question.includes('\\min f(x)') &&
+    parsedUnescaped.cards[0].question.includes('\\begin{cases}') &&
+    parsedUnescaped.cards[0].question.includes('\\ge 4 \\\\ x_1') &&
+    parsedUnescaped.cards[0].question.includes('\\le 1 \\end{cases}') &&
+    parsedUnescaped.cards[0].explanation.includes('\\nabla f'),
+    'AIParser.parse() rescues unescaped \\begin{cases}, \\\\ row-break, \\min, \\ge, \\le, \\end{cases} cleanly without control-char corruption'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);

@@ -615,6 +615,23 @@
               </div>
               <select id="bank-subject-filter" style="display: none;" onchange="App.onBankSubjectChange()"></select>
 
+              <!-- Custom Cyber Violet Dropdown: Chọn Bộ Thẻ (Deck) -->
+              <div class="cyber-dropdown" id="bank-deck-dropdown-wrap">
+                <button type="button" class="cyber-dropdown-trigger" id="bank-deck-dropdown-trigger" onclick="App.toggleBankDeckDropdown(event)" aria-expanded="false">
+                  <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
+                  <span class="cyber-dropdown-label" id="bank-deck-dropdown-label">Mọi bộ thẻ</span>
+                  <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                  </svg>
+                </button>
+                <div class="cyber-dropdown-menu" id="bank-deck-dropdown-menu">
+                  <!-- Dynamically populated by App.renderQuestionBank() -->
+                </div>
+              </div>
+              <select id="bank-deck-filter" class="form-control" style="display: none;" onchange="App.onBankFilterChange()">
+                <option value="">Mọi bộ thẻ</option>
+              </select>
+
               <!-- Custom Cyber Violet Dropdown: Chọn chủ đề/chương -->
               <div class="cyber-dropdown" id="bank-topic-dropdown-wrap">
                 <button type="button" class="cyber-dropdown-trigger" id="bank-topic-dropdown-trigger" onclick="App.toggleBankTopicDropdown(event)">
