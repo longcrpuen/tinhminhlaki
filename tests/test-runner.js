@@ -5514,6 +5514,157 @@ console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large 
   );
 }
 
+// ==========================================
+// TEST SUITE 55: NEEDS-REVIEW DETECTION, POST-IMPORT NOTIFICATION & BANK TAG/FILTER
+// ==========================================
+console.log('\n--- Test Suite 55: Needs-Review Detection, Post-Import Notification & Bank Tag/Filter ---');
+{
+  const {
+    App,
+    isQuestionMissingImage,
+    getCardReviewReasons,
+    isCardNeedsReview,
+    countNeedsReviewCards
+  } = require('../js/app.js');
+
+  // (a) Unified detection rules
+  const missingImgCard = {
+    id: 'nr1',
+    question: 'Dựa vào hình vẽ bên, tìm giá trị cực đại [Cần hình minh họa]',
+    image: '',
+    options: ['A. 1', 'B. 2', 'C. 3', 'D. 4'],
+    rawOptions: [{ id: 'a', text: '1' }, { id: 'b', text: '2' }, { id: 'c', text: '3' }, { id: 'd', text: '4' }],
+    answerIndex: 0
+  };
+  assert(isQuestionMissingImage(missingImgCard) === true, '[Cần hình minh họa] without image is detected as missing image');
+  assert(isCardNeedsReview(missingImgCard) === true, '[Cần hình minh họa] without image is marked needs-review');
+  assert(getCardReviewReasons(missingImgCard).includes('Thiếu hình minh họa'), 'Reason includes Thiếu hình minh họa');
+
+  const optionMissingImgCard = {
+    id: 'nr2',
+    question: 'Chọn đồ thị đúng của hàm số y = x^3 - 3x',
+    image: '',
+    options: ['A. [Cần hình minh họa]', 'B. [Cần hình minh họa]'],
+    rawOptions: [{ id: 'a', text: '[Cần hình minh họa]' }, { id: 'b', text: '[Cần hình minh họa]' }],
+    answerIndex: 0
+  };
+  assert(isQuestionMissingImage(optionMissingImgCard) === true, 'Option text with [Cần hình minh họa] without option images is detected');
+  assert(isCardNeedsReview(optionMissingImgCard) === true, 'Option missing image card is marked needs-review');
+
+  const distractorCard = {
+    id: 'nr3',
+    question: 'Tính tích phân xác định [Đã bổ sung nhiễu]',
+    image: '',
+    options: ['A. 1', 'B. 2'],
+    answerIndex: 0
+  };
+  assert(isQuestionMissingImage(distractorCard) === false, '[Đã bổ sung nhiễu] alone is not flagged missing image');
+  assert(isCardNeedsReview(distractorCard) === true, '[Đã bổ sung nhiễu] is marked needs-review');
+  assert(getCardReviewReasons(distractorCard).includes('Đã bổ sung nhiễu'), 'Reason includes Đã bổ sung nhiễu');
+
+  const flagOnlyCard = { id: 'nr4', question: 'Câu LMS nhiều lựa chọn', needsReview: true, reviewWarning: 'LMS Multi-Select' };
+  const snakeFlagCard = { id: 'nr5', question: 'Câu LMS snake_case', needs_review: true };
+  const dupOptCard = { id: 'nr6', question: 'Câu trùng đáp án [Cần kiểm tra: trùng đáp án]', hasDuplicateOptions: true };
+  const normalCard = { id: 'nr7', question: '1 + 1 bằng bao nhiêu?', options: ['A. 1', 'B. 2'], answerIndex: 1 };
+
+  assert(isCardNeedsReview(flagOnlyCard) === true && getCardReviewReasons(flagOnlyCard).includes('LMS Multi-Select'), 'needsReview flag is detected with reason');
+  assert(isCardNeedsReview(snakeFlagCard) === true, 'needs_review snake_case flag is detected');
+  assert(isCardNeedsReview(dupOptCard) === true && getCardReviewReasons(dupOptCard).includes('Trùng đáp án'), 'Duplicate options card is detected');
+  assert(isCardNeedsReview(normalCard) === false && getCardReviewReasons(normalCard).length === 0, 'Normal card is NOT flagged needs-review');
+
+  // (b) Auto-clear missing-image state when image is added
+  const fixedWithQuestionImg = { ...missingImgCard, image: 'data:image/png;base64,iVBORw0KGgo=' };
+  assert(isQuestionMissingImage(fixedWithQuestionImg) === false, 'Adding card.image clears missing-image detection');
+  assert(isCardNeedsReview(fixedWithQuestionImg) === false, 'Adding card.image clears needs-review when missing image was the only reason');
+
+  const fixedWithOptionImg = {
+    ...optionMissingImgCard,
+    rawOptions: [{ id: 'a', text: '[Cần hình minh họa]', image: 'data:image/png;base64,OPT1' }, { id: 'b', text: '[Cần hình minh họa]' }]
+  };
+  assert(isQuestionMissingImage(fixedWithOptionImg) === false, 'Adding options[].image clears missing-image detection');
+  assert(isCardNeedsReview(fixedWithOptionImg) === false, 'Adding options[].image clears needs-review');
+
+  const bothTagsWithImg = {
+    id: 'nr8',
+    question: 'Câu hỏi [Cần hình minh họa] [Đã bổ sung nhiễu]',
+    image: 'data:image/png;base64,IMG'
+  };
+  assert(isQuestionMissingImage(bothTagsWithImg) === false, 'Combined card with image is no longer missing image');
+  assert(isCardNeedsReview(bothTagsWithImg) === true, 'Combined card still needs review due to [Đã bổ sung nhiễu]');
+  assert(getCardReviewReasons(bothTagsWithImg).length === 1 && getCardReviewReasons(bothTagsWithImg)[0] === 'Đã bổ sung nhiễu', 'Only remaining reason is Đã bổ sung nhiễu');
+
+  // (c) Post-import counting & Question Bank filtering/card rendering
+  const importedBatch = [
+    missingImgCard,
+    optionMissingImgCard,
+    distractorCard,
+    fixedWithQuestionImg
+  ];
+  for (let i = 0; i < 36; i++) {
+    importedBatch.push({ id: `ok_${i}`, question: `Câu bình thường ${i}`, options: ['A. 1', 'B. 2'], answerIndex: 0 });
+  }
+  assert(importedBatch.length === 40, 'Constructed 40-question imported batch');
+  const importCounts = countNeedsReviewCards(importedBatch);
+  assert(
+    importCounts.total === 3 &&
+    importCounts.missingImageCount === 2 &&
+    importCounts.otherCount === 1,
+    `countNeedsReviewCards() counts 3/40 review cards (2 missing image, 1 other), got ${JSON.stringify(importCounts)}`
+  );
+
+  // Bank filtering & card badge rendering
+  const filteredReviewCards = importedBatch.filter(c => App.isCardNeedsReview(c));
+  assert(filteredReviewCards.length === 3, 'Question Bank review filter isolates the exact 3 needs-review cards');
+
+  const decksMap = { d1: 'Giải tích 1' };
+  const noFn = () => false;
+  const reviewCardHtml = App._generateBankCardHtml({ ...missingImgCard, deckId: 'd1', source: 'ai', topic: 'Chương 1', difficulty: 'medium' }, decksMap, noFn, noFn);
+  const fixedCardHtml = App._generateBankCardHtml({ ...fixedWithQuestionImg, deckId: 'd1', source: 'ai', topic: 'Chương 1', difficulty: 'medium' }, decksMap, noFn, noFn);
+  assert(
+    reviewCardHtml.includes('badge-review-flag') &&
+    reviewCardHtml.includes('Cần kiểm tra') &&
+    reviewCardHtml.includes('is-needs-review'),
+    'Question Bank card renders Cần kiểm tra badge and is-needs-review class for missing-image card'
+  );
+  assert(
+    !fixedCardHtml.includes('badge-review-flag') &&
+    !fixedCardHtml.includes('is-needs-review'),
+    'Question Bank card removes Cần kiểm tra badge immediately after image is added'
+  );
+
+  // Toast action & post-import integration wiring checks
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+
+  assert(
+    appJs.includes('this.countNeedsReviewCards(cardsToSave)') &&
+    appJs.includes('this.openBankNeedsReview(targetSubjectId)'),
+    'Import flows use countNeedsReviewCards and openBankNeedsReview quick action'
+  );
+  assert(
+    dbJs.includes('updated.needsReview !== undefined') &&
+    dbJs.includes('updated.hasDuplicateOptions !== undefined'),
+    'db.updateCardContent persists needsReview and hasDuplicateOptions updates'
+  );
+  assert(
+    indexHtml.includes('id="bank-filter-review"') &&
+    indexHtml.includes('id="bank-count-review"'),
+    'index.html preserves #bank-filter-review and #bank-count-review'
+  );
+  assert(
+    styleCss.includes('html[data-theme="monochrome"] .badge-review-flag') &&
+    styleCss.includes('html[data-theme="white-orange"] .badge-review-flag') &&
+    styleCss.includes('html[data-theme="ascii"] .badge-review-flag') &&
+    styleCss.includes('html[data-theme="monochrome"] #bank-filter-review.active') &&
+    styleCss.includes('html[data-theme="white-orange"] #bank-filter-review.active') &&
+    styleCss.includes('html[data-theme="ascii"] #bank-filter-review.active') &&
+    styleCss.includes('.toast-action-btn'),
+    'css/style.css defines 4-theme styles for .badge-review-flag, #bank-filter-review.active, and .toast-action-btn'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);
