@@ -1143,6 +1143,9 @@ class QuizDatabase {
     if (updated.needs_review !== undefined) card.needs_review = updated.needs_review;
     if (updated.reviewReason !== undefined) card.reviewReason = updated.reviewReason;
     if (updated.reviewWarning !== undefined) card.reviewWarning = updated.reviewWarning;
+    if (updated.needsImage !== undefined) card.needsImage = updated.needsImage;
+    if (updated.missingImage !== undefined) card.missingImage = updated.missingImage;
+    if (updated.ignoreMissingImage !== undefined) card.ignoreMissingImage = updated.ignoreMissingImage;
     if (updated.topic !== undefined) {
       card.topic = updated.topic;
       card.tag = updated.topic;
