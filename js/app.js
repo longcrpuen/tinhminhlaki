@@ -934,15 +934,56 @@ const App = {
     return false;
   },
 
-  // --- MISSING IMAGE BADGE DETECTOR & RENDERER ---
+  // --- MISSING IMAGE & NEEDS-REVIEW DETECTOR & RENDERER ---
+  _cardHasAnyImage(card) {
+    if (!card) return false;
+    if (card.image && String(card.image).trim()) return true;
+    const rawOpts = Array.isArray(card.rawOptions) ? card.rawOptions : [];
+    for (let i = 0; i < rawOpts.length; i++) {
+      const o = rawOpts[i];
+      if (o && typeof o === 'object' && o.image && String(o.image).trim()) return true;
+    }
+    const opts = Array.isArray(card.options) ? card.options : [];
+    for (let i = 0; i < opts.length; i++) {
+      const o = opts[i];
+      if (o && typeof o === 'object' && o.image && String(o.image).trim()) return true;
+    }
+    return false;
+  },
+
+  _getCardOptionTexts(card) {
+    if (!card) return [];
+    const texts = [];
+    const collect = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i];
+        if (typeof o === 'string') {
+          if (o) texts.push(o);
+        } else if (o && typeof o === 'object' && typeof o.text === 'string' && o.text) {
+          texts.push(o.text);
+        }
+      }
+    };
+    collect(card.rawOptions);
+    collect(card.options);
+    return texts;
+  },
+
   isQuestionMissingImage(card) {
     if (!card) return false;
-    if (card.image && String(card.image).trim()) return false;
-    const q = String(card.question || '');
-    if (!q) return false;
+    if (this._cardHasAnyImage(card)) return false;
 
-    // 1. Chứa tag rõ ràng
-    if (q.includes('[Cần hình minh họa]')) return true;
+    const q = String(card.question || '');
+    const optTexts = this._getCardOptionTexts(card);
+
+    if (card.needsImage || card.missingImage) return true;
+
+    // 1. Chứa tag rõ ràng ở câu hỏi hoặc đáp án
+    if (q.includes('[Cần hình minh họa]') || optTexts.some(t => t.includes('[Cần hình minh họa]'))) {
+      return true;
+    }
+    if (!q) return false;
 
     // 2. Chứa các cụm từ chỉ hình minh họa / đồ thị
     if (/(?:hình vẽ minh họa|đồ thị bên|trên hình vẽ|hình bên|đồ thị dưới đây|hình dưới đây)/i.test(q)) {
@@ -956,6 +997,64 @@ const App = {
     }
 
     return false;
+  },
+
+  getCardReviewReasons(card) {
+    if (!card) return [];
+    const reasons = [];
+    const addReason = (reason) => {
+      const clean = String(reason || '').replace(/^⚠️\s*/, '').trim();
+      if (clean && !reasons.includes(clean)) reasons.push(clean);
+    };
+
+    if (this.isQuestionMissingImage(card)) {
+      addReason('Thiếu hình minh họa');
+    }
+
+    const q = String(card.question || '');
+    const optTexts = this._getCardOptionTexts(card);
+    if (q.includes('[Đã bổ sung nhiễu]') || optTexts.some(t => t.includes('[Đã bổ sung nhiễu]'))) {
+      addReason('Đã bổ sung nhiễu');
+    }
+
+    if (Boolean(card.hasDuplicateOptions) || q.includes('[Cần kiểm tra: trùng đáp án]')) {
+      addReason('Trùng đáp án');
+    }
+
+    if (Boolean(card.needsReview || card.needs_review)) {
+      const explicitReason = String(card.reviewReason || card.reviewWarning || '').replace(/^⚠️\s*/, '').trim();
+      if (explicitReason) {
+        addReason(explicitReason);
+      } else if (reasons.length === 0) {
+        addReason('Cần kiểm tra lại');
+      }
+    }
+
+    return reasons;
+  },
+
+  isCardNeedsReview(card) {
+    return this.getCardReviewReasons(card).length > 0;
+  },
+
+  countNeedsReviewCards(cards) {
+    const list = Array.isArray(cards) ? cards : [];
+    let total = 0;
+    let missingImageCount = 0;
+    for (let i = 0; i < list.length; i++) {
+      const card = list[i];
+      if (this.isCardNeedsReview(card)) {
+        total++;
+        if (this.isQuestionMissingImage(card)) {
+          missingImageCount++;
+        }
+      }
+    }
+    return {
+      total,
+      missingImageCount,
+      otherCount: total - missingImageCount
+    };
   },
 
   renderMissingImageBadgeHtml(card) {
@@ -6929,16 +7028,35 @@ const App = {
           this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
         }
 
-        let msg = parsed.mergedBlockCount > 1
-          ? `Đã tự động gộp ${parsed.mergedBlockCount} khối JSON và lưu thành công ${cardsToSave.length} câu hỏi!`
-          : `Đã lưu thành công ${cardsToSave.length} câu hỏi vào bộ thẻ!`;
-        if (parsed.errors && parsed.errors.length > 0) {
-          msg = `Đã lưu ${cardsToSave.length} câu hợp lệ (Bỏ qua ${parsed.errors.length} câu bị lỗi).`;
-        } else if (parsed.missingCount > 0) {
-          msg = `Đã lưu ${cardsToSave.length}/${parsed.expectedCount} câu (AI xuất thiếu ${parsed.missingCount} câu).`;
+        const reviewSummary = this.countNeedsReviewCards(cardsToSave);
+        if (reviewSummary.total > 0) {
+          let prefix = parsed.mergedBlockCount > 1
+            ? `Đã gộp ${parsed.mergedBlockCount} khối và nhập ${cardsToSave.length} câu`
+            : `Đã nhập ${cardsToSave.length} câu`;
+          if (parsed.errors && parsed.errors.length > 0) {
+            prefix = `Đã nhập ${cardsToSave.length} câu (bỏ qua ${parsed.errors.length} lỗi)`;
+          } else if (parsed.missingCount > 0) {
+            prefix = `Đã nhập ${cardsToSave.length}/${parsed.expectedCount} câu (thiếu ${parsed.missingCount} câu)`;
+          }
+          const suffix = reviewSummary.missingImageCount > 0
+            ? ` — có ${reviewSummary.total} câu cần kiểm tra / thêm ảnh`
+            : ` — có ${reviewSummary.total} câu cần kiểm tra`;
+          this.showToast(`${prefix}${suffix}`, 'warning', {
+            duration: 8000,
+            actionLabel: 'Xem ngay',
+            onAction: () => this.openBankNeedsReview(targetSubjectId)
+          });
+        } else {
+          let msg = parsed.mergedBlockCount > 1
+            ? `Đã tự động gộp ${parsed.mergedBlockCount} khối JSON và lưu thành công ${cardsToSave.length} câu hỏi!`
+            : `Đã lưu thành công ${cardsToSave.length} câu hỏi vào bộ thẻ!`;
+          if (parsed.errors && parsed.errors.length > 0) {
+            msg = `Đã lưu ${cardsToSave.length} câu hợp lệ (Bỏ qua ${parsed.errors.length} câu bị lỗi).`;
+          } else if (parsed.missingCount > 0) {
+            msg = `Đã lưu ${cardsToSave.length}/${parsed.expectedCount} câu (AI xuất thiếu ${parsed.missingCount} câu).`;
+          }
+          this.showToast(msg, parsed.missingCount > 0 ? 'warning' : 'success');
         }
-
-        this.showToast(msg, parsed.missingCount > 0 ? 'warning' : 'success');
         Confetti.fire({ count: 60, duration: 2500 });
 
         // Clear input
@@ -7598,7 +7716,17 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
       }
 
-      this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
+      const reviewSummary = this.countNeedsReviewCards(cardsToSave);
+      if (reviewSummary.total > 0) {
+        const suffix = reviewSummary.missingImageCount > 0 ? 'cần kiểm tra / thêm ảnh' : 'cần kiểm tra';
+        this.showToast(`Đã nhập ${cardsToSave.length} câu từ LMS — có ${reviewSummary.total} câu ${suffix}`, 'warning', {
+          duration: 8000,
+          actionLabel: 'Lọc ngay',
+          onAction: () => this.openBankNeedsReview(targetSubjectId)
+        });
+      } else {
+        this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
+      }
       Confetti.fire({ count: 60, duration: 2500 });
 
       // Clear preview & input
@@ -8249,6 +8377,18 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       return entry;
     });
     const chosenId = defaultLetters[answerIndex] || 'a';
+    const seenCleanOpts = new Set();
+    let hasDuplicateOptions = false;
+    for (let i = 0; i < cleanOpts.length; i++) {
+      const normOpt = String(cleanOpts[i] || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (normOpt) {
+        if (seenCleanOpts.has(normOpt)) {
+          hasDuplicateOptions = true;
+          break;
+        }
+        seenCleanOpts.add(normOpt);
+      }
+    }
 
     if (cardId) {
       // 1. UPDATE EXISTING CARD
@@ -8264,7 +8404,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         correct_option_id: chosenId,
         correctOptionId: chosenId,
         explanation,
-        needsReview: false
+        hasDuplicateOptions,
+        needsReview: false,
+        needs_review: false,
+        reviewReason: '',
+        reviewWarning: ''
       };
 
       await db.updateCardContent(cardId, updates);
@@ -8345,8 +8489,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     // Refresh views to show the newly added / updated question immediately
     if (this.currentView === 'bank') {
       await this.renderQuestionBank();
-    } else if (this.currentView === 'decks') {
-      await this.renderDecks();
+    } else {
+      if (this._viewRendered) this._viewRendered.bank = false;
+      if (this.currentView === 'decks') {
+        await this.renderDecks();
+      }
     }
     await this.updateGlobalStats();
 
@@ -8878,13 +9025,24 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     // Update count labels
     const bookmarkCount = allCards.filter(isCardBookmarked).length;
     const flagCount = allCards.filter(isCardFlagged).length;
-    const reviewCount = allCards.filter(c => c.needsReview).length;
+    const reviewCount = allCards.filter(c => this.isCardNeedsReview(c)).length;
     const bCountEl = document.getElementById('bank-count-bookmark');
     const fCountEl = document.getElementById('bank-count-flag');
     const rCountEl = document.getElementById('bank-count-review');
     if (bCountEl) bCountEl.textContent = bookmarkCount;
     if (fCountEl) fCountEl.textContent = flagCount;
     if (rCountEl) rCountEl.textContent = reviewCount;
+
+    const rBtnEl = document.getElementById('bank-filter-review');
+    if (rBtnEl) {
+      const isReviewActive = Boolean(this.bankFilters.reviewOnly);
+      rBtnEl.classList.toggle('active', isReviewActive);
+      rBtnEl.classList.toggle('btn-primary', isReviewActive);
+      rBtnEl.classList.toggle('has-items', reviewCount > 0 && !isReviewActive);
+      if (typeof rBtnEl.setAttribute === 'function') {
+        rBtnEl.setAttribute('aria-pressed', isReviewActive ? 'true' : 'false');
+      }
+    }
 
     // Filter
     const q = this.bankFilters.search.toLowerCase().trim();
@@ -8912,7 +9070,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const filtered = allCards.filter(c => {
       if (this.bankFilters.bookmarkOnly && !isCardBookmarked(c)) return false;
       if (this.bankFilters.flagOnly && !isCardFlagged(c)) return false;
-      if (this.bankFilters.reviewOnly && !c.needsReview) return false;
+      if (this.bankFilters.reviewOnly && !this.isCardNeedsReview(c)) return false;
 
       if (selectedSource) {
         const cSource = c.source || 'manual';
@@ -9120,8 +9278,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       ? '<span class="source-badge source-badge-ai">Nguồn: AI</span>'
       : '<span class="source-badge source-badge-manual">Nguồn: Thủ công</span>';
 
-    const reviewBadge = card.needsReview
-      ? `<span class="badge-review-flag" title="${this._escapeHtml(card.reviewReason || 'Cần kiểm tra lại')}">Cần kiểm tra</span>`
+    const reviewReasons = this.getCardReviewReasons(card);
+    const isNeedsReview = reviewReasons.length > 0;
+    const reviewTooltip = reviewReasons.join(' • ') || 'Cần kiểm tra lại';
+    const reviewBadge = isNeedsReview
+      ? `<span class="badge-review-flag" title="${this._escapeHtml(reviewTooltip)}"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>Cần kiểm tra</span>`
       : '';
 
     // Calculate days until SRS due
@@ -9137,7 +9298,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     return `
-      <div class="bank-card-item" id="bank-item-${card.id}">
+      <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}" id="bank-item-${card.id}">
         <div class="bank-card-header">
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             ${sourceBadge}
@@ -9163,7 +9324,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         <div class="bank-question-text" style="font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; line-height: 1.55; display: block;">
           ${this.formatRichText(card.question)}
         </div>
-        ${card.image ? this.renderCardImageHtml(card.image, 'Hình câu hỏi', true) : this.renderMissingImageBadgeHtml(card)}
+        ${card.image ? this.renderCardImageHtml(card.image, 'Hình câu hỏi', true) : ''}${this.renderMissingImageBadgeHtml(card)}
 
         ${card.type === 'numeric' ? `
           <div style="padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.9rem; background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.3); color: var(--accent); font-weight: 600; margin-bottom: 12px;">
@@ -9411,7 +9572,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (sourceSelect) sourceSelect.value = '';
     ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review'].forEach(id => {
       const btn = document.getElementById(id);
-      if (btn) btn.classList.remove('btn-primary', 'active');
+      if (btn) {
+        btn.classList.remove('btn-primary', 'active');
+        if (id === 'bank-filter-review' && typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', 'false');
+        }
+      }
     });
     this.renderQuestionBank();
   },
@@ -9431,9 +9597,54 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       if (btn) {
         btn.classList.toggle('active', this.bankFilters.reviewOnly);
         btn.classList.toggle('btn-primary', this.bankFilters.reviewOnly);
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', this.bankFilters.reviewOnly ? 'true' : 'false');
+        }
       }
     }
     this.renderQuestionBank();
+  },
+
+  openBankNeedsReview(subjectId = null) {
+    if (subjectId) {
+      this.currentBankSubjectId = subjectId;
+    }
+    this.bankFilters = {
+      search: '',
+      topic: '',
+      difficulty: '',
+      source: '',
+      bookmarkOnly: false,
+      flagOnly: false,
+      reviewOnly: true
+    };
+    const searchInput = document.getElementById('bank-search-input');
+    if (searchInput) searchInput.value = '';
+    const topicSelect = document.getElementById('bank-topic-filter');
+    if (topicSelect) topicSelect.value = '';
+    const diffSelect = document.getElementById('bank-difficulty-filter');
+    if (diffSelect) diffSelect.value = '';
+    const sourceSelect = document.getElementById('bank-source-filter');
+    if (sourceSelect) sourceSelect.value = '';
+    ['bank-filter-bookmark', 'bank-filter-flag'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.classList.remove('btn-primary', 'active');
+    });
+    const reviewBtn = document.getElementById('bank-filter-review');
+    if (reviewBtn) {
+      reviewBtn.classList.add('active', 'btn-primary');
+      if (typeof reviewBtn.setAttribute === 'function') {
+        reviewBtn.setAttribute('aria-pressed', 'true');
+      }
+    }
+    if (this._viewRendered) {
+      this._viewRendered.bank = false;
+    }
+    if (this.currentView === 'bank') {
+      this.renderQuestionBank();
+    } else {
+      this.navigateTo('bank');
+    }
   },
 
   async toggleBankCardBookmark(cardId) {
@@ -9661,6 +9872,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
   // --- TOAST NOTIFICATIONS ---
   showToast(message, type = 'info') {
+    const options = (arguments.length >= 3 && arguments[2] && typeof arguments[2] === 'object') ? arguments[2] : {};
     let container = document.getElementById('app-toast-container');
     if (!container) {
       container = document.createElement('div');
@@ -9678,8 +9890,9 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       ? 'error'
       : (type === 'success' || type === 'warning' ? type : 'info');
 
+    const hasAction = Boolean(options.actionLabel && typeof options.onAction === 'function');
     const toast = document.createElement('div');
-    toast.className = `toast toast-${normalizedType}`;
+    toast.className = `toast toast-${normalizedType}${hasAction ? ' toast-has-action' : ''}`;
 
     let iconSvg = this.getMonoSvg('info', 'mono-icon');
     if (normalizedType === 'success') iconSvg = this.getMonoSvg('check', 'mono-icon');
@@ -9689,15 +9902,35 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     // Clean any trailing emoji from message string
     const cleanMessage = String(message || '').replace(/\p{Extended_Pictographic}/gu, '').trim();
 
-    toast.innerHTML = `<span class="toast-icon" aria-hidden="true" style="display:inline-flex; align-items:center;">${iconSvg}</span><span>${this._escapeHtml(cleanMessage)}</span>`;
-    container.appendChild(toast);
+    toast.innerHTML = `<span class="toast-icon" aria-hidden="true" style="display:inline-flex; align-items:center;">${iconSvg}</span><span class="toast-message">${this._escapeHtml(cleanMessage)}</span>`;
 
-    setTimeout(() => {
+    const duration = Number(options.duration) > 0 ? Number(options.duration) : (hasAction ? 7500 : 3200);
+    const hideTimer = setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
       toast.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
       setTimeout(() => toast.remove(), 300);
-    }, 3200);
+    }, duration);
+
+    if (hasAction) {
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'toast-action-btn';
+      actionBtn.textContent = String(options.actionLabel);
+      const handleAction = () => {
+        clearTimeout(hideTimer);
+        toast.remove();
+        options.onAction();
+      };
+      if (typeof actionBtn.addEventListener === 'function') {
+        actionBtn.addEventListener('click', handleAction);
+      } else {
+        actionBtn.onclick = handleAction;
+      }
+      toast.appendChild(actionBtn);
+    }
+
+    container.appendChild(toast);
   },
 
   // --- SUBJECT PERFORMANCE BREAKDOWN (A3) ---
@@ -10435,6 +10668,9 @@ if (typeof window !== 'undefined') {
   window.remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
   window.isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
   window.isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
+  window.getCardReviewReasons = (c) => App.getCardReviewReasons(c);
+  window.isCardNeedsReview = (c) => App.isCardNeedsReview(c);
+  window.countNeedsReviewCards = (cards) => App.countNeedsReviewCards(cards);
   window.renderMissingImageBadgeHtml = (c) => App.renderMissingImageBadgeHtml(c);
 }
 if (typeof global !== 'undefined') {
@@ -10442,6 +10678,9 @@ if (typeof global !== 'undefined') {
   global.remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
   global.isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
   global.isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
+  global.getCardReviewReasons = (c) => App.getCardReviewReasons(c);
+  global.isCardNeedsReview = (c) => App.isCardNeedsReview(c);
+  global.countNeedsReviewCards = (cards) => App.countNeedsReviewCards(cards);
   global.renderMissingImageBadgeHtml = (c) => App.renderMissingImageBadgeHtml(c);
 }
 if (typeof module !== 'undefined' && module.exports) {
@@ -10451,6 +10690,9 @@ if (typeof module !== 'undefined' && module.exports) {
     remapExplanationLetters: (t, m) => App.remapExplanationLetters(t, m),
     isWideMatrixOrTableOption: (t) => App.isWideMatrixOrTableOption(t),
     isQuestionMissingImage: (c) => App.isQuestionMissingImage(c),
+    getCardReviewReasons: (c) => App.getCardReviewReasons(c),
+    isCardNeedsReview: (c) => App.isCardNeedsReview(c),
+    countNeedsReviewCards: (cards) => App.countNeedsReviewCards(cards),
     renderMissingImageBadgeHtml: (c) => App.renderMissingImageBadgeHtml(c)
   };
 }

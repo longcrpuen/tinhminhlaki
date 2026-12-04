@@ -1136,7 +1136,13 @@ class QuizDatabase {
     if (updated.rawOptions !== undefined) card.rawOptions = updated.rawOptions;
     if (updated.answerIndex !== undefined) card.answerIndex = updated.answerIndex;
     if (updated.correctOptionId !== undefined) card.correctOptionId = updated.correctOptionId;
+    if (updated.correct_option_id !== undefined) card.correct_option_id = updated.correct_option_id;
     if (updated.explanation !== undefined) card.explanation = updated.explanation;
+    if (updated.hasDuplicateOptions !== undefined) card.hasDuplicateOptions = updated.hasDuplicateOptions;
+    if (updated.needsReview !== undefined) card.needsReview = updated.needsReview;
+    if (updated.needs_review !== undefined) card.needs_review = updated.needs_review;
+    if (updated.reviewReason !== undefined) card.reviewReason = updated.reviewReason;
+    if (updated.reviewWarning !== undefined) card.reviewWarning = updated.reviewWarning;
     if (updated.topic !== undefined) {
       card.topic = updated.topic;
       card.tag = updated.topic;
