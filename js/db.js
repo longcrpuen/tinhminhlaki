@@ -5,6 +5,18 @@
 const DB_NAME = 'MindSparksQuizDB';
 const DB_VERSION = 2;
 
+function getCardImages(card) {
+  if (!card || typeof card !== 'object') return [];
+  if (Array.isArray(card.images)) {
+    const valid = card.images
+      .map((src) => (typeof src === 'string' ? src.trim() : ''))
+      .filter(Boolean);
+    if (valid.length > 0) return valid;
+  }
+  const single = typeof card.image === 'string' ? card.image.trim() : '';
+  return single ? [single] : [];
+}
+
 class QuizDatabase {
   constructor() {
     this.db = null;
@@ -703,6 +715,18 @@ class QuizDatabase {
     return /^(q\d+|\d+|card_\d+|item[_-]?\d+)$/i.test(s);
   }
 
+  _syncCardImages(card) {
+    if (!card || typeof card !== 'object') return card;
+    const imgs = getCardImages(card);
+    card.images = imgs;
+    card.image = imgs[0] || '';
+    return card;
+  }
+
+  async addCard(card, options = {}) {
+    return this.saveCard(card, { forceNew: true, ...options });
+  }
+
   async saveCard(card, options = {}) {
     await this.init();
     
@@ -753,6 +777,8 @@ class QuizDatabase {
         lastReviewed: null
       };
     }
+
+    this._syncCardImages(card);
 
     const tx = this._tx('cards', 'readwrite');
     const store = tx.objectStore('cards');
@@ -835,6 +861,7 @@ class QuizDatabase {
           lastReviewed: null
         };
       }
+      this._syncCardImages(card);
     }
 
     const tx = this._tx('cards', 'readwrite');
@@ -1131,7 +1158,19 @@ class QuizDatabase {
     if (!card) throw new Error('Không tìm thấy câu hỏi để cập nhật.');
 
     if (updated.question !== undefined) card.question = updated.question;
-    if (updated.image !== undefined) card.image = updated.image;
+    if (updated.images !== undefined) {
+      const imgs = Array.isArray(updated.images)
+        ? updated.images.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+        : [];
+      card.images = imgs;
+      card.image = imgs[0] || '';
+    } else if (updated.image !== undefined) {
+      const single = typeof updated.image === 'string' ? updated.image.trim() : '';
+      card.images = single ? [single] : [];
+      card.image = single;
+    } else {
+      this._syncCardImages(card);
+    }
     if (updated.options !== undefined) card.options = updated.options;
     if (updated.rawOptions !== undefined) card.rawOptions = updated.rawOptions;
     if (updated.answerIndex !== undefined) card.answerIndex = updated.answerIndex;
@@ -1904,6 +1943,10 @@ class QuizDatabase {
     const subjects = await this.getAllSubjects();
     const decks = await this.getAllDecks();
     const cards = await this.getAllCards();
+    const normalizedCards = cards.map((c) => {
+      const imgs = getCardImages(c);
+      return { ...c, images: imgs, image: imgs[0] || '' };
+    });
     const streak = await this.getMeta('streak', { count: 0, lastDate: null, history: [] });
     const settings = {
       theme: await this.getMeta('theme', 'dark'),
@@ -1918,7 +1961,7 @@ class QuizDatabase {
       appName: 'TinhMinhLaKey',
       subjects,
       decks,
-      cards,
+      cards: normalizedCards,
       streak,
       settings
     };
@@ -1986,4 +2029,10 @@ class QuizDatabase {
 
 // Global Singleton
 const db = new QuizDatabase();
-window.db = db;
+if (typeof window !== 'undefined') {
+  window.db = db;
+  window.getCardImages = getCardImages;
+}
+if (typeof global !== 'undefined') {
+  global.getCardImages = getCardImages;
+}

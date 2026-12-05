@@ -2185,15 +2185,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             Nội dung câu hỏi: <span style="font-size: 0.78rem; color: var(--text-muted);">(Hỗ trợ công thức LaTeX $...$)</span>
           </label>
           <textarea id="edit-card-question" class="form-control" rows="3" placeholder="Nhập câu hỏi... (Có thể dán Ctrl+V ảnh tại đây)"></textarea>
-          <div id="edit-card-img-zone-question" class="card-image-upload-zone" tabindex="0">
-            <input type="file" id="edit-card-img-file-question" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'question')">
-            <div id="edit-card-img-preview-question" class="card-image-preview-slot" style="display: none;">
-              <img alt="Ảnh câu hỏi" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
-              <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('question', null)">✕ Xóa ảnh</button>
-            </div>
+          <div id="edit-card-img-zone-question" class="card-image-upload-zone card-image-upload-zone-multi" tabindex="0">
+            <input type="file" id="edit-card-img-file-question" accept="image/*" multiple style="display: none;" onchange="App.onCardImageFileSelect(event, 'question')">
+            <div id="edit-card-img-preview-question" class="card-image-preview-list" style="display: none;"></div>
             <div id="edit-card-img-prompt-question" class="card-image-prompt-slot">
               <button type="button" class="btn btn-secondary" style="padding: 3px 10px; font-size: 0.78rem;" onclick="document.getElementById('edit-card-img-file-question').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh</button>
-              <span style="font-size: 0.75rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn <b>Ctrl+V</b> để dán ảnh</span>
+              <span style="font-size: 0.75rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn <b>Ctrl+V</b> để dán thêm ảnh (hỗ trợ nhiều ảnh)</span>
+              <button type="button" id="btn-clear-all-question-images" class="btn-remove-card-image" style="display: none; margin-left: auto;" onclick="App.clearEditCardQuestionImages()">✕ Xóa tất cả</button>
             </div>
           </div>
         </div>
@@ -2532,7 +2530,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="lightbox-content" tabindex="-1" onclick="event.stopPropagation()">
       <span id="modal-lightbox-title" class="sr-only">Xem ảnh phóng to</span>
       <button type="button" class="icon-btn lightbox-close" onclick="App.closeImageLightbox()" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
+      <button type="button" id="lightbox-prev" class="icon-btn lightbox-nav lightbox-prev" onclick="event.stopPropagation(); App.navigateLightbox(-1)" title="Ảnh trước (←)" aria-label="Xem ảnh trước" style="display: none;">‹</button>
       <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img">
+      <button type="button" id="lightbox-next" class="icon-btn lightbox-nav lightbox-next" onclick="event.stopPropagation(); App.navigateLightbox(1)" title="Ảnh tiếp theo (→)" aria-label="Xem ảnh tiếp theo" style="display: none;">›</button>
+      <div id="lightbox-counter" class="lightbox-counter" style="display: none;" aria-live="polite">1 / 1</div>
     </div>
   </div>
 

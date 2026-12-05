@@ -1127,8 +1127,22 @@ const AIParser = {
         return; // skip this invalid question without crashing the rest
       }
 
-      // 1b. Extract optional question image (image / question_image / img)
-      const questionImage = (typeof q.image === 'string' ? q.image : (typeof q.question_image === 'string' ? q.question_image : (typeof q.img === 'string' ? q.img : ''))).trim() || null;
+      // 1b. Extract optional question image(s) (images / question_images / image / question_image / img)
+      const rawQuestionImages = Array.isArray(q.images)
+        ? q.images
+        : (Array.isArray(q.question_images) ? q.question_images : []);
+      let questionImages = rawQuestionImages
+        .map((s) => (typeof s === 'string' ? s.trim() : ''))
+        .filter(Boolean);
+      const singleQuestionImage = (
+        typeof q.image === 'string' ? q.image
+        : (typeof q.question_image === 'string' ? q.question_image
+          : (typeof q.img === 'string' ? q.img : ''))
+      ).trim();
+      if (questionImages.length === 0 && singleQuestionImage) {
+        questionImages = [singleQuestionImage];
+      }
+      const questionImage = questionImages[0] || null;
 
       // 2. Validate 'options' field (must have >= 2 choices; also rescue object-map { a: "...", b: "..." })
       let rawOptionsList = q.options;
@@ -1297,6 +1311,7 @@ const AIParser = {
         id: qId,
         question: cleanQuestion,
         image: questionImage,
+        images: questionImages,
         options: displayOptions,
         rawOptions: normalizedOptions,
         answerIndex: answerIndex,
