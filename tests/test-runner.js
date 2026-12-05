@@ -4690,9 +4690,10 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
   // 2. Keyboard Lightbox on .card-image-preview-thumb & renderCardImageHtml()
   const previewThumbs = indexHtml.match(/<img\b[^>]*class="card-image-preview-thumb"[^>]*>/g) || [];
   assert(
-    previewThumbs.length === 5 &&
-    previewThumbs.every(t => /role="button"/.test(t) && /tabindex="0"/.test(t) && /aria-label="Phóng to ảnh"/.test(t)),
-    `[Wave 2t-2] All 5 .card-image-preview-thumb <img> tags declare role="button", tabindex="0", and aria-label (${previewThumbs.length} found)`
+    previewThumbs.length === 4 &&
+    previewThumbs.every(t => /role="button"/.test(t) && /tabindex="0"/.test(t) && /aria-label="Phóng to ảnh"/.test(t)) &&
+    /class="card-image-preview-thumb"\s+role="button"\s+tabindex="0"\s+aria-label="Phóng to ảnh/.test(appJs),
+    `[Wave 2t-2] All 4 option .card-image-preview-thumb <img> tags in index.html and dynamic question thumbs in app.js declare role="button", tabindex="0", and aria-label (${previewThumbs.length} static found)`
   );
 
   const appStart = appJs.indexOf('const App = {');
@@ -6037,6 +6038,232 @@ console.log('\n--- Test Suite 56: Question Bank Deck Filter & LaTeX Cases Prompt
     parsedUnescaped.cards[0].explanation.includes('\\nabla f'),
     'AIParser.parse() rescues unescaped \\begin{cases}, \\\\ row-break, \\min, \\ge, \\le, \\end{cases} cleanly without control-char corruption'
   );
+}
+
+// === TEST SUITE 57: Multi-Image Question Support (Backward Compatible, Append/Remove, Missing Check, Gallery & Lightbox) ===
+console.log('\n--- Test Suite 57: Multi-Image Question Support ---');
+{
+  const { App, getCardImages, isQuestionMissingImage } = require('../js/app.js');
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf-8');
+  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf-8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf-8');
+  const { execFileSync } = require('child_process');
+
+  // (a) getCardImages() backward compatibility & normalization
+  assert(JSON.stringify(getCardImages(null)) === '[]', 'getCardImages(null) returns []');
+  assert(JSON.stringify(getCardImages({ image: '  data:image/webp;base64,OLD1  ' })) === JSON.stringify(['data:image/webp;base64,OLD1']),
+    'getCardImages() reads legacy card with only card.image');
+  assert(JSON.stringify(getCardImages({ image: 'stale.webp', images: ['img1.webp', '  img2.webp  ', '', null] })) === JSON.stringify(['img1.webp', 'img2.webp']),
+    'getCardImages() prefers non-empty card.images array and filters invalid entries');
+  assert(JSON.stringify(getCardImages({ image: 'fallback.webp', images: [] })) === JSON.stringify(['fallback.webp']),
+    'getCardImages() falls back to card.image when card.images is empty');
+  assert(JSON.stringify(getCardImages({ image: '   ', images: ['  '] })) === '[]',
+    'getCardImages() returns [] when all image fields are empty/whitespace');
+
+  // (b) Appending 2nd and 3rd images does not overwrite 1st image; AIParser parses both images[] and legacy image
+  App.setEditCardQuestionImages(['data:image/webp;base64,IMG1']);
+  App.addEditCardQuestionImage('data:image/webp;base64,IMG2');
+  App.addEditCardQuestionImage('data:image/webp;base64,IMG3');
+  assert(
+    JSON.stringify(App._editCardImages.question) === JSON.stringify([
+      'data:image/webp;base64,IMG1',
+      'data:image/webp;base64,IMG2',
+      'data:image/webp;base64,IMG3'
+    ]),
+    'Appending 2nd and 3rd question images preserves 1st image in order'
+  );
+
+  const multiImgJson = JSON.stringify({
+    quiz_title: 'Multi-Image Parse Test',
+    questions: [
+      {
+        id: 'qm1',
+        question: 'Quan sát 3 đồ thị sau:',
+        images: ['data:image/webp;base64,A1', 'data:image/webp;base64,A2', 'data:image/webp;base64,A3'],
+        options: ['Đúng', 'Sai'],
+        correct_option_id: 'a'
+      },
+      {
+        id: 'qm2',
+        question: 'Đồ thị cũ 1 ảnh:',
+        image: 'data:image/webp;base64,LEGACY1',
+        options: ['A', 'B'],
+        correct_option_id: 'b'
+      }
+    ]
+  });
+  const parsedMulti = AIParser.parse(multiImgJson);
+  assert(parsedMulti.errors.length === 0 && parsedMulti.cards.length === 2, 'AIParser parses both multi-image and legacy single-image cards');
+  assert(JSON.stringify(parsedMulti.cards[0].images) === JSON.stringify(['data:image/webp;base64,A1', 'data:image/webp;base64,A2', 'data:image/webp;base64,A3']),
+    'AIParser preserves images[] array on multi-image card');
+  assert(parsedMulti.cards[0].image === 'data:image/webp;base64,A1', 'AIParser syncs card.image to first image in images[]');
+  assert(JSON.stringify(parsedMulti.cards[1].images) === JSON.stringify(['data:image/webp;base64,LEGACY1']) && parsedMulti.cards[1].image === 'data:image/webp;base64,LEGACY1',
+    'AIParser populates images[] from legacy single image field');
+
+  // (c) Removing 1st image promotes 2nd image to card.image (UI state + DB persistence & backup export/import)
+  App.removeEditCardQuestionImage(0);
+  assert(
+    JSON.stringify(App._editCardImages.question) === JSON.stringify([
+      'data:image/webp;base64,IMG2',
+      'data:image/webp;base64,IMG3'
+    ]),
+    'removeEditCardQuestionImage(0) keeps 2nd and 3rd images with 2nd at index 0'
+  );
+  App.clearEditCardQuestionImages();
+  assert(JSON.stringify(App._editCardImages.question) === '[]', 'clearEditCardQuestionImages() empties question images');
+
+  const dbMultiProbe = `
+    global.window = {};
+    global.indexedDB = { open: () => ({}) };
+    const fs = require('fs');
+    eval(fs.readFileSync(${JSON.stringify(path.join(__dirname, '../js/db.js'))}, 'utf8'));
+    (async () => {
+      const inst = window.db;
+      inst.db = { objectStoreNames: { contains: () => false } };
+      inst.init = async () => inst.db;
+      const cardsMap = new Map();
+      const decksMap = new Map([['d1', { id: 'd1', name: 'Deck 1', subjectId: 'subj_unassigned' }]]);
+      const subjectsMap = new Map([['subj_unassigned', { id: 'subj_unassigned', name: 'Chưa phân loại' }]]);
+      const metaMap = new Map();
+      inst._tx = (stores) => ({
+        oncomplete: null,
+        onerror: null,
+        objectStore: (name) => {
+          const map = name === 'cards' ? cardsMap : (name === 'decks' ? decksMap : (name === 'subjects' ? subjectsMap : metaMap));
+          return {
+            get: (k) => map.get(k),
+            getAll: () => Array.from(map.values()),
+            put: (v) => { map.set(v.id || v.key, v); return v; },
+            delete: (k) => { map.delete(k); return true; },
+            clear: () => map.clear()
+          };
+        }
+      });
+      inst._promisify = async (x) => x;
+
+      // Override saveCardsBatch tx completion for synchronous mock
+      const origBatch = inst.saveCardsBatch.bind(inst);
+      inst.saveCardsBatch = async (cards, opts) => {
+        const res = [];
+        for (const c of cards) {
+          inst._syncCardImages(c);
+          cardsMap.set(c.id || ('c_' + cardsMap.size), c);
+          res.push(c);
+        }
+        return res;
+      };
+      inst.ensureDataIntegrity = async () => {};
+
+      const added = await inst.addCard({ id: 'cm1', deckId: 'd1', question: 'Q', images: ['img1', 'img2', 'img3'] });
+      if (added.image !== 'img1' || added.images.length !== 3) throw new Error('addCard did not sync images[0] -> image');
+
+      const promoted = await inst.updateCardContent(added.id, { images: ['img2', 'img3'] });
+      if (promoted.image !== 'img2' || JSON.stringify(promoted.images) !== JSON.stringify(['img2', 'img3'])) {
+        throw new Error('updateCardContent did not promote 2nd image to card.image');
+      }
+
+      const cleared = await inst.updateCardContent(added.id, { images: [] });
+      if (cleared.image !== '' || cleared.images.length !== 0) {
+        throw new Error('updateCardContent did not clear image when images=[]');
+      }
+
+      // Import legacy backup + multi-image backup, then exportAll
+      await inst.importAll({
+        subjects: [{ id: 'subj_unassigned', name: 'Chưa phân loại' }],
+        decks: [{ id: 'd1', name: 'Deck 1', subjectId: 'subj_unassigned' }],
+        cards: [
+          { id: 'c_old', deckId: 'd1', question: 'Old', image: 'legacy.webp' },
+          { id: 'c_new', deckId: 'd1', question: 'New', images: ['n1.webp', 'n2.webp'] }
+        ]
+      }, 'merge');
+      const exported = await inst.exportAll();
+      const oldExp = exported.cards.find(c => c.id === 'c_old');
+      const newExp = exported.cards.find(c => c.id === 'c_new');
+      if (!oldExp || oldExp.image !== 'legacy.webp' || JSON.stringify(oldExp.images) !== JSON.stringify(['legacy.webp'])) {
+        throw new Error('exportAll failed backward compatibility for legacy card');
+      }
+      if (!newExp || newExp.image !== 'n1.webp' || JSON.stringify(newExp.images) !== JSON.stringify(['n1.webp', 'n2.webp'])) {
+        throw new Error('exportAll failed multi-image sync');
+      }
+      console.log('DB_MULTI_IMG_OK');
+    })().catch(e => { console.error(e); process.exit(1); });
+  `;
+  const dbMultiOut = execFileSync(process.execPath, ['-e', dbMultiProbe], { encoding: 'utf8' });
+  assert(dbMultiOut.includes('DB_MULTI_IMG_OK'), 'Runtime check: db addCard/updateCardContent/importAll/exportAll sync images & image backward-compatibly');
+
+  // (d) isQuestionMissingImage() returns false when >= 1 image and true when all images are removed
+  const cardMultiImgOnly = { question: 'Dựa vào hình bên dưới để trả lời:', image: '', images: ['data:image/webp;base64,G1', 'data:image/webp;base64,G2'] };
+  assert(isQuestionMissingImage(cardMultiImgOnly) === false, 'isQuestionMissingImage() returns false when images[] has >= 1 image');
+  const cardLegacyImgOnly = { question: 'Dựa vào hình bên dưới để trả lời:', image: 'data:image/webp;base64,LEGACY' };
+  assert(isQuestionMissingImage(cardLegacyImgOnly) === false, 'isQuestionMissingImage() returns false for legacy card.image');
+  const cardNoImagesLeft = { question: 'Dựa vào hình bên dưới để trả lời:', image: '', images: [] };
+  assert(isQuestionMissingImage(cardNoImagesLeft) === true, 'isQuestionMissingImage() returns true once all images are removed');
+
+  // (e) renderCardImagesHtml() renders exact <img> count + Lightbox multi-image navigation + UI/CSS checks
+  assert(App.renderCardImagesHtml({ images: [] }) === '', 'renderCardImagesHtml() returns empty string for 0 images');
+  const htmlOne = App.renderCardImagesHtml({ images: ['one.webp'] }, 'Đề bài', false);
+  assert((htmlOne.match(/<img\b/g) || []).length === 1 && htmlOne.includes('src="one.webp"'),
+    'renderCardImagesHtml() renders exactly 1 <img> for single-image card');
+  const htmlThree = App.renderCardImagesHtml({ images: ['one.webp', 'two.webp', 'three.webp'] }, 'Đề bài', true);
+  assert((htmlThree.match(/<img\b/g) || []).length === 3 && htmlThree.includes('card-media-gallery') && htmlThree.includes('1/3') && htmlThree.includes('3/3'),
+    'renderCardImagesHtml() renders all 3 <img> tags inside .card-media-gallery');
+
+  // Lightbox navigation test (with lightweight document mock)
+  const prevDoc = global.document;
+  const mockEls = {
+    'modal-lightbox': {
+      classList: { add() {}, remove() {}, contains: () => true },
+      style: { removeProperty() {}, setProperty() {} },
+      setAttribute() {},
+      removeAttribute() {},
+      querySelector: () => null
+    },
+    'lightbox-image': { src: '', alt: '', removeAttribute() { this.src = ''; } },
+    'lightbox-prev': { style: { display: 'none' } },
+    'lightbox-next': { style: { display: 'none' } },
+    'lightbox-counter': { style: { display: 'none' }, textContent: '' }
+  };
+  global.document = {
+    body: { classList: { add() {}, remove() {}, contains: () => false } },
+    getElementById: (id) => mockEls[id] || null,
+    querySelectorAll: () => [],
+    activeElement: null
+  };
+  try {
+    App.openImageLightbox('two.webp', ['one.webp', 'two.webp', 'three.webp'], 1);
+    assert(mockEls['lightbox-image'].src === 'two.webp' && mockEls['lightbox-counter'].textContent === '2 / 3',
+      'openImageLightbox opens clicked 2nd image and sets counter 2 / 3');
+    assert(mockEls['lightbox-prev'].style.display === 'flex' && mockEls['lightbox-next'].style.display === 'flex',
+      'openImageLightbox shows prev/next buttons when >= 2 images');
+    App.navigateLightbox(1);
+    assert(mockEls['lightbox-image'].src === 'three.webp' && mockEls['lightbox-counter'].textContent === '3 / 3',
+      'navigateLightbox(1) advances to 3rd image');
+    App.navigateLightbox(1);
+    assert(mockEls['lightbox-image'].src === 'one.webp' && mockEls['lightbox-counter'].textContent === '1 / 3',
+      'navigateLightbox(1) wraps from last image back to 1st image');
+    App.navigateLightbox(-1);
+    assert(mockEls['lightbox-image'].src === 'three.webp' && mockEls['lightbox-counter'].textContent === '3 / 3',
+      'navigateLightbox(-1) wraps from 1st image to last image');
+    App.closeImageLightbox();
+    assert(mockEls['lightbox-prev'].style.display === 'none' && mockEls['lightbox-image'].src === '',
+      'closeImageLightbox resets controls and image src');
+  } finally {
+    global.document = prevDoc;
+  }
+
+  // HTML / App / CSS integration checks
+  assert(indexHtml.includes('id="edit-card-img-file-question" accept="image/*" multiple'), 'index.html enables multiple file selection for question images');
+  assert(indexHtml.includes('id="btn-clear-all-question-images"'), 'index.html includes Clear All question images button');
+  assert(indexHtml.includes('id="lightbox-prev"') && indexHtml.includes('id="lightbox-next"') && indexHtml.includes('id="lightbox-counter"'),
+    'index.html includes Lightbox prev/next navigation and counter');
+  assert(appJs.includes('this.navigateLightbox(e.key === \'ArrowLeft\' ? -1 : 1)') && appJs.includes('e.stopPropagation();'),
+    'app.js wires ArrowLeft/ArrowRight in Lightbox with stopPropagation');
+  assert(styleCss.includes('.card-media-gallery') && styleCss.includes('.card-image-preview-list') && styleCss.includes('.btn-remove-card-image-item'),
+    'css/style.css defines multi-image gallery and edit preview styles');
+  assert(styleCss.includes('html[data-theme="monochrome"] .card-media-gallery') &&
+    styleCss.includes('html[data-theme="white-orange"] .card-media-gallery') &&
+    styleCss.includes('html[data-theme="ascii"] .card-media-gallery'),
+    'css/style.css adapts multi-image gallery across themes');
 }
 
 console.log(`\n========================================`);

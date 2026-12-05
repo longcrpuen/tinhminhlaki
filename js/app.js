@@ -935,9 +935,21 @@ const App = {
   },
 
   // --- MISSING IMAGE & NEEDS-REVIEW DETECTOR & RENDERER ---
+  getCardImages(card) {
+    if (!card || typeof card !== 'object') return [];
+    if (Array.isArray(card.images)) {
+      const valid = card.images
+        .map((src) => (typeof src === 'string' ? src.trim() : ''))
+        .filter(Boolean);
+      if (valid.length > 0) return valid;
+    }
+    const single = typeof card.image === 'string' ? card.image.trim() : '';
+    return single ? [single] : [];
+  },
+
   _cardHasAnyImage(card) {
     if (!card) return false;
-    if (card.image && String(card.image).trim()) return true;
+    if (this.getCardImages(card).length > 0) return true;
     const rawOpts = Array.isArray(card.rawOptions) ? card.rawOptions : [];
     for (let i = 0; i < rawOpts.length; i++) {
       const o = rawOpts[i];
@@ -985,29 +997,30 @@ const App = {
 
   isQuestionMissingImage(card) {
     if (!card) return false;
-    if (this._cardHasAnyImage(card)) return false;
-    if (card.ignoreMissingImage) return false;
+    if (this.getCardImages(card).length === 0 && !this._cardHasAnyImage(card)) {
+      if (card.ignoreMissingImage) return false;
 
-    const q = String(card.question || '');
-    const optTexts = this._getCardOptionTexts(card);
+      const q = String(card.question || '');
+      const optTexts = this._getCardOptionTexts(card);
 
-    if (card.needsImage || card.missingImage) return true;
+      if (card.needsImage || card.missingImage) return true;
 
-    // 1. Chứa tag rõ ràng ở câu hỏi hoặc đáp án ([Cần hình minh họa] hoặc [Cần hình minh họa: nguồn])
-    if (this._hasMissingImageTag(q) || optTexts.some(t => this._hasMissingImageTag(t))) {
-      return true;
-    }
-    if (!q) return false;
+      // 1. Chứa tag rõ ràng ở câu hỏi hoặc đáp án ([Cần hình minh họa] hoặc [Cần hình minh họa: nguồn])
+      if (this._hasMissingImageTag(q) || optTexts.some(t => this._hasMissingImageTag(t))) {
+        return true;
+      }
+      if (!q) return false;
 
-    // 2. Chứa các cụm từ chỉ hình minh họa / đồ thị
-    if (/(?:hình vẽ minh họa|đồ thị bên|trên hình vẽ|hình bên|đồ thị dưới đây|hình dưới đây)/i.test(q)) {
-      return true;
-    }
+      // 2. Chứa các cụm từ chỉ hình minh họa / đồ thị
+      if (/(?:hình vẽ minh họa|đồ thị bên|trên hình vẽ|hình bên|đồ thị dưới đây|hình dưới đây)/i.test(q)) {
+        return true;
+      }
 
-    // 3. Chứa cụm từ bảng nhưng câu hỏi KHÔNG có bảng Markdown hoặc thẻ table
-    if (/(?:bảng bên dưới|bảng dưới đây|bảng sau)/i.test(q)) {
-      const hasTable = q.includes('<table') || /\|[ \t]*:?-{2,}:?[ \t]*\|/.test(q);
-      if (!hasTable) return true;
+      // 3. Chứa cụm từ bảng nhưng câu hỏi KHÔNG có bảng Markdown hoặc thẻ table
+      if (/(?:bảng bên dưới|bảng dưới đây|bảng sau)/i.test(q)) {
+        const hasTable = q.includes('<table') || /\|[ \t]*:?-{2,}:?[ \t]*\|/.test(q);
+        if (!hasTable) return true;
+      }
     }
 
     return false;
@@ -1895,11 +1908,25 @@ const App = {
   },
 
   openImageLightbox(src) {
-    if (!src || (typeof window !== 'undefined' && src === window.location.href)) return;
+    const gallery = Array.isArray(arguments[1])
+      ? arguments[1].map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+      : [];
+    const requestedIdx = typeof arguments[2] === 'number' ? arguments[2] : -1;
+    const cleanSrc = typeof src === 'string' ? src.trim() : '';
+    const images = gallery.length > 0 ? gallery : (cleanSrc ? [cleanSrc] : []);
+    if (images.length === 0) return;
+    if (typeof window !== 'undefined' && images.length === 1 && images[0] === window.location.href) return;
+
+    let idx = requestedIdx;
+    if (idx < 0 || idx >= images.length) {
+      idx = cleanSrc ? images.indexOf(cleanSrc) : 0;
+      if (idx < 0) idx = 0;
+    }
+
+    this._lightboxState = { images, index: idx };
     const modal = document.getElementById('modal-lightbox');
-    const img = document.getElementById('lightbox-image');
-    if (modal && img) {
-      img.src = src;
+    if (modal) {
+      this._updateLightboxView();
       this._showModal(modal);
     }
   },
@@ -1908,6 +1935,13 @@ const App = {
     if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('.lightbox-content') && !e.target.closest('.lightbox-close')) {
       return;
     }
+    this._lightboxState = { images: [], index: 0 };
+    const prevBtn = document.getElementById('lightbox-prev');
+    const nextBtn = document.getElementById('lightbox-next');
+    const counterEl = document.getElementById('lightbox-counter');
+    if (prevBtn) prevBtn.style.display = 'none';
+    if (nextBtn) nextBtn.style.display = 'none';
+    if (counterEl) counterEl.style.display = 'none';
     const modal = document.getElementById('modal-lightbox');
     if (modal) {
       this._closeModal(modal);
@@ -1916,14 +1950,171 @@ const App = {
     }
   },
 
-  _editCardImages: { question: null, a: null, b: null, c: null, d: null },
+  _lightboxState: { images: [], index: 0 },
+
+  _updateLightboxView() {
+    const state = this._lightboxState || { images: [], index: 0 };
+    const images = Array.isArray(state.images) ? state.images : [];
+    const total = images.length;
+    if (total === 0) return;
+    const idx = ((state.index % total) + total) % total;
+    state.index = idx;
+
+    const img = document.getElementById('lightbox-image');
+    if (img) {
+      img.src = images[idx];
+      img.alt = total > 1 ? `Ảnh phóng to (${idx + 1}/${total})` : 'Ảnh phóng to';
+    }
+    const showNav = total >= 2;
+    const prevBtn = document.getElementById('lightbox-prev');
+    const nextBtn = document.getElementById('lightbox-next');
+    const counterEl = document.getElementById('lightbox-counter');
+    if (prevBtn) prevBtn.style.display = showNav ? 'flex' : 'none';
+    if (nextBtn) nextBtn.style.display = showNav ? 'flex' : 'none';
+    if (counterEl) {
+      counterEl.style.display = showNav ? 'inline-flex' : 'none';
+      if (showNav) counterEl.textContent = `${idx + 1} / ${total}`;
+    }
+  },
+
+  navigateLightbox(delta) {
+    const state = this._lightboxState;
+    if (!state || !Array.isArray(state.images) || state.images.length < 2) return;
+    const len = state.images.length;
+    state.index = (state.index + delta + len) % len;
+    this._updateLightboxView();
+  },
+
+  openImageLightboxFromEl(imgEl) {
+    if (!imgEl) return;
+    const container = typeof imgEl.closest === 'function'
+      ? imgEl.closest('.card-media-gallery, .card-image-preview-list')
+      : null;
+    if (container && typeof container.querySelectorAll === 'function') {
+      const imgs = Array.from(container.querySelectorAll('img'));
+      const gallery = imgs
+        .map((el) => (typeof el.getAttribute === 'function' ? el.getAttribute('data-src') || el.getAttribute('src') : '') || el.src || '')
+        .map((s) => String(s).trim())
+        .filter(Boolean);
+      const idx = imgs.indexOf(imgEl);
+      if (gallery.length > 0) {
+        this.openImageLightbox(gallery[idx >= 0 ? idx : 0], gallery, idx >= 0 ? idx : 0);
+        return;
+      }
+    }
+    const src = (typeof imgEl.getAttribute === 'function' ? imgEl.getAttribute('src') : '') || imgEl.src || '';
+    if (src) this.openImageLightbox(src);
+  },
+
+  renderCardImagesHtml(cardOrImages, alt = 'Hình minh họa', compact = false) {
+    const images = Array.isArray(cardOrImages)
+      ? cardOrImages.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+      : this.getCardImages(cardOrImages);
+    if (images.length === 0) return '';
+    if (images.length === 1) {
+      return this.renderCardImageHtml(images[0], alt, compact);
+    }
+    const compactClass = compact ? ' card-media-compact' : '';
+    const baseAlt = this._escapeHtml(alt || 'Hình minh họa');
+    const itemsHtml = images.map((src, idx) => {
+      const safeSrc = this._escapeHtml(src);
+      const num = idx + 1;
+      return `<div class="card-media-wrap card-media-gallery-item${compactClass}"><img src="${safeSrc}" alt="${baseAlt} ${num}" role="button" tabindex="0" aria-label="Phóng to ảnh ${num} / ${images.length}" loading="lazy" decoding="async" onclick="event.stopPropagation(); App.openImageLightboxFromEl(this)" title="Bấm để phóng to (${num}/${images.length})"><span class="card-media-index-badge" aria-hidden="true">${num}/${images.length}</span></div>`;
+    }).join('');
+    return `<div class="card-media-gallery${compactClass}" data-image-count="${images.length}">${itemsHtml}</div>`;
+  },
+
+  _editCardImages: { question: [], a: null, b: null, c: null, d: null },
+
+  _ensureEditCardImagesState() {
+    if (!this._editCardImages || typeof this._editCardImages !== 'object') {
+      this._editCardImages = { question: [], a: null, b: null, c: null, d: null };
+    }
+    if (!Array.isArray(this._editCardImages.question)) {
+      const single = typeof this._editCardImages.question === 'string' ? this._editCardImages.question.trim() : '';
+      this._editCardImages.question = single ? [single] : [];
+    }
+    return this._editCardImages;
+  },
+
+  setEditCardQuestionImages(images) {
+    const state = this._ensureEditCardImagesState();
+    const list = Array.isArray(images)
+      ? images
+      : (typeof images === 'string' && images.trim() ? [images] : []);
+    state.question = list
+      .map((src) => (typeof src === 'string' ? src.trim() : ''))
+      .filter(Boolean);
+    this.renderEditCardQuestionImages();
+    return state.question;
+  },
+
+  addEditCardQuestionImage(dataUrl) {
+    const state = this._ensureEditCardImagesState();
+    const additions = Array.isArray(dataUrl) ? dataUrl : [dataUrl];
+    for (let i = 0; i < additions.length; i++) {
+      const clean = typeof additions[i] === 'string' ? additions[i].trim() : '';
+      if (clean) state.question.push(clean);
+    }
+    this.renderEditCardQuestionImages();
+    return state.question;
+  },
+
+  removeEditCardQuestionImage(index) {
+    const state = this._ensureEditCardImagesState();
+    if (index >= 0 && index < state.question.length) {
+      state.question.splice(index, 1);
+    }
+    this.renderEditCardQuestionImages();
+    return state.question;
+  },
+
+  clearEditCardQuestionImages() {
+    const state = this._ensureEditCardImagesState();
+    state.question = [];
+    this.renderEditCardQuestionImages();
+    return state.question;
+  },
+
+  renderEditCardQuestionImages() {
+    const state = this._ensureEditCardImagesState();
+    const images = state.question;
+    if (typeof document === 'undefined') return;
+    const previewList = document.getElementById('edit-card-img-preview-question');
+    const promptSlot = document.getElementById('edit-card-img-prompt-question');
+    const clearAllBtn = document.getElementById('btn-clear-all-question-images');
+
+    if (previewList) {
+      if (images.length > 0) {
+        previewList.innerHTML = images.map((src, idx) => `
+          <div class="card-image-preview-item" data-img-index="${idx}">
+            <img src="${this._escapeHtml(src)}" alt="Ảnh câu hỏi ${idx + 1}" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh ${idx + 1}" onclick="App.openImageLightboxFromEl(this)" title="Bấm để phóng to (${idx + 1}/${images.length})">
+            <span class="card-image-preview-idx" aria-hidden="true">${idx + 1}</span>
+            <button type="button" class="btn-remove-card-image-item" onclick="event.stopPropagation(); App.removeEditCardQuestionImage(${idx})" title="Xóa ảnh ${idx + 1}" aria-label="Xóa ảnh ${idx + 1}">×</button>
+          </div>
+        `).join('');
+        previewList.style.display = 'flex';
+      } else {
+        previewList.innerHTML = '';
+        previewList.style.display = 'none';
+      }
+    }
+    if (promptSlot) {
+      promptSlot.style.display = 'flex';
+    }
+    if (clearAllBtn) {
+      clearAllBtn.style.display = images.length >= 2 ? 'inline-flex' : 'none';
+    }
+  },
 
   setEditCardImage(key, dataUrl) {
-    if (!this._editCardImages) {
-      this._editCardImages = { question: null, a: null, b: null, c: null, d: null };
+    if (key === 'question') {
+      return this.setEditCardQuestionImages(dataUrl);
     }
-    this._editCardImages[key] = dataUrl || null;
+    const state = this._ensureEditCardImagesState();
+    state[key] = dataUrl || null;
 
+    if (typeof document === 'undefined') return;
     const previewSlot = document.getElementById(`edit-card-img-preview-${key}`);
     const promptSlot = document.getElementById(`edit-card-img-prompt-${key}`);
     if (previewSlot && promptSlot) {
@@ -1942,13 +2133,27 @@ const App = {
   },
 
   async onCardImageFileSelect(event, key) {
-    const file = event?.target?.files?.[0];
-    if (!file) return;
+    const files = Array.from(event?.target?.files || []).filter(Boolean);
+    if (files.length === 0) return;
     try {
-      const maxWidth = key === 'question' ? 880 : 640;
-      const dataUrl = await this.compressImageToWebP(file, maxWidth, 0.78);
-      this.setEditCardImage(key, dataUrl);
-      this.showToast(`Đã thêm ảnh cho ${key === 'question' ? 'câu hỏi' : 'đáp án ' + key.toUpperCase()}!`, 'success');
+      if (key === 'question') {
+        let added = 0;
+        for (const file of files) {
+          const dataUrl = await this.compressImageToWebP(file, 880, 0.78);
+          if (dataUrl) {
+            this.addEditCardQuestionImage(dataUrl);
+            added++;
+          }
+        }
+        if (added > 0) {
+          const total = this._editCardImages?.question?.length || added;
+          this.showToast(`Đã thêm ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
+        }
+      } else {
+        const dataUrl = await this.compressImageToWebP(files[0], 640, 0.78);
+        this.setEditCardImage(key, dataUrl);
+        this.showToast(`Đã thêm ảnh cho đáp án ${key.toUpperCase()}!`, 'success');
+      }
     } catch (err) {
       console.error('Lỗi khi nén ảnh:', err);
       this.showToast('Không thể xử lý file ảnh đã chọn.', 'error');
@@ -1966,23 +2171,37 @@ const App = {
       const handlePaste = async (e) => {
         const items = e.clipboardData?.items;
         if (!items) return;
+        const imageFiles = [];
         for (let i = 0; i < items.length; i++) {
           if (items[i].type && items[i].type.startsWith('image/')) {
             const file = items[i].getAsFile();
-            if (file) {
-              e.preventDefault();
-              try {
-                const maxWidth = k === 'question' ? 880 : 640;
-                const dataUrl = await this.compressImageToWebP(file, maxWidth, 0.78);
-                this.setEditCardImage(k, dataUrl);
-                this.showToast(`Đã dán ảnh cho ${k === 'question' ? 'câu hỏi' : 'đáp án ' + k.toUpperCase()}!`, 'success');
-              } catch (err) {
-                console.error('Lỗi dán ảnh:', err);
-                this.showToast('Không thể dán ảnh từ clipboard.', 'error');
-              }
-              break;
-            }
+            if (file) imageFiles.push(file);
           }
+        }
+        if (imageFiles.length === 0) return;
+        e.preventDefault();
+        try {
+          if (k === 'question') {
+            let added = 0;
+            for (const file of imageFiles) {
+              const dataUrl = await this.compressImageToWebP(file, 880, 0.78);
+              if (dataUrl) {
+                this.addEditCardQuestionImage(dataUrl);
+                added++;
+              }
+            }
+            if (added > 0) {
+              const total = this._editCardImages?.question?.length || added;
+              this.showToast(`Đã dán ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
+            }
+          } else {
+            const dataUrl = await this.compressImageToWebP(imageFiles[0], 640, 0.78);
+            this.setEditCardImage(k, dataUrl);
+            this.showToast(`Đã dán ảnh cho đáp án ${k.toUpperCase()}!`, 'success');
+          }
+        } catch (err) {
+          console.error('Lỗi dán ảnh:', err);
+          this.showToast('Không thể dán ảnh từ clipboard.', 'error');
         }
       };
 
@@ -2001,17 +2220,30 @@ const App = {
         zoneEl.addEventListener('drop', async (e) => {
           e.preventDefault();
           zoneEl.classList.remove('drag-over');
-          const file = e.dataTransfer?.files?.[0];
-          if (file && file.type && file.type.startsWith('image/')) {
-            try {
-              const maxWidth = k === 'question' ? 880 : 640;
-              const dataUrl = await this.compressImageToWebP(file, maxWidth, 0.78);
+          const files = Array.from(e.dataTransfer?.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
+          if (files.length === 0) return;
+          try {
+            if (k === 'question') {
+              let added = 0;
+              for (const file of files) {
+                const dataUrl = await this.compressImageToWebP(file, 880, 0.78);
+                if (dataUrl) {
+                  this.addEditCardQuestionImage(dataUrl);
+                  added++;
+                }
+              }
+              if (added > 0) {
+                const total = this._editCardImages?.question?.length || added;
+                this.showToast(`Đã thêm ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
+              }
+            } else {
+              const dataUrl = await this.compressImageToWebP(files[0], 640, 0.78);
               this.setEditCardImage(k, dataUrl);
-              this.showToast(`Đã thêm ảnh cho ${k === 'question' ? 'câu hỏi' : 'đáp án ' + k.toUpperCase()}!`, 'success');
-            } catch (err) {
-              console.error('Lỗi thả ảnh:', err);
-              this.showToast('Không thể xử lý file ảnh thả vào.', 'error');
+              this.showToast(`Đã thêm ảnh cho đáp án ${k.toUpperCase()}!`, 'success');
             }
+          } catch (err) {
+            console.error('Lỗi thả ảnh:', err);
+            this.showToast('Không thể xử lý file ảnh thả vào.', 'error');
           }
         });
       }
@@ -3365,11 +3597,11 @@ const App = {
         }
         const isCompletionModal = overlay.id === 'modal-session-complete';
         const isLightbox = overlay.id === 'modal-lightbox';
-        this.closeAllModals();
         if (isLightbox) {
-          const lightboxImg = document.getElementById('lightbox-image');
-          if (lightboxImg) lightboxImg.removeAttribute('src');
+          this.closeImageLightbox();
+          return;
         }
+        this.closeAllModals();
         if (isCompletionModal) {
           this.navigateTo('decks');
         }
@@ -3533,6 +3765,13 @@ const App = {
           this.navigateTo('decks');
           return;
         }
+        const lightboxModal = document.getElementById('modal-lightbox');
+        if (lightboxModal && (lightboxModal.classList.contains('show') || lightboxModal.classList.contains('active'))) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeImageLightbox();
+          return;
+        }
         const openModal = document.querySelector('.modal-overlay.show, .modal-overlay.active');
         if (openModal) {
           e.preventDefault();
@@ -3550,6 +3789,17 @@ const App = {
           e.preventDefault();
           e.stopPropagation();
           this.exitStudySession('dashboard');
+          return;
+        }
+      }
+
+      // Lightbox keyboard navigation (must run before study-mode ArrowLeft/ArrowRight)
+      const activeLightbox = document.getElementById('modal-lightbox');
+      if (activeLightbox && (activeLightbox.classList.contains('show') || activeLightbox.classList.contains('active'))) {
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.navigateLightbox(e.key === 'ArrowLeft' ? -1 : 1);
           return;
         }
       }
@@ -4709,8 +4959,9 @@ const App = {
 
     const qImgEl = document.getElementById('quiz-card-image');
     if (qImgEl) {
-      if (card.image) {
-        qImgEl.innerHTML = this.renderCardImageHtml(card.image, 'Hình câu hỏi', false);
+      const qImgs = this.getCardImages(card);
+      if (qImgs.length > 0) {
+        qImgEl.innerHTML = this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false);
         qImgEl.style.display = 'block';
       } else {
         const badgeHtml = this.renderMissingImageBadgeHtml(card);
@@ -5581,8 +5832,9 @@ const App = {
 
     const frontImgEl = document.getElementById('flashcard-front-image');
     if (frontImgEl) {
-      if (card.image) {
-        frontImgEl.innerHTML = this.renderCardImageHtml(card.image, 'Hình câu hỏi', true);
+      const qImgs = this.getCardImages(card);
+      if (qImgs.length > 0) {
+        frontImgEl.innerHTML = this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', true);
         frontImgEl.style.display = 'block';
       } else {
         const badgeHtml = this.renderMissingImageBadgeHtml(card);
@@ -6413,8 +6665,9 @@ const App = {
 
     const examImgWrap = document.getElementById('exam-q-image-wrap');
     if (examImgWrap) {
-      if (card.image) {
-        examImgWrap.innerHTML = this.renderCardImageHtml(card.image, 'Hình câu hỏi', false);
+      const qImgs = this.getCardImages(card);
+      if (qImgs.length > 0) {
+        examImgWrap.innerHTML = this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false);
         examImgWrap.style.display = 'block';
       } else {
         const badgeHtml = this.renderMissingImageBadgeHtml(card);
@@ -6551,6 +6804,7 @@ const App = {
 
       session.cards.forEach((card, idx) => {
         const userAns = session.userAnswers[idx];
+        const qImgs = this.getCardImages(card);
         html += `
           <div class="quiz-card exam-lms-item" id="exam-q-item-${idx}" style="margin-bottom: 20px;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
@@ -6560,7 +6814,7 @@ const App = {
             <h3 class="quiz-question-text" style="font-size: 1.05rem; margin-bottom: 16px;">
               ${this.formatRichText(card.question)}
             </h3>
-            ${card.image ? this.renderCardImageHtml(card.image, 'Hình câu hỏi', false) : this.renderMissingImageBadgeHtml(card)}
+            ${qImgs.length > 0 ? this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false) : this.renderMissingImageBadgeHtml(card)}
         `;
 
         if (card.type === 'numeric') {
@@ -8222,7 +8476,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     document.getElementById('edit-card-explanation').value = '';
 
     // Reset images for all fields
-    this.setEditCardImage('question', null);
+    this.setEditCardQuestionImages([]);
     ['a', 'b', 'c', 'd'].forEach(k => this.setEditCardImage(k, null));
 
     const previewBox = document.getElementById('edit-card-preview-box');
@@ -8263,7 +8517,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     document.getElementById('edit-card-explanation').value = card.explanation || '';
 
     // Load question and option images into edit modal
-    this.setEditCardImage('question', card.image || null);
+    this.setEditCardQuestionImages(this.getCardImages(card));
     ['a', 'b', 'c', 'd'].forEach((letterKey, i) => {
       const rawOpt = card.rawOptions && card.rawOptions[i];
       const optImg = (rawOpt && rawOpt.image) || (card.options && card.options[i] && card.options[i].image) || null;
@@ -8431,7 +8685,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const exp = document.getElementById('edit-card-explanation').value;
     const correct = document.getElementById('edit-card-correct').value.toUpperCase();
 
-    const qImg = this._editCardImages?.['question'];
+    const qImgs = this.getCardImages({ images: this._editCardImages?.question });
     const aImg = this._editCardImages?.['a'];
     const bImg = this._editCardImages?.['b'];
     const cImg = this._editCardImages?.['c'];
@@ -8441,7 +8695,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       <div style="font-weight: 700; margin-bottom: 6px;">Câu hỏi:</div>
       <div style="margin-bottom: 12px; font-size: 1rem;">
         ${this._escapeHtml(q)}
-        ${qImg ? this.renderCardImageHtml(qImg, 'Ảnh câu hỏi', true) : ''}
+        ${qImgs.length ? this.renderCardImagesHtml(qImgs, 'Ảnh câu hỏi', true) : ''}
       </div>
       <div style="font-weight: 700; margin-bottom: 6px;">Các lựa chọn:</div>
       <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
@@ -8470,7 +8724,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const optC = document.getElementById('edit-card-opt-c').value.trim();
     const optD = document.getElementById('edit-card-opt-d').value.trim();
 
-    const questionImage = this._editCardImages?.['question'] || null;
+    const questionImages = this.getCardImages({ images: this._editCardImages?.question });
+    const questionImage = questionImages[0] || '';
     const imgA = this._editCardImages?.['a'] || null;
     const imgB = this._editCardImages?.['b'] || null;
     const imgC = this._editCardImages?.['c'] || null;
@@ -8531,6 +8786,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         difficulty,
         question,
         image: questionImage,
+        images: questionImages,
         options: formattedOpts,
         rawOptions: rawOpts,
         answerIndex,
@@ -8581,6 +8837,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         subjectId: targetSubjectId,
         question,
         image: questionImage,
+        images: questionImages,
         options: formattedOpts,
         rawOptions: rawOpts,
         answerIndex,
@@ -9525,7 +9782,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         <div class="bank-question-text" style="font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; line-height: 1.55; display: block;">
           ${this.formatRichText(card.question)}
         </div>
-        ${card.image ? this.renderCardImageHtml(card.image, 'Hình câu hỏi', true) : ''}${this.renderMissingImageBadgeHtml(card)}
+        ${this.renderCardImagesHtml(card, 'Hình câu hỏi', true)}${this.renderMissingImageBadgeHtml(card)}
 
         ${card.type === 'numeric' ? `
           <div style="padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.9rem; background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.3); color: var(--accent); font-weight: 600; margin-bottom: 12px;">
@@ -10894,6 +11151,7 @@ if (typeof window !== 'undefined') {
   window.formatRichText = (t) => App.formatRichText(t);
   window.remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
   window.isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
+  window.getCardImages = (c) => App.getCardImages(c);
   window.isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
   window.getCardReviewReasons = (c) => App.getCardReviewReasons(c);
   window.isCardNeedsReview = (c) => App.isCardNeedsReview(c);
@@ -10904,6 +11162,7 @@ if (typeof global !== 'undefined') {
   global.formatRichText = (t) => App.formatRichText(t);
   global.remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
   global.isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
+  global.getCardImages = (c) => App.getCardImages(c);
   global.isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
   global.getCardReviewReasons = (c) => App.getCardReviewReasons(c);
   global.isCardNeedsReview = (c) => App.isCardNeedsReview(c);
@@ -10916,6 +11175,7 @@ if (typeof module !== 'undefined' && module.exports) {
     formatRichText: (t) => App.formatRichText(t),
     remapExplanationLetters: (t, m) => App.remapExplanationLetters(t, m),
     isWideMatrixOrTableOption: (t) => App.isWideMatrixOrTableOption(t),
+    getCardImages: (c) => App.getCardImages(c),
     isQuestionMissingImage: (c) => App.isQuestionMissingImage(c),
     getCardReviewReasons: (c) => App.getCardReviewReasons(c),
     isCardNeedsReview: (c) => App.isCardNeedsReview(c),
