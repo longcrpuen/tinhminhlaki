@@ -1,6 +1,7 @@
 {
   "name": "TinhMinhLaKey",
   "short_name": "TinhMinhLaKey",
+  "id": "/",
   "description": "TinhMinhLaKey - Ứng dụng ôn tập và thi thử cá nhân hóa 100% Offline-First PWA",
   "start_url": "./index.html",
   "scope": "./",
