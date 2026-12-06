@@ -4709,7 +4709,7 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
     vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
     const TestApp = sandbox.App;
 
-    const renderedImgHtml = TestApp.renderCardImageHtml('https://example.com/sample.webp', 'Ảnh minh họa', true);
+    const renderedImgHtml = TestApp.renderCardImageHtml('./assets/sample.webp', 'Ảnh minh họa', true);
     assert(
       renderedImgHtml.includes('role="button"') &&
       renderedImgHtml.includes('tabindex="0"') &&
@@ -6460,6 +6460,571 @@ console.log('\n=== TEST SUITE: Audit Wave A — Service Worker, Server Containme
   const probeOut = execFileSync(process.execPath, ['-e', infraProbe], { cwd: rootDir, encoding: 'utf8' });
   assert(probeOut.includes('AUDIT_WAVE_A_PROBE_OK'),
     'Runtime check: sw.js falls back cleanly on 404/500/offline and server.js blocks traversal with 403/400 while serving valid files with 200');
+}
+
+console.log('\n=== TEST SUITE: Audit Wave B1 — Security & XSS Lockdown ===');
+{
+  const vm = require('vm');
+  const { execFileSync } = require('child_process');
+  const rootDir = path.resolve(__dirname, '..');
+  const { App, sanitizeImageUrl, isAllowedImageUrl } = require('../js/app.js');
+  const { LofiMusicPlayer } = require('../js/lofi-music.js');
+
+  const decodeHtmlAttr = (attrVal) => String(attrVal)
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+
+  // (a) formatRichText nonce placeholder map, KaTeX DoS caps, _renderTableCell $&/$' safety, renderLatexText "'" escaping
+  const spoofPayload = '@@@MS_<img src=x onerror=alert(1)>@@@';
+  const spoofOut = App.formatRichText(spoofPayload);
+  assert(
+    !spoofOut.includes('<img') && spoofOut.includes('&lt;img src=x onerror=alert(1)&gt;'),
+    'formatRichText escapes @@@MS_<img src=x onerror=alert(1)>@@@ and never injects raw HTML'
+  );
+
+  const spoofInternalTokens = '@@@MS_CODE_BLOCK_0@@@ @@@MS_INLINE_CODE_0@@@ `<script>`';
+  const spoofInternalOut = App.formatRichText(spoofInternalTokens);
+  assert(
+    spoofInternalOut.includes('@@@MS_CODE_BLOCK_0@@@') &&
+    spoofInternalOut.includes('@@@MS_INLINE_CODE_0@@@') &&
+    spoofInternalOut.includes('<code class="inline-code">&lt;script&gt;</code>') &&
+    !spoofInternalOut.includes('<script>'),
+    'formatRichText per-call nonce prevents spoofing legacy @@@MS_*_0@@@ token names'
+  );
+
+  const tableDollarCell = App._renderTableCell("prefix `$& $' $$` suffix");
+  assert(
+    tableDollarCell.includes('<code class="inline-code">$&amp; $&#039; $$</code>') &&
+    !tableDollarCell.includes('prefix prefix'),
+    "_renderTableCell callback replacement preserves $& / $' / $$ without corrupting surrounding HTML"
+  );
+
+  const latexQuoteOut = App.renderLatexText("O'Reilly & 'single' $x^2$");
+  assert(
+    latexQuoteOut.includes('O&#039;Reilly') && latexQuoteOut.includes('&#039;single&#039;'),
+    "renderLatexText unifies escaping with _escapeHtml and escapes single quotes (' -> &#039;)"
+  );
+
+  {
+    const prevKatex = global.katex;
+    const prevCache = globalThis._msKatexCache;
+    let capturedOpts = null;
+    globalThis._msKatexCache = new Map();
+    global.katex = {
+      renderToString: (code, opts) => {
+        capturedOpts = opts;
+        return `<span class="katex-mock">${code}</span>`;
+      }
+    };
+    try {
+      App._renderMathCode('\\rule{9999em}{9999em}', false);
+      assert(
+        capturedOpts &&
+        capturedOpts.maxSize === 50 &&
+        capturedOpts.maxExpand === 100 &&
+        capturedOpts.trust === false,
+        'KaTeX renderToString enforces maxSize: 50, maxExpand: 100, and trust: false against layout DoS'
+      );
+    } finally {
+      global.katex = prevKatex;
+      globalThis._msKatexCache = prevCache;
+    }
+  }
+
+  // (b) _escapeJsAttr prevents quote/tag/newline breakout after HTML attribute entity decoding
+  const trickyInput = "a'\\b\"<script>\n\r'); global.XSS_PWNED = true; //";
+  const jsAttrEscaped = App._escapeJsAttr(trickyInput);
+  assert(
+    !/["'<>\r\n]/.test(jsAttrEscaped),
+    '_escapeJsAttr leaves zero raw quotes, angle brackets, or newlines inside HTML attribute context'
+  );
+  {
+    let capturedArg = null;
+    const sandbox = {
+      XSS_PWNED: false,
+      capture: (v) => { capturedArg = v; }
+    };
+    const decodedHandler = decodeHtmlAttr(`capture('${jsAttrEscaped}')`);
+    vm.runInNewContext(decodedHandler, sandbox);
+    assert(
+      sandbox.XSS_PWNED === false && capturedArg === trickyInput,
+      '_escapeJsAttr round-trips "a\'\\b\\"<script>..." cleanly after HTML attribute decoding without JS quote breakout'
+    );
+  }
+
+  // Verify broken onclick sink #1 (renderMissingImageBadgeHtml) is locked down against quote breakout
+  {
+    const badgeHtml = App.renderMissingImageBadgeHtml({
+      id: "c1'); global.BADGE_XSS = 1; //",
+      question: '[Cần hình minh họa]'
+    });
+    const onclickMatch = badgeHtml.match(/onclick="([^"]*)"/);
+    let capturedId = null;
+    const sandbox = {
+      BADGE_XSS: 0,
+      event: { stopPropagation() {} },
+      App: { dismissMissingImageWarning: (id) => { capturedId = id; } }
+    };
+    vm.runInNewContext(decodeHtmlAttr(onclickMatch ? onclickMatch[1] : ''), sandbox);
+    assert(
+      Boolean(onclickMatch) && sandbox.BADGE_XSS === 0 && capturedId === "c1'); global.BADGE_XSS = 1; //",
+      'renderMissingImageBadgeHtml onclick escapes malicious card.id without quote breakout'
+    );
+  }
+
+  // (c) Verify topName, e.id, card.correct_answer, s.icon, card.difficulty, and lofi-music.js t.title sinks
+  const waveB1DomProbe = `
+    const assert = require('assert');
+    const path = require('path');
+    const vm = require('vm');
+    const rootDir = ${JSON.stringify(rootDir)};
+
+    const els = {};
+    const makeEl = (id = '') => ({
+      id,
+      value: '',
+      innerHTML: '',
+      textContent: '',
+      disabled: false,
+      className: '',
+      dataset: {},
+      children: [],
+      style: { display: '', setProperty() {}, removeProperty() {} },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      setAttribute() {},
+      removeAttribute() {},
+      appendChild(child) { this.children.push(child); return child; },
+      insertBefore(child) { this.children.push(child); return child; },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      focus() {}
+    });
+    const getEl = (id) => {
+      if (!els[id]) els[id] = makeEl(id);
+      return els[id];
+    };
+
+    global.window = global;
+    global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    global.document = {
+      hidden: false,
+      activeElement: null,
+      body: makeEl('body'),
+      getElementById: (id) => getEl(id),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: (tag) => makeEl(tag),
+      createDocumentFragment: () => makeEl('frag'),
+      addEventListener() {}
+    };
+
+    const { AIParser } = require(path.join(rootDir, 'js/parser.js'));
+    global.AIParser = AIParser;
+    global.SRS = { getIntervalPreview: () => '1 ngày', calculateNext: (s) => s || {} };
+    global.sounds = new Proxy({}, { get: () => () => {} });
+    const { App } = require(path.join(rootDir, 'js/app.js'));
+    const { LofiMusicPlayer } = require(path.join(rootDir, 'js/lofi-music.js'));
+
+    const maliciousSubj = {
+      id: "subj' onclick=alert(1)",
+      name: "Subj 'Name' <img src=x onerror=alert(1)>",
+      icon: '<img src=x onerror=alert(1)>'
+    };
+    const maliciousDeck = {
+      id: "deck' onclick=alert(2)",
+      subjectId: maliciousSubj.id,
+      name: "Deck 'Name' <svg onload=alert(2)>"
+    };
+    const maliciousCard = {
+      id: "card' onclick=alert(3)",
+      deckId: maliciousDeck.id,
+      subjectId: maliciousSubj.id,
+      topic: "<img src=x onerror=alert(1)>'\\"Topic",
+      difficulty: 'hard"><img src=x onerror=alert(1)>',
+      type: 'numeric',
+      question: 'Tính giá trị biểu thức:',
+      correct_answer: '<img src=x onerror=alert(9)>',
+      options: ['A. 1', 'B. 2'],
+      answerIndex: 0
+    };
+
+    global.db = {
+      getAllSubjects: async () => [maliciousSubj],
+      getSubject: async () => maliciousSubj,
+      getDecksBySubject: async () => [maliciousDeck],
+      getAllDecks: async () => [maliciousDeck],
+      getDeck: async () => maliciousDeck,
+      getCardsBySubject: async () => [maliciousCard],
+      getAllCards: async () => [maliciousCard],
+      setMeta: async () => {},
+      getMeta: async () => null
+    };
+
+    (async () => {
+      // 1. s.icon & onclick sinks across setupImportView, setupImportLmsView, openAddCardModal, renderQuestionBank
+      await App.setupImportView({ subjectId: maliciousSubj.id, deckId: maliciousDeck.id });
+      assert(!getEl('import-subject-select').innerHTML.includes('<img'), 'setupImportView <option> escapes s.icon');
+      assert(getEl('import-subject-select').innerHTML.includes('&lt;img'), 'setupImportView <option> encodes <img in s.icon');
+      assert(!getEl('import-subject-dropdown-menu').innerHTML.includes('<img'), 'setupImportView dropdown escapes s.name');
+
+      await App.setupImportLmsView({ subjectId: maliciousSubj.id, deckId: maliciousDeck.id });
+      assert(!getEl('lms-subject-select').innerHTML.includes('<img'), 'setupImportLmsView <option> escapes s.icon');
+
+      await App.openAddCardModal(maliciousDeck.id);
+      assert(!getEl('edit-card-subject-select').innerHTML.includes('<img'), 'openAddCardModal <option> escapes s.icon');
+
+      // 2. topName & s.icon in Question Bank
+      App.currentBankSubjectId = '__all__';
+      App.observeUnrevealedItems = () => {};
+      await App.renderQuestionBank();
+      const chipsHtml = getEl('bank-topic-chips').innerHTML;
+      const topicMenuHtml = getEl('bank-topic-dropdown-menu').innerHTML;
+      const bankSubjHtml = getEl('bank-subject-filter').innerHTML;
+      assert(!chipsHtml.includes('<img') && chipsHtml.includes('&lt;img'), 'bank-topic-chips escapes topName HTML');
+      assert(!topicMenuHtml.includes('<img') && topicMenuHtml.includes('&lt;img'), 'bank-topic-dropdown-menu escapes topName');
+      assert(!bankSubjHtml.includes('<img') && bankSubjHtml.includes('&lt;img'), 'bank-subject-filter <option> escapes s.icon');
+
+      // Verify onclick in bank-topic-chips cannot break out after HTML decoding
+      const chipOnclicks = [...chipsHtml.matchAll(/onclick="([^"]*)"/g)].map(m => m[1]);
+      let selectedTopic = null;
+      const chipSandbox = {
+        XSS: 0,
+        App: { selectBankTopic: (t) => { selectedTopic = t; } }
+      };
+      for (const rawHandler of chipOnclicks) {
+        const decoded = rawHandler
+          .replace(/&quot;/g, '"')
+          .replace(/&#0?39;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&');
+        vm.runInNewContext(decoded, chipSandbox);
+      }
+      assert.strictEqual(chipSandbox.XSS, 0, 'topName onclick prevents JS injection');
+      assert.strictEqual(selectedTopic, maliciousCard.topic, 'topName onclick preserves exact topic string');
+
+      // 3. card.difficulty strict allowlist & card.correct_answer in Quiz + Flashcard
+      App.activeSession = {
+        currentIndex: 0,
+        cards: [maliciousCard],
+        userAnswers: [{ userVal: '42', isCorrect: false }]
+      };
+      App._renderQuizContent(maliciousCard);
+      assert(
+        getEl('quiz-card-tag').innerHTML.includes('class="difficulty-badge difficulty-medium"') &&
+        !getEl('quiz-card-tag').innerHTML.includes('<img'),
+        '_renderQuizContent enforces difficulty allowlist (defaults invalid difficulty to medium)'
+      );
+      assert(
+        !getEl('quiz-numeric-feedback').innerHTML.includes('<img') &&
+        getEl('quiz-numeric-feedback').innerHTML.includes('&lt;img src=x onerror=alert(9)&gt;'),
+        '_renderQuizContent escapes card.correct_answer in incorrect numeric feedback'
+      );
+
+      App.activeSession.userAnswers = [{ userVal: '<img src=x onerror=alert(9)>', isCorrect: true }];
+      App._renderQuizContent(maliciousCard);
+      assert(
+        !getEl('quiz-numeric-feedback').innerHTML.includes('<img') &&
+        getEl('quiz-numeric-feedback').innerHTML.includes('&lt;img src=x onerror=alert(9)&gt;'),
+        '_renderQuizContent escapes card.correct_answer in correct numeric feedback'
+      );
+
+      // Zero numeric answer edge case
+      const zeroCard = { ...maliciousCard, difficulty: 'easy', correct_answer: 0 };
+      App.activeSession.userAnswers = [{ userVal: '0', isCorrect: true }];
+      App._renderQuizContent(zeroCard);
+      assert(
+        getEl('quiz-numeric-feedback').innerHTML.includes('<b>0</b>'),
+        '_renderQuizContent renders numeric 0 correct_answer without dropping falsy 0'
+      );
+
+      App._renderFlashcardContent(maliciousCard);
+      assert(
+        getEl('flashcard-tag-front').innerHTML.includes('class="difficulty-badge difficulty-medium"') &&
+        !getEl('flashcard-tag-front').innerHTML.includes('<img'),
+        '_renderFlashcardContent enforces difficulty allowlist (defaults invalid difficulty to medium)'
+      );
+
+      // Also verify submitNumericAnswer escapes card.correct_answer in both branches
+      maliciousCard.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0 };
+      App.activeSession = {
+        currentIndex: 0,
+        cards: [maliciousCard],
+        userAnswers: {},
+        answeredList: [],
+        mode: 'quiz'
+      };
+      global.db.saveCard = async (c) => c;
+      global.db.logReview = async () => {};
+      App.saveActiveSessionState = () => {};
+      getEl('quiz-numeric-input').value = '999';
+      await App.submitNumericAnswer();
+      assert(
+        !getEl('quiz-numeric-feedback').innerHTML.includes('<img') &&
+        getEl('quiz-numeric-feedback').innerHTML.includes('&lt;img src=x onerror=alert(9)&gt;'),
+        'submitNumericAnswer escapes card.correct_answer'
+      );
+
+      // Verify setBackground CSS url(...) sanitization & image allowlist
+      await App.setBackground('./backgrounds/bg-2.webp', true);
+      assert(
+        getEl('bg-layer').style.backgroundImage === 'url("./backgrounds/bg-2.webp")',
+        'setBackground applies valid ./backgrounds/bg-2.webp URL'
+      );
+      await App.setBackground('https://evil.com/bg.png"); background: url("javascript:alert(1)', true);
+      assert(
+        getEl('bg-layer').style.backgroundImage === '',
+        'setBackground rejects disallowed external/CSS-injection background URL and resets to empty'
+      );
+
+      // 4. e.id in AI JSON import validation alert
+      getEl('import-raw-input').value = JSON.stringify({
+        quiz_title: 'Bad Import',
+        questions: [
+          { id: '<img src=x onerror=alert(7)>', question: '', options: ['A', 'B'], correct_option_id: 'a' }
+        ]
+      });
+      App.showToast = () => {};
+      await App.processImport();
+      const alertHtml = getEl('import-validation-alert').innerHTML;
+      assert(
+        !alertHtml.includes('<img') && alertHtml.includes('&lt;img src=x onerror=alert(7)&gt;'),
+        'processImport validation alert escapes malicious e.id'
+      );
+
+      // 5. Stored XSS in LofiMusicPlayer t.title
+      const lofi = new LofiMusicPlayer();
+      lofi.customTracks = [{
+        id: 'lofi_xss',
+        title: '<img src=x onerror=alert(8)> "Chill"',
+        type: 'uploaded',
+        url: 'blob:http://127.0.0.1/track1'
+      }];
+      lofi.updateUI();
+      const setTrackHtml = getEl('setting-lofi-track').innerHTML;
+      const ddMenuHtml = getEl('lofi-track-dropdown-menu').innerHTML;
+      assert(
+        !setTrackHtml.includes('<img') && setTrackHtml.includes('&lt;img src=x onerror=alert(8)&gt;'),
+        'LofiMusicPlayer escapes t.title in #setting-lofi-track innerHTML'
+      );
+      assert(
+        !ddMenuHtml.includes('<img') && ddMenuHtml.includes('&lt;img src=x onerror=alert(8)&gt;'),
+        'LofiMusicPlayer escapes t.title in #lofi-track-dropdown-menu innerHTML'
+      );
+
+      console.log('WAVE_B1_SINKS_OK');
+    })().catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+  `;
+  const sinksProbeOut = execFileSync(process.execPath, ['-e', waveB1DomProbe], { cwd: rootDir, encoding: 'utf8' });
+  assert(
+    sinksProbeOut.includes('WAVE_B1_SINKS_OK'),
+    'Runtime check: topName, e.id, card.correct_answer, s.icon, card.difficulty, and Lofi t.title sinks are escaped/allowlisted'
+  );
+
+  // (d) db.importAll remaps malicious entity IDs deterministically while preserving subjectId/deckId foreign keys
+  const dbRemapProbe = `
+    const assert = require('assert');
+    const fs = require('fs');
+    const path = require('path');
+    const rootDir = ${JSON.stringify(rootDir)};
+
+    global.window = {};
+    global.indexedDB = { open: () => ({}) };
+    const { QuizDatabase, isValidEntityId } = require(path.join(rootDir, 'js/db.js'));
+
+    const makeMockDb = () => {
+      const inst = new QuizDatabase();
+      inst.db = { objectStoreNames: { contains: () => true } };
+      inst.init = async () => inst.db;
+      const stores = {
+        cards: new Map(),
+        decks: new Map(),
+        subjects: new Map(),
+        logs: new Map(),
+        meta: new Map()
+      };
+      inst._tx = (names) => {
+        const txObj = {
+          oncomplete: null,
+          onerror: null,
+          objectStoreNames: { contains: (n) => Boolean(stores[n]) },
+          objectStore: (name) => {
+            const map = stores[name] || stores.meta;
+            return {
+              get: (k) => map.get(k),
+              getAll: () => Array.from(map.values()),
+              put: (v) => { map.set(v.id !== undefined ? v.id : v.key, v); return v; },
+              delete: (k) => { map.delete(k); return true; },
+              clear: () => map.clear(),
+              index: (field) => ({
+                getAll: (val) => Array.from(map.values()).filter(item => item[field] === val)
+              })
+            };
+          }
+        };
+        setImmediate(() => { if (typeof txObj.oncomplete === 'function') txObj.oncomplete(); });
+        return txObj;
+      };
+      inst._promisify = async (x) => x;
+      inst.saveCardsBatch = async (cards) => {
+        for (const c of cards) {
+          inst._syncCardImages(c);
+          stores.cards.set(c.id, c);
+        }
+        return cards;
+      };
+      inst.ensureDataIntegrity = async () => {};
+      return { inst, stores };
+    };
+
+    (async () => {
+      const maliciousBackup = {
+        subjects: [
+          { id: 'subj"><img src=x onerror=1>', name: 'Linear Algebra', icon: 'math' }
+        ],
+        decks: [
+          { id: "deck' onclick='alert(1)'", subjectId: 'subj"><img src=x onerror=1>', name: 'Eigenvalues' }
+        ],
+        cards: [
+          {
+            id: '../card<script>alert(1)</script>',
+            deckId: "deck' onclick='alert(1)'",
+            subjectId: 'subj"><img src=x onerror=1>',
+            question: 'Det(A)?',
+            image: 'https://evil.com/track.png',
+            images: ['https://evil.com/track.png', './assets/valid.png', 'data:image/svg+xml;base64,PHN2Zz4='],
+            options: ['A. 0', 'B. 1'],
+            rawOptions: [
+              { id: 'a', text: '0', image: 'javascript:alert(1)' },
+              { id: 'b', text: '1', image: 'data:image/png;base64,iVBORw0KGgo=' }
+            ],
+            answerIndex: 1
+          }
+        ]
+      };
+
+      const run1 = makeMockDb();
+      await run1.inst.importAll(maliciousBackup, 'replace');
+      const subjs1 = Array.from(run1.stores.subjects.values());
+      const decks1 = Array.from(run1.stores.decks.values());
+      const cards1 = Array.from(run1.stores.cards.values());
+
+      const remappedSubj = subjs1.find(s => s.name === 'Linear Algebra');
+      const remappedDeck = decks1[0];
+      const remappedCard = cards1[0];
+
+      assert(remappedSubj && isValidEntityId(remappedSubj.id), 'Subject ID remapped to valid /^[a-zA-Z0-9_-]{1,128}$/');
+      assert(remappedDeck && isValidEntityId(remappedDeck.id), 'Deck ID remapped to valid /^[a-zA-Z0-9_-]{1,128}$/');
+      assert(remappedCard && isValidEntityId(remappedCard.id), 'Card ID remapped to valid /^[a-zA-Z0-9_-]{1,128}$/');
+      assert.strictEqual(remappedDeck.subjectId, remappedSubj.id, 'deck.subjectId rewritten to remapped subject.id');
+      assert.strictEqual(remappedCard.deckId, remappedDeck.id, 'card.deckId rewritten to remapped deck.id');
+      assert.strictEqual(remappedCard.subjectId, remappedSubj.id, 'card.subjectId rewritten to remapped subject.id');
+
+      // Verify image allowlist enforced during db.importAll
+      assert.deepStrictEqual(remappedCard.images, ['./assets/valid.png'], 'db.importAll strips disallowed URLs from card.images');
+      assert.strictEqual(remappedCard.image, './assets/valid.png', 'db.importAll syncs card.image to sanitized image');
+      assert.strictEqual(remappedCard.rawOptions[0].image, undefined, 'db.importAll strips javascript: from rawOptions[].image');
+      assert.strictEqual(remappedCard.rawOptions[1].image, 'data:image/png;base64,iVBORw0KGgo=', 'db.importAll preserves valid base64 PNG option image');
+
+      // Determinism check across second independent import
+      const run2 = makeMockDb();
+      await run2.inst.importAll(maliciousBackup, 'replace');
+      const remappedSubj2 = Array.from(run2.stores.subjects.values()).find(s => s.name === 'Linear Algebra');
+      const remappedDeck2 = Array.from(run2.stores.decks.values())[0];
+      const remappedCard2 = Array.from(run2.stores.cards.values())[0];
+      assert.strictEqual(remappedSubj.id, remappedSubj2.id, 'Subject ID remapping is deterministic');
+      assert.strictEqual(remappedDeck.id, remappedDeck2.id, 'Deck ID remapping is deterministic');
+      assert.strictEqual(remappedCard.id, remappedCard2.id, 'Card ID remapping is deterministic');
+
+      console.log('DB_REMAP_OK');
+    })().catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+  `;
+  const dbRemapOut = execFileSync(process.execPath, ['-e', dbRemapProbe], { cwd: rootDir, encoding: 'utf8' });
+  assert(
+    dbRemapOut.includes('DB_REMAP_OK'),
+    'db.importAll deterministically remaps malicious subject/deck/card IDs while preserving foreign-key links and sanitizing images'
+  );
+
+  // (e) Centralized Image URL allowlist across validator, AIParser, DB, and App UI
+  const validPngData = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const validWebpData = 'data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoBAAEAAkA4JaQAA3AA/vuUAAA=';
+  const validRelPath = './assets/foo.png';
+  const validBlobUrl = 'blob:http://127.0.0.1:8080/550e8400-e29b-41d4-a716-446655440000';
+
+  assert(isAllowedImageUrl(validPngData) === true, 'Image allowlist accepts valid data:image/png;base64,...');
+  assert(isAllowedImageUrl(validWebpData) === true, 'Image allowlist accepts valid data:image/webp;base64,...');
+  assert(isAllowedImageUrl(validRelPath) === true, 'Image allowlist accepts valid ./assets/foo.png');
+  assert(isAllowedImageUrl(validBlobUrl, { allowBlob: true }) === true, 'Image allowlist accepts blob: URL for runtime preview');
+  assert(isAllowedImageUrl(validBlobUrl, { allowBlob: false }) === false, 'Image allowlist rejects blob: URL for persistent DB/parser storage');
+
+  const rejectedUrls = [
+    'https://evil.com/x.png',
+    'http://evil.com/x.png',
+    '//evil.com/x.png',
+    'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+',
+    'data:image/svg+xml,<svg onload=alert(1)>',
+    'javascript:alert(1)',
+    'vbscript:msgbox(1)',
+    './../secret.png',
+    './assets/../../secret.png',
+    './%2e%2e/secret.png',
+    'evil.com/x.png',
+    'malformed:scheme/x.png'
+  ];
+  for (const badUrl of rejectedUrls) {
+    assert(
+      isAllowedImageUrl(badUrl) === false && sanitizeImageUrl(badUrl) === '',
+      `Image allowlist rejects unsafe URL: ${badUrl}`
+    );
+  }
+
+  // Verify AIParser rejects disallowed image URLs while keeping allowed ones
+  const parsedImgCheck = AIParser.parse(JSON.stringify({
+    quiz_title: 'Parser URL Allowlist',
+    questions: [
+      {
+        id: 'q_url_1',
+        question: 'Check image allowlist',
+        images: [
+          'https://evil.com/x.png',
+          'data:image/svg+xml;base64,PHN2Zz4=',
+          'javascript:alert(1)',
+          validBlobUrl,
+          validPngData,
+          validRelPath
+        ],
+        options: [
+          { id: 'a', text: 'Opt A', image: 'https://evil.com/opt.png' },
+          { id: 'b', text: 'Opt B', image: validRelPath }
+        ],
+        correct_option_id: 'b'
+      }
+    ]
+  }));
+  assert(
+    parsedImgCheck.cards.length === 1 &&
+    JSON.stringify(parsedImgCheck.cards[0].images) === JSON.stringify([validPngData, validRelPath]) &&
+    parsedImgCheck.cards[0].image === validPngData &&
+    parsedImgCheck.cards[0].rawOptions[0].image === undefined &&
+    parsedImgCheck.cards[0].rawOptions[1].image === validRelPath,
+    'AIParser enforces centralized image URL allowlist on question images and option images'
+  );
+
+  // Verify App.renderCardImageHtml & App.renderCardImagesHtml reject unsafe URLs and render valid ones
+  assert(App.renderCardImageHtml('https://evil.com/x.png') === '', 'App.renderCardImageHtml rejects https://evil.com/x.png');
+  assert(App.renderCardImageHtml('data:image/svg+xml;base64,PHN2Zz4=') === '', 'App.renderCardImageHtml rejects data:image/svg+xml');
+  assert(App.renderCardImageHtml('javascript:alert(1)') === '', 'App.renderCardImageHtml rejects javascript:alert(1)');
+  assert(App.renderCardImageHtml(validRelPath).includes(`src="${validRelPath}"`), 'App.renderCardImageHtml renders ./assets/foo.png');
+  assert(App.renderCardImageHtml(validBlobUrl).includes(`src="${validBlobUrl}"`), 'App.renderCardImageHtml renders runtime blob: preview URL');
 }
 
 console.log(`\n========================================`);

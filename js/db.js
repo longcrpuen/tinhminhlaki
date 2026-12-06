@@ -5,15 +5,110 @@
 const DB_NAME = 'MindSparksQuizDB';
 const DB_VERSION = 2;
 
-function getCardImages(card) {
+const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+function isValidEntityId(id) {
+  return typeof id === 'string' && SAFE_ENTITY_ID_RE.test(id);
+}
+
+function deterministicSafeEntityId(prefix, rawKey, usedSet) {
+  const str = String(rawKey ?? '');
+  let h1 = 0x811c9dc5;
+  let h2 = 0xdeadbeef;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ ch, 2654435761) >>> 0;
+  }
+  const base = `${prefix}_remap_${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+  let candidate = base;
+  let seq = 1;
+  while (usedSet && usedSet.has(candidate)) {
+    candidate = `${base}_${seq++}`;
+  }
+  if (usedSet) usedSet.add(candidate);
+  return candidate;
+}
+
+const sanitizeImageUrl = (typeof globalThis !== 'undefined' && typeof globalThis.sanitizeImageUrl === 'function')
+  ? globalThis.sanitizeImageUrl
+  : function sanitizeImageUrl(rawUrl, options = {}) {
+      if (typeof rawUrl !== 'string') return '';
+      const trimmed = rawUrl.trim();
+      if (!trimmed) return '';
+      if (/[\x00-\x20\x7f]/.test(trimmed)) return '';
+
+      if (/^data:/i.test(trimmed)) {
+        return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed)
+          ? trimmed
+          : '';
+      }
+
+      const allowBlob = !options || options.allowBlob !== false;
+      if (/^blob:/i.test(trimmed)) {
+        if (!allowBlob) return '';
+        if (trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';
+        const blobRest = trimmed.slice(5);
+        if (!blobRest || /^(?:javascript|data|vbscript):/i.test(blobRest)) return '';
+        return /^blob:[A-Za-z0-9._:/-]+$/.test(trimmed) ? trimmed : '';
+      }
+
+      if (trimmed.includes(':') || trimmed.startsWith('/') || trimmed.includes('\\') || /["'<>()`;]/.test(trimmed)) {
+        return '';
+      }
+      if (!trimmed.startsWith('./') && trimmed.includes('/')) {
+        return '';
+      }
+
+      let decoded = trimmed;
+      try {
+        decoded = decodeURIComponent(trimmed);
+      } catch (_) {
+        return '';
+      }
+      if (
+        decoded.includes(':') ||
+        decoded.startsWith('/') ||
+        decoded.includes('\\') ||
+        /[\x00-\x1f\x7f"'<>()`;]/.test(decoded)
+      ) {
+        return '';
+      }
+      if (!decoded.startsWith('./') && decoded.includes('/')) {
+        return '';
+      }
+      const cleanPath = decoded.split(/[?#]/)[0];
+      if (!cleanPath) return '';
+      const segments = cleanPath.split('/');
+      const startIdx = segments[0] === '.' ? 1 : 0;
+      if (segments.length <= startIdx) return '';
+      for (let i = startIdx; i < segments.length; i++) {
+        const seg = segments[i];
+        if (!seg || seg === '.' || seg === '..') return '';
+      }
+      return trimmed;
+    };
+
+function isAllowedImageUrl(rawUrl, options = {}) {
+  return Boolean(sanitizeImageUrl(rawUrl, options));
+}
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.sanitizeImageUrl = sanitizeImageUrl;
+  globalThis.isAllowedImageUrl = isAllowedImageUrl;
+  globalThis.isValidEntityId = isValidEntityId;
+}
+
+function getCardImages(card, options = {}) {
   if (!card || typeof card !== 'object') return [];
+  const allowBlob = Boolean(options && options.allowBlob);
   if (Array.isArray(card.images)) {
     const valid = card.images
-      .map((src) => (typeof src === 'string' ? src.trim() : ''))
+      .map((src) => sanitizeImageUrl(src, { allowBlob }))
       .filter(Boolean);
     if (valid.length > 0) return valid;
   }
-  const single = typeof card.image === 'string' ? card.image.trim() : '';
+  const single = sanitizeImageUrl(card.image, { allowBlob });
   return single ? [single] : [];
 }
 
@@ -717,9 +812,27 @@ class QuizDatabase {
 
   _syncCardImages(card) {
     if (!card || typeof card !== 'object') return card;
-    const imgs = getCardImages(card);
+    const imgs = getCardImages(card, { allowBlob: false });
     card.images = imgs;
     card.image = imgs[0] || '';
+    if (Array.isArray(card.rawOptions)) {
+      card.rawOptions.forEach((opt) => {
+        if (opt && typeof opt === 'object' && opt.image !== undefined) {
+          const safeOptImg = sanitizeImageUrl(opt.image, { allowBlob: false });
+          if (safeOptImg) opt.image = safeOptImg;
+          else delete opt.image;
+        }
+      });
+    }
+    if (Array.isArray(card.options)) {
+      card.options.forEach((opt) => {
+        if (opt && typeof opt === 'object' && opt.image !== undefined) {
+          const safeOptImg = sanitizeImageUrl(opt.image, { allowBlob: false });
+          if (safeOptImg) opt.image = safeOptImg;
+          else delete opt.image;
+        }
+      });
+    }
     return card;
   }
 
@@ -1160,12 +1273,12 @@ class QuizDatabase {
     if (updated.question !== undefined) card.question = updated.question;
     if (updated.images !== undefined) {
       const imgs = Array.isArray(updated.images)
-        ? updated.images.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+        ? updated.images.map((s) => sanitizeImageUrl(s, { allowBlob: false })).filter(Boolean)
         : [];
       card.images = imgs;
       card.image = imgs[0] || '';
     } else if (updated.image !== undefined) {
-      const single = typeof updated.image === 'string' ? updated.image.trim() : '';
+      const single = sanitizeImageUrl(updated.image, { allowBlob: false });
       card.images = single ? [single] : [];
       card.image = single;
     } else {
@@ -1989,23 +2102,130 @@ class QuizDatabase {
       });
     }
 
-    // Save subjects
-    if (Array.isArray(data.subjects) && data.subjects.length > 0) {
-      for (const s of data.subjects) {
-        await this.saveSubject(s);
+    const subjectIdMap = new Map();
+    const deckIdMap = new Map();
+    const resolvedDeckSubjectMap = new Map();
+    const usedSubjIds = new Set(['subj_unassigned']);
+    const usedDeckIds = new Set();
+    const usedCardIds = new Set();
+
+    const remapEntityId = (map, usedSet, prefix, rawId, fallbackSeed) => {
+      if (isValidEntityId(rawId)) {
+        usedSet.add(rawId);
+        return rawId;
+      }
+      const hasRawKey = rawId !== null && rawId !== undefined && String(rawId) !== '';
+      if (hasRawKey) {
+        const key = String(rawId);
+        if (map.has(key)) return map.get(key);
+        const safe = deterministicSafeEntityId(prefix, key, usedSet);
+        map.set(key, safe);
+        return safe;
+      }
+      return deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
+    };
+
+    // Save subjects (validating & deterministically remapping unsafe IDs)
+    const subjectsToImport = Array.isArray(data.subjects) ? data.subjects : [];
+    if (subjectsToImport.length > 0) {
+      for (let i = 0; i < subjectsToImport.length; i++) {
+        const rawSubj = subjectsToImport[i];
+        if (!rawSubj || typeof rawSubj !== 'object') continue;
+        const safeSubjId = remapEntityId(subjectIdMap, usedSubjIds, 'subj', rawSubj.id, `subj_idx_${i}`);
+        await this.saveSubject({ ...rawSubj, id: safeSubjId });
       }
     } else {
       await this.ensureDefaultSubject();
     }
 
-    // Save decks
-    for (const deck of data.decks) {
-      if (!deck.subjectId) deck.subjectId = 'subj_unassigned';
+    // Save decks (validating deck.id and rewriting deck.subjectId foreign keys)
+    const decksToImport = [];
+    let needsDefaultSubject = false;
+    for (let i = 0; i < data.decks.length; i++) {
+      const rawDeck = data.decks[i];
+      if (!rawDeck || typeof rawDeck !== 'object') continue;
+      const safeDeckId = remapEntityId(deckIdMap, usedDeckIds, 'deck', rawDeck.id, `deck_idx_${i}`);
+      let safeSubjectId = 'subj_unassigned';
+      if (rawDeck.subjectId !== null && rawDeck.subjectId !== undefined && String(rawDeck.subjectId) !== '') {
+        const rawSubjKey = String(rawDeck.subjectId);
+        if (subjectIdMap.has(rawSubjKey)) {
+          safeSubjectId = subjectIdMap.get(rawSubjKey);
+        } else if (isValidEntityId(rawDeck.subjectId)) {
+          safeSubjectId = rawDeck.subjectId;
+        } else {
+          needsDefaultSubject = true;
+        }
+      } else {
+        needsDefaultSubject = true;
+      }
+      resolvedDeckSubjectMap.set(safeDeckId, safeSubjectId);
+      const deckCopy = { ...rawDeck, id: safeDeckId, subjectId: safeSubjectId };
+      decksToImport.push(deckCopy);
+    }
+    if (needsDefaultSubject && subjectsToImport.length > 0 && !subjectsToImport.some(s => s && s.id === 'subj_unassigned')) {
+      await this.ensureDefaultSubject();
+    }
+    for (const deck of decksToImport) {
       await this.saveDeck(deck, { skipCardSync: true });
     }
 
-    // Save cards
-    await this.saveCardsBatch(data.cards);
+    // Save cards (validating card.id, rewriting deckId/subjectId foreign keys, and sanitizing image URLs)
+    const cardsToImport = [];
+    for (let i = 0; i < data.cards.length; i++) {
+      const rawCard = data.cards[i];
+      if (!rawCard || typeof rawCard !== 'object') continue;
+      let safeCardId;
+      if (isValidEntityId(rawCard.id) && !usedCardIds.has(rawCard.id)) {
+        usedCardIds.add(rawCard.id);
+        safeCardId = rawCard.id;
+      } else {
+        const seed = (rawCard.id !== null && rawCard.id !== undefined && String(rawCard.id) !== '')
+          ? String(rawCard.id)
+          : `card_idx_${i}`;
+        safeCardId = deterministicSafeEntityId('card', seed, usedCardIds);
+      }
+
+      let safeDeckId = '';
+      if (rawCard.deckId !== null && rawCard.deckId !== undefined && String(rawCard.deckId) !== '') {
+        const rawDeckKey = String(rawCard.deckId);
+        if (deckIdMap.has(rawDeckKey)) {
+          safeDeckId = deckIdMap.get(rawDeckKey);
+        } else if (isValidEntityId(rawCard.deckId)) {
+          safeDeckId = rawCard.deckId;
+        } else {
+          safeDeckId = remapEntityId(deckIdMap, usedDeckIds, 'deck', rawDeckKey, `card_deck_${i}`);
+        }
+      }
+
+      let safeSubjectId = '';
+      if (rawCard.subjectId !== null && rawCard.subjectId !== undefined && String(rawCard.subjectId) !== '') {
+        const rawSubjKey = String(rawCard.subjectId);
+        if (subjectIdMap.has(rawSubjKey)) {
+          safeSubjectId = subjectIdMap.get(rawSubjKey);
+        } else if (isValidEntityId(rawCard.subjectId)) {
+          safeSubjectId = rawCard.subjectId;
+        }
+      }
+      if (!safeSubjectId) {
+        safeSubjectId = (safeDeckId && resolvedDeckSubjectMap.get(safeDeckId)) || 'subj_unassigned';
+      }
+
+      const cardCopy = {
+        ...rawCard,
+        id: safeCardId,
+        deckId: safeDeckId,
+        subjectId: safeSubjectId
+      };
+      if (Array.isArray(rawCard.rawOptions)) {
+        cardCopy.rawOptions = rawCard.rawOptions.map(o => (o && typeof o === 'object' ? { ...o } : o));
+      }
+      if (Array.isArray(rawCard.options)) {
+        cardCopy.options = rawCard.options.map(o => (o && typeof o === 'object' ? { ...o } : o));
+      }
+      this._syncCardImages(cardCopy);
+      cardsToImport.push(cardCopy);
+    }
+    await this.saveCardsBatch(cardsToImport);
 
     if (data.streak) {
       await this.setMeta('streak', data.streak);
@@ -2032,7 +2252,16 @@ const db = new QuizDatabase();
 if (typeof window !== 'undefined') {
   window.db = db;
   window.getCardImages = getCardImages;
+  window.sanitizeImageUrl = sanitizeImageUrl;
+  window.isAllowedImageUrl = isAllowedImageUrl;
+  window.isValidEntityId = isValidEntityId;
 }
 if (typeof global !== 'undefined') {
   global.getCardImages = getCardImages;
+  global.sanitizeImageUrl = sanitizeImageUrl;
+  global.isAllowedImageUrl = isAllowedImageUrl;
+  global.isValidEntityId = isValidEntityId;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { QuizDatabase, db, getCardImages, sanitizeImageUrl, isAllowedImageUrl, isValidEntityId };
 }
