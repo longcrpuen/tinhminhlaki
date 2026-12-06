@@ -35,7 +35,12 @@
   2. **Layout & Header trên cả 7 view (`1280x900` & `375x667`)**: sửa thứ tự base rule đứng trước `@media` trong cùng `@layer` (`reset`, `base`, `layout`, `components`, `views`) cho `.app-main`, `.content-wrapper`, `.app-topbar`, `.bank-header-wrap`, `.study-modes-grid`, `.streak-chip`, và dùng `min-width: 100%` (CSS Sizing L3) để thắng inline `max-width` mà không tốn `!important`.
   3. **Scroll FPS & Zero-Blur Cards**: mở rộng `@layer perf` trong `css/style.css` và `css/theme.css` ép `backdrop-filter: none; filter: none; will-change: auto` cho `.bank-card-item`, `.deck-card`, `.study-mode-card`, `.mode-card` (kèm `:hover`/`::before`/`::after`) và giữ nguyên `contain: layout style` chuẩn Wave B5.
   4. **Khoảng cách chữ tiếng Việt**: gỡ bỏ `font-size-adjust: from-font;` khỏi `css/style.css`, tinh chỉnh `letter-spacing: -0.01em; word-spacing: 0.05em;` và xác minh nhị phân toàn bộ `8` file `fonts/*.woff2` khớp SHA-256 gốc Google Fonts.
-- [x] Xác minh đầy đủ `node tests/test-runner.js` (`1933/1933`), `node scripts/build.js`, `node scripts/smoke-test-prod.js` (`18/18`), và Headless Chrome CDP (`4.69s`) offline/CSP/layout check trên `dist/`
+- [x] Khắc phục 4 lỗi polish UI & hiệu năng chuyển tab hậu Wave C2 tại gốc rễ:
+  1. **Loại bỏ khựng/đóng băng khi mở Ngân hàng câu hỏi (`js/modules/bank.js`)**: Thêm cache chữ ký render `_bankLastRenderSig` (DB revision + subject + filter/search/sort + theme + perf-lite) để quay lại `#view-bank` tức thì `0ms` (`0` DB query, `0` DOM rebuild) khi dữ liệu không đổi; khi cần render mới, vẽ header/bộ lọc + `4` thẻ đầu tiên ngay lập tức (`<16ms`) rồi bơm tiếp `12` thẻ còn lại của `INITIAL_BATCH = 16` theo các chunk `4` thẻ qua `requestAnimationFrame` (có token `_renderSeq.bank` + `cancelAnimationFrame` hủy chunk cũ khi lọc nhanh, đồng thời trì hoãn `getBoundingClientRect()` trong `_resumeBankInfiniteScroll` sang `rAF` tránh layout flush cưỡng bức).
+  2. **Sửa lỗi thẻ Bộ câu hỏi trống bị kéo dãn (`css/style.css`)**: Bổ sung `align-items: start;` cho `.decks-grid` và clamp `.deck-desc` chuẩn 2 dòng (`display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;`, bỏ `flex: 1;`) trong `@layer components` (`0` `!important` mới).
+  3. **Sửa màu đáp án đúng ở theme Monochrome Đen Trắng (`css/theme.css`)**: Đổi toàn bộ trạng thái đáp án đúng trong `@layer themes` riêng cho Monochrome (`monochrome` / `bw` / `bw-dark`) sang phong cách Noir tương phản cao (`border: rgba(255, 255, 255, 0.72)`, nền `rgba(255, 255, 255, 0.10)`, chữ & dấu `✓` trắng tinh `#ffffff`, bỏ hoàn toàn glow xanh lục `#10b981` / `#6ee7b7`) mà vẫn giữ nguyên màu xanh ngọc trên `violet-rose`, `white-orange` và `ascii`.
+  4. **Sửa tiêu đề `#view-decks` bị sát/cắt lề trái ở màn hình desktop trung bình (`css/style.css`)**: Thêm rule `@media (min-width: 841px) and (max-width: 1280px)` trong `@layer views` với `padding-left: 8px; box-sizing: border-box;` cho `#view-decks` và `flex-wrap: wrap; gap: 12px 16px;` cho `.section-title-wrap`, đảm bảo khoảng cách `headerRect.left >= sidebarRect.right + 12` (`+28px` tại `900x900`, `1024x900`, `1280x900`).
+- [x] Xác minh đầy đủ `node tests/test-runner.js` (`1938/1938`), `node scripts/build.js` (`67` `!important`, `65/65` `STATIC_ASSETS`), `node scripts/smoke-test-prod.js` (`18/18`), và Headless Chrome CDP (`5.03s`, `16/16` checks trên `dist/` với `701` câu hỏi KaTeX/bảng)
 
 ---
 
@@ -49,9 +54,9 @@
 | **Tổng `!important`** | `5,198` (`4,485` style + `713` theme) | `67` (`64` style + `3` theme + `0` fonts) | **`-98.71%`** |
 | **Dead `.ttf` trong `lib/fonts/`** | `3` files (`447,972` B ≈ `437.47 KB`) | `0` files (`0` B) | Đã xóa 100% |
 | **Self-hosted `.woff2` (`fonts/`)** | `0` (`Google Fonts` external) | `8` files (`294,204` B ≈ `287.31 KB`) | `100%` Offline Vietnamese + Latin |
-| **`dist/` Minification (CSS)** | Chưa minify | `601.7 KB -> 487.3 KB` (3 files) | **`-19.0%`** |
-| **`dist/` Minification (JS)** | Chưa minify | `881.0 KB -> 641.5 KB` (27 files) | **`-27.2%`** (`node --check` 100%) |
-| **`dist/` Bundle tổng thể** | `117` files / `5.19 MB` | `122` files / `4.68 MB` | **`-0.51 MB` (`-9.83%`)** |
+| **`dist/` Minification (CSS)** | Chưa minify | `605.7 KB -> 490.8 KB` (3 files) | **`-19.0%`** |
+| **`dist/` Minification (JS)** | Chưa minify | `886.6 KB -> 645.5 KB` (27 files) | **`-27.2%`** (`node --check` 100%) |
+| **`dist/` Bundle tổng thể** | `117` files / `5.19 MB` | `122` files / `4.69 MB` | **`-0.50 MB` (`-9.63%`)** |
 | **`STATIC_ASSETS` trong `sw.js`** | `60` entries | `65` entries (gồm `8` `.woff2` + `3` theme `.webp`) | Xác minh tồn tại `65/65` trong `dist/` |
 
 ---
@@ -82,11 +87,11 @@
 ---
 
 ## Kết Quả Kiểm Chứng (Sau Lần Chỉnh Sửa Cuối Cùng)
-1. **`node scripts/build.js`**: Thành công (`122 files`, `4.68 MB`, `65/65 STATIC_ASSETS` xác minh trong `dist/`, CSS `601.7 KB -> 487.3 KB` (`-19.0%`), JS `881.0 KB -> 641.5 KB` (`-27.2%`), `27/27` file JS pass `node --check`).
-2. **`node tests/test-runner.js`**: **`1933 passed, 0 failed`**.
+1. **`node scripts/build.js`**: Thành công (`122 files`, `4.69 MB`, `65/65 STATIC_ASSETS` xác minh trong `dist/`, tổng `!important` giữ nguyên `67` (`64` style + `3` theme), CSS `605.7 KB -> 490.8 KB` (`-19.0%`), JS `886.6 KB -> 645.5 KB` (`-27.2%`), `27/27` file JS pass `node --check`).
+2. **`node tests/test-runner.js`**: **`1938 passed, 0 failed`** (gồm `[Wave C2-20]`–`[Wave C2-24]` kiểm thử progressive render 4-card + re-entry cache + stale chunk cancellation, `.decks-grid`/`align-items: start`/2-line `.deck-desc`, Monochrome Noir `.correct`, và medium-viewport `#view-decks`).
 3. **`node scripts/smoke-test-prod.js`** (trên `dist/`): **`18 passed, 0 failed`**, `0` console errors.
-4. **Headless Chrome CDP (`4.69s`) Offline + Strict `_headers` CSP + 7-View Layout Check trên `dist/`**:
-   - `controllerActive: true`, `cacheCount: 65`, `preloadedCount: 3`.
-   - Trên toàn bộ `7` view ở cả `1280x900` và `375x667`: `#btn-focus-exit` `display === 'none'` (bật/tắt Focus Mode ẩn `#app-sidebar` và hiện/ẩn `#btn-focus-exit` chuẩn xác), `0` tiêu đề bị cắt lề trái (`hdrLeft: 278 >= sbRight: 258` trên desktop; `hdrLeft: 12`, `mainWidth: 375` trên mobile), `0` chồng lấn giữa `.topbar-hud-capsule` / `.streak-chip` và header của view.
-   - `.bank-card-item`, `.deck-card`, `.study-mode-card` tính toán `backdropFilter === 'none'`, `fontSizeAdjust === 'none'`, khoảng trắng tiếng Việt `4.2px` (ở `20px`), `googleFontReqCount: 0`, `consoleErrorCount: 0`, `pageExceptionCount: 0`, `cspViolationCount: 0`.
-   - Emulate offline (`Network.emulateNetworkConditions({ offline: true })`) và xoay vòng `violet-rose -> monochrome -> white-orange -> ascii -> violet-rose`: **`offlineFailedReqCount: 0`**, `.editorial-hero-stage` giữ nguyên `backdropFilter` hằng định (`1` sample/theme, `minBgOpacity: 1` trên 3 theme kính, `none` trên `ascii`).
+4. **Headless Chrome CDP (`5.03s`) trên `dist/` (`701` câu hỏi KaTeX/bảng)**:
+   - `#view-bank`: mở lần đầu không khóa luồng (`syncNavMs: 13.2ms < 16ms`, `chunkSizes: [4, 4, 4, 4]` -> `16` thẻ), quay lại từ tab khác giữ nguyên DOM node (`sameDomAfterNav: true`, `sameDomAfterDirect: true`, `directReenterMs: 0.1ms`).
+   - `#view-decks`: `headerLeft: 286 >= sidebarRight: 258 + 12` (`gap: +28px`, `noHorizontalOverflow: true`) tại cả `900x900`, `1024x900`, và `1280x900`; `.decks-grid` tính toán `alignItems === 'start'`, thẻ không mô tả giữ gọn (`289px`) không bị kéo theo thẻ mô tả dài (`347px`/`352px`), `.deck-desc` clamp 2 dòng (`39px`, `webkitLineClamp: '2'`, `overflow: 'hidden'`).
+   - Theme Monochrome (`data-theme="monochrome"`): `.bank-option-cell.correct`, `.bank-opt-item.correct`, và `.quiz-option-btn.correct` + `::after` hiển thị chuẩn Noir (`rgba(255, 255, 255, 0.1)`, `rgba(255, 255, 255, 0.72)`, `#ffffff`, `0` sắc xanh lá/teal), trong khi `violet-rose`, `white-orange`, và `ascii` vẫn giữ nguyên xanh ngọc.
+   - `consoleErrors: 0` (`16/16` checks passed).

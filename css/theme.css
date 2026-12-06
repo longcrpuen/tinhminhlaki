@@ -2765,8 +2765,8 @@
     --option-border: rgba(255, 255, 255, 0.20);
     --option-text: #ffffff;
     --option-letter: #ffffff;
-    --option-correct-bg: rgba(255, 255, 255, 0.18);
-    --option-correct-border: #ffffff;
+    --option-correct-bg: rgba(255, 255, 255, 0.10);
+    --option-correct-border: rgba(255, 255, 255, 0.72);
     --option-correct-text: #ffffff;
     --option-wrong-bg: rgba(90, 90, 90, 0.20);
     --option-wrong-border: rgba(255, 255, 255, 0.40);
@@ -2812,9 +2812,9 @@
     --shadow-glow: 0 0 12px rgba(255, 255, 255, 0.25);
     --streak-color: #ffffff;
     --success: #ffffff;
-    --success-text: #6ee7b7;
-    --success-bg: rgba(255, 255, 255, 0.15);
-    --success-border: #ffffff;
+    --success-text: #ffffff;
+    --success-bg: rgba(255, 255, 255, 0.10);
+    --success-border: rgba(255, 255, 255, 0.72);
     --danger: #a3a3a3;
     --danger-bg: rgba(163, 163, 163, 0.15);
     --danger-border: #a3a3a3;
@@ -2961,8 +2961,8 @@
     --option-border: rgba(255, 255, 255, 0.20);
     --option-text: #ffffff;
     --option-letter: #ffffff;
-    --option-correct-bg: rgba(255, 255, 255, 0.18);
-    --option-correct-border: #ffffff;
+    --option-correct-bg: rgba(255, 255, 255, 0.10);
+    --option-correct-border: rgba(255, 255, 255, 0.72);
     --option-correct-text: #ffffff;
     --option-wrong-bg: rgba(90, 90, 90, 0.20);
     --option-wrong-border: rgba(255, 255, 255, 0.40);
@@ -3007,9 +3007,9 @@
     --shadow-glow: 0 0 12px rgba(255, 255, 255, 0.25);
     --streak-color: #ffffff;
     --success: #ffffff;
-    --success-text: #6ee7b7;
-    --success-bg: rgba(255, 255, 255, 0.15);
-    --success-border: #ffffff;
+    --success-text: #ffffff;
+    --success-bg: rgba(255, 255, 255, 0.10);
+    --success-border: rgba(255, 255, 255, 0.72);
     --danger: #a3a3a3;
     --danger-bg: rgba(163, 163, 163, 0.15);
     --danger-border: #a3a3a3;
@@ -3104,17 +3104,85 @@
     --stepper-input-bg: rgba(10, 10, 12, 0.92);
     --stepper-input-text: #ffffff;
   }
-  html[data-theme="monochrome"] .quiz-option-btn.correct {
-    background: rgba(16, 185, 129, 0.20);
-    border: 2px solid #10b981;
-    border-left: 6px solid #10b981;
-    box-shadow: 0 0 20px rgba(16, 185, 129, 0.3), inset 0 0 10px rgba(16, 185, 129, 0.15);
+  html[data-theme="bw"], html[data-theme="bw-dark"], html[data-color-mode="bw-dark"] {
+    --option-correct-bg: rgba(255, 255, 255, 0.10);
+    --option-correct-border: rgba(255, 255, 255, 0.72);
+    --option-correct-text: #ffffff;
+    --success: #ffffff;
+    --success-text: #ffffff;
+    --success-bg: rgba(255, 255, 255, 0.10);
+    --success-border: rgba(255, 255, 255, 0.72);
+  }
+  html[data-theme="monochrome"] .quiz-option-btn.correct,
+  html[data-theme="monochrome"] .quiz-option-btn.is-correct,
+  html[data-theme="bw"] .quiz-option-btn.correct,
+  html[data-theme="bw"] .quiz-option-btn.is-correct,
+  html[data-theme="bw-dark"] .quiz-option-btn.correct,
+  html[data-theme="bw-dark"] .quiz-option-btn.is-correct,
+  html[data-color-mode="bw-dark"] .quiz-option-btn.correct,
+  html[data-color-mode="bw-dark"] .quiz-option-btn.is-correct {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1.5px solid rgba(255, 255, 255, 0.72);
+    border-left: 5px solid #ffffff;
+    color: #ffffff;
+    box-shadow: 0 0 16px rgba(255, 255, 255, 0.16), inset 0 0 10px rgba(255, 255, 255, 0.08);
     font-weight: 700;
   }
-  html[data-theme="monochrome"] .quiz-option-btn.correct .quiz-option-letter {
+  html[data-theme="monochrome"] .quiz-option-btn.correct::after,
+  html[data-theme="monochrome"] .quiz-option-btn.is-correct::after,
+  html[data-theme="bw"] .quiz-option-btn.correct::after,
+  html[data-theme="bw"] .quiz-option-btn.is-correct::after,
+  html[data-theme="bw-dark"] .quiz-option-btn.correct::after,
+  html[data-theme="bw-dark"] .quiz-option-btn.is-correct::after,
+  html[data-color-mode="bw-dark"] .quiz-option-btn.correct::after,
+  html[data-color-mode="bw-dark"] .quiz-option-btn.is-correct::after {
+    color: #ffffff;
+  }
+  html[data-theme="monochrome"] .bank-option-cell.correct,
+  html[data-theme="monochrome"] .bank-option-cell.is-correct,
+  html[data-theme="monochrome"] .bank-opt-item.correct,
+  html[data-theme="monochrome"] .correct-answer,
+  html[data-theme="bw"] .bank-option-cell.correct,
+  html[data-theme="bw"] .bank-option-cell.is-correct,
+  html[data-theme="bw"] .bank-opt-item.correct,
+  html[data-theme="bw"] .correct-answer,
+  html[data-theme="bw-dark"] .bank-option-cell.correct,
+  html[data-theme="bw-dark"] .bank-option-cell.is-correct,
+  html[data-theme="bw-dark"] .bank-opt-item.correct,
+  html[data-theme="bw-dark"] .correct-answer,
+  html[data-color-mode="bw-dark"] .bank-option-cell.correct,
+  html[data-color-mode="bw-dark"] .bank-option-cell.is-correct,
+  html[data-color-mode="bw-dark"] .bank-opt-item.correct,
+  html[data-color-mode="bw-dark"] .correct-answer {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1.5px solid rgba(255, 255, 255, 0.72);
+    border-color: rgba(255, 255, 255, 0.72);
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.12), inset 0 0 10px rgba(255, 255, 255, 0.08);
+  }
+  html[data-theme="monochrome"] .lms-option-row.is-correct,
+  html[data-theme="bw"] .lms-option-row.is-correct,
+  html[data-color-mode="bw-dark"] .lms-option-row.is-correct,
+  html[data-theme="monochrome"] .numeric-feedback.correct,
+  html[data-theme="bw"] .numeric-feedback.correct,
+  html[data-color-mode="bw-dark"] .numeric-feedback.correct {
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.72);
+    color: #ffffff;
+  }
+  html[data-theme="monochrome"] .lms-option-row.is-correct .lms-option-letter,
+  html[data-theme="bw"] .lms-option-row.is-correct .lms-option-letter,
+  html[data-color-mode="bw-dark"] .lms-option-row.is-correct .lms-option-letter {
+    color: #ffffff;
+  }
+  html[data-theme="monochrome"] .quiz-option-btn.correct .quiz-option-letter,
+  html[data-theme="bw"] .quiz-option-btn.correct .quiz-option-letter,
+  html[data-color-mode="bw-dark"] .quiz-option-btn.correct .quiz-option-letter {
     background: transparent;
     border-radius: 0;
     padding: 0;
+    color: #ffffff;
   }
   html[data-theme="monochrome"] .quiz-option-btn.incorrect {
     background: repeating-linear-gradient(

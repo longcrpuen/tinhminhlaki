@@ -4423,9 +4423,9 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
   const monoBlock = themeCss.slice(monoStart, monoEnd);
   assert(
     monoBlock.includes('--text-muted: #a1a1aa;') &&
-    monoBlock.includes('--success-text: #6ee7b7;') &&
+    monoBlock.includes('--success-text: #ffffff;') &&
     !monoBlock.includes('--success-text: #047857;'),
-    '[P1-1] Monochrome updates --text-muted to #a1a1aa and --success-text to #6ee7b7'
+    '[P1-1] Monochrome updates --text-muted to #a1a1aa and --success-text to crisp Noir #ffffff'
   );
   assert(
     styleCss.includes('.ascii-popover-header') && styleCss.replace(/\s*!important/g, '').includes('color: #94a3b8;') &&
@@ -8636,6 +8636,203 @@ console.log('\n=== TEST SUITE: Audit Wave C2 — CSS @layer Architecture, Offlin
     layoutContentWrapIdx !== -1 && layoutContentWrapIdx < layoutMedia840Idx &&
     layoutTopbarIdx !== -1 && layoutTopbarIdx < layoutMedia768Idx,
     '[Wave C2-19] @layer perf zero-blur rules strictly follow @layer themes and @layer layout base rules precede mobile @media blocks'
+  );
+
+  // 6. Wave C2 Polish Surgical Fixes Regression Guards (Bank progressive render + cache, Decks grid/clamp, Monochrome Noir .correct, Medium-viewport #view-decks)
+  const bankModSrcC2 = fs.readFileSync(path.join(rootDir, 'js/modules/bank.js'), 'utf8');
+  assert(
+    bankModSrcC2.includes('_bankLastRenderSig') &&
+    bankModSrcC2.includes('_getBankRenderSignature(') &&
+    bankModSrcC2.includes('FIRST_PAINT_CHUNK = 4') &&
+    bankModSrcC2.includes('PROGRESSIVE_CHUNK = 4') &&
+    bankModSrcC2.includes('INITIAL_BATCH = 16') &&
+    bankModSrcC2.includes('BATCH_SIZE = 16') &&
+    bankModSrcC2.includes('cancelAnimationFrame(this._bankChunkRafId)'),
+    '[Wave C2-20] js/modules/bank.js implements _bankLastRenderSig re-entry cache and 4-card progressive rAF chunking with stale-chunk cancellation'
+  );
+
+  const bankProgressiveProbe = `
+    const path = require('path');
+    const { App } = require(path.join(${JSON.stringify(rootDir)}, 'js/app.js'));
+    (async () => {
+      let subjectCalls = 0;
+      const cards = Array.from({ length: 20 }, (_, i) => ({
+        id: 'card-' + (i + 1),
+        deckId: 'deck-1',
+        question: 'Question ' + (i + 1),
+        options: ['A', 'B', 'C', 'D'],
+        answerIndex: 0,
+        topic: 'T1',
+        difficulty: 'easy',
+        source: 'manual'
+      }));
+      global.db = {
+        revision: 1,
+        getAllSubjects: async () => { subjectCalls++; return [{ id: 'subj-1', name: 'Toan', icon: 'math' }]; },
+        getDecksBySubject: async () => [{ id: 'deck-1', name: 'Bo 1', subjectId: 'subj-1' }],
+        getCardsBySubject: async () => cards,
+        getAllDecks: async () => [{ id: 'deck-1', name: 'Bo 1', subjectId: 'subj-1' }],
+        getAllCards: async () => cards
+      };
+      const rafQueue = new Map();
+      let nextRafId = 1;
+      let cancelCalls = 0;
+      global.requestAnimationFrame = (cb) => { const id = nextRafId++; rafQueue.set(id, cb); return id; };
+      global.cancelAnimationFrame = (id) => { if (rafQueue.delete(id)) cancelCalls++; };
+      global.IntersectionObserver = class { observe() {} disconnect() {} };
+
+      const makeEl = (id) => {
+        const el = {
+          id,
+          value: '',
+          textContent: '',
+          _innerHTML: '',
+          children: [],
+          className: '',
+          isConnected: true,
+          style: { setProperty() {} },
+          classList: {
+            _s: new Set(),
+            add(...a) { a.forEach(x => this._s.add(x)); },
+            remove(...a) { a.forEach(x => this._s.delete(x)); },
+            toggle(x, f) { if (f === undefined ? !this._s.has(x) : f) this._s.add(x); else this._s.delete(x); },
+            contains(x) { return this._s.has(x); }
+          },
+          setAttribute() {},
+          getAttribute() { return ''; },
+          get childElementCount() { return this.children.length; },
+          appendChild(child) {
+            if (child && child.__isFragment) this.children.push(...child.children);
+            else this.children.push(child);
+          },
+          insertBefore(child, ref) {
+            const idx = this.children.indexOf(ref);
+            const items = (child && child.__isFragment) ? child.children : [child];
+            if (idx === -1) this.children.push(...items);
+            else this.children.splice(idx, 0, ...items);
+          },
+          querySelector(sel) {
+            if (sel === '.bank-lazy-sentinel') return this.children.find(c => c.className === 'bank-lazy-sentinel') || null;
+            return null;
+          },
+          querySelectorAll() { return []; },
+          remove() { this.isConnected = false; }
+        };
+        Object.defineProperty(el, 'innerHTML', {
+          get() { return this._innerHTML; },
+          set(val) {
+            this._innerHTML = String(val || '');
+            if (!this._innerHTML) { this.children = []; return; }
+            const matches = this._innerHTML.match(/class="bank-card-item/g) || [];
+            if (matches.length > 0) {
+              this.children = matches.map((_, idx) => makeEl('card-node-' + idx));
+            }
+          }
+        });
+        return el;
+      };
+      const ids = [
+        'bank-subject-dropdown-label', 'bank-subject-dropdown-icon', 'bank-subject-filter', 'bank-subject-dropdown-menu',
+        'bank-deck-filter', 'bank-deck-dropdown-label', 'bank-deck-dropdown-menu',
+        'bank-topic-filter', 'bank-topic-dropdown-menu', 'bank-topic-dropdown-label', 'bank-topic-chips',
+        'bank-difficulty-filter', 'bank-diff-dropdown-label', 'bank-diff-count-all', 'bank-diff-count-easy',
+        'bank-diff-count-medium', 'bank-diff-count-hard', 'bank-diff-dropdown-menu',
+        'bank-count-bookmark', 'bank-count-flag', 'bank-count-review', 'bank-filter-review',
+        'bank-source-dropdown-label', 'bank-source-dropdown-menu', 'bank-cards-list'
+      ];
+      const elMap = Object.fromEntries(ids.map(id => [id, makeEl(id)]));
+      global.document = {
+        documentElement: { getAttribute: (a) => (a === 'data-theme' ? 'violet-rose' : '') },
+        body: { classList: { contains: () => false } },
+        getElementById: (id) => elMap[id] || null,
+        querySelectorAll: () => [],
+        createElement: (tag) => makeEl(tag),
+        createDocumentFragment: () => ({ __isFragment: true, children: [], appendChild(c) { this.children.push(c); } })
+      };
+
+      App.currentView = 'bank';
+      App.currentBankSubjectId = 'subj-1';
+      App.observeUnrevealedItems = () => {};
+      App.bankFilters = { search: '', deckId: '', topic: '', difficulty: '', source: '', bookmarkOnly: false, flagOnly: false, reviewOnly: false };
+
+      // 1. First render paints only 4 cards + 1 sentinel synchronously and schedules rAF
+      await App.renderQuestionBank();
+      const list = elMap['bank-cards-list'];
+      const cardCount0 = list.children.filter(c => c.className !== 'bank-lazy-sentinel').length;
+      if (cardCount0 !== 4) throw new Error('Expected 4 cards on first paint, got ' + cardCount0);
+      if (rafQueue.size !== 1) throw new Error('Expected 1 queued rAF chunk, got ' + rafQueue.size);
+
+      // Step 3 rAF chunks (4 -> 8 -> 12 -> 16)
+      for (let step = 0; step < 3; step++) {
+        const [[id, cb]] = Array.from(rafQueue.entries());
+        rafQueue.delete(id);
+        cb();
+      }
+      const cardCount16 = list.children.filter(c => c.className !== 'bank-lazy-sentinel').length;
+      if (cardCount16 !== 16 || !App._bankInitialBatchDone || !App._bankLastRenderSig) {
+        throw new Error('Expected 16 cards and stamped _bankLastRenderSig after 3 rAF chunks, got ' + cardCount16);
+      }
+
+      // 2. Re-entry with identical signature skips DB & DOM rebuild completely
+      const callsBefore = subjectCalls;
+      await App.renderQuestionBank();
+      if (subjectCalls !== callsBefore) throw new Error('Expected 0 DB calls on cached re-entry, got ' + (subjectCalls - callsBefore));
+
+      // 3. Rapid filter change mid-chunk cancels stale rAF chunk
+      App.bankFilters.search = 'question';
+      await App.renderQuestionBank();
+      if (rafQueue.size !== 1) throw new Error('Expected 1 pending chunk after first filter');
+      const staleCancelBefore = cancelCalls;
+      App.bankFilters.search = 'question 1';
+      await App.renderQuestionBank();
+      if (cancelCalls <= staleCancelBefore) throw new Error('Expected cancelAnimationFrame to cancel stale chunk');
+
+      console.log('BANK_PROGRESSIVE_CACHE_OK');
+    })().catch(e => { console.error(e); process.exit(1); });
+  `;
+  const bankProgOut = execFileSync(process.execPath, ['-e', bankProgressiveProbe], { encoding: 'utf8' });
+  assert(
+    bankProgOut.includes('BANK_PROGRESSIVE_CACHE_OK'),
+    '[Wave C2-21] Runtime check: Bank progressive 4-card first paint, rAF chunk completion, 0-DB cached re-entry, and stale chunk cancellation work'
+  );
+
+  const decksGridBlock = styleComponentsLayer.match(/\.decks-grid\s*\{[^}]+\}/);
+  const deckDescBlock = styleComponentsLayer.match(/\.deck-desc\s*\{[^}]+\}/);
+  assert(
+    Boolean(decksGridBlock) &&
+    decksGridBlock[0].includes('align-items: start;') &&
+    Boolean(deckDescBlock) &&
+    deckDescBlock[0].includes('display: -webkit-box;') &&
+    deckDescBlock[0].includes('-webkit-line-clamp: 2;') &&
+    deckDescBlock[0].includes('-webkit-box-orient: vertical;') &&
+    deckDescBlock[0].includes('overflow: hidden;') &&
+    !deckDescBlock[0].includes('flex: 1;'),
+    '[Wave C2-22] css/style.css sets align-items: start on .decks-grid and clamps .deck-desc cleanly to 2 lines without flex: 1'
+  );
+
+  const themeThemesLayer = sliceLayer(themeCss, 'themes', 'perf');
+  const monoSectionStart = themeThemesLayer.indexOf('[data-theme="monochrome"]');
+  const monoSectionEnd = themeThemesLayer.indexOf('[data-theme="white-orange"]', monoSectionStart);
+  const monoSection = (monoSectionStart !== -1 && monoSectionEnd !== -1)
+    ? themeThemesLayer.slice(monoSectionStart, monoSectionEnd)
+    : '';
+  assert(
+    monoSection.includes('html[data-theme="monochrome"] .bank-option-cell.correct') &&
+    monoSection.includes('html[data-theme="monochrome"] .bank-opt-item.correct') &&
+    monoSection.includes('html[data-theme="monochrome"] .correct-answer') &&
+    monoSection.includes('rgba(255, 255, 255, 0.72)') &&
+    monoSection.includes('rgba(255, 255, 255, 0.10)') &&
+    !monoSection.includes('#10b981') &&
+    !monoSection.includes('#6ee7b7') &&
+    !monoSection.includes('16, 185, 129'),
+    '[Wave C2-23] css/theme.css styles Monochrome correct-answer states in crisp Noir white/silver with zero green/teal hue'
+  );
+
+  assert(
+    styleViewsLayer.includes('@media (min-width: 841px) and (max-width: 1280px)') &&
+    styleViewsLayer.includes('html body #view-decks .section-title-wrap') &&
+    totalImportant <= 67,
+    `[Wave C2-24] Medium-viewport #view-decks spacing guard exists in @layer views and total !important stays <= 67 (${totalImportant})`
   );
 }
 
