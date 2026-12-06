@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'mindsparks-v4.15.1';
+const CACHE_VERSION_PREFIX = 'mindsparks-v4.16.0';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
@@ -26,6 +26,7 @@ const STATIC_ASSETS = [
   './lib/katex/fonts/KaTeX_Size3-Regular.woff2',
   './lib/katex/fonts/KaTeX_Size4-Regular.woff2',
   './lib/katex/fonts/KaTeX_AMS-Regular.woff2',
+  './js/boot.js',
   './js/perf-config.js',
   './js/worker.js',
   './js/db.js',
@@ -37,6 +38,19 @@ const STATIC_ASSETS = [
   './js/lofi-music.js',
   './js/ascii-bg.js',
   './js/app.js',
+  './js/modules/events.js',
+  './js/modules/rich-text.js',
+  './js/modules/media.js',
+  './js/modules/worker-client.js',
+  './js/modules/modals.js',
+  './js/modules/dashboard.js',
+  './js/modules/decks.js',
+  './js/modules/bank.js',
+  './js/modules/study.js',
+  './js/modules/exam.js',
+  './js/modules/import.js',
+  './js/modules/stats.js',
+  './js/modules/settings.js',
   './data/sample-deck.json',
   './backgrounds/bg-pixel-meadow.webp',
   './backgrounds/bg-starry-garden.webp',

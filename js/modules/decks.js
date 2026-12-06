@@ -1,0 +1,343 @@
+export const decksModule = {
+  _selectedDecksSubjectId: 'all',
+  _decksSearchQuery: '',
+
+  filterDecksBySubject(subjId) {
+    if (this._selectedDecksSubjectId === subjId) {
+      this._selectedDecksSubjectId = 'all';
+    } else {
+      this._selectedDecksSubjectId = subjId;
+      if (subjId !== 'all') {
+        this.collapsedSubjectIds.delete(subjId);
+      }
+    }
+    this.renderDecks();
+    if (subjId !== 'all') {
+      setTimeout(() => {
+        const groupEl = Array.from(document.querySelectorAll('.subject-group'))
+          .find(el => el.getAttribute('data-subject-id') === String(subjId));
+        if (groupEl) groupEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 50);
+    }
+  },
+
+  onDecksSearchInput(query) {
+    this._decksSearchQuery = (query || '').trim().toLowerCase();
+    if (this._decksSearchDebounceTimer) {
+      clearTimeout(this._decksSearchDebounceTimer);
+    }
+    this._decksSearchDebounceTimer = setTimeout(() => {
+      this._decksSearchDebounceTimer = null;
+      this.renderDecks();
+    }, 150);
+  },
+
+  async renderDecks() {
+    if (this._decksSearchDebounceTimer) {
+      clearTimeout(this._decksSearchDebounceTimer);
+      this._decksSearchDebounceTimer = null;
+    }
+    if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    const seq = ++this._renderSeq.decks;
+    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+
+    const activeEl = document.activeElement;
+    const isSearchFocused = activeEl && (
+      activeEl.id === 'deck-search-input' ||
+      activeEl.id === 'decks-search-quick' ||
+      activeEl.id === 'decks-filter-input' ||
+      activeEl.classList.contains('quickbar-search-input') ||
+      activeEl.classList.contains('deck-filter-input') ||
+      (activeEl.tagName === 'INPUT' && activeEl.closest('#view-decks'))
+    );
+    const cursorStart = isSearchFocused ? activeEl.selectionStart : null;
+    const cursorEnd = isSearchFocused ? activeEl.selectionEnd : null;
+    const activeId = isSearchFocused ? activeEl.id : null;
+    const activeVal = isSearchFocused ? activeEl.value : null;
+
+    let summaries = await db.getSubjectSummaries();
+    if (seq !== this._renderSeq.decks) return;
+    const container = document.getElementById('decks-list-container');
+    if (!container) return;
+
+    const quickbar = document.getElementById('decks-subject-quickbar');
+    if (quickbar) {
+      if (summaries.length <= 1) {
+        quickbar.innerHTML = '';
+        quickbar.style.display = 'none';
+      } else {
+        quickbar.style.display = 'flex';
+        const activeSubj = this._selectedDecksSubjectId || 'all';
+        const totalAll = summaries.reduce((a, s) => a + (s.decks?.length || 0), 0);
+        let pillsHtml = `
+          <button type="button" class="subject-jump-pill ${activeSubj === 'all' ? 'active' : ''}" data-action="filter-decks-subject" data-subject-id="all">
+            <span>Tất cả môn</span>
+            <span class="jump-pill-badge">${totalAll}</span>
+          </button>
+        `;
+        for (const s of summaries) {
+          if (s.id === 'subj_unassigned' && (!s.decks || s.decks.length === 0)) continue;
+          const isActive = activeSubj === s.id;
+          pillsHtml += `
+            <button type="button" class="subject-jump-pill ${isActive ? 'active' : ''}" data-action="filter-decks-subject" data-subject-id="${this._escapeHtml(s.id)}">
+              <span class="mono-emoji">${this.renderSubjectIcon(s.icon)}</span>
+              <span>${this._escapeHtml(s.name)}</span>
+              <span class="jump-pill-badge">${s.decks?.length || 0}</span>
+            </button>
+          `;
+        }
+
+        const existingInput = quickbar.querySelector('#decks-search-quick');
+        const scrollArea = quickbar.querySelector('.quickbar-scroll');
+
+        if (existingInput && scrollArea) {
+          scrollArea.innerHTML = pillsHtml;
+          if (document.activeElement !== existingInput && existingInput.value !== (this._decksSearchQuery || '')) {
+            existingInput.value = this._decksSearchQuery || '';
+          }
+        } else {
+          quickbar.innerHTML = `
+            <div class="quickbar-scroll">
+              ${pillsHtml}
+            </div>
+            <div class="quickbar-search-wrap">
+              <input type="text" id="decks-search-quick" class="quickbar-search-input" placeholder="Lọc nhanh môn / bộ thẻ..." value="${this._escapeHtml(this._decksSearchQuery || '')}" data-input-action="decks-search-input">
+            </div>
+          `;
+        }
+      }
+    }
+
+    if (this._selectedDecksSubjectId && this._selectedDecksSubjectId !== 'all') {
+      summaries = summaries.filter(s => s.id === this._selectedDecksSubjectId);
+    }
+    if (this._decksSearchQuery) {
+      const q = this._decksSearchQuery;
+      summaries = summaries.filter(s => {
+        const matchSubject = (s.name || '').toLowerCase().includes(q);
+        const matchDecks = (s.decks || []).some(item => {
+          const d = item?.deck || item;
+          return (d?.name || '').toLowerCase().includes(q) || (d?.description || '').toLowerCase().includes(q);
+        });
+        return matchSubject || matchDecks;
+      }).map(s => {
+        const matchSubject = (s.name || '').toLowerCase().includes(q);
+        const filteredDecks = (s.decks || []).filter(item => {
+          const d = item?.deck || item;
+          return matchSubject || (d?.name || '').toLowerCase().includes(q) || (d?.description || '').toLowerCase().includes(q);
+        });
+        return { ...s, decks: filteredDecks, decksCount: filteredDecks.length };
+      });
+    }
+
+    const totalDecksCount = summaries.reduce((acc, s) => acc + (s.decks?.length || 0), 0);
+
+    if (totalDecksCount === 0 && summaries.length <= 1) {
+      container.innerHTML = this.renderEmptyState({
+        icon: 'cards',
+        title: 'Chưa có bộ thẻ nào',
+        desc: 'Dán câu hỏi do AI tạo hoặc nhập từ LMS để bắt đầu học ngay.',
+        actions: [
+          { label: '+ Tạo hoặc Dán Thẻ Mới', action: 'navigate', attrs: { 'data-view': 'import' }, variant: 'primary' },
+          { label: 'Môn học mới', action: 'open-create-subject', variant: 'secondary' }
+        ]
+      });
+      if (seq === this._renderSeq.decks) {
+        if (this._viewRendered) this._viewRendered.decks = true;
+        if (this._renderedViewRevision) this._renderedViewRevision.decks = startRev;
+      }
+      return;
+    }
+
+    let html = '';
+    for (const rawSubj of summaries) {
+      if (rawSubj.id === 'subj_unassigned' && rawSubj.decks.length === 0 && summaries.length > 1) {
+        continue;
+      }
+
+      const isCollapsed = this.collapsedSubjectIds.has(rawSubj.id);
+      const safeSubjIdAttr = this._escapeHtml(rawSubj.id);
+      const s = { ...rawSubj, id: safeSubjIdAttr };
+
+      html += `
+        <div class="subject-group" data-subject-id="${s.id}">
+          <div class="subject-group-header" role="button" tabindex="0" aria-expanded="${!isCollapsed ? 'true' : 'false'}" aria-controls="subject-body-${s.id}" data-action="toggle-subject-collapse" data-subject-id="${s.id}">
+            <div class="subject-group-title">
+              <span class="subject-icon">${this.renderSubjectIcon(s.icon)}</span>
+              <span class="subject-name">${this._escapeHtml(s.name)}</span>
+              <span class="subject-badge">${s.decksCount} bộ thẻ</span>
+              <span class="subject-badge">${s.totalCards} câu</span>
+              <span class="subject-badge" style="color: var(--accent); border-color: var(--accent-border);">${s.dueCards} cần ôn</span>
+            </div>
+            <div class="subject-group-actions" data-stop-propagation="true">
+              ${s.totalCards > 0 ? `
+                <button class="btn btn-sm btn-primary" data-action="start-subject-session" data-subject-id="${s.id}" data-mode="srs" title="Ôn tập toàn bộ môn này">
+                  ${this.getMonoSvg('target')} Ôn cả môn
+                </button>
+              ` : ''}
+              <button class="btn btn-sm btn-secondary" data-action="open-manage-subject" data-subject-id="${s.id}" title="Chỉnh sửa hoặc xóa môn">
+                ${this.getMonoSvg('settings')} Quản lý
+              </button>
+              <button type="button" class="icon-btn subject-collapse-btn" data-action="toggle-subject-collapse" data-subject-id="${s.id}" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
+                ${this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon')}
+              </button>
+            </div>
+          </div>
+          <div class="subject-group-body ${isCollapsed ? 'collapsed' : ''}" id="subject-body-${s.id}" style="${isCollapsed ? 'display: none;' : ''}">
+      `;
+
+      if (s.decks.length === 0) {
+        html += this.renderEmptyState({
+          icon: 'folder',
+          title: 'Chưa có bộ thẻ nào trong môn này',
+          desc: 'Thêm bộ câu hỏi vào môn để bắt đầu ôn tập.',
+          actions: [{ label: '+ Thêm bộ thẻ vào môn', action: 'navigate', attrs: { 'data-view': 'import', 'data-subject-id': rawSubj.id }, variant: 'secondary btn-sm' }],
+          compact: true
+        });
+      } else {
+        html += '<div class="decks-grid">';
+        for (const item of s.decks) {
+          html += this._createDeckCardHtml(item.deck, item.count, item.due, rawSubj, { showDelete: true });
+        }
+        html += '</div>';
+      }
+
+      html += `
+          </div>
+        </div>
+      `;
+    }
+
+    container.innerHTML = html;
+    this.observeUnrevealedItems();
+
+    if (isSearchFocused) {
+      const newInput = (activeId && document.getElementById(activeId))
+        || document.querySelector('#view-decks input[type="text"], #view-decks input[type="search"]');
+      if (newInput) {
+        if (activeVal !== null && newInput.value !== activeVal) {
+          newInput.value = activeVal;
+        }
+        newInput.focus({ preventScroll: true });
+        try {
+          const len = newInput.value.length;
+          newInput.setSelectionRange(cursorStart ?? len, cursorEnd ?? len);
+        } catch (_) {}
+      }
+    }
+    if (seq === this._renderSeq.decks) {
+      if (this._viewRendered) this._viewRendered.decks = true;
+      if (this._renderedViewRevision) this._renderedViewRevision.decks = startRev;
+    }
+  },
+
+  async confirmDeleteDeck(deckId, event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (!deckId) return;
+    const deck = await db.getDeck(deckId);
+    if (!deck) {
+      this.showToast('Không tìm thấy bộ thẻ cần xóa.', 'warning');
+      return;
+    }
+
+    let modal = document.getElementById('modal-confirm-delete-deck');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'modal-confirm-delete-deck';
+      modal.className = 'modal-overlay';
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-labelledby', 'modal-confirm-delete-deck-title');
+      modal.innerHTML = `
+        <div class="modal-box" tabindex="-1" style="max-width: 440px; padding: 24px;">
+          <div class="modal-header" style="margin-bottom: 12px;">
+            <h3 id="modal-confirm-delete-deck-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
+            <button type="button" class="icon-btn modal-close" aria-label="Đóng" data-action="close-modal" data-modal-id="modal-confirm-delete-deck">✕</button>
+          </div>
+          <div class="modal-body" style="padding: 8px 0 20px 0;">
+            <p id="confirm-delete-deck-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+          </div>
+          <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="button" class="btn btn-secondary" data-action="close-modal" data-modal-id="modal-confirm-delete-deck">Hủy</button>
+            <button type="button" id="btn-execute-delete-deck" class="btn btn-primary" style="background: #ef4444 !important; border-color: #ef4444 !important; color: #ffffff !important;">Xóa vĩnh viễn</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    const msgEl = document.getElementById('confirm-delete-deck-msg');
+    if (msgEl) {
+      msgEl.innerHTML = `Bạn có chắc chắn muốn xóa bộ câu hỏi <b>"${this._escapeHtml(deck.name)}"</b> và toàn bộ các câu hỏi bên trong không? Hành động này không thể hoàn tác.`;
+    }
+
+    const execBtn = document.getElementById('btn-execute-delete-deck');
+    if (execBtn) {
+      execBtn.onclick = async () => {
+        this._closeModal(modal);
+        await this.executeDeleteDeck(deckId, deck.name);
+      };
+    }
+
+    this._showModal(modal);
+  },
+
+  async executeDeleteDeck(deckId, deckName = '') {
+    await db.deleteDeck(deckId);
+    db.revision = (db.revision || 1) + 1;
+    db.invalidateSubjectCache();
+    if (this._renderedViewRevision) {
+      this._renderedViewRevision = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    }
+    document.querySelectorAll(`.deck-card[data-deck-id="${deckId}"]`).forEach(el => el.remove());
+    await Promise.all([
+      this.renderDecks(),
+      this.renderDashboard(),
+      this.updateGlobalStats()
+    ]);
+    this.showToast(`Đã xóa bộ thẻ "${deckName}" thành công.`, 'info');
+  },
+
+  toggleSubjectCollapse(subjectId) {
+    if (this.collapsedSubjectIds.has(subjectId)) {
+      this.collapsedSubjectIds.delete(subjectId);
+    } else {
+      this.collapsedSubjectIds.add(subjectId);
+    }
+    const body = document.getElementById(`subject-body-${subjectId}`);
+    if (body) {
+      const isCollapsed = this.collapsedSubjectIds.has(subjectId);
+      body.style.display = isCollapsed ? 'none' : 'block';
+      body.classList.toggle('collapsed', isCollapsed);
+      const header = body.parentElement?.querySelector('.subject-group-header');
+      if (header) header.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+      const btn = body.parentElement?.querySelector('.subject-collapse-btn');
+      if (btn) {
+        btn.innerHTML = this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon');
+        btn.setAttribute('aria-label', isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học');
+      }
+    }
+  },
+
+  async confirmResetDeckProgress(deckId) {
+    if (!deckId) return;
+    const deck = await db.getDeck(deckId);
+    if (!deck) {
+      this.showToast('Không tìm thấy bộ thẻ cần đặt lại.', 'warning');
+      return;
+    }
+    const resetCount = await db.resetDeckProgress(deckId);
+    if (typeof db !== 'undefined' && db && typeof db.invalidateSubjectCache === 'function') {
+      db.invalidateSubjectCache();
+      db.invalidateAllCaches();
+    }
+    this.markDbDirty();
+    await this.updateGlobalStats();
+    await this.renderDashboard();
+    await this.renderDecks();
+    this.showToast(`Đã đặt lại tiến trình học của "${deck.name}" (${resetCount} câu hỏi về trạng thái Cần ôn).`, 'success');
+  }
+};

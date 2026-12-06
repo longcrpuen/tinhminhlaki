@@ -1,0 +1,1182 @@
+export const eventsModule = {
+  _delegatedBound: false,
+
+  setupDelegatedEvents() {
+    if (this._delegatedBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
+      return;
+    }
+    this._delegatedBound = true;
+
+    const dispatchClickAction = (action, el, e) => {
+      const ds = el.dataset || {};
+      switch (action) {
+        // Navigation & Shell Chrome
+        case 'navigate': {
+          const view = ds.view || 'dashboard';
+          if (ds.subjectId) {
+            this.navigateTo(view, { subjectId: ds.subjectId });
+          } else {
+            this.navigateTo(view);
+          }
+          break;
+        }
+        case 'toggle-focus-mode':
+          this.toggleFocusMode();
+          break;
+        case 'toggle-sidebar':
+          this.toggleSidebar();
+          break;
+        case 'set-theme':
+          if (ds.theme) this.setTheme(ds.theme);
+          break;
+        case 'toggle-ascii-popover':
+          this.toggleAsciiScenePopover(e);
+          break;
+        case 'select-ascii-popover':
+          if (ds.preset) this.selectAsciiSceneFromPopover(ds.preset, e);
+          break;
+        case 'scroll-to':
+          e.preventDefault();
+          if (ds.target) {
+            document.getElementById(ds.target)?.scrollIntoView({ behavior: 'smooth' });
+          }
+          break;
+        case 'trigger-click':
+          if (ds.target) {
+            document.getElementById(ds.target)?.click();
+          }
+          break;
+        case 'close-modal':
+          if (ds.modalId) {
+            this._closeModal(document.getElementById(ds.modalId));
+          } else {
+            this.closeAllModals();
+          }
+          break;
+        case 'noop':
+          break;
+
+        // Lofi Player
+        case 'lofi-toggle-play':
+          if (window.LofiPlayer) window.LofiPlayer.togglePlay();
+          break;
+        case 'lofi-next-track':
+          if (window.LofiPlayer) window.LofiPlayer.nextTrack();
+          break;
+        case 'lofi-trigger-upload':
+          if (window.LofiPlayer) window.LofiPlayer.triggerUpload();
+          break;
+        case 'lofi-select-track':
+          if (window.LofiPlayer && ds.idx !== undefined) {
+            window.LofiPlayer.selectTrack(parseInt(ds.idx, 10), e);
+          }
+          break;
+
+        // Dashboard & Decks
+        case 'start-session':
+          this.startSession(ds.deckId || null, ds.mode || 'free');
+          break;
+        case 'open-exam-modal':
+          this.openExamModal(ds.deckId || null);
+          break;
+        case 'open-topic-picker':
+          this.openTopicPickerModal();
+          break;
+        case 'open-sprint-modal':
+          this.openSprintModal();
+          break;
+        case 'open-create-subject':
+          this.openCreateSubjectModal(ds.context || '');
+          break;
+        case 'open-bulk-reassign':
+          this.openBulkReassignModal();
+          break;
+        case 'filter-dashboard-decks':
+          this.filterDashboardDecks(ds.subjectId ?? 'all');
+          break;
+        case 'filter-decks-subject':
+          this.filterDecksBySubject(ds.subjectId ?? 'all');
+          break;
+        case 'confirm-delete-deck':
+          if (ds.deckId) this.confirmDeleteDeck(ds.deckId, e);
+          break;
+        case 'open-add-card':
+          this.openAddCardModal(ds.deckId || null);
+          break;
+        case 'confirm-reset-deck':
+          if (ds.deckId) this.confirmResetDeckProgress(ds.deckId);
+          break;
+        case 'start-subject-session':
+          if (ds.subjectId) this.startSubjectSession(ds.subjectId, ds.mode || 'srs');
+          break;
+        case 'open-manage-subject':
+          if (ds.subjectId) this.openManageSubjectModal(ds.subjectId);
+          break;
+        case 'toggle-subject-collapse':
+          if (ds.subjectId) this.toggleSubjectCollapse(ds.subjectId);
+          break;
+
+        // Question Bank
+        case 'copy-flagged-prompt':
+          this.copyFlaggedAIPrompt();
+          break;
+        case 'start-session-from-bank':
+          this.startSessionFromBank();
+          break;
+        case 'toggle-bank-subject-dd':
+          this.toggleBankSubjectDropdown(e);
+          break;
+        case 'select-bank-subject':
+          this.selectBankSubject(ds.subjectId ?? '');
+          break;
+        case 'toggle-bank-deck-dd':
+          this.toggleBankDeckDropdown(e);
+          break;
+        case 'select-bank-deck':
+          this.selectBankDeck(ds.deckId ?? '');
+          break;
+        case 'toggle-bank-topic-dd':
+          this.toggleBankTopicDropdown(e);
+          break;
+        case 'select-bank-topic':
+          this.selectBankTopic(ds.topic ?? '');
+          break;
+        case 'toggle-bank-diff-dd':
+          this.toggleBankDiffDropdown(e);
+          break;
+        case 'select-bank-diff':
+          this.selectBankDifficulty(ds.diff ?? '');
+          break;
+        case 'toggle-bank-source-dd':
+          this.toggleBankSourceDropdown(e);
+          break;
+        case 'select-bank-source':
+          this.selectBankSource(ds.source ?? '');
+          break;
+        case 'toggle-bank-filter':
+          if (ds.filter) this.toggleBankFilter(ds.filter);
+          break;
+        case 'reset-bank-filters':
+          this.resetBankFilters();
+          break;
+        case 'toggle-bank-card-bookmark':
+          if (ds.cardId) this.toggleBankCardBookmark(ds.cardId);
+          break;
+        case 'toggle-bank-card-flag':
+          if (ds.cardId) this.toggleBankCardFlag(ds.cardId);
+          break;
+        case 'open-edit-card':
+          if (ds.cardId) this.openEditCardById(ds.cardId);
+          break;
+        case 'dismiss-missing-image':
+          if (ds.cardId) this.dismissMissingImageWarning(ds.cardId, el);
+          break;
+
+        // Study & Flashcard
+        case 'exit-study':
+          this.exitStudySession(ds.targetView || 'decks');
+          break;
+        case 'toggle-blind-mode':
+          this.toggleBlindMode();
+          break;
+        case 'next-study-question':
+          this.nextStudyQuestion(e);
+          break;
+        case 'prev-study-question':
+          this.prevStudyQuestion(e);
+          break;
+        case 'next-flashcard-review':
+          this.nextFlashcardReview(e);
+          break;
+        case 'toggle-current-bookmark':
+          this.toggleCurrentCardBookmark();
+          break;
+        case 'toggle-current-flag':
+          this.toggleCurrentCardFlag();
+          break;
+        case 'open-edit-current-card':
+          this.openEditCurrentCardModal();
+          break;
+        case 'reveal-blind-options':
+          this.revealBlindOptions();
+          break;
+        case 'submit-numeric-answer':
+          this.submitNumericAnswer();
+          break;
+        case 'flip-flashcard':
+          this.flipFlashcard();
+          break;
+        case 'toggle-flashcard-explanation':
+          this.toggleFlashcardExplanation();
+          break;
+        case 'rate-flashcard':
+          if (ds.rating !== undefined) this.rateFlashcard(parseInt(ds.rating, 10));
+          break;
+
+        // Exam & Sprint & Session Restore
+        case 'submit-exam':
+          this.submitExam();
+          break;
+        case 'exam-prev':
+          this.examPrevQuestion();
+          break;
+        case 'exam-next':
+          this.examNextQuestion();
+          break;
+        case 'exam-scroll-q':
+          if (ds.qidx !== undefined) {
+            document.getElementById(`exam-q-item-${ds.qidx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          break;
+        case 'toggle-exam-count-dd':
+          this.toggleExamCountDropdown(e);
+          break;
+        case 'select-exam-count':
+          if (ds.val !== undefined) this.selectExamQuestionCount(parseInt(ds.val, 10), ds.label || '');
+          break;
+        case 'toggle-exam-time-dd':
+          this.toggleExamTimeDropdown(e);
+          break;
+        case 'select-exam-time':
+          if (ds.val !== undefined) this.selectExamTimeLimit(parseInt(ds.val, 10), ds.label || '');
+          break;
+        case 'start-exam-modal':
+          this.startExamFromModal();
+          break;
+        case 'toggle-sprint-count-dd':
+          this.toggleSprintCountDropdown(e);
+          break;
+        case 'select-sprint-count':
+          if (ds.val !== undefined) this.selectSprintCardCount(parseInt(ds.val, 10), ds.label || '');
+          break;
+        case 'start-sprint-review':
+          this.startSprintReview();
+          break;
+        case 'resume-saved-session':
+          this.resumeSavedSession();
+          break;
+        case 'dismiss-saved-session':
+          this.dismissSavedSession();
+          break;
+
+        // AI Import & LMS Import
+        case 'toggle-prompt-auto':
+          this.togglePromptAutoMode();
+          break;
+        case 'copy-ai-prompt':
+          this.copyAIPrompt();
+          break;
+        case 'toggle-import-subject-dd':
+          this.toggleImportSubjectDropdown(e);
+          break;
+        case 'select-import-subject':
+          this.selectImportSubject(ds.subjectId ?? '', ds.label ?? '');
+          break;
+        case 'toggle-import-deck-dd':
+          this.toggleImportDeckDropdown(e);
+          break;
+        case 'select-import-deck':
+          this.selectImportDeck(ds.deckId ?? '', ds.label ?? '');
+          break;
+        case 'paste-sample-data':
+          this.pasteSampleData();
+          break;
+        case 'process-import':
+          this.processImport();
+          break;
+        case 'toggle-lms-subject-dd':
+          this.toggleLmsSubjectDropdown(e);
+          break;
+        case 'select-lms-subject':
+          this.selectLmsSubject(ds.subjectId ?? '', ds.label ?? '');
+          break;
+        case 'toggle-lms-deck-dd':
+          this.toggleLmsDeckDropdown(e);
+          break;
+        case 'select-lms-deck':
+          this.selectLmsDeck(ds.deckId ?? '', ds.label ?? '');
+          break;
+        case 'paste-lms-sample':
+          this.pasteLmsSampleData();
+          break;
+        case 'parse-lms-input':
+          this.parseLmsInput();
+          break;
+        case 'apply-batch-answers':
+          this.applyBatchAnswers();
+          break;
+        case 'clear-lms-preview':
+          this.clearLmsPreview();
+          break;
+        case 'save-lms-import':
+          this.saveLmsImport();
+          break;
+        case 'toggle-lms-card-type-dd':
+          if (ds.idx !== undefined) this.toggleLmsCardTypeDropdown(e, parseInt(ds.idx, 10));
+          break;
+        case 'select-lms-card-type':
+          if (ds.idx !== undefined) this.selectLmsCardType(parseInt(ds.idx, 10), ds.type || 'multiple_choice');
+          break;
+        case 'toggle-lms-card-diff-dd':
+          if (ds.idx !== undefined) this.toggleLmsCardDiffDropdown(e, parseInt(ds.idx, 10));
+          break;
+        case 'select-lms-card-diff':
+          if (ds.idx !== undefined) this.selectLmsCardDifficulty(parseInt(ds.idx, 10), ds.diff ?? '');
+          break;
+        case 'delete-lms-card':
+          if (ds.idx !== undefined) this.deleteLmsPreviewCard(parseInt(ds.idx, 10));
+          break;
+
+        // Stats, Settings & Media
+        case 'scroll-heatmap-today':
+          this.scrollHeatmapToToday();
+          break;
+        case 'select-theme-wave':
+          if (ds.themeOpt) this.selectThemeViaEnergyWave(ds.themeOpt);
+          break;
+        case 'toggle-ascii-bar':
+          this.toggleAsciiSettingsBar();
+          break;
+        case 'set-ascii-preset':
+          if (ds.preset) this.setAsciiScenePreset(ds.preset);
+          break;
+        case 'set-background':
+          this.setBackground(ds.bg ?? 'none');
+          break;
+        case 'set-bg-from-input':
+          if (ds.inputId) {
+            const val = document.getElementById(ds.inputId)?.value ?? '';
+            this.setBackground(val);
+          }
+          break;
+        case 'set-perf-tier':
+          this.setPerfTier(ds.tier || 'auto');
+          break;
+        case 'export-backup':
+          this.exportBackup();
+          break;
+        case 'trigger-import-backup':
+          this.triggerImportBackup(ds.mode || 'merge');
+          break;
+        case 'open-lightbox-self': {
+          const src = (typeof el.getAttribute === 'function' ? el.getAttribute('src') : '') || el.src || '';
+          if (src) this.openImageLightbox(src);
+          break;
+        }
+        case 'open-lightbox-el':
+          this.openImageLightboxFromEl(el);
+          break;
+        case 'close-lightbox':
+          this.closeImageLightbox(ds.passEvent === 'true' ? e : undefined);
+          break;
+        case 'navigate-lightbox':
+          if (ds.delta !== undefined) this.navigateLightbox(parseInt(ds.delta, 10));
+          break;
+
+        // Edit Card & Subject Modals
+        case 'toggle-edit-subject-dd':
+          this.toggleEditCardSubjectDropdown(e);
+          break;
+        case 'select-edit-subject':
+          this.selectEditCardSubject(ds.subjectId ?? '', ds.label ?? '');
+          break;
+        case 'toggle-edit-deck-dd':
+          this.toggleEditCardDeckDropdown(e);
+          break;
+        case 'select-edit-deck':
+          this.selectEditCardDeck(ds.deckId ?? '', ds.label ?? '');
+          break;
+        case 'toggle-edit-diff-dd':
+          this.toggleEditCardDiffDropdown(e);
+          break;
+        case 'select-edit-diff':
+          if (ds.diff) this.selectEditCardDifficulty(ds.diff);
+          break;
+        case 'toggle-edit-correct-dd':
+          this.toggleEditCardCorrectDropdown(e);
+          break;
+        case 'select-edit-correct':
+          if (ds.opt) this.selectEditCardCorrect(ds.opt);
+          break;
+        case 'clear-edit-q-images':
+          this.clearEditCardQuestionImages();
+          break;
+        case 'remove-edit-q-image':
+          if (ds.idx !== undefined) this.removeEditCardQuestionImage(parseInt(ds.idx, 10));
+          break;
+        case 'clear-edit-opt-image':
+          if (ds.key) this.setEditCardImage(ds.key, null);
+          break;
+        case 'toggle-edit-preview':
+          this.toggleEditCardPreview();
+          break;
+        case 'save-card-edit':
+          this.saveCardEdit();
+          break;
+        case 'save-create-subject':
+          this.saveCreateSubject();
+          break;
+        case 'save-manage-subject':
+          this.saveManageSubject();
+          break;
+        case 'toggle-manage-merge-dd':
+          this.toggleManageSubjectMergeDropdown(e);
+          break;
+        case 'select-manage-merge':
+          this.selectManageSubjectMergeTarget(ds.subjectId ?? '', ds.label ?? '', ds.icon ?? '');
+          break;
+        case 'merge-current-subject':
+          this.mergeCurrentSubject();
+          break;
+        case 'toggle-manage-delete-dd':
+          this.toggleManageSubjectDeleteDropdown(e);
+          break;
+        case 'select-manage-delete':
+          this.selectManageSubjectDeleteTarget(ds.subjectId ?? '', ds.label ?? '', ds.icon ?? '');
+          break;
+        case 'confirm-delete-subject':
+          this.confirmDeleteCurrentSubject();
+          break;
+        case 'toggle-bulk-subject-dd':
+          this.toggleBulkReassignSubjectDropdown(e);
+          break;
+        case 'select-bulk-subject':
+          this.selectBulkReassignSubject(ds.subjectId ?? '', ds.label ?? '', ds.icon ?? '');
+          break;
+        case 'toggle-select-all-bulk':
+          this.toggleSelectAllBulkDecks();
+          break;
+        case 'apply-bulk-reassign':
+          this.applyBulkReassignDecks();
+          break;
+        case 'select-subject-icon': {
+          const iconKey = ds.iconKey || ds.emoji || ds.icon || '';
+          const prefix = ds.prefix || 'create';
+          if (iconKey) this.selectSubjectIcon(prefix, iconKey, el);
+          break;
+        }
+        default:
+          break;
+      }
+    };
+
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const stopOnly = target.closest('[data-stop-propagation="true"]');
+      const actionEl = target.closest('[data-action]');
+      if (stopOnly && (!actionEl || (stopOnly !== actionEl && !stopOnly.contains(actionEl)))) {
+        e.stopPropagation();
+        return;
+      }
+      if (!actionEl) return;
+
+      if (actionEl.dataset?.stopPropagation === 'true' || stopOnly) {
+        e.stopPropagation();
+      }
+      dispatchClickAction(actionEl.dataset.action, actionEl, e);
+    });
+
+    document.addEventListener('change', (e) => {
+      const el = e.target;
+      if (!el || !el.dataset || !el.dataset.changeAction) return;
+      const ds = el.dataset;
+      switch (ds.changeAction) {
+        case 'lofi-files-upload':
+          if (window.LofiPlayer) window.LofiPlayer.handleFilesUpload(e);
+          break;
+        case 'lofi-select-track-val':
+          if (window.LofiPlayer) window.LofiPlayer.selectTrack(parseInt(el.value, 10));
+          break;
+        case 'bank-subject-change':
+          this.onBankSubjectChange(e);
+          break;
+        case 'bank-filter-change':
+          this.onBankFilterChange();
+          break;
+        case 'import-subject-change':
+          this.onImportSubjectChange(e);
+          break;
+        case 'toggle-new-deck-fields':
+          this.toggleNewDeckFields();
+          break;
+        case 'lms-subject-change':
+          this.onLmsSubjectChange(e);
+          break;
+        case 'toggle-lms-new-deck-fields':
+          this.toggleLmsNewDeckFields();
+          break;
+        case 'theme-slider-commit':
+          this.onThemeEnergySliderCommit(el.value);
+          break;
+        case 'bg-upload':
+          this.handleBgUpload(e);
+          break;
+        case 'backup-file-chosen':
+          this.handleBackupFileChosen(e);
+          break;
+        case 'edit-subject-change':
+          this.onEditCardSubjectChange(e);
+          break;
+        case 'card-image-file':
+          if (ds.key) this.onCardImageFileSelect(e, ds.key);
+          break;
+        case 'lms-radio-change':
+          if (ds.idx !== undefined && ds.optId !== undefined) {
+            this.onLmsRadioChange(parseInt(ds.idx, 10), ds.optId);
+          }
+          break;
+        case 'lms-type-change':
+          if (ds.idx !== undefined) this.onLmsTypeChange(parseInt(ds.idx, 10), el.value);
+          break;
+        case 'lms-diff-change':
+          if (ds.idx !== undefined) this.onLmsDifficultyChange(parseInt(ds.idx, 10), el.value);
+          break;
+        case 'bulk-deck-checkbox':
+          this.onBulkDeckCheckboxChange(el);
+          break;
+        default:
+          break;
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el || !el.dataset || !el.dataset.inputAction) return;
+      const ds = el.dataset;
+      switch (ds.inputAction) {
+        case 'bank-filter-change':
+          this.onBankFilterChange();
+          break;
+        case 'decks-search-input':
+          this.onDecksSearchInput(el.value);
+          break;
+        case 'exam-numeric-input':
+          this.onExamNumericInput(e);
+          break;
+        case 'theme-slider-input':
+          this.onThemeEnergySliderInput(el.value);
+          break;
+        case 'lofi-volume-input':
+          if (window.LofiPlayer) {
+            window.LofiPlayer.setVolume(el.value / 100);
+          }
+          {
+            const lbl = document.getElementById('lofi-volume-label');
+            if (lbl) lbl.textContent = `${el.value}%`;
+          }
+          break;
+        case 'lms-opt-text':
+          if (ds.idx !== undefined && ds.optId !== undefined) {
+            this.onLmsOptionTextChange(parseInt(ds.idx, 10), ds.optId, el.value);
+          }
+          break;
+        case 'lms-numeric-answer':
+          if (ds.idx !== undefined) this.onLmsNumericAnswerChange(parseInt(ds.idx, 10), el.value);
+          break;
+        case 'lms-question-change':
+          if (ds.idx !== undefined) this.onLmsQuestionChange(parseInt(ds.idx, 10), el.value);
+          break;
+        case 'lms-topic-change':
+          if (ds.idx !== undefined) this.onLmsTopicChange(parseInt(ds.idx, 10), el.value);
+          break;
+        case 'lms-explanation-change':
+          if (ds.idx !== undefined) this.onLmsExplanationChange(parseInt(ds.idx, 10), el.value);
+          break;
+        default:
+          break;
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const el = e.target;
+      if (!el || !el.dataset || !el.dataset.keydownAction) return;
+      if (el.dataset.keydownAction === 'quiz-numeric-enter' && e.key === 'Enter') {
+        this.submitNumericAnswer();
+      }
+    });
+  },
+
+  setupEventListeners() {
+    if (this._listenersInitialized) return;
+    this._listenersInitialized = true;
+
+    this.setupDelegatedEvents();
+
+    // Capture-phase listener for Mode 5: Ôn theo Môn & Chương (0ms instant response)
+    document.addEventListener('click', (e) => {
+      const modeCard = e.target.closest('.study-mode-card, .mode-card');
+      if (modeCard) {
+        const text = (modeCard.textContent || '').toLowerCase();
+        const actionAttr = modeCard.dataset ? (modeCard.dataset.action || '') : '';
+        if (
+          actionAttr === 'open-topic-picker' ||
+          text.includes('5.') ||
+          text.includes('môn & chương') ||
+          text.includes('môn / chương') ||
+          text.includes('chủ đề/tag')
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.openTopicPickerModal();
+        }
+      }
+    }, true);
+
+    // Sound toggle in settings
+    const soundToggle = document.getElementById('setting-sound');
+    if (soundToggle) {
+      soundToggle.addEventListener('change', (e) => {
+        sounds.setEnabled(e.target.checked);
+        db.setMeta('soundEnabled', e.target.checked);
+        this.showToast(e.target.checked ? 'Đã bật âm thanh' : 'Đã tắt âm thanh', 'info');
+      });
+    }
+
+    // Tab transition sound toggle in settings
+    const tabSoundToggle = document.getElementById('setting-tab-sound');
+    if (tabSoundToggle) {
+      tabSoundToggle.addEventListener('change', (e) => {
+        sounds.setTabSoundEnabled(e.target.checked);
+        db.setMeta('tabSoundEnabled', e.target.checked);
+        this.showToast(e.target.checked ? 'Đã bật âm thanh chuyển tab' : 'Đã tắt âm thanh chuyển tab', 'info');
+      });
+    }
+
+    // M3E Connected Pill Stepper initialization (must run before settings listeners so clamping precedes save)
+    this.initNumberSteppers();
+
+    // Daily goal input
+    const goalInput = document.getElementById('setting-daily-goal');
+    if (goalInput) {
+      goalInput.addEventListener('change', (e) => {
+        const val = parseInt(e.target.value) || 20;
+        db.setMeta('dailyGoal', val);
+        this.updateGlobalStats();
+      });
+    }
+
+    // Per-question timer settings
+    const perQToggle = document.getElementById('setting-per-q-timer');
+    if (perQToggle) {
+      perQToggle.addEventListener('change', (e) => {
+        db.setMeta('perQTimerEnabled', e.target.checked);
+        this.showToast(e.target.checked ? 'Đã bật đếm ngược mỗi câu' : 'Đã tắt đếm ngược mỗi câu', 'info');
+      });
+    }
+
+    const perQInput = document.getElementById('setting-per-q-seconds');
+    if (perQInput) {
+      perQInput.addEventListener('change', (e) => {
+        const val = Math.max(5, parseInt(e.target.value) || 30);
+        db.setMeta('perQSeconds', val);
+      });
+    }
+
+    // Single capture-phase listener for all modal close buttons and overlay backdrop clicks
+    document.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('.modal-close, [data-modal-close], [data-dismiss="modal"], .btn-cancel-modal');
+      if (closeBtn) {
+        const closeAction = closeBtn.dataset ? closeBtn.dataset.action : '';
+        const closeView = closeBtn.dataset ? closeBtn.dataset.view : '';
+        if (closeAction === 'navigate' && closeView === 'decks') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeAllModals();
+          this.navigateTo('decks');
+          return;
+        }
+        if (closeAction === 'navigate' && closeView === 'stats') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeAllModals();
+          this.navigateTo('stats');
+          return;
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeAllModals();
+        return;
+      }
+      const overlay = e.target;
+      if (overlay.classList && overlay.classList.contains('modal-overlay') && (overlay.classList.contains('show') || overlay.classList.contains('active'))) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (overlay.id === 'modal-confirm-dialog' && typeof this._resolveConfirmDialog === 'function') {
+          this._resolveConfirmDialog(false);
+          return;
+        }
+        const isCompletionModal = overlay.id === 'modal-session-complete';
+        const isLightbox = overlay.id === 'modal-lightbox';
+        if (isLightbox) {
+          this.closeImageLightbox();
+          return;
+        }
+        this.closeAllModals();
+        if (isCompletionModal) {
+          this.navigateTo('decks');
+        }
+      }
+    }, true);
+
+    // Global click listener to close Cyber Violet dropdown menus when clicking outside
+    document.addEventListener('click', (e) => {
+      let anyClosed = false;
+      document.querySelectorAll('.cyber-dropdown.open').forEach(wrap => {
+        if (!wrap.contains(e.target)) {
+          wrap.classList.remove('open', 'dropup', 'align-right');
+          const trigger = wrap.querySelector('.cyber-dropdown-trigger');
+          if (trigger) trigger.setAttribute('aria-expanded', 'false');
+          anyClosed = true;
+        }
+      });
+      if (anyClosed || !document.querySelector('.cyber-dropdown.open')) {
+        document.querySelectorAll('.has-open-dropdown').forEach(parent => {
+          parent.classList.remove('has-open-dropdown');
+        });
+      }
+
+      const asciiPopover = document.getElementById('ascii-scene-popover');
+      if (asciiPopover && asciiPopover.style.display !== 'none') {
+        const quickCtrl = document.getElementById('ascii-scene-quick-ctrl');
+        if (quickCtrl && !quickCtrl.contains(e.target)) {
+          this.closeAsciiScenePopover();
+        }
+      }
+    });
+
+    // Keyboard activation for [role="button"][tabindex="0"] (Enter on keydown, Space on keyup)
+    document.addEventListener('keydown', (e) => this._handleRoleButtonKey(e));
+    document.addEventListener('keyup', (e) => this._handleRoleButtonKey(e));
+
+    // Universal keyboard navigation for Cyber Violet dropdowns & ASCII Popover
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const asciiPopover = document.getElementById('ascii-scene-popover');
+        if (asciiPopover && asciiPopover.style.display !== 'none') {
+          this.closeAsciiScenePopover();
+        }
+      }
+
+      const openWrap = document.querySelector('.cyber-dropdown.open');
+      if (!openWrap) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeAllCyberDropdowns();
+        const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
+        if (trigger) trigger.focus();
+        return;
+      }
+
+      const items = Array.from(openWrap.querySelectorAll('.cyber-dropdown-item:not([disabled])'));
+      if (items.length === 0) return;
+
+      const activeElement = document.activeElement;
+      const currentIndex = items.indexOf(activeElement);
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const nextIndex = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
+        items[nextIndex].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prevIndex = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
+        items[prevIndex].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (e.key === 'Enter') {
+        if (currentIndex >= 0 && items[currentIndex]) {
+          e.preventDefault();
+          items[currentIndex].click();
+          const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
+          if (trigger) trigger.focus();
+        }
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const openWrap = document.querySelector('.cyber-dropdown.open');
+        if (openWrap) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeAllCyberDropdowns();
+          const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
+          if (trigger) trigger.focus();
+          return;
+        }
+        const confirmModal = document.getElementById('modal-confirm-dialog');
+        if (confirmModal && (confirmModal.classList.contains('show') || confirmModal.classList.contains('active')) && typeof this._resolveConfirmDialog === 'function') {
+          e.preventDefault();
+          e.stopPropagation();
+          this._resolveConfirmDialog(false);
+          return;
+        }
+        const completeModal = document.getElementById('modal-session-complete');
+        if (completeModal && (completeModal.classList.contains('show') || completeModal.classList.contains('active'))) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeAllModals();
+          this.navigateTo('decks');
+          return;
+        }
+        const lightboxModal = document.getElementById('modal-lightbox');
+        if (lightboxModal && (lightboxModal.classList.contains('show') || lightboxModal.classList.contains('active'))) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeImageLightbox();
+          return;
+        }
+        const openModal = document.querySelector('.modal-overlay.show, .modal-overlay.active');
+        if (openModal) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeAllModals();
+          return;
+        }
+        if (document.body.classList.contains('focus-mode-active') || document.body.classList.contains('focus-mode')) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.toggleFocusMode();
+          return;
+        }
+        if (this.currentView === 'study') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.exitStudySession('dashboard');
+          return;
+        }
+      }
+
+      const activeLightbox = document.getElementById('modal-lightbox');
+      if (activeLightbox && (activeLightbox.classList.contains('show') || activeLightbox.classList.contains('active'))) {
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.navigateLightbox(e.key === 'ArrowLeft' ? -1 : 1);
+          return;
+        }
+      }
+
+      const isInput = e.target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable);
+      const hasOpenModal = !!document.querySelector('.modal-overlay.show, .modal-overlay.active');
+      if (!isInput && !hasOpenModal && this.currentView === 'study' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          this.prevStudyQuestion();
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          if (this.activeSession?.mode === 'flashcard') {
+            const session = this.activeSession;
+            const canGoForward = session.currentIndex < (session.cards.length - 1) ||
+                                 (session.flashcardHistory && session.flashcardHistory[session.currentIndex] !== undefined);
+            if (canGoForward) {
+              e.preventDefault();
+              this.nextFlashcardReview();
+              return;
+            }
+          } else if (this.activeSession?.userAnswers?.[this.activeSession.currentIndex] !== undefined) {
+            e.preventDefault();
+            this.nextStudyQuestion();
+            return;
+          }
+        }
+
+        if (this.activeSession?.mode === 'flashcard') {
+          if (e.code === 'Space') {
+            const onCardRoleBtn = e.target && (e.target.id === 'active-flashcard' || (typeof e.target.closest === 'function' && e.target.closest('#active-flashcard')));
+            if (!onCardRoleBtn) {
+              e.preventDefault();
+              this.flipFlashcard();
+            }
+          } else if (e.key === '1') {
+            this.rateFlashcard(1);
+          } else if (e.key === '2') {
+            this.rateFlashcard(2);
+          } else if (e.key === '3') {
+            this.rateFlashcard(3);
+          } else if (e.key === '4') {
+            this.rateFlashcard(4);
+          }
+        }
+      }
+    });
+
+    // Merged single passive scroll listener (cached topbar + debounced scroll pointer-freeze)
+    let cachedTopbar = document.getElementById('app-topbar') || document.querySelector('.app-topbar');
+    let isTopbarScrolled = false;
+    let scrollTimer = null;
+    let lastScrollTimerScheduleMs = 0;
+    window.addEventListener('scroll', () => {
+      if (!cachedTopbar || !cachedTopbar.isConnected) {
+        cachedTopbar = document.getElementById('app-topbar') || document.querySelector('.app-topbar');
+      }
+      if (cachedTopbar) {
+        const shouldScroll = window.scrollY > 8;
+        if (shouldScroll !== isTopbarScrolled) {
+          isTopbarScrolled = shouldScroll;
+          cachedTopbar.classList.toggle('scrolled', shouldScroll);
+        }
+      }
+      if (!document.body.classList.contains('is-scrolling')) {
+        document.body.classList.add('is-scrolling');
+      }
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (scrollTimer === null || (now - lastScrollTimerScheduleMs) >= 100) {
+        lastScrollTimerScheduleMs = now;
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          scrollTimer = null;
+          document.body.classList.remove('is-scrolling');
+        }, 280);
+      }
+    }, { passive: true });
+
+    // Debounced adaptive options layout on resize (150ms)
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const currentCardOpts = this.activeSession?.cards?.[this.activeSession.currentIndex]?.options || null;
+        const studyOptions = document.getElementById('quiz-options-container');
+        if (studyOptions && this.currentView === 'study') {
+          this.adaptOptionsLayout(studyOptions, currentCardOpts);
+        }
+        const examOptions = document.getElementById('exam-options-container');
+        if (examOptions && this.currentView === 'exam') {
+          this.adaptOptionsLayout(examOptions, currentCardOpts);
+        }
+      }, 150);
+    }, { passive: true });
+
+    this.initSpotlightHover();
+    this.initCardEditImagePaste();
+  },
+
+  _detachSidebarLabels() {
+    if (this._sidebarLabelsDetached) return;
+    this._detachedSidebarNodes = [];
+    const sidebar = document.getElementById('app-sidebar');
+    if (!sidebar) return;
+
+    const brandTitle = sidebar.querySelector('.brand-title');
+    if (brandTitle && brandTitle.parentNode) {
+      this._detachedSidebarNodes.push({ parent: brandTitle.parentNode, node: brandTitle, nextSibling: brandTitle.nextSibling });
+      brandTitle.remove();
+    }
+    sidebar.querySelectorAll('.nav-item button').forEach(btn => {
+      const label = btn.querySelector('.nav-label');
+      if (label && label.parentNode) {
+        this._detachedSidebarNodes.push({ parent: label.parentNode, node: label, nextSibling: label.nextSibling });
+        label.remove();
+      }
+    });
+    const footerText = sidebar.querySelector('.sidebar-footer-text');
+    if (footerText && footerText.parentNode) {
+      this._detachedSidebarNodes.push({ parent: footerText.parentNode, node: footerText, nextSibling: footerText.nextSibling });
+      footerText.remove();
+    }
+    const installBtnLabel = sidebar.querySelector('#btn-pwa-install .nav-label');
+    if (installBtnLabel && installBtnLabel.parentNode) {
+      this._detachedSidebarNodes.push({ parent: installBtnLabel.parentNode, node: installBtnLabel, nextSibling: installBtnLabel.nextSibling });
+      installBtnLabel.remove();
+    }
+    this._sidebarLabelsDetached = true;
+  },
+
+  _attachSidebarLabels() {
+    if (!this._sidebarLabelsDetached || !this._detachedSidebarNodes.length) return;
+    for (const item of this._detachedSidebarNodes) {
+      if (item.parent && item.node) {
+        item.node.classList.add('sidebar-label-enter');
+        if (item.nextSibling && item.nextSibling.parentNode === item.parent) {
+          item.parent.insertBefore(item.node, item.nextSibling);
+        } else {
+          item.parent.appendChild(item.node);
+        }
+      }
+    }
+    this._detachedSidebarNodes = [];
+    this._sidebarLabelsDetached = false;
+  },
+
+  toggleSidebar() {
+    const sidebar = document.getElementById('app-sidebar');
+    const main = document.querySelector('.app-main');
+    if (!sidebar) return;
+
+    if (this._sidebarTransitionTimer) {
+      clearTimeout(this._sidebarTransitionTimer);
+      this._sidebarTransitionTimer = null;
+    }
+
+    const isCurrentlyCollapsed = sidebar.classList.contains('collapsed');
+
+    if (!isCurrentlyCollapsed) {
+      sidebar.classList.add('collapsing');
+      sidebar.classList.add('collapsed');
+      if (main) main.classList.add('sidebar-collapsed');
+
+      this._sidebarTransitionTimer = setTimeout(() => {
+        this._detachSidebarLabels();
+        sidebar.classList.remove('collapsing');
+        this._sidebarTransitionTimer = null;
+      }, 260);
+
+      db.setMeta('sidebarCollapsed', true);
+    } else {
+      this._attachSidebarLabels();
+      sidebar.classList.remove('collapsed');
+      if (main) main.classList.remove('sidebar-collapsed');
+
+      requestAnimationFrame(() => {
+        sidebar.querySelectorAll('.sidebar-label-enter').forEach(el => {
+          el.classList.remove('sidebar-label-enter');
+        });
+      });
+
+      db.setMeta('sidebarCollapsed', false);
+    }
+  },
+
+  setupPWA() {
+    if (this._pwaInitialized) return;
+    this._pwaInitialized = true;
+
+    if ('serviceWorker' in navigator) {
+      const isLocalhost = Boolean(
+        location.hostname === 'localhost' ||
+        location.hostname === '127.0.0.1' ||
+        location.hostname === '[::1]' ||
+        location.hostname.endsWith('.localhost')
+      );
+
+      if (isLocalhost) {
+        navigator.serviceWorker.getRegistrations().then(registrations => {
+          for (const reg of registrations) {
+            reg.unregister();
+          }
+        }).catch(() => {});
+      } else {
+        const registerSW = () => {
+          const hadController = Boolean(navigator.serviceWorker.controller);
+          let refreshing = false;
+
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadController || refreshing) return;
+            refreshing = true;
+            window.location.reload();
+          });
+
+          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+            .then((reg) => {
+              if (!reg) return;
+              reg.addEventListener('updatefound', () => {
+                const newWorker = reg.installing;
+                if (!newWorker) return;
+                newWorker.addEventListener('statechange', () => {
+                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    try {
+                      newWorker.postMessage({ type: 'SKIP_WAITING' });
+                    } catch (_) {}
+                  }
+                });
+              });
+            })
+            .catch(err => console.warn('SW Registration failed:', err));
+        };
+
+        if (document.readyState === 'complete') {
+          registerSW();
+        } else {
+          window.addEventListener('load', registerSW, { once: true });
+        }
+      }
+    }
+
+    const installBtn = document.getElementById('btn-pwa-install');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredInstallPrompt = e;
+      if (installBtn) installBtn.style.display = 'inline-flex';
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (this.deferredInstallPrompt) {
+          try {
+            await this.deferredInstallPrompt.prompt();
+            const choiceResult = await this.deferredInstallPrompt.userChoice;
+            if (choiceResult && choiceResult.outcome === 'accepted') {
+              this.showToast('Đã cài đặt ứng dụng vào màn hình chính!', 'success');
+            }
+          } catch (pwaErr) {
+            console.warn('[PWA] Prompt error:', pwaErr);
+          }
+          this.deferredInstallPrompt = null;
+          installBtn.style.display = 'none';
+        } else {
+          this.showToast('Ứng dụng đã sẵn sàng chạy offline hoặc đã được cài đặt!', 'info');
+        }
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      this.deferredInstallPrompt = null;
+      if (installBtn) installBtn.style.display = 'none';
+      this.showToast('TinhMinhLaKey đã được cài đặt thành công!', 'success');
+    });
+
+    window.addEventListener('online', () => this.showToast('Đã kết nối lại internet.', 'info'));
+    window.addEventListener('offline', () => this.showToast('Đang ở chế độ Offline (Dữ liệu vẫn lưu bình thường).', 'warning'));
+  },
+
+  initHeroGlassMatrix() {},
+  initLiquidGlassLensFilter() {},
+  initSpotlightHover() {},
+
+  initScrollRevealObserver() {
+    if (typeof IntersectionObserver === 'undefined') return;
+    if (!this._scrollObserver) {
+      this._scrollObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const el = entry.target;
+            el.classList.add('is-revealed');
+            this._scrollObserver.unobserve(el);
+          }
+        });
+      }, { root: null, rootMargin: '240px 0px 240px 0px', threshold: 0.01 });
+    }
+    this.observeUnrevealedItems();
+    this.initBlurCullingObserver();
+  },
+
+  initBlurCullingObserver() {
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.blur-culled').forEach(el => el.classList.remove('blur-culled'));
+    }
+  },
+
+  observeUnrevealedItems() {
+    if (!this._scrollObserver) return;
+    const selectors = '.study-mode-card, .deck-card, .subject-group, .stat-card, .lms-preview-card';
+    document.querySelectorAll(selectors).forEach((el, idx) => {
+      if (!el.classList.contains('scroll-reveal-bound')) {
+        el.classList.add('scroll-reveal-bound', 'scroll-reveal-item');
+        el.style.setProperty('--reveal-delay', `${(idx % 3) * 30}ms`);
+        this._scrollObserver.observe(el);
+      }
+    });
+    this.initBlurCullingObserver();
+  }
+};
