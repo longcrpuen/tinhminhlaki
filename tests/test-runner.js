@@ -7027,6 +7027,649 @@ console.log('\n=== TEST SUITE: Audit Wave B1 — Security & XSS Lockdown ===');
   assert(App.renderCardImageHtml(validBlobUrl).includes(`src="${validBlobUrl}"`), 'App.renderCardImageHtml renders runtime blob: preview URL');
 }
 
+console.log('\n=== TEST SUITE: Audit Wave B2 — Core Flows, DB Atomicity & Async Safety ===');
+{
+  const assertNode = require('assert');
+  const { execFileSync } = require('child_process');
+  const rootDir = path.resolve(__dirname, '..');
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
+  const dbJs = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf8');
+  const { App } = require('../js/app.js');
+
+  // (a) Core UI flows: #manage-subject-delete-reassign-wrap, startSubjectSession, showDuplicateSubjectsModal, and 4 on*SubjectChange handlers
+  assert(
+    indexHtml.includes('id="manage-subject-delete-reassign-wrap"') &&
+    indexHtml.indexOf('id="manage-subject-delete-reassign-wrap"') < indexHtml.indexOf('id="manage-subject-delete-target"'),
+    'index.html defines #manage-subject-delete-reassign-wrap wrapping #manage-subject-delete-target'
+  );
+  assert(
+    !appJs.includes('this.initStudySession()') &&
+    /async\s+startSubjectSession[\s\S]*?userAnswers:\s*\{\}[\s\S]*?answeredList:\s*\[\]/.test(appJs),
+    'startSubjectSession removes nonexistent initStudySession() and initializes userAnswers: {} & answeredList: []'
+  );
+  assert(
+    !/showDuplicateSubjectsModal[\s\S]*?this\.renderStats\(\)/.test(appJs) &&
+    /showDuplicateSubjectsModal[\s\S]*?this\.renderStatsView\(\)/.test(appJs),
+    'showDuplicateSubjectsModal calls this.renderStatsView() instead of nonexistent this.renderStats()'
+  );
+  const subjectChangeHandlers = [
+    'onBankSubjectChange',
+    'onImportSubjectChange',
+    'onLmsSubjectChange',
+    'onEditCardSubjectChange'
+  ];
+  for (const fnName of subjectChangeHandlers) {
+    assert(
+      indexHtml.includes(`App.${fnName}(`) && typeof App[fnName] === 'function',
+      `index.html handler App.${fnName}() is bound to a valid method on App`
+    );
+  }
+
+  // Runtime verification for (a) + (b) + (c) + (d) + (e) inside isolated Node child process
+  const waveB2Probe = `
+    const assert = require('assert');
+    const fs = require('fs');
+    const path = require('path');
+
+    const rootDir = process.cwd();
+    const { QuizDatabase } = require(path.join(rootDir, 'js/db.js'));
+    const { App } = require(path.join(rootDir, 'js/app.js'));
+
+    // Faithful async IndexedDB simulator with transaction-scoped staging & auto-commit when pending requests hit 0
+    function createTransactionalIdb() {
+      const committed = {
+        subjects: new Map(),
+        decks: new Map(),
+        cards: new Map(),
+        logs: new Map(),
+        meta: new Map()
+      };
+      let failCardPutAt = -1;
+
+      const makeTx = (storeNames, mode = 'readonly') => {
+        const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+        const staged = new Map();
+        for (const n of names) {
+          const base = committed[n] || new Map();
+          const copy = new Map();
+          for (const [k, v] of base.entries()) {
+            copy.set(k, v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+          }
+          staged.set(n, copy);
+        }
+
+        let pending = 0;
+        let finished = false;
+        let aborted = false;
+        let cardPutCounter = 0;
+
+        const tx = {
+          mode,
+          error: null,
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStoreNames: { contains: (n) => Boolean(committed[n]) },
+          abort() {
+            if (finished || aborted) return;
+            aborted = true;
+            finished = true;
+            if (!tx.error) {
+              const abortErr = new Error('AbortError');
+              abortErr.name = 'AbortError';
+              tx.error = abortErr;
+            }
+            queueMicrotask(() => {
+              if (typeof tx.onabort === 'function') tx.onabort({ target: tx });
+            });
+          },
+          objectStore(name) {
+            if (finished || aborted) {
+              const inactive = new Error('TransactionInactiveError');
+              inactive.name = 'TransactionInactiveError';
+              throw inactive;
+            }
+            const map = staged.get(name);
+            const scheduleReq = (computeFn) => {
+              pending++;
+              const req = { result: undefined, error: null, onsuccess: null, onerror: null };
+              queueMicrotask(() => {
+                if (aborted) return;
+                try {
+                  req.result = computeFn();
+                  if (typeof req.onsuccess === 'function') {
+                    req.onsuccess({ target: req });
+                  }
+                } catch (err) {
+                  req.error = err;
+                  tx.error = err;
+                  if (typeof req.onerror === 'function') {
+                    req.onerror({ target: req });
+                  }
+                  if (!aborted) {
+                    aborted = true;
+                    finished = true;
+                    if (typeof tx.onerror === 'function') tx.onerror({ target: tx });
+                    if (typeof tx.onabort === 'function') tx.onabort({ target: tx });
+                  }
+                  return;
+                }
+                pending--;
+                if (pending === 0 && !aborted && !finished) {
+                  queueMicrotask(() => {
+                    if (pending === 0 && !aborted && !finished) {
+                      finished = true;
+                      if (mode === 'readwrite') {
+                        for (const [sName, sMap] of staged.entries()) {
+                          committed[sName] = sMap;
+                        }
+                      }
+                      if (typeof tx.oncomplete === 'function') {
+                        tx.oncomplete({ target: tx });
+                      }
+                    }
+                  });
+                }
+              });
+              return req;
+            };
+
+            const stripNonEnum = (obj) => (obj && typeof obj === 'object') ? JSON.parse(JSON.stringify(obj)) : obj;
+
+            return {
+              indexNames: {
+                contains: (idxName) => (name === 'decks' && idxName === 'subjectId') || (name === 'cards' && (idxName === 'deckId' || idxName === 'subjectId'))
+              },
+              get: (k) => scheduleReq(() => {
+                const v = map.get(k);
+                return v !== undefined ? stripNonEnum(v) : undefined;
+              }),
+              getAll: () => scheduleReq(() => Array.from(map.values()).map(stripNonEnum)),
+              put: (v) => scheduleReq(() => {
+                if (name === 'cards') {
+                  cardPutCounter++;
+                  if (failCardPutAt > 0 && cardPutCounter === failCardPutAt) {
+                    const qErr = new Error('Storage quota exceeded');
+                    qErr.name = 'QuotaExceededError';
+                    qErr.code = 22;
+                    throw qErr;
+                  }
+                }
+                const key = name === 'meta' ? v.key : (v.id !== undefined ? v.id : ('auto_' + map.size));
+                map.set(key, stripNonEnum(v));
+                return key;
+              }),
+              add: (v) => scheduleReq(() => {
+                const key = v.id !== undefined ? v.id : ('log_' + (map.size + 1));
+                map.set(key, stripNonEnum(v));
+                return key;
+              }),
+              delete: (k) => scheduleReq(() => {
+                map.delete(k);
+                return undefined;
+              }),
+              clear: () => scheduleReq(() => {
+                map.clear();
+                return undefined;
+              }),
+              index: (field) => ({
+                getAll: (val) => scheduleReq(() =>
+                  Array.from(map.values())
+                    .filter((item) => item && item[field] !== null && item[field] !== undefined && item[field] === val)
+                    .map(stripNonEnum)
+                ),
+                getAllKeys: (val) => scheduleReq(() =>
+                  Array.from(map.entries())
+                    .filter(([, item]) => item && item[field] !== null && item[field] !== undefined && item[field] === val)
+                    .map(([k]) => k)
+                )
+              })
+            };
+          }
+        };
+
+        // Auto-commit if 0 requests were issued synchronously
+        queueMicrotask(() => {
+          if (pending === 0 && !aborted && !finished) {
+            finished = true;
+            if (typeof tx.oncomplete === 'function') tx.oncomplete({ target: tx });
+          }
+        });
+        return tx;
+      };
+
+      const inst = new QuizDatabase();
+      inst.db = {
+        objectStoreNames: { contains: (n) => Boolean(committed[n]) },
+        transaction: makeTx
+      };
+      inst.init = async () => inst.db;
+      inst._tx = makeTx;
+      return {
+        inst,
+        committed,
+        setFailCardPutAt: (n) => { failCardPutAt = n; }
+      };
+    }
+
+    (async () => {
+      // --- (b) db.deleteDeck() on 0-card empty deck (no hang) and populated deck ---
+      {
+        const { inst } = createTransactionalIdb();
+        await inst.saveSubject({ id: 'subj_b', name: 'Môn B' });
+        await inst.saveDeck({ id: 'deck_empty', name: 'Empty Deck', subjectId: 'subj_b' });
+        await inst.saveDeck({ id: 'deck_pop', name: 'Populated Deck', subjectId: 'subj_b' });
+        await inst.saveDeck({ id: 'deck_keep', name: 'Keep Deck', subjectId: 'subj_b' });
+        await inst.saveCard({ id: 'card_pop_1', deckId: 'deck_pop', subjectId: 'subj_b', question: 'Q1', options: ['A. 1', 'B. 2'], answerIndex: 0 });
+        await inst.saveCard({ id: 'card_pop_2', deckId: 'deck_pop', subjectId: 'subj_b', question: 'Q2', options: ['A. 1', 'B. 2'], answerIndex: 1 });
+        await inst.saveCard({ id: 'card_keep_1', deckId: 'deck_keep', subjectId: 'subj_b', question: 'Q3', options: ['A. 1', 'B. 2'], answerIndex: 0 });
+
+        const revBeforeEmpty = inst.revision;
+        const emptyRes = await Promise.race([
+          inst.deleteDeck('deck_empty'),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('deleteDeck hung on 0-card empty deck')), 500))
+        ]);
+        assert.strictEqual(emptyRes, true, 'deleteDeck resolves true on 0-card empty deck without hanging');
+        assert(inst.revision > revBeforeEmpty, 'deleteDeck bumps revision on tx.oncomplete');
+        assert.strictEqual(await inst.getDeck('deck_empty'), undefined, '0-card empty deck deleted');
+
+        const popRes = await inst.deleteDeck('deck_pop');
+        assert.strictEqual(popRes, true, 'deleteDeck resolves true on populated deck');
+        assert.strictEqual(await inst.getDeck('deck_pop'), undefined, 'Populated deck deleted');
+        const remainingCards = await inst.getAllCards();
+        assert.deepStrictEqual(remainingCards.map(c => c.id), ['card_keep_1'], 'deleteDeck removes all cards of deleted deck and keeps other decks intact');
+      }
+
+      // --- (c) createSnapshot + restoreSnapshot preserves custom subjects; importAll('replace') atomic rollback ---
+      {
+        const { inst, committed, setFailCardPutAt } = createTransactionalIdb();
+        await inst.setMeta('integrityCheckVersion', inst._integrityVersion);
+        inst.ensureDataIntegrity = async () => {};
+
+        await inst.saveSubject({ id: 'subj_custom_ai', name: 'Trí Tuệ Nhân Tạo', icon: 'brain', color: '#c084fc' });
+        await inst.saveDeck({ id: 'deck_ai_1', name: 'Chương 1 Search', subjectId: 'subj_custom_ai' });
+        await inst.saveCard({
+          id: 'card_ai_1',
+          deckId: 'deck_ai_1',
+          subjectId: 'subj_custom_ai',
+          question: 'A* là gì?',
+          images: ['data:image/png;base64,iVBORw0KGgo='],
+          options: ['A. Heuristic', 'B. BFS'],
+          answerIndex: 0
+        });
+
+        // Verify base64 image is NOT duplicated as enumerable property in IDB record while getter works
+        const rawStoredCard = committed.cards.get('card_ai_1');
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(rawStoredCard, 'image'), false, 'IDB stored card omits duplicate card.image property');
+        const hydratedCard = await inst.getCard('card_ai_1');
+        assert.strictEqual(hydratedCard.image, 'data:image/png;base64,iVBORw0KGgo=', 'Hydrated card.image getter returns images[0] backward-compatibly');
+
+        const snap = await inst.createSnapshot('before-wipe');
+        assert(snap && Array.isArray(snap.subjects) && snap.subjects.some(s => s.id === 'subj_custom_ai'), 'createSnapshot includes custom subjects');
+
+        // Mutate DB: delete deck & custom subject
+        await inst.deleteDeck('deck_ai_1');
+        await inst.deleteSubject('subj_custom_ai');
+        assert.strictEqual(await inst.getSubject('subj_custom_ai'), undefined, 'Custom subject removed prior to restoreSnapshot');
+
+        // Restore snapshot and verify custom subject + deck + card are back without dangling subjectIds
+        await inst.restoreSnapshot(0);
+        const restoredSubjs = await inst.getAllSubjects();
+        const restoredDecks = await inst.getAllDecks();
+        const restoredCards = await inst.getAllCards();
+        assert(restoredSubjs.some(s => s.id === 'subj_custom_ai' && s.name === 'Trí Tuệ Nhân Tạo'), 'restoreSnapshot restores custom subject');
+        assert.strictEqual(restoredDecks[0].subjectId, 'subj_custom_ai', 'Restored deck retains custom subjectId');
+        assert.strictEqual(restoredCards[0].subjectId, 'subj_custom_ai', 'Restored card retains custom subjectId');
+
+        // Atomic rollback test on importAll('replace') mid-transaction QuotaExceededError
+        setFailCardPutAt(2);
+        let caughtErr = null;
+        try {
+          await inst.importAll({
+            subjects: [{ id: 'subj_new', name: 'New Subj' }],
+            decks: [{ id: 'deck_new', name: 'New Deck', subjectId: 'subj_new' }],
+            cards: [
+              { id: 'card_new_1', deckId: 'deck_new', subjectId: 'subj_new', question: 'N1', options: ['A. 1', 'B. 2'], answerIndex: 0 },
+              { id: 'card_new_2', deckId: 'deck_new', subjectId: 'subj_new', question: 'N2', options: ['A. 1', 'B. 2'], answerIndex: 1 }
+            ]
+          }, 'replace');
+        } catch (err) {
+          caughtErr = err;
+        }
+        setFailCardPutAt(-1);
+        assert(caughtErr && caughtErr.name === 'QuotaExceededError', 'importAll(replace) propagates QuotaExceededError on transaction abort');
+
+        const postAbortSubjs = await inst.getAllSubjects();
+        const postAbortDecks = await inst.getAllDecks();
+        const postAbortCards = await inst.getAllCards();
+        assert(postAbortSubjs.some(s => s.id === 'subj_custom_ai'), 'Prior custom subject preserved after aborted importAll(replace)');
+        assert(postAbortDecks.some(d => d.id === 'deck_ai_1'), 'Prior deck preserved after aborted importAll(replace)');
+        assert(postAbortCards.some(c => c.id === 'card_ai_1'), 'Prior card preserved after aborted importAll(replace)');
+        assert(!postAbortCards.some(c => c.id === 'card_new_1'), 'Partial card writes rolled back on aborted importAll(replace)');
+
+        // Verify getDecksBySubject('subj_unassigned') matches subjectId == null
+        committed.decks.set('deck_legacy_null', { id: 'deck_legacy_null', name: 'Legacy Null Subj', subjectId: null });
+        inst.invalidateAllCaches();
+        const unassignedDecks = await inst.getDecksBySubject('subj_unassigned');
+        assert(unassignedDecks.some(d => d.id === 'deck_legacy_null'), 'getDecksBySubject(subj_unassigned) matches legacy decks with subjectId == null');
+
+        // Verify getSubjectSummaries returns shallow copies
+        const sum1 = await inst.getSubjectSummaries();
+        const origLen = sum1.length;
+        const origDecksLen = sum1[0].decks.length;
+        sum1.push({ id: 'mutated' });
+        sum1[0].decks.push({ id: 'mutated_deck' });
+        const sum2 = await inst.getSubjectSummaries();
+        assert.strictEqual(sum2.length, origLen, 'getSubjectSummaries returns shallow-copied outer array');
+        assert.strictEqual(sum2[0].decks.length, origDecksLen, 'getSubjectSummaries returns shallow-copied decks array');
+        // Verify ensureDataIntegrity does NOT stamp integrityCheckVersion when an integrity step fails
+        const failIntegrityDb = createTransactionalIdb().inst;
+        await failIntegrityDb.saveDeck({ id: 'd_fail_int', name: 'Deck', subjectId: 'subj_unassigned' });
+        await failIntegrityDb.saveCard({ id: 'c_fail_int', deckId: 'd_fail_int', subjectId: 'subj_unassigned', question: 'Test [cite: 1]', options: ['A. 1', 'B. 2'], answerIndex: 0 });
+        failIntegrityDb.saveCardsBatch = async () => { throw new Error('SimulatedWriteFailure'); };
+        await assert.rejects(() => failIntegrityDb.ensureDataIntegrity({ force: true }), /SimulatedWriteFailure/, 'ensureDataIntegrity propagates step failure');
+        assert.strictEqual(await failIntegrityDb.getMeta('integrityCheckVersion', 0), 0, 'ensureDataIntegrity does NOT stamp integrityCheckVersion on failure');
+      }
+
+      // --- (d) _memCache revision guard rejects stale async read after concurrent write + init() retry ---
+      {
+        const inst = new QuizDatabase();
+        inst.db = {};
+        inst.init = async () => inst.db;
+
+        let resolveSlowGetAll = null;
+        const backingCards = new Map([
+          ['card_initial', { id: 'card_initial', deckId: 'd1', subjectId: 'subj_unassigned', question: 'Initial' }]
+        ]);
+
+        let slowNextRead = true;
+        inst._tx = () => ({
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore: () => ({
+            get: (k) => backingCards.get(k),
+            getAll: () => {
+              const snap = Array.from(backingCards.values()).map(c => ({ ...c }));
+              if (slowNextRead) {
+                slowNextRead = false;
+                return new Promise((res) => { resolveSlowGetAll = () => res(snap); });
+              }
+              return snap;
+            },
+            put: (v) => { backingCards.set(v.id, { ...v }); return v; }
+          })
+        });
+        inst._promisify = async (reqOrPromise) => reqOrPromise;
+
+        // 1. Kick off slow getAllCards() at startRev
+        const staleReadPromise = inst.getAllCards();
+
+        // 2. Concurrent write finishes BEFORE slow read resolves -> bumps revision
+        await inst.saveCard({ id: 'card_concurrent', deckId: 'd1', subjectId: 'subj_unassigned', question: 'Fresh Write' });
+        const revAfterWrite = inst.revision;
+
+        // 3. Resolve the stale read that only saw ['card_initial']
+        resolveSlowGetAll();
+        const staleResult = await staleReadPromise;
+        assert.strictEqual(staleResult.length, 1, 'In-flight read returns its own snapshot');
+        assert.strictEqual(inst._memCache.revision, revAfterWrite, '_memCache revision stays at newer write revision');
+        assert.strictEqual(inst._memCache.cards, null, 'Stale async read did NOT poison _memCache.cards');
+
+        // 4. Subsequent getAllCards() reads fresh backing store with both cards
+        const freshCards = await inst.getAllCards();
+        assert.strictEqual(freshCards.length, 2, 'Fresh getAllCards() includes concurrent write after stale read was rejected');
+
+        // Verify init() resets initPromise on open failure so retry succeeds + handles onversionchange
+        const retryDb = new QuizDatabase();
+        retryDb._migrateIfNeeded = async () => {};
+        retryDb._checkAndSeedDefaultData = async () => {};
+        let openAttempts = 0;
+        let closedCount = 0;
+        const prevIdb = global.indexedDB;
+        global.indexedDB = {
+          open: () => {
+            openAttempts++;
+            const req = { onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+            queueMicrotask(() => {
+              if (openAttempts === 1) {
+                req.onerror({ target: { error: new Error('TransientOpenError') } });
+              } else {
+                const conn = {
+                  onversionchange: null,
+                  onclose: null,
+                  close: () => { closedCount++; }
+                };
+                req.onsuccess({ target: { result: conn } });
+              }
+            });
+            return req;
+          }
+        };
+        await assert.rejects(() => retryDb.init(), /TransientOpenError/, 'First init() rejects on open error');
+        assert.strictEqual(retryDb.initPromise, null, 'init() resets initPromise = null on failure');
+        const openedConn = await retryDb.init();
+        assert(openedConn && retryDb.db === openedConn, 'Second init() retries and succeeds');
+        openedConn.onversionchange();
+        assert.strictEqual(closedCount, 1, 'onversionchange closes DB connection');
+        assert.strictEqual(retryDb.db, null, 'onversionchange clears this.db');
+        assert.strictEqual(retryDb.initPromise, null, 'onversionchange clears this.initPromise');
+        global.indexedDB = prevIdb;
+      }
+
+      // --- (e) startPerQuestionTimer cancellation token + UI flows runtime ---
+      {
+        const activeTimers = new Set();
+        const origSetTimeout = global.setTimeout;
+        const origClearTimeout = global.clearTimeout;
+
+        global.setTimeout = (fn, ms, ...rest) => {
+          const handle = origSetTimeout(() => {
+            activeTimers.delete(handle);
+            fn(...rest);
+          }, ms);
+          activeTimers.add(handle);
+          return handle;
+        };
+        global.clearTimeout = (handle) => {
+          activeTimers.delete(handle);
+          return origClearTimeout(handle);
+        };
+
+        const timerWrap = { style: { display: 'none' } };
+        const timerBar = { style: { transition: '', width: '', transformOrigin: '', transform: '' } };
+        const selectEls = {
+          'bank-subject-filter': { value: 'subj_1', selectedOptions: [{ textContent: 'Môn 1' }] },
+          'import-subject-select': { value: 'subj_2', selectedOptions: [{ textContent: 'Môn 2' }] },
+          'lms-subject-select': { value: 'subj_3', selectedOptions: [{ textContent: 'Môn 3' }] },
+          'edit-card-subject-select': { value: 'subj_4', selectedOptions: [{ textContent: 'Môn 4' }] }
+        };
+
+        const prevDoc = global.document;
+        const prevWin = global.window;
+        const prevDb = global.db;
+
+        global.document = {
+          activeElement: null,
+          body: {
+            dataset: {},
+            style: {},
+            classList: {
+              _set: new Set(),
+              add(...c) { c.forEach(x => this._set.add(x)); },
+              remove(...c) { c.forEach(x => this._set.delete(x)); },
+              toggle(c, force) {
+                if (force === undefined) force = !this._set.has(c);
+                if (force) this._set.add(c); else this._set.delete(c);
+              },
+              contains(c) { return this._set.has(c); }
+            },
+            appendChild: () => {},
+            removeChild: () => {}
+          },
+          documentElement: { setAttribute: () => {}, classList: { add: () => {}, remove: () => {} } },
+          getElementById: (id) => {
+            if (id === 'per-q-timer-wrap') return timerWrap;
+            if (id === 'per-q-timer-bar') return timerBar;
+            return selectEls[id] || null;
+          },
+          createElement: () => ({
+            style: {},
+            classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+            setAttribute: () => {},
+            appendChild: () => {},
+            addEventListener: () => {},
+            remove: () => {}
+          }),
+          querySelector: () => null,
+          querySelectorAll: () => []
+        };
+        global.window = { scrollTo: () => {}, matchMedia: () => ({ matches: true }) };
+
+        const pendingMetaResolvers = [];
+        global.db = {
+          revision: 1,
+          getMeta: (key, defVal) => new Promise((res) => {
+            pendingMetaResolvers.push({ key, res });
+          }),
+          setMeta: async () => {},
+          getSubject: async (id) => ({ id, name: 'Môn Test' }),
+          getDueCards: async () => [{ id: 'c1', question: 'Q?', options: ['A. 1', 'B. 2'], answerIndex: 0 }],
+          getCardsBySubject: async () => [{ id: 'c1', question: 'Q?', options: ['A. 1', 'B. 2'], answerIndex: 0 }]
+        };
+
+        // Call 1 starts and pauses at getMeta('perQTimerEnabled')
+        const p1 = App.startPerQuestionTimer();
+        assert.strictEqual(pendingMetaResolvers.length, 1, 'Call 1 awaiting perQTimerEnabled');
+
+        // Overlapping Call 2 starts immediately -> increments _perQTimerToken and pauses at getMeta('perQTimerEnabled')
+        const p2 = App.startPerQuestionTimer();
+        assert.strictEqual(pendingMetaResolvers.length, 2, 'Call 2 awaiting perQTimerEnabled');
+
+        // Resolve Call 1's perQTimerEnabled = true -> must abort immediately due to token mismatch!
+        pendingMetaResolvers.shift().res(true);
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.strictEqual(pendingMetaResolvers.length, 1, 'Superseded Call 1 did NOT proceed to second getMeta(perQSeconds)');
+        assert.strictEqual(activeTimers.size, 0, 'Superseded Call 1 scheduled zero timers');
+
+        // Resolve Call 2's perQTimerEnabled = true and perQSeconds = 25
+        pendingMetaResolvers.shift().res(true);
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.strictEqual(pendingMetaResolvers.length, 1, 'Active Call 2 proceeded to getMeta(perQSeconds)');
+        pendingMetaResolvers.shift().res(25);
+        await Promise.all([p1, p2]);
+
+        assert.strictEqual(activeTimers.size, 1, 'Exactly 1 countdown timer scheduled for winning Call 2');
+        App.clearPerQuestionTimer();
+        assert.strictEqual(activeTimers.size, 0, 'clearPerQuestionTimer leaves 0 orphaned timers');
+
+        // Verify startSubjectSession initializes valid session without TypeError
+        let renderedCardCalls = 0;
+        const origRenderCard = App.renderActiveStudyCard;
+        App.renderActiveStudyCard = function () { renderedCardCalls++; };
+        await App.startSubjectSession('subj_1', 'srs');
+        assert(App.activeSession && Array.isArray(App.activeSession.answeredList), 'startSubjectSession sets answeredList: []');
+        assert(App.activeSession.userAnswers && typeof App.activeSession.userAnswers === 'object', 'startSubjectSession sets userAnswers: {}');
+        assert.strictEqual(renderedCardCalls, 1, 'startSubjectSession renders study card exactly once via navigateTo(study)');
+        App.renderActiveStudyCard = origRenderCard;
+
+        // Verify all 4 on*SubjectChange handlers delegate to select*Subject
+        const delegated = [];
+        const origSelects = {
+          selectBankSubject: App.selectBankSubject,
+          selectImportSubject: App.selectImportSubject,
+          selectLmsSubject: App.selectLmsSubject,
+          selectEditCardSubject: App.selectEditCardSubject
+        };
+        App.selectBankSubject = async (v) => delegated.push(['bank', v]);
+        App.selectImportSubject = async (v, l) => delegated.push(['import', v, l]);
+        App.selectLmsSubject = async (v, l) => delegated.push(['lms', v, l]);
+        App.selectEditCardSubject = async (v, l) => delegated.push(['edit', v, l]);
+
+        await App.onBankSubjectChange();
+        await App.onImportSubjectChange();
+        await App.onLmsSubjectChange();
+        await App.onEditCardSubjectChange();
+        Object.assign(App, origSelects);
+
+        assert.deepStrictEqual(delegated, [
+          ['bank', 'subj_1'],
+          ['import', 'subj_2', 'Môn 2'],
+          ['lms', 'subj_3', 'Môn 3'],
+          ['edit', 'subj_4', 'Môn 4']
+        ], 'All 4 on*SubjectChange methods delegate cleanly to select*Subject');
+
+        // Verify submitExam double-submit guard
+        let completeCalls = 0;
+        const origComplete = App.completeSession;
+        App.completeSession = function () { completeCalls++; };
+        App.activeSession = {
+          mode: 'exam',
+          cards: [{ id: 'ec1', options: ['A. 1', 'B. 2'], answerIndex: 0 }],
+          userAnswers: { 0: 0 },
+          answeredList: [],
+          submitted: false
+        };
+        await Promise.all([App.submitExam(), App.submitExam()]);
+        assert.strictEqual(completeCalls, 1, 'submitExam double-submit guard runs completeSession once');
+        assert.strictEqual(App.activeSession.answeredList.length, 1, 'submitExam populates answeredList once');
+        App.completeSession = origComplete;
+
+        // Verify handleBgUpload revokes instantPreviewUrl in finally on compression error
+        const revokedUrls = [];
+        const prevUrl = global.URL;
+        global.URL = {
+          createObjectURL: () => 'blob:http://127.0.0.1:8080/preview-leak-check',
+          revokeObjectURL: (u) => revokedUrls.push(u)
+        };
+        const origCompress = App._compressImageToBlob;
+        App._compressImageToBlob = async () => { throw new Error('CanvasCompressFailed'); };
+        await App.handleBgUpload({ target: { files: [{ type: 'image/png', size: 1024 }], value: 'x' } });
+        assert(revokedUrls.includes('blob:http://127.0.0.1:8080/preview-leak-check'), 'handleBgUpload revokes instantPreviewUrl inside finally when compression throws');
+        App._compressImageToBlob = origCompress;
+        global.URL = prevUrl;
+
+        // Verify _disconnectBankObservers runs on view exit from bank
+        let scrollDisc = 0;
+        let revealDisc = 0;
+        App.currentView = 'bank';
+        App._bankScrollObserver = { disconnect: () => { scrollDisc++; } };
+        App._bankCardRevealObserver = { disconnect: () => { revealDisc++; } };
+        const origRenderDash = App.renderDashboard;
+        App.renderDashboard = async () => {};
+        App.navigateTo('dashboard');
+        App.renderDashboard = origRenderDash;
+        assert.strictEqual(scrollDisc, 1, 'navigateTo disconnects _bankScrollObserver when leaving bank');
+        assert.strictEqual(revealDisc, 1, 'navigateTo disconnects _bankCardRevealObserver when leaving bank');
+
+        if (App._saveSessionTimer) {
+          origClearTimeout(App._saveSessionTimer);
+          App._saveSessionTimer = null;
+        }
+        global.setTimeout = origSetTimeout;
+        global.clearTimeout = origClearTimeout;
+        global.document = prevDoc;
+        global.window = prevWin;
+        global.db = prevDb;
+      }
+
+      console.log('AUDIT_WAVE_B2_PROBE_OK');
+    })().catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+  `;
+
+  const waveB2Out = execFileSync(process.execPath, ['-e', waveB2Probe], { cwd: rootDir, encoding: 'utf8' });
+  assert(
+    waveB2Out.includes('AUDIT_WAVE_B2_PROBE_OK'),
+    'Runtime check: deleteDeck(0-card & populated), snapshot/importAll atomicity, _memCache revision guard, startPerQuestionTimer token, startSubjectSession, 4 on*SubjectChange handlers, and submitExam guard all pass'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);
