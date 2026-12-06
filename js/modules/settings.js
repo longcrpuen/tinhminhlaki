@@ -112,19 +112,28 @@ export const settingsModule = {
     const validThemes = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
     const theme = validThemes.includes(themeId) ? themeId : 'violet-rose';
 
-    if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.classList.add('theme-switching');
-      document.documentElement.classList.add('theme-switching-lock');
-      clearTimeout(this._themeLockTimer);
-      this._themeLockTimer = setTimeout(() => {
-        if (typeof document !== 'undefined' && document.documentElement) {
-          document.documentElement.classList.remove('theme-switching-lock');
-        }
-      }, 360);
+    const shouldSyncBg = Boolean(options && options.syncDefaultBg && theme !== 'ascii');
+    const targetBg = shouldSyncBg && typeof this.getDefaultWallpaperForTheme === 'function'
+      ? this.getDefaultWallpaperForTheme(theme)
+      : (shouldSyncBg ? (theme === 'monochrome' ? './backgrounds/bg-noir-mono.webp' : theme === 'white-orange' ? './backgrounds/bg-white-orange.webp' : './backgrounds/bg-2.webp') : null);
+
+    // Ensure wallpaper is pre-decoded in RAM BEFORE atomic theme swap so glass backdrop never flashes blurry -> clear
+    if (targetBg && typeof this.preloadWallpaper === 'function') {
+      const cached = this._preloadedWallpapers instanceof Map ? this._preloadedWallpapers.get(targetBg) : null;
+      if (!cached || !cached.ready) {
+        await this.preloadWallpaper(targetBg);
+        if (seq !== this._themeReqSeq) return;
+      }
     }
 
-    document.documentElement.setAttribute('data-theme', theme);
-    document.body.dataset.theme = theme;
+    const rootEl = typeof document !== 'undefined' ? document.documentElement : null;
+    if (rootEl) {
+      rootEl.classList.add('theme-switching');
+      rootEl.setAttribute('data-theme', theme);
+    }
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.dataset.theme = theme;
+    }
     const colorModeMap = {
       'violet-rose': 'purple-pink',
       'purple-pink': 'purple-pink',
@@ -134,8 +143,21 @@ export const settingsModule = {
       'ascii': 'ascii'
     };
     const colorMode = colorModeMap[theme] || theme;
-    document.documentElement.setAttribute('data-color-mode', colorMode);
-    document.body.dataset.colorMode = colorMode;
+    if (rootEl) rootEl.setAttribute('data-color-mode', colorMode);
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.dataset.colorMode = colorMode;
+    }
+    if (typeof document !== 'undefined') {
+      const csMeta = document.querySelector('meta[name="color-scheme"]');
+      if (csMeta) csMeta.setAttribute('content', theme === 'white-orange' ? 'light' : 'dark');
+    }
+
+    if (targetBg) {
+      this._bgReqSeq = (this._bgReqSeq || 0) + 1;
+      if (typeof this._applyBackgroundLayerImmediate === 'function') {
+        this._applyBackgroundLayerImmediate(targetBg, targetBg);
+      }
+    }
 
     if (typeof window !== 'undefined' && window.AsciiBg) {
       if (theme === 'ascii') {
@@ -143,36 +165,6 @@ export const settingsModule = {
       } else {
         window.AsciiBg.stop();
       }
-    }
-
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (typeof document !== 'undefined' && document.documentElement) {
-            document.documentElement.classList.remove('theme-switching');
-          }
-        });
-      });
-    }
-
-    try {
-      localStorage.setItem('mindsparks_theme', theme);
-    } catch (e) {}
-
-    try {
-      await db.setMeta('appTheme', theme);
-    } catch (e) {}
-    if (seq !== this._themeReqSeq) return;
-
-    if (options && options.syncDefaultBg && theme !== 'ascii') {
-      if (theme === 'monochrome') {
-        await this.setBackground('./backgrounds/bg-noir-mono.webp');
-      } else if (theme === 'white-orange') {
-        await this.setBackground('./backgrounds/bg-white-orange.webp');
-      } else {
-        await this.setBackground('./backgrounds/bg-2.webp');
-      }
-      if (seq !== this._themeReqSeq) return;
     }
 
     const themeBtns = document.querySelectorAll('[data-theme-choice]');
@@ -188,6 +180,31 @@ export const settingsModule = {
     this.syncThemeEnergyChamber(theme, options);
     this.syncAsciiSceneUI();
     this.updateHeroQuote();
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (seq === this._themeReqSeq && typeof document !== 'undefined' && document.documentElement) {
+            document.documentElement.classList.remove('theme-switching');
+          }
+        });
+      });
+    } else if (rootEl) {
+      rootEl.classList.remove('theme-switching');
+    }
+
+    try {
+      localStorage.setItem('mindsparks_theme', theme);
+    } catch (e) {}
+
+    try {
+      await db.setMeta('appTheme', theme);
+      if (seq !== this._themeReqSeq) return;
+      if (targetBg) {
+        await db.setMeta('backgroundSrc', targetBg);
+        await db.setMeta('customBackgroundBlob', null);
+      }
+    } catch (e) {}
   },
 
   // --- ASCII MULTI-SCENE SWITCHER CONTROLS ---

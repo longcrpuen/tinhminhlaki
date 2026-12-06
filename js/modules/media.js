@@ -1,5 +1,13 @@
+export const DEFAULT_THEME_WALLPAPERS = [
+  './backgrounds/bg-2.webp',
+  './backgrounds/bg-noir-mono.webp',
+  './backgrounds/bg-white-orange.webp'
+];
+
 export const mediaModule = {
   _currentBgBlobUrl: null,
+  _preloadedWallpapers: new Map(),
+  _wallpapersPreloadScheduled: false,
   _lightboxState: { images: [], index: 0 },
   _editCardImages: { question: [], a: null, b: null, c: null, d: null },
 
@@ -499,12 +507,111 @@ export const mediaModule = {
     });
   },
 
+  getDefaultWallpaperForTheme(theme) {
+    if (theme === 'ascii') return null;
+    if (theme === 'monochrome' || theme === 'bw-dark') return './backgrounds/bg-noir-mono.webp';
+    if (theme === 'white-orange') return './backgrounds/bg-white-orange.webp';
+    return './backgrounds/bg-2.webp';
+  },
+
+  _normalizeBgSrc(src) {
+    if (typeof src === 'string' && src.startsWith('./backgrounds/') && /\.(jpg|jpeg|png)$/i.test(src)) {
+      return src.replace(/\.(jpg|jpeg|png)$/i, '.webp');
+    }
+    return src;
+  },
+
+  preloadWallpaper(src) {
+    const normalized = this._normalizeBgSrc(src);
+    const cleanSrc = this.sanitizeImageUrl(normalized, { allowBlob: true });
+    if (!cleanSrc || typeof Image === 'undefined') return Promise.resolve(null);
+
+    if (!(this._preloadedWallpapers instanceof Map)) {
+      this._preloadedWallpapers = new Map();
+    }
+    const existing = this._preloadedWallpapers.get(cleanSrc);
+    if (existing) {
+      return existing.ready ? Promise.resolve(existing.img) : existing.promise;
+    }
+
+    const img = new Image();
+    img.decoding = 'async';
+    const entry = { img, ready: false, promise: null };
+
+    entry.promise = new Promise((resolve) => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (ok) {
+          entry.ready = true;
+          resolve(img);
+        } else {
+          this._preloadedWallpapers.delete(cleanSrc);
+          resolve(null);
+        }
+      };
+
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(() => done(true)).catch(() => done(true));
+        } else {
+          done(true);
+        }
+      };
+      img.onerror = () => done(false);
+      img.src = cleanSrc;
+
+      if (typeof img.decode === 'function') {
+        img.decode().then(() => done(true)).catch(() => {
+          // Wait for onload/onerror if decode rejects before load completes
+          if (img.complete && img.naturalWidth > 0) done(true);
+        });
+      }
+    });
+
+    this._preloadedWallpapers.set(cleanSrc, entry);
+    return entry.promise;
+  },
+
+  preloadDefaultThemeWallpapers() {
+    if (this._wallpapersPreloadScheduled || typeof window === 'undefined') return;
+    this._wallpapersPreloadScheduled = true;
+    const run = () => {
+      Promise.allSettled(DEFAULT_THEME_WALLPAPERS.map((src) => this.preloadWallpaper(src)));
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      setTimeout(run, 250);
+    }
+  },
+
+  _applyBackgroundLayerImmediate(cleanBgSrc, activeAttrValue = cleanBgSrc) {
+    const layer = typeof document !== 'undefined' ? document.getElementById('bg-layer') : null;
+    if (this._currentBgBlobUrl && this._currentBgBlobUrl !== cleanBgSrc) {
+      URL.revokeObjectURL(this._currentBgBlobUrl);
+      this._currentBgBlobUrl = null;
+    }
+    const safeSrc = cleanBgSrc.replace(/[\r\n\f\0]/g, '').replace(/([\\"'()])/g, '\\$1');
+    const urlVal = `url("${safeSrc}")`;
+    if (layer) {
+      layer.style.backgroundImage = urlVal;
+      layer.classList.add('active');
+    }
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.add('has-custom-bg');
+      document.querySelectorAll('.bg-thumb').forEach((thumb) => {
+        const thumbBg = thumb.dataset.bg;
+        thumb.classList.toggle('active', thumbBg === (activeAttrValue || 'none'));
+      });
+    }
+  },
+
   async setBackground(src, skipSave) {
     const seq = (this._bgReqSeq = (this._bgReqSeq || 0) + 1);
     try {
-      if (typeof src === 'string' && src.startsWith('./backgrounds/') && /\.(jpg|jpeg|png)$/i.test(src)) {
-        src = src.replace(/\.(jpg|jpeg|png)$/i, '.webp');
-      }
+      src = this._normalizeBgSrc(src);
       const layer = document.getElementById('bg-layer');
 
       if (!src || src === 'none') {
@@ -558,37 +665,22 @@ export const mediaModule = {
           return this.setBackground('none', skipSave);
         }
 
-        try {
-          if (typeof Image !== 'undefined') {
-            const preloader = new Image();
-            preloader.src = cleanBgSrc;
-            if (preloader.decode) {
-              await preloader.decode();
-            }
-          }
-        } catch (decodeErr) {
-          // Continue if decode API unsupported or non-blocking error
-        }
-        if (seq !== this._bgReqSeq) return;
-
-        if (this._currentBgBlobUrl && this._currentBgBlobUrl !== cleanBgSrc) {
-          URL.revokeObjectURL(this._currentBgBlobUrl);
-          this._currentBgBlobUrl = null;
+        const cached = this._preloadedWallpapers instanceof Map
+          ? this._preloadedWallpapers.get(cleanBgSrc)
+          : null;
+        if (!cached || !cached.ready) {
+          await this.preloadWallpaper(cleanBgSrc);
+          if (seq !== this._bgReqSeq) return;
         }
 
-        const safeSrc = cleanBgSrc.replace(/[\r\n\f\0]/g, '').replace(/([\\"'()])/g, '\\$1');
-        const urlVal = `url("${safeSrc}")`;
-        if (layer) {
-          layer.style.backgroundImage = urlVal;
-          layer.classList.add('active');
-        }
-        document.body.classList.add('has-custom-bg');
+        this._applyBackgroundLayerImmediate(cleanBgSrc, src);
 
         if (!skipSave) {
           await db.setMeta('backgroundSrc', cleanBgSrc);
           await db.setMeta('customBackgroundBlob', null);
           if (seq !== this._bgReqSeq) return;
         }
+        return;
       }
 
       if (seq !== this._bgReqSeq) return;
