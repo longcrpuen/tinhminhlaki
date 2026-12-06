@@ -3,6 +3,7 @@
  * Tests all required user flows against http://localhost:5178/ (serving dist/)
  */
 
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const assert = require('assert');
@@ -11,8 +12,11 @@ const { spawn } = require('child_process');
 console.log('🧪 Starting Smoke Test on Production Build (dist/)...\n');
 
 const PROD_PORT = 5178;
+const DEBUG_PORT = 9225;
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const USER_DATA_DIR = path.join(__dirname, '..', 'scratch', 'chrome-smoke-prod-profile');
+const ROOT_DIR = path.resolve(__dirname, '..');
+const DIST_INDEX = path.join(ROOT_DIR, 'dist', 'index.html');
+const USER_DATA_DIR = path.join(ROOT_DIR, 'scratch', 'chrome-smoke-prod-profile');
 
 let passedCount = 0;
 let failedCount = 0;
@@ -28,47 +32,66 @@ function check(title, condition, extraInfo = '') {
 }
 
 async function main() {
+  if (!fs.existsSync(DIST_INDEX)) {
+    console.error('❌ dist/index.html missing. Run `node scripts/build.js` before `node scripts/smoke-test-prod.js`.');
+    process.exit(1);
+  }
+  try {
+    fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
+  } catch (_) {}
+
   // 1. Start Server serving dist/
   console.log(`📡 Launching server on port ${PROD_PORT} serving dist/...`);
-  const serverProcess = spawn('node', ['server.js', 'dist', String(PROD_PORT)], {
-    cwd: path.resolve(__dirname, '..')
+  const serverProcess = spawn(process.execPath, ['server.js', 'dist', String(PROD_PORT)], {
+    cwd: ROOT_DIR
   });
 
-  await new Promise(r => setTimeout(r, 1500));
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 3000);
+    if (serverProcess.stdout) {
+      serverProcess.stdout.on('data', (chunk) => {
+        if (String(chunk).includes('Server running')) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    }
+  });
 
-  // 2. Launch Chrome Headless
-  console.log('🌐 Launching Chrome Headless with remote debugging on port 9225...');
+  // 2. Launch Chrome Headless (bind/connect 127.0.0.1 directly to avoid Windows ::1 SYN retry delay)
+  console.log(`🌐 Launching Chrome Headless with remote debugging on port ${DEBUG_PORT}...`);
   const chromeProcess = spawn(CHROME_PATH, [
-    '--remote-debugging-port=9225',
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    '--remote-debugging-address=127.0.0.1',
     `--user-data-dir=${USER_DATA_DIR}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--headless=new',
     '--window-size=1280,900',
-    `http://localhost:${PROD_PORT}/`
+    `http://127.0.0.1:${PROD_PORT}/`
   ]);
 
   if (chromeProcess.stderr) chromeProcess.stderr.on('data', () => {});
   if (chromeProcess.stdout) chromeProcess.stdout.on('data', () => {});
-
-  await new Promise(r => setTimeout(r, 2000));
 
   try {
     const httpGet = (url) => new Promise((resolve, reject) => {
       http.get(url, res => {
         let data = '';
         res.on('data', chunk => data += chunk);
-        res.on('end', () => resolve(JSON.parse(data)));
+        res.on('end', () => {
+          try { resolve(JSON.parse(data)); } catch (e) { reject(e); }
+        });
       }).on('error', reject);
     });
 
     let targets = null;
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 30; i++) {
       try {
-        targets = await httpGet('http://localhost:9225/json');
-        if (targets) break;
+        targets = await httpGet(`http://127.0.0.1:${DEBUG_PORT}/json`);
+        if (Array.isArray(targets) && targets.some(t => t.type === 'page')) break;
       } catch (e) {
-        await new Promise(r => setTimeout(r, 500));
+        await new Promise(r => setTimeout(r, 250));
       }
     }
     assert(targets, 'Chrome remote debugging endpoint must be reachable');
@@ -113,7 +136,21 @@ async function main() {
     await send('Runtime.enable');
     await send('Log.enable');
 
-    await new Promise(r => setTimeout(r, 1200));
+    // Wait deterministically for ES Module graph + IndexedDB sample-deck boot + initial Dashboard render
+    await send('Runtime.evaluate', {
+      expression: `(async () => {
+        const deadline = Date.now() + 8000;
+        while (Date.now() < deadline) {
+          if (typeof window.App !== 'undefined' && window.App._viewRendered && window.App._viewRendered.dashboard) {
+            return true;
+          }
+          await new Promise(r => setTimeout(r, 60));
+        }
+        return false;
+      })()`,
+      returnByValue: true,
+      awaitPromise: true
+    });
 
     console.log('\n--- Test 1: Navigation Tabs (7 Core Views) ---');
     const navResult = await send('Runtime.evaluate', {
@@ -264,11 +301,19 @@ async function main() {
 
     // Reload page to verify IndexedDB persistence
     await send('Page.reload');
-    await new Promise(r => setTimeout(r, 1500));
+    await new Promise(r => setTimeout(r, 300));
 
     const reloadResult = await send('Runtime.evaluate', {
       expression: `(async () => {
-        await new Promise(r => setTimeout(r, 500));
+        const deadline = Date.now() + 8000;
+        while (Date.now() < deadline) {
+          const bgLayer = document.getElementById('bg-layer');
+          const bgStyle = bgLayer ? bgLayer.style.backgroundImage : '';
+          if (typeof window.App !== 'undefined' && window.App._viewRendered?.dashboard && bgStyle) {
+            return bgStyle;
+          }
+          await new Promise(r => setTimeout(r, 60));
+        }
         const bgLayerAfter = document.getElementById('bg-layer');
         return bgLayerAfter ? bgLayerAfter.style.backgroundImage : '';
       })()`,

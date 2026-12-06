@@ -1,0 +1,1214 @@
+export const importModule = {
+  _lmsParsedQuestions: [],
+
+  async setupImportView(params = {}) {
+    const subjects = await db.getAllSubjects();
+    let currentSubjectId = params.subjectId || this.lastUsedSubjectId;
+    if (!currentSubjectId || !subjects.some(s => s.id === currentSubjectId)) {
+      if (params.deckId) {
+        const d = await db.getDeck(params.deckId);
+        if (d && d.subjectId) currentSubjectId = d.subjectId;
+      }
+    }
+    if (!currentSubjectId || !subjects.some(s => s.id === currentSubjectId)) {
+      currentSubjectId = subjects[0]?.id || 'subj_unassigned';
+    }
+
+    const curSubjObj = subjects.find(s => s.id === currentSubjectId) || subjects[0];
+    const subjSelect = document.getElementById('import-subject-select');
+    if (subjSelect) {
+      subjSelect.innerHTML = subjects.map(s => `<option value="${this._escapeHtml(s.id)}" ${s.id === currentSubjectId ? 'selected' : ''}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`).join('');
+      subjSelect.value = currentSubjectId;
+    }
+
+    const subjLabel = document.getElementById('import-subject-dropdown-label');
+    if (subjLabel) {
+      subjLabel.textContent = curSubjObj ? `${this._escapeHtml(curSubjObj.name)}` : 'Chọn môn học...';
+    }
+    const subjIcon = document.getElementById('import-subject-dropdown-icon');
+    if (subjIcon && curSubjObj) {
+      subjIcon.innerHTML = this.renderSubjectIcon(curSubjObj.icon);
+    }
+
+    const subjMenu = document.getElementById('import-subject-dropdown-menu');
+    if (subjMenu) {
+      let menuHtml = '';
+      subjects.forEach(s => {
+        const isActive = s.id === currentSubjectId;
+        menuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" data-action="select-import-subject" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}">
+            <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
+          </button>
+        `;
+      });
+      menuHtml += `
+        <div style="border-top: 1px solid var(--accent-soft); margin: 4px 0;"></div>
+        <button type="button" class="cyber-dropdown-item" style="color: var(--accent-primary);" data-action="open-create-subject" data-context="import">
+          <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
+        </button>
+      `;
+      subjMenu.innerHTML = menuHtml;
+    }
+
+    await this._refreshImportDecksDropdown(currentSubjectId, params.deckId || '__new__');
+  },
+
+  toggleImportSubjectDropdown(e) {
+    this._toggleCyberDropdownById('import-subject-dropdown-wrap', e);
+  },
+
+  onImportSubjectChange(event) {
+    const sel = event?.target || document.getElementById('import-subject-select');
+    const val = sel?.value || '';
+    const label = sel?.selectedOptions?.[0]?.textContent || '';
+    return this.selectImportSubject(val, label);
+  },
+
+  async selectImportSubject(subjectId, subjectLabelText) {
+    const subjSelect = document.getElementById('import-subject-select');
+    if (subjSelect) subjSelect.value = subjectId;
+    const subjects = await db.getAllSubjects();
+    const curSubj = subjects.find(s => s.id === subjectId);
+    const cleanLabel = curSubj ? curSubj.name : (subjectLabelText ? subjectLabelText.replace(/^(brain|code|math|ruler|flask|dna|globe|landmark|scale|palette|music|pulse|chart|rocket|zap|flame|bulb|target|trophy|star|book|folder)\s+/i, '').trim() : '');
+    const label = document.getElementById('import-subject-dropdown-label');
+    if (label) label.textContent = cleanLabel || subjectLabelText;
+    const iconEl = document.getElementById('import-subject-dropdown-icon');
+    if (iconEl && curSubj) {
+      iconEl.innerHTML = this.renderSubjectIcon(curSubj.icon);
+    }
+    const menu = document.getElementById('import-subject-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.subjectId === subjectId);
+      });
+    }
+    this.setLastUsedSubject(subjectId);
+    this.closeAllCyberDropdowns();
+    await this._refreshImportDecksDropdown(subjectId, '__new__');
+  },
+
+  async _refreshImportDecksDropdown(subjectId, selectedDeckId = '__new__') {
+    const decks = await db.getDecksBySubject(subjectId);
+    const select = document.getElementById('import-deck-select');
+    if (select) {
+      let html = '<option value="__new__">+ Tạo bộ thẻ mới</option>';
+      decks.forEach(d => {
+        const isSelected = selectedDeckId === d.id ? 'selected' : '';
+        html += `<option value="${this._escapeHtml(d.id)}" ${isSelected}>${this._escapeHtml(d.name)}</option>`;
+      });
+      select.innerHTML = html;
+      select.value = selectedDeckId;
+      this.toggleNewDeckFields();
+    }
+
+    const curDeckId = select ? select.value : selectedDeckId;
+    const importMenu = document.getElementById('import-deck-dropdown-menu');
+    const importLabel = document.getElementById('import-deck-dropdown-label');
+    if (importMenu) {
+      let menuHtml = `
+        <button type="button" class="cyber-dropdown-item ${curDeckId === '__new__' ? 'active' : ''}" data-action="select-import-deck" data-deck-id="__new__" data-label="+ Tạo bộ thẻ mới">
+          <span>+ Tạo bộ thẻ mới</span>
+        </button>
+      `;
+      decks.forEach(d => {
+        const isActive = d.id === curDeckId;
+        menuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" data-action="select-import-deck" data-deck-id="${this._escapeHtml(d.id)}" data-label="${this._escapeHtml(d.name)}">
+            <span>${this._escapeHtml(d.name)}</span>
+          </button>
+        `;
+      });
+      importMenu.innerHTML = menuHtml;
+      const curDeckObj = decks.find(d => d.id === curDeckId);
+      if (importLabel) importLabel.textContent = curDeckObj ? curDeckObj.name : '+ Tạo bộ thẻ mới';
+    }
+  },
+
+  toggleImportDeckDropdown(e) {
+    this._toggleCyberDropdownById('import-deck-dropdown-wrap', e);
+  },
+
+  selectImportDeck(deckId, deckName) {
+    const select = document.getElementById('import-deck-select');
+    if (select) {
+      select.value = deckId;
+      this.toggleNewDeckFields();
+    }
+    const label = document.getElementById('import-deck-dropdown-label');
+    if (label) label.textContent = deckName;
+    const menu = document.getElementById('import-deck-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.deckId === deckId);
+      });
+    }
+    this.closeAllCyberDropdowns();
+  },
+
+  toggleNewDeckFields() {
+    const select = document.getElementById('import-deck-select');
+    const newFields = document.getElementById('new-deck-fields');
+    if (select && newFields) {
+      newFields.style.display = select.value === '__new__' ? 'block' : 'none';
+    }
+  },
+
+  pasteSampleData() {
+    const sample = `{
+  "quiz_title": "Chương 3: Đạo hàm",
+  "total_questions": 1,
+  "questions": [
+    {
+      "id": "q1",
+      "topic": "Đạo hàm",
+      "difficulty": "medium",
+      "question": "Đạo hàm của $f(x) = x^2$ là gì?",
+      "image": "",
+      "options": [
+        { "id": "a", "text": "$2x$", "image": "" },
+        { "id": "b", "text": "$x^2$", "image": "" },
+        { "id": "c", "text": "$2$", "image": "" },
+        { "id": "d", "text": "$x$", "image": "" }
+      ],
+      "correct_option_id": "a",
+      "explanation": "Áp dụng quy tắc đạo hàm lũy thừa $\\\\frac{d}{dx}x^n = nx^{n-1}$ với $n = 2$, ta có $(x^2)' = 2x$. Phương án $x^2$ sai do giữ nguyên hàm gốc; phương án $2$ sai do nhầm sang đạo hàm cấp hai; phương án $x$ sai do thiếu hệ số nhân $2$."
+    }
+  ]
+}`;
+    const textarea = document.getElementById('import-raw-input');
+    if (textarea) {
+      textarea.value = sample;
+      this.showToast('Đã dán dữ liệu mẫu chuẩn mục 3!', 'info');
+    }
+  },
+
+  // ==========================================
+  // M3E CONNECTED PILL STEPPER (.m3e-stepper)
+  // ==========================================
+  _getStepperMeta(input) {
+    const rawMin = input.getAttribute ? input.getAttribute('min') : input.min;
+    const rawMax = input.getAttribute ? input.getAttribute('max') : input.max;
+    const rawStep = input.getAttribute ? input.getAttribute('step') : input.step;
+    const min = (rawMin !== null && rawMin !== '' && Number.isFinite(Number(rawMin))) ? Number(rawMin) : -Infinity;
+    const max = (rawMax !== null && rawMax !== '' && Number.isFinite(Number(rawMax))) ? Number(rawMax) : Infinity;
+    const stepNum = Number(rawStep);
+    const step = (rawStep !== null && rawStep !== '' && Number.isFinite(stepNum) && stepNum > 0) ? stepNum : 1;
+    const stepStr = String(step);
+    const decimals = stepStr.includes('.') ? stepStr.split('.')[1].length : 0;
+    return { min, max, step, decimals };
+  },
+
+  _roundStepperValue(val, decimals) {
+    if (!Number.isFinite(val)) return val;
+    if (decimals <= 0) return Math.round(val);
+    const factor = Math.pow(10, decimals);
+    return Math.round(val * factor) / factor;
+  },
+
+  _isAutoCountStepperInput(input) {
+    return Boolean(
+      input &&
+      ((input.dataset && input.dataset.allowAuto === '1') ||
+        (typeof input.getAttribute === 'function' && input.getAttribute('data-allow-auto') === '1'))
+    );
+  },
+
+  syncNumberStepper(input) {
+    if (!input) return;
+    const stepper = input.closest ? input.closest('.m3e-stepper') : null;
+    if (!stepper) return;
+    const decBtn = stepper.querySelector('.m3e-stepper-dec');
+    const incBtn = stepper.querySelector('.m3e-stepper-inc');
+    const { min, max } = this._getStepperMeta(input);
+    const rawTrimmed = String(input.value ?? '').trim();
+    const current = Number(rawTrimmed);
+    const hasNum = rawTrimmed !== '' && Number.isFinite(current);
+    const allowAuto = this._isAutoCountStepperInput(input);
+    const isAuto = allowAuto && (rawTrimmed === '' || (hasNum && current <= 0));
+    if (decBtn) decBtn.disabled = input.disabled || isAuto || (hasNum && current <= min);
+    if (incBtn) incBtn.disabled = input.disabled || (!isAuto && hasNum && current >= max);
+    if (input.id === 'import-prompt-count' && typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+      const autoBtn = document.getElementById('import-prompt-auto-btn');
+      if (autoBtn) {
+        if (typeof autoBtn.setAttribute === 'function') {
+          autoBtn.setAttribute('aria-pressed', isAuto ? 'true' : 'false');
+        }
+        if (autoBtn.classList && typeof autoBtn.classList.toggle === 'function') {
+          autoBtn.classList.toggle('btn-primary', isAuto);
+          autoBtn.classList.toggle('btn-secondary', !isAuto);
+        }
+      }
+    }
+  },
+
+  initNumberSteppers(root = document) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    const steppers = root.querySelectorAll('.m3e-stepper');
+    steppers.forEach((stepper) => {
+      const input = stepper.querySelector('.m3e-stepper-input');
+      const decBtn = stepper.querySelector('.m3e-stepper-dec');
+      const incBtn = stepper.querySelector('.m3e-stepper-inc');
+      if (!input) return;
+
+      if (stepper.dataset && stepper.dataset.stepperInit === '1') {
+        this.syncNumberStepper(input);
+        return;
+      }
+      if (stepper.dataset) stepper.dataset.stepperInit = '1';
+
+      const applyDelta = (delta) => {
+        if (input.disabled || input.readOnly) return;
+        const { min, max, step, decimals } = this._getStepperMeta(input);
+        const allowAuto = this._isAutoCountStepperInput(input);
+        const rawTrimmed = String(input.value ?? '').trim();
+        const rawVal = Number(rawTrimmed);
+        const isAuto = allowAuto && (rawTrimmed === '' || (Number.isFinite(rawVal) && rawVal <= 0));
+        const fallback = Number.isFinite(Number(input.defaultValue)) && input.defaultValue !== ''
+          ? Number(input.defaultValue)
+          : (Number.isFinite(min) ? min : 0);
+        const current = isAuto ? 0 : ((rawTrimmed !== '' && Number.isFinite(rawVal)) ? rawVal : fallback);
+        const next = this._roundStepperValue(Math.min(max, Math.max(min, current + delta * step)), decimals);
+        const nextStr = String(next);
+        const changed = input.value !== nextStr;
+        input.value = nextStr;
+        this.syncNumberStepper(input);
+        if (changed && typeof input.dispatchEvent === 'function' && typeof Event === 'function') {
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      };
+
+      const clampDirectInput = () => {
+        const { min, max, decimals } = this._getStepperMeta(input);
+        const allowAuto = this._isAutoCountStepperInput(input);
+        const rawTrimmed = String(input.value ?? '').trim();
+        const rawVal = Number(rawTrimmed);
+        if (allowAuto) {
+          if (rawTrimmed === '' || (Number.isFinite(rawVal) && rawVal === 0)) {
+            this.syncNumberStepper(input);
+            return;
+          }
+          if (Number.isFinite(rawVal) && rawVal < 0) {
+            input.value = '';
+            this.syncNumberStepper(input);
+            return;
+          }
+        }
+        const fallback = Number.isFinite(Number(input.defaultValue)) && input.defaultValue !== ''
+          ? Number(input.defaultValue)
+          : (Number.isFinite(min) ? min : 0);
+        const base = (rawTrimmed !== '' && Number.isFinite(rawVal)) ? rawVal : fallback;
+        const clamped = this._roundStepperValue(Math.min(max, Math.max(min, base)), decimals);
+        const clampedStr = String(clamped);
+        if (input.value !== clampedStr) {
+          input.value = clampedStr;
+        }
+        this.syncNumberStepper(input);
+      };
+
+      if (decBtn) decBtn.addEventListener('click', () => applyDelta(-1));
+      if (incBtn) incBtn.addEventListener('click', () => applyDelta(1));
+      input.addEventListener('input', () => this.syncNumberStepper(input));
+      input.addEventListener('change', clampDirectInput);
+      input.addEventListener('blur', clampDirectInput);
+
+      this.syncNumberStepper(input);
+    });
+  },
+
+  togglePromptAutoMode() {
+    const input = document.getElementById('import-prompt-count');
+    if (!input) return;
+    const autoBtn = document.getElementById('import-prompt-auto-btn');
+    const rawTrimmed = String(input.value ?? '').trim();
+    const currentlyAuto = (autoBtn?.getAttribute('aria-pressed') === 'true') || rawTrimmed === '' || (Number.isFinite(Number(rawTrimmed)) && Number(rawTrimmed) <= 0);
+    input.value = currentlyAuto ? (input.defaultValue || '10') : '';
+    this.syncNumberStepper(input);
+  },
+
+  copyAIPrompt() {
+    const topic = document.getElementById('import-new-deck-name')?.value?.trim() || '';
+    const countEl = document.getElementById('import-prompt-count');
+    const autoBtn = document.getElementById('import-prompt-auto-btn');
+    const rawCountStr = String(countEl?.value ?? '').trim();
+    const parsedCount = parseInt(rawCountStr, 10);
+    const isAuto = Boolean(
+      (autoBtn && autoBtn.getAttribute('aria-pressed') === 'true') ||
+      (countEl && (rawCountStr === '' || (Number.isFinite(parsedCount) && parsedCount <= 0)))
+    );
+    const count = isAuto ? 'auto' : (Number.isFinite(parsedCount) && parsedCount >= 1 ? Math.min(parsedCount, 200) : 10);
+    const rawDiff = document.getElementById('import-prompt-difficulty')?.value || 'medium';
+    const difficulty = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'medium';
+    const promptText = AIParser.generateAIPromptTemplate({ topic, count, difficulty });
+    const toastCountLabel = isAuto ? 'Tự động theo tài liệu' : `${count} câu`;
+    navigator.clipboard.writeText(promptText)
+      .then(() => {
+        this.showToast(`Đã sao chép Prompt AI chuẩn (${toastCountLabel}) vào clipboard! Dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn.`, 'success');
+      })
+      .catch(() => {
+        this.openConfirmDialog({
+          title: 'Sao chép Prompt AI thủ công',
+          message: 'Trình duyệt chặn truy cập clipboard tự động. Hãy sao chép nội dung dưới đây:',
+          copyText: promptText,
+          confirmText: 'Đóng',
+          hideCancel: true
+        });
+      });
+  },
+
+  async processImport() {
+    const rawInput = document.getElementById('import-raw-input')?.value;
+    if (!rawInput || !rawInput.trim()) {
+      this.showToast('Vui lòng dán dữ liệu câu hỏi từ AI vào ô!', 'warning');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-import-submit') || document.querySelector('.btn-import-submit');
+    return this.withButtonLoading(submitBtn, async () => {
+      const alertBox = document.getElementById('import-validation-alert');
+
+      try {
+        const parsed = AIParser.parse(rawInput);
+
+        const alertItems = [];
+        if (parsed.missingCount && parsed.missingCount > 0) {
+          alertItems.push(`<li><b>Thiếu số câu yêu cầu:</b> AI khai báo ${parsed.expectedCount} câu nhưng chỉ bóc tách được ${parsed.cards.length} câu hợp lệ (thiếu ${parsed.missingCount} câu). Hãy kiểm tra lại phản hồi AI để bổ sung phần còn thiếu.</li>`);
+        }
+        if (parsed.errors && parsed.errors.length > 0) {
+          parsed.errors.forEach(e => {
+            alertItems.push(`<li><b>Câu ${this._escapeHtml(e.index)} (${this._escapeHtml(e.id)}):</b> ${this._escapeHtml(e.message)}</li>`);
+          });
+        }
+
+        if (alertItems.length > 0) {
+          if (alertBox) {
+            const titleText = parsed.errors && parsed.errors.length > 0
+              ? `Phát hiện ${parsed.errors.length} câu hỏi sai định dạng${parsed.missingCount > 0 ? ` và thiếu ${parsed.missingCount} câu` : ''}:`
+              : `Cảnh báo thiếu ${parsed.missingCount} câu so với khai báo (${parsed.cards.length}/${parsed.expectedCount}):`;
+            alertBox.innerHTML = `
+              <div class="validation-alert-box">
+                <div class="validation-alert-title">
+                  ${titleText}
+                </div>
+                <ul class="validation-alert-list">
+                  ${alertItems.join('')}
+                </ul>
+              </div>
+            `;
+            alertBox.style.display = 'block';
+          }
+        } else if (alertBox) {
+          alertBox.style.display = 'none';
+          alertBox.innerHTML = '';
+        }
+
+        if (parsed.cards.length === 0) {
+          this.showToast('Không có câu hỏi hợp lệ nào để lưu! Vui lòng kiểm tra lỗi bên dưới.', 'danger');
+          return;
+        }
+
+        const select = document.getElementById('import-deck-select');
+        let targetDeckId = select ? select.value : '__new__';
+
+        let targetSubjectId = document.getElementById('import-subject-select')?.value || this.lastUsedSubjectId;
+        if (parsed.subject && typeof parsed.subject === 'string' && parsed.subject.trim()) {
+          const found = await db.findSubjectByName(parsed.subject.trim());
+          if (found) {
+            targetSubjectId = found.id;
+          } else {
+            const created = await db.saveSubject({ name: parsed.subject.trim(), order: 100 });
+            targetSubjectId = created.id;
+          }
+        }
+        if (!targetSubjectId) {
+          const def = await db.ensureDefaultSubject();
+          targetSubjectId = def.id;
+        }
+        this.setLastUsedSubject(targetSubjectId);
+
+        if (targetDeckId === '__new__') {
+          const inputName = document.getElementById('import-new-deck-name')?.value;
+          const inputDesc = document.getElementById('import-new-deck-desc')?.value;
+          const deckName = inputName?.trim() || parsed.deckName || 'Bộ thẻ mới';
+          const deckDesc = inputDesc?.trim() || parsed.description || '';
+
+          const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
+          targetDeckId = newDeck.id;
+        }
+
+        const cardsToSave = parsed.cards.map(c => ({
+          ...c,
+          id: db.generateUniqueCardId(),
+          deckId: targetDeckId,
+          subjectId: targetSubjectId,
+          source: c.source || 'ai'
+        }));
+
+        await db.createSnapshot('before_import_' + targetDeckId);
+        await db.saveCardsBatch(cardsToSave, { forceNew: true });
+
+        if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+          this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
+        }
+
+        const reviewSummary = this.countNeedsReviewCards(cardsToSave);
+        if (reviewSummary.total > 0) {
+          let prefix = parsed.mergedBlockCount > 1
+            ? `Đã gộp ${parsed.mergedBlockCount} khối và nhập ${cardsToSave.length} câu`
+            : `Đã nhập ${cardsToSave.length} câu`;
+          if (parsed.errors && parsed.errors.length > 0) {
+            prefix = `Đã nhập ${cardsToSave.length} câu (bỏ qua ${parsed.errors.length} lỗi)`;
+          } else if (parsed.missingCount > 0) {
+            prefix = `Đã nhập ${cardsToSave.length}/${parsed.expectedCount} câu (thiếu ${parsed.missingCount} câu)`;
+          }
+          const suffix = reviewSummary.missingImageCount > 0
+            ? ` — có ${reviewSummary.total} câu cần kiểm tra / thêm ảnh`
+            : ` — có ${reviewSummary.total} câu cần kiểm tra`;
+          this.showToast(`${prefix}${suffix}`, 'warning', {
+            duration: 8000,
+            actionLabel: 'Xem ngay',
+            onAction: () => this.openBankNeedsReview(targetSubjectId)
+          });
+        } else {
+          let msg = parsed.mergedBlockCount > 1
+            ? `Đã tự động gộp ${parsed.mergedBlockCount} khối JSON và lưu thành công ${cardsToSave.length} câu hỏi!`
+            : `Đã lưu thành công ${cardsToSave.length} câu hỏi vào bộ thẻ!`;
+          if (parsed.errors && parsed.errors.length > 0) {
+            msg = `Đã lưu ${cardsToSave.length} câu hợp lệ (Bỏ qua ${parsed.errors.length} câu bị lỗi).`;
+          } else if (parsed.missingCount > 0) {
+            msg = `Đã lưu ${cardsToSave.length}/${parsed.expectedCount} câu (AI xuất thiếu ${parsed.missingCount} câu).`;
+          }
+          this.showToast(msg, parsed.missingCount > 0 ? 'warning' : 'success');
+        }
+        Confetti.fire({ count: 60, duration: 2500 });
+
+        document.getElementById('import-raw-input').value = '';
+        await this.updateGlobalStats();
+        this.navigateTo('decks');
+      } catch (err) {
+        console.error(err);
+        if (alertBox) {
+          alertBox.innerHTML = `
+            <div class="validation-alert-box">
+              <div class="validation-alert-title">Lỗi dữ liệu:</div>
+              <p style="color: var(--text-secondary); font-size: 0.9rem;">${this._escapeHtml(err.message)}</p>
+            </div>
+          `;
+          alertBox.style.display = 'block';
+        }
+        this.showToast(err.message, 'danger');
+      }
+    }, 'Đang lưu...');
+  },
+
+  // --- LMS / MOODLE RAW IMPORT CONTROLLER ---
+  async setupImportLmsView(params = {}) {
+    const subjects = await db.getAllSubjects();
+    let currentSubjectId = params.subjectId || this.lastUsedSubjectId;
+    if (!currentSubjectId || !subjects.some(s => s.id === currentSubjectId)) {
+      if (params.deckId) {
+        const d = await db.getDeck(params.deckId);
+        if (d && d.subjectId) currentSubjectId = d.subjectId;
+      }
+    }
+    if (!currentSubjectId || !subjects.some(s => s.id === currentSubjectId)) {
+      currentSubjectId = subjects[0]?.id || 'subj_unassigned';
+    }
+
+    const curSubjObj = subjects.find(s => s.id === currentSubjectId) || subjects[0];
+    const subjSelect = document.getElementById('lms-subject-select');
+    if (subjSelect) {
+      subjSelect.innerHTML = subjects.map(s => `<option value="${this._escapeHtml(s.id)}" ${s.id === currentSubjectId ? 'selected' : ''}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`).join('');
+      subjSelect.value = currentSubjectId;
+    }
+
+    const subjMenu = document.getElementById('lms-subject-dropdown-menu');
+    const subjLabel = document.getElementById('lms-subject-dropdown-label');
+    if (subjLabel) {
+      subjLabel.textContent = curSubjObj ? `${this._escapeHtml(curSubjObj.name)}` : 'Chọn môn học...';
+    }
+    const subjIcon = document.getElementById('lms-subject-dropdown-icon');
+    if (subjIcon && curSubjObj) {
+      subjIcon.innerHTML = this.renderSubjectIcon(curSubjObj.icon);
+    }
+    if (subjMenu) {
+      let menuHtml = '';
+      subjects.forEach(s => {
+        const isActive = s.id === currentSubjectId;
+        menuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" data-action="select-lms-subject" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}">
+            <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
+          </button>
+        `;
+      });
+      menuHtml += `
+        <div style="border-top: 1px solid var(--accent-soft); margin: 4px 0;"></div>
+        <button type="button" class="cyber-dropdown-item" style="color: var(--accent-primary);" data-action="open-create-subject" data-context="lms">
+          <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
+        </button>
+      `;
+      subjMenu.innerHTML = menuHtml;
+    }
+
+    await this._refreshLmsDecksDropdown(currentSubjectId, params.deckId || '__new__');
+  },
+
+  toggleLmsSubjectDropdown(e) {
+    this._toggleCyberDropdownById('lms-subject-dropdown-wrap', e);
+  },
+
+  onLmsSubjectChange(event) {
+    const sel = event?.target || document.getElementById('lms-subject-select');
+    const val = sel?.value || '';
+    const label = sel?.selectedOptions?.[0]?.textContent || '';
+    return this.selectLmsSubject(val, label);
+  },
+
+  async selectLmsSubject(subjectId, subjectLabelText) {
+    const select = document.getElementById('lms-subject-select');
+    if (select) select.value = subjectId;
+    const subjects = await db.getAllSubjects();
+    const curSubj = subjects.find(s => s.id === subjectId);
+    const cleanLabel = curSubj ? curSubj.name : (subjectLabelText ? subjectLabelText.replace(/^(brain|code|math|ruler|flask|dna|globe|landmark|scale|palette|music|pulse|chart|rocket|zap|flame|bulb|target|trophy|star|book|folder)\s+/i, '').trim() : '');
+    const label = document.getElementById('lms-subject-dropdown-label');
+    if (label) label.textContent = cleanLabel || subjectLabelText;
+    const iconEl = document.getElementById('lms-subject-dropdown-icon');
+    if (iconEl && curSubj) {
+      iconEl.innerHTML = this.renderSubjectIcon(curSubj.icon);
+    }
+    const menu = document.getElementById('lms-subject-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.subjectId === subjectId);
+      });
+    }
+    this.setLastUsedSubject(subjectId);
+    this.closeAllCyberDropdowns();
+    await this._refreshLmsDecksDropdown(subjectId, '__new__');
+  },
+
+  async _refreshLmsDecksDropdown(subjectId, selectedDeckId = '__new__') {
+    const decks = await db.getDecksBySubject(subjectId);
+    const select = document.getElementById('lms-deck-select');
+    if (select) {
+      let html = '<option value="__new__">+ Tạo bộ thẻ mới</option>';
+      decks.forEach(d => {
+        const isSelected = selectedDeckId === d.id ? 'selected' : '';
+        html += `<option value="${this._escapeHtml(d.id)}" ${isSelected}>${this._escapeHtml(d.name)}</option>`;
+      });
+      select.innerHTML = html;
+      select.value = selectedDeckId;
+      this.toggleLmsNewDeckFields();
+    }
+
+    const curDeckId = select ? select.value : selectedDeckId;
+    const lmsMenu = document.getElementById('lms-deck-dropdown-menu');
+    const lmsLabel = document.getElementById('lms-deck-dropdown-label');
+    if (lmsMenu) {
+      let menuHtml = `
+        <button type="button" class="cyber-dropdown-item ${curDeckId === '__new__' ? 'active' : ''}" data-action="select-lms-deck" data-deck-id="__new__" data-label="+ Tạo bộ thẻ mới">
+          <span>+ Tạo bộ thẻ mới</span>
+        </button>
+      `;
+      decks.forEach(d => {
+        const isActive = d.id === curDeckId;
+        menuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" data-action="select-lms-deck" data-deck-id="${this._escapeHtml(d.id)}" data-label="${this._escapeHtml(d.name)}">
+            <span>${this._escapeHtml(d.name)}</span>
+          </button>
+        `;
+      });
+      lmsMenu.innerHTML = menuHtml;
+      const curDeckObj = decks.find(d => d.id === curDeckId);
+      if (lmsLabel) lmsLabel.textContent = curDeckObj ? curDeckObj.name : '+ Tạo bộ thẻ mới';
+    }
+  },
+
+  toggleLmsDeckDropdown(e) {
+    this._toggleCyberDropdownById('lms-deck-dropdown-wrap', e);
+  },
+
+  selectLmsDeck(deckId, deckName) {
+    const select = document.getElementById('lms-deck-select');
+    if (select) {
+      select.value = deckId;
+      this.toggleLmsNewDeckFields();
+    }
+    const label = document.getElementById('lms-deck-dropdown-label');
+    if (label) label.textContent = deckName;
+    const menu = document.getElementById('lms-deck-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.deckId === deckId);
+      });
+    }
+    this.closeAllCyberDropdowns();
+  },
+
+  toggleLmsNewDeckFields() {
+    const select = document.getElementById('lms-deck-select');
+    const newFields = document.getElementById('lms-new-deck-fields');
+    if (select && newFields) {
+      newFields.style.display = select.value === '__new__' ? 'block' : 'none';
+    }
+  },
+
+  pasteLmsSampleData() {
+    const sample = `Câu hỏi 1
+Hoàn thành
+Đạt điểm 1,00 trên 1,00
+Không gắn cờĐặt cờ
+Đoạn văn câu hỏi
+Câu 39 Để thực hiện thắng lợi mục tiêu đưa Việt Nam trở thành một nước công nghiệp theo hướng hiện đại, xây dựng giai cấp công nhân Việt Nam trong thời kỳ mới cần thực hiện giải pháp chủ yếu nào?
+Select one:
+
+a.
+Đào tạo, bồi dưỡng, nâng cao trình đọ mọi mặt của công nhân, không ngừng chuyên môn hóa giai cấp công nhân.
+
+b.
+Nâng cao nhận thức kiên định quan điểm giai cấp công nhân là giai cấp lãnh đạo cách mạng thông qua đội tiên phong là Đảng Cộng sản Việt Nam.
+
+c.
+Xây dựng giai cấp công nhân lớn mạnh gắn với xây dựng và phát huy sức mạnh liên minh giai cấp nông dân và đội ngũ tri thức và doanh nhân.
+
+d.
+Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, gắn kết chặt với chiến lược phát triển kinh tế - xã hội, công nghiệp hóa đất nước, hội nhập quốc tế.
+Câu hỏi 2
+Hoàn thành
+Đạt điểm 0,00 trên 1,00
+Đặt cờ
+Đoạn văn câu hỏi
+Câu 27 Đâu là điều kiện khách quan quy định sứ mệnh lịch sử của giai cấp công nhân?
+Select one:
+
+a.
+Sự liên minh giai cấp giữa giai cấp công nhân với giai cấp nông dân và các tầng lớp lao động khác do giai cấp công nhân thông qua đội tiên phong của nó là Đảng Cộng sản lãnh đạo.
+
+b.
+Sự phát triển của bản thân giai cấp công nhân cả về số lượng và chất lượng.
+
+c.
+Đảng Cộng sản là nhân tố quan trọng để giai cấp công nhân thực hiện thắng lợi sứ mệnh lịch sử của mình.
+
+d.
+Do địa vị chính trị - xã hội của giai cấp công nhân quy định`;
+
+    const textarea = document.getElementById('lms-raw-input');
+    if (textarea) {
+      textarea.value = sample;
+      this.showToast('Đã dán dữ liệu mẫu LMS (Moodle)! Bấm "Phân tích & Tách câu hỏi" để thử.', 'info');
+    }
+  },
+
+  async parseLmsInput() {
+    const rawInput = document.getElementById('lms-raw-input')?.value;
+    if (!rawInput || !rawInput.trim()) {
+      this.showToast('Vui lòng dán nội dung copy từ LMS vào ô trước khi phân tích!', 'warning');
+      return;
+    }
+
+    const parseBtn = document.getElementById('btn-lms-parse');
+    return this.withButtonLoading(parseBtn, async () => {
+      let questions = null;
+      if (typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.USE_WEB_WORKER) {
+        try {
+          const workerRes = await this.callWorker('PARSE_LMS', { rawText: rawInput });
+          if (Array.isArray(workerRes) && workerRes.length > 0) {
+            questions = workerRes;
+          }
+        } catch (err) {
+          console.warn('[WebWorker] LMS parse error, falling back:', err);
+        }
+      }
+
+      if (!questions) {
+        const parser = typeof LMSParser !== 'undefined' ? LMSParser : (window.LMSParser || null);
+        if (!parser) {
+          this.showToast('Module LMSParser chưa sẵn sàng!', 'danger');
+          return;
+        }
+        const parsed = parser.parse(rawInput);
+        questions = Array.isArray(parsed) ? parsed : (parsed?.questions || []);
+      }
+
+      if (!questions || questions.length === 0) {
+        this.showToast('Không tìm thấy câu hỏi nào trong dữ liệu dán vào. Vui lòng kiểm tra lại định dạng.', 'warning');
+        return;
+      }
+
+      this._lmsParsedQuestions = questions;
+
+      const countEl = document.getElementById('lms-preview-count');
+      if (countEl) countEl.textContent = questions.length;
+
+      const batchPanel = document.getElementById('lms-batch-panel');
+      if (batchPanel) batchPanel.style.display = 'block';
+
+      const previewContainer = document.getElementById('lms-preview-container');
+      if (previewContainer) previewContainer.style.display = 'block';
+
+      this.renderLmsPreview();
+      this.showToast(`Đã bóc tách thành công ${questions.length} câu hỏi từ LMS!`, 'success');
+    }, 'Đang phân tích...');
+  },
+
+  renderLmsPreview() {
+    const listEl = document.getElementById('lms-preview-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    const questions = this._lmsParsedQuestions;
+    if (!questions || questions.length === 0) {
+      listEl.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 24px;">Không có câu hỏi nào trong danh sách xem trước.</p>';
+      return;
+    }
+
+    const defaultLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+
+    questions.forEach((q, idx) => {
+      const isNeedsReview = Boolean(q.needs_review || q.needsReview);
+      const cardEl = document.createElement('div');
+      cardEl.className = `lms-preview-card ${isNeedsReview ? 'needs-review' : ''}`;
+      cardEl.dataset.index = idx;
+
+      const isNumeric = q.type === 'numeric';
+      const warningText = q.reviewWarning || q.reviewReason || (isNeedsReview ? 'Cần kiểm tra lại' : '');
+      const reviewBadge = isNeedsReview
+        ? `<span class="badge-review-flag" title="${this._escapeHtml(warningText)}">Cần kiểm tra (${this._escapeHtml(warningText)})</span>`
+        : '';
+
+      let optionsHtml = '';
+      if (!isNumeric) {
+        optionsHtml = `
+          <div class="lms-options-group">
+            ${(q.options || []).map((opt, optIdx) => {
+              const optId = String(opt.id || defaultLetters[optIdx].toLowerCase());
+              const safeOptIdAttr = this._escapeHtml(optId);
+              const isCorrect = q.correct_option_id === optId;
+              const letterLabel = this._escapeHtml(defaultLetters[optIdx] || optId.toUpperCase());
+              return `
+                <label class="lms-option-row ${isCorrect ? 'is-correct' : ''}">
+                  <input type="radio" class="lms-option-radio" name="lms_correct_${idx}" value="${safeOptIdAttr}" ${isCorrect ? 'checked' : ''} data-change-action="lms-radio-change" data-idx="${idx}" data-opt-id="${safeOptIdAttr}">
+                  <span class="lms-option-letter">${letterLabel}.</span>
+                  <input type="text" class="lms-option-text-input" value="${this._escapeHtml(opt.text || '')}" placeholder="Nội dung phương án ${letterLabel}" data-input-action="lms-opt-text" data-idx="${idx}" data-opt-id="${safeOptIdAttr}">
+                </label>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        optionsHtml = `
+          <div class="lms-numeric-row">
+            <span style="font-size: 0.9rem; font-weight: 600; color: var(--accent);">Đáp án số:</span>
+            <input type="text" class="lms-numeric-input" value="${this._escapeHtml(q.correct_answer !== null && q.correct_answer !== undefined ? String(q.correct_answer) : '')}" placeholder="Nhập số đúng (ví dụ: 3.14 hoặc 12,5)" data-input-action="lms-numeric-answer" data-idx="${idx}">
+          </div>
+        `;
+      }
+
+      const curDiff = q.difficulty || '';
+      const diffLabelMap = {
+        '': 'Độ khó (Tùy chọn)',
+        'easy': 'Dễ (Easy)',
+        'medium': 'Trung bình (Medium)',
+        'hard': 'Khó (Hard)'
+      };
+      const typeLabel = isNumeric ? 'Điền số' : 'Trắc nghiệm';
+      const typeIcon = isNumeric ? 'Điền số' : 'Trắc nghiệm';
+
+      cardEl.innerHTML = `
+        <div class="lms-preview-card-header">
+          <div class="lms-card-badges">
+            <span style="font-weight: 700; font-size: 0.95rem;">Câu ${idx + 1}</span>
+            <span class="source-badge source-badge-lms">Nguồn: LMS</span>
+            ${reviewBadge}
+          </div>
+          <div class="lms-card-actions">
+            <div class="cyber-dropdown lms-type-cyber-dropdown" id="lms-type-dropdown-${idx}">
+              <button type="button" class="cyber-dropdown-trigger lms-type-dropdown-trigger" data-action="toggle-lms-card-type-dd" data-idx="${idx}">
+                <span class="cyber-dropdown-icon">${typeIcon}</span>
+                <span class="cyber-dropdown-label" id="lms-type-label-${idx}">${typeLabel}</span>
+                <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                </svg>
+              </button>
+              <div class="cyber-dropdown-menu" id="lms-type-menu-${idx}">
+                <button type="button" class="cyber-dropdown-item ${!isNumeric ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="multiple_choice">
+                  <span>Trắc nghiệm</span>
+                </button>
+                <button type="button" class="cyber-dropdown-item ${isNumeric ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="numeric">
+                  <span>Điền số</span>
+                </button>
+              </div>
+            </div>
+            <select class="lms-type-select" style="display: none;" data-change-action="lms-type-change" data-idx="${idx}">
+              <option value="multiple_choice" ${!isNumeric ? 'selected' : ''}>Trắc nghiệm</option>
+              <option value="numeric" ${isNumeric ? 'selected' : ''}>Điền số</option>
+            </select>
+            <button type="button" class="lms-card-delete-btn" title="Xóa câu hỏi này" data-action="delete-lms-card" data-idx="${idx}">
+              Xóa
+            </button>
+          </div>
+        </div>
+
+        <textarea class="lms-question-edit-box" rows="2" placeholder="Nội dung câu hỏi..." data-input-action="lms-question-change" data-idx="${idx}">${this._escapeHtml(q.question || '')}</textarea>
+
+        ${optionsHtml}
+
+        <div class="lms-meta-row">
+          <input type="text" class="form-control" style="font-size: 0.85rem;" placeholder="Chủ đề (Topic)" value="${this._escapeHtml(q.topic || '')}" data-input-action="lms-topic-change" data-idx="${idx}">
+          
+          <div class="cyber-dropdown lms-diff-cyber-dropdown" id="lms-diff-dropdown-${idx}">
+            <button type="button" class="cyber-dropdown-trigger lms-diff-dropdown-trigger" data-action="toggle-lms-card-diff-dd" data-idx="${idx}">
+              <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span>
+              <span class="cyber-dropdown-label" id="lms-diff-label-${idx}">${diffLabelMap[curDiff] || 'Độ khó (Tùy chọn)'}</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu" id="lms-diff-menu-${idx}">
+              <button type="button" class="cyber-dropdown-item ${!curDiff ? 'active' : ''}" data-action="select-lms-card-diff" data-idx="${idx}" data-diff="">
+                <span>Độ khó (Tùy chọn)</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item ${curDiff === 'easy' ? 'active' : ''}" data-action="select-lms-card-diff" data-idx="${idx}" data-diff="easy">
+                <span>Dễ (Easy)</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item ${curDiff === 'medium' ? 'active' : ''}" data-action="select-lms-card-diff" data-idx="${idx}" data-diff="medium">
+                <span>Trung bình (Medium)</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item ${curDiff === 'hard' ? 'active' : ''}" data-action="select-lms-card-diff" data-idx="${idx}" data-diff="hard">
+                <span>Khó (Hard)</span>
+              </button>
+            </div>
+          </div>
+          <select class="form-control lms-difficulty-select" style="display: none;" data-change-action="lms-diff-change" data-idx="${idx}">
+            <option value="" ${!q.difficulty ? 'selected' : ''}>Độ khó (Tùy chọn)</option>
+            <option value="easy" ${q.difficulty === 'easy' ? 'selected' : ''}>Dễ (Easy)</option>
+            <option value="medium" ${q.difficulty === 'medium' ? 'selected' : ''}>Trung bình (Medium)</option>
+            <option value="hard" ${q.difficulty === 'hard' ? 'selected' : ''}>Khó (Hard)</option>
+          </select>
+          <input type="text" class="form-control" style="font-size: 0.85rem;" placeholder="Giải thích chi tiết (tùy chọn)" value="${this._escapeHtml(q.explanation || '')}" data-input-action="lms-explanation-change" data-idx="${idx}">
+        </div>
+      `;
+
+      listEl.appendChild(cardEl);
+    });
+
+    this.renderMath(listEl);
+  },
+
+  onLmsDifficultyChange(cardIdx, val) {
+    if (this._lmsParsedQuestions[cardIdx]) {
+      this._lmsParsedQuestions[cardIdx].difficulty = val || null;
+    }
+  },
+
+  toggleLmsCardTypeDropdown(e, idx) {
+    this._toggleCyberDropdownById(`lms-type-dropdown-${idx}`, e);
+  },
+
+  selectLmsCardType(idx, newType) {
+    this.closeAllCyberDropdowns();
+    const select = document.querySelectorAll('.lms-type-select')[idx];
+    if (select) select.value = newType;
+    this.onLmsTypeChange(idx, newType);
+  },
+
+  toggleLmsCardDiffDropdown(e, idx) {
+    this._toggleCyberDropdownById(`lms-diff-dropdown-${idx}`, e);
+  },
+
+  selectLmsCardDifficulty(idx, val) {
+    this.closeAllCyberDropdowns();
+    this.onLmsDifficultyChange(idx, val);
+    const select = document.querySelectorAll('.lms-difficulty-select')[idx];
+    if (select) select.value = val;
+
+    const diffMap = {
+      '': 'Độ khó (Tùy chọn)',
+      'easy': 'Dễ (Easy)',
+      'medium': 'Trung bình (Medium)',
+      'hard': 'Khó (Hard)'
+    };
+
+    const labelEl = document.getElementById(`lms-diff-label-${idx}`);
+    if (labelEl) labelEl.textContent = diffMap[val] || diffMap[''];
+
+    const wrap = document.getElementById(`lms-diff-dropdown-${idx}`);
+    if (wrap) {
+      const iconEl = wrap.querySelector('.cyber-dropdown-icon');
+      if (iconEl) iconEl.innerHTML = '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>';
+      wrap.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', (item.dataset.diff ?? '') === String(val ?? ''));
+      });
+    }
+  },
+
+  onLmsQuestionChange(idx, val) {
+    if (this._lmsParsedQuestions[idx]) {
+      this._lmsParsedQuestions[idx].question = val;
+    }
+  },
+
+  onLmsTypeChange(idx, newType) {
+    if (this._lmsParsedQuestions[idx]) {
+      this._lmsParsedQuestions[idx].type = newType;
+      if (newType === 'multiple_choice' && (!this._lmsParsedQuestions[idx].options || this._lmsParsedQuestions[idx].options.length === 0)) {
+        this._lmsParsedQuestions[idx].options = [
+          { id: 'a', text: '' },
+          { id: 'b', text: '' },
+          { id: 'c', text: '' },
+          { id: 'd', text: '' }
+        ];
+        this._lmsParsedQuestions[idx].correct_option_id = 'a';
+      }
+      this.renderLmsPreview();
+    }
+  },
+
+  onLmsRadioChange(cardIdx, optId) {
+    if (this._lmsParsedQuestions[cardIdx]) {
+      this._lmsParsedQuestions[cardIdx].correct_option_id = optId;
+      const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+      this._lmsParsedQuestions[cardIdx].answerIndex = letters.indexOf(optId);
+      this.renderLmsPreview();
+    }
+  },
+
+  onLmsOptionTextChange(cardIdx, optId, val) {
+    if (this._lmsParsedQuestions[cardIdx]) {
+      const opt = (this._lmsParsedQuestions[cardIdx].options || []).find(o => o.id === optId);
+      if (opt) opt.text = val;
+    }
+  },
+
+  onLmsNumericAnswerChange(cardIdx, val) {
+    if (this._lmsParsedQuestions[cardIdx]) {
+      this._lmsParsedQuestions[cardIdx].correct_answer = val;
+    }
+  },
+
+  onLmsTopicChange(cardIdx, val) {
+    if (this._lmsParsedQuestions[cardIdx]) {
+      this._lmsParsedQuestions[cardIdx].topic = val;
+    }
+  },
+
+  onLmsExplanationChange(cardIdx, val) {
+    if (this._lmsParsedQuestions[cardIdx]) {
+      this._lmsParsedQuestions[cardIdx].explanation = val;
+    }
+  },
+
+  deleteLmsPreviewCard(idx) {
+    if (this._lmsParsedQuestions) {
+      this._lmsParsedQuestions.splice(idx, 1);
+      const countEl = document.getElementById('lms-preview-count');
+      if (countEl) countEl.textContent = this._lmsParsedQuestions.length;
+      this.renderLmsPreview();
+      this.showToast('Đã xóa câu hỏi khỏi danh sách xem trước.', 'info');
+    }
+  },
+
+  applyBatchAnswers() {
+    const seq = document.getElementById('lms-batch-answers')?.value;
+    if (!seq || !seq.trim()) {
+      this.showToast('Vui lòng nhập chuỗi đáp án (ví dụ: b, a, c, d, a)!', 'warning');
+      return;
+    }
+
+    const parser = typeof LMSParser !== 'undefined' ? LMSParser : (window.LMSParser || null);
+    if (!parser) {
+      this.showToast('Module LMSParser chưa sẵn sàng!', 'danger');
+      return;
+    }
+
+    const count = parser.applyBatchAnswers(this._lmsParsedQuestions, seq);
+    this.renderLmsPreview();
+    this.showToast(`Đã tự động gán đáp án cho ${count} câu hỏi trắc nghiệm!`, 'success');
+  },
+
+  clearLmsPreview() {
+    this._lmsParsedQuestions = [];
+    const listEl = document.getElementById('lms-preview-list');
+    if (listEl) listEl.innerHTML = '';
+    const previewContainer = document.getElementById('lms-preview-container');
+    if (previewContainer) previewContainer.style.display = 'none';
+    const batchPanel = document.getElementById('lms-batch-panel');
+    if (batchPanel) batchPanel.style.display = 'none';
+    const countEl = document.getElementById('lms-preview-count');
+    if (countEl) countEl.textContent = '0';
+    this.showToast('Đã xóa dữ liệu xem trước.', 'info');
+  },
+
+  async saveLmsImport() {
+    const questions = this._lmsParsedQuestions;
+    if (!questions || questions.length === 0) {
+      this.showToast('Chưa có câu hỏi nào để lưu! Vui lòng dán dữ liệu và phân tích trước.', 'warning');
+      return;
+    }
+
+    const saveBtn = document.getElementById('btn-lms-save');
+    return this.withButtonLoading(saveBtn, async () => {
+      let targetDeckId = document.getElementById('lms-deck-select')?.value;
+      const targetSubjectId = document.getElementById('lms-subject-select')?.value || this.lastUsedSubjectId || (await db.ensureDefaultSubject()).id;
+      this.setLastUsedSubject(targetSubjectId);
+      const batchTopic = document.getElementById('lms-batch-topic')?.value?.trim() || '';
+
+      if (!targetDeckId || targetDeckId === '__new__') {
+        const inputName = document.getElementById('lms-new-deck-name')?.value;
+        const inputDesc = document.getElementById('lms-new-deck-desc')?.value;
+        const deckName = inputName?.trim() || (batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS');
+        const deckDesc = inputDesc?.trim() || 'Nhập từ LMS Moodle';
+
+        const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
+        targetDeckId = newDeck.id;
+      }
+
+      const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+      const cardsToSave = questions.map((q) => {
+        const isNumeric = q.type === 'numeric';
+        const rawOptions = (!isNumeric && q.options) ? q.options.map((o, optIdx) => ({
+          id: o.id || defaultLetters[optIdx] || `${optIdx + 1}`,
+          text: o.text || (typeof o === 'string' ? o : '')
+        })) : [];
+
+        const optStrings = rawOptions.map(o => o.text);
+        const chosenId = q.correct_option_id || 'a';
+        const ansIdx = rawOptions.findIndex(o => o.id === chosenId);
+
+        return {
+          id: db.generateUniqueCardId(),
+          deckId: targetDeckId,
+          subjectId: targetSubjectId,
+          type: isNumeric ? 'numeric' : 'multiple_choice',
+          question: q.question,
+          options: isNumeric ? [] : optStrings,
+          rawOptions: isNumeric ? [] : rawOptions,
+          correct_option_id: isNumeric ? null : chosenId,
+          correctOptionId: isNumeric ? null : chosenId,
+          correct_answer: isNumeric ? (q.correct_answer !== undefined && q.correct_answer !== null ? String(q.correct_answer).trim() : '') : null,
+          answerIndex: ansIdx !== -1 ? ansIdx : 0,
+          explanation: q.explanation || '',
+          topic: q.topic || batchTopic || 'LMS',
+          tag: q.topic || batchTopic || 'LMS',
+          tags: ['Nguồn: LMS', ...(q.topic ? [q.topic] : []), ...(batchTopic ? [batchTopic] : [])],
+          difficulty: q.difficulty || 'medium',
+          source: 'lms',
+          needsReview: Boolean(q.needs_review || q.needsReview),
+          needs_review: Boolean(q.needs_review || q.needsReview),
+          reviewReason: q.reviewReason || q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
+          reviewWarning: q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          srs: {
+            repetition: 0,
+            interval: 0,
+            easeFactor: 2.5,
+            dueDate: Date.now(),
+            state: 'new'
+          },
+          stats: {
+            reviewsCount: 0,
+            correctCount: 0,
+            incorrectCount: 0,
+            lastReviewed: null
+          }
+        };
+      });
+
+      await db.createSnapshot('before_lms_import_' + targetDeckId);
+      await db.saveCardsBatch(cardsToSave, { forceNew: true });
+
+      if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+        this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
+      }
+
+      const reviewSummary = this.countNeedsReviewCards(cardsToSave);
+      if (reviewSummary.total > 0) {
+        const suffix = reviewSummary.missingImageCount > 0 ? 'cần kiểm tra / thêm ảnh' : 'cần kiểm tra';
+        this.showToast(`Đã nhập ${cardsToSave.length} câu từ LMS — có ${reviewSummary.total} câu ${suffix}`, 'warning', {
+          duration: 8000,
+          actionLabel: 'Lọc ngay',
+          onAction: () => this.openBankNeedsReview(targetSubjectId)
+        });
+      } else {
+        this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
+      }
+      Confetti.fire({ count: 60, duration: 2500 });
+
+      const rawInput = document.getElementById('lms-raw-input');
+      if (rawInput) rawInput.value = '';
+      this.clearLmsPreview();
+
+      await this.updateGlobalStats();
+      this.navigateTo('bank');
+    }, 'Đang lưu...');
+  },
+
+  // --- BACKUP & RESTORE ---
+  async exportBackup() {
+    const exportBtn = document.getElementById('btn-backup-export');
+    return this.withButtonLoading(exportBtn, async () => {
+      try {
+        const data = await db.exportAll();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStr = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `tinhminhlakey-backup-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.showToast('Đã tải xuống file backup JSON thành công!', 'success');
+      } catch (err) {
+        this.showToast('Lỗi xuất dữ liệu: ' + err.message, 'error');
+      }
+    }, 'Đang xuất...');
+  },
+
+  triggerImportBackup(mode = 'merge') {
+    const input = document.getElementById('backup-file-input');
+    if (input) {
+      input.dataset.mode = mode;
+      input.click();
+    }
+  },
+
+  async handleBackupFileChosen(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const mode = e.target.dataset.mode || 'merge';
+    const triggerBtn = document.getElementById(
+      mode === 'replace' ? 'btn-backup-import-replace' : 'btn-backup-import-merge'
+    );
+
+    try {
+      await this.withButtonLoading(triggerBtn, async () => {
+        try {
+          const text = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (event) => resolve(event.target.result);
+            reader.onerror = () => reject(new Error('Không thể đọc file backup.'));
+            reader.readAsText(file);
+          });
+          const json = JSON.parse(text);
+          const res = await db.importAll(json, mode);
+          this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');
+          this.updateGlobalStats();
+          this.renderDashboard();
+
+          const dupGroups = await db.findDuplicateSubjectGroups();
+          if (dupGroups && dupGroups.length > 0) {
+            this.showDuplicateSubjectsModal(dupGroups);
+          }
+        } catch (err) {
+          this.showToast('Lỗi đọc file backup: ' + err.message, 'error');
+        }
+      }, 'Đang khôi phục...');
+    } finally {
+      e.target.value = '';
+    }
+  }
+};

@@ -8,20 +8,7 @@
   <meta name="description" content="Ứng dụng Quiz & Lặp lại ngắt quãng (Spaced Repetition) cá nhân hoá, 100% Offline-First PWA, không phụ thuộc API ngoài.">
   <meta name="theme-color" content="#a78bfa">
   <meta name="color-scheme" content="dark">
-  <script>
-    (function() {
-      try {
-        var saved = localStorage.getItem('mindsparks_theme');
-        var valid = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
-        var theme = valid.indexOf(saved) !== -1 ? saved : 'violet-rose';
-        var modeMap = { 'violet-rose': 'purple-pink', 'monochrome': 'bw-dark', 'white-orange': 'white-orange', 'ascii': 'ascii' };
-        document.documentElement.setAttribute('data-theme', theme);
-        document.documentElement.setAttribute('data-color-mode', modeMap[theme] || theme);
-        var csMeta = document.querySelector('meta[name="color-scheme"]');
-        if (csMeta) csMeta.setAttribute('content', theme === 'white-orange' ? 'light' : 'dark');
-      } catch (e) {}
-    })();
-  </script>
+  <script src="./js/boot.js"></script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -35,7 +22,7 @@
   <!-- Modern Tech, Poster Heavy & Editorial Typography (Non-blocking load of active font families) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Montserrat:wght@800;900&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Playfair+Display:ital,wght@1,600;1,700&family=PT+Serif:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link id="google-fonts-stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Montserrat:wght@800;900&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Playfair+Display:ital,wght@1,600;1,700&family=PT+Serif:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print">
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Montserrat:wght@800;900&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Playfair+Display:ital,wght@1,600;1,700&family=PT+Serif:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 
   <!-- Preload Critical Background Wallpaper -->
@@ -60,7 +47,7 @@
   <div id="tab-wave-curtain" class="tab-wave-curtain" aria-hidden="true"><div class="wave-sweep-layer"></div></div>
 
   <!-- Focus Mode Floating Exit Button -->
-  <button id="btn-focus-exit" type="button" class="btn-card-action focus-exit-btn focus-exit-floating-btn" onclick="App.toggleFocusMode()" title="Thoát tập trung (ESC)" aria-label="Thoát tập trung">
+  <button id="btn-focus-exit" type="button" class="btn-card-action focus-exit-btn focus-exit-floating-btn" data-action="toggle-focus-mode" title="Thoát tập trung (ESC)" aria-label="Thoát tập trung">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>
     </svg>
@@ -70,58 +57,58 @@
   <div class="app-container">
     <!-- Desktop Sidebar Navigation -->
     <aside class="app-sidebar" id="app-sidebar">
-      <div class="brand-header" onclick="App.toggleSidebar()" style="cursor: pointer;" title="Bấm để mở rộng / thu gọn thanh điều hướng">
+      <div class="brand-header" data-action="toggle-sidebar" style="cursor: pointer;" title="Bấm để mở rộng / thu gọn thanh điều hướng">
         <div class="brand-info">
           <div class="brand-mascot-wrap">
             <img src="./meo.png" alt="TinhMinhLaKey Mascot" class="brand-icon">
           </div>
           <span class="brand-title">TinhMinhLaKey</span>
         </div>
-        <button id="btn-sidebar-toggle" class="sidebar-toggle-btn" title="Thu gọn / Mở rộng Sidebar" aria-label="Thu gọn Sidebar" onclick="event.stopPropagation(); App.toggleSidebar()">
+        <button id="btn-sidebar-toggle" class="sidebar-toggle-btn" title="Thu gọn / Mở rộng Sidebar" aria-label="Thu gọn Sidebar" data-action="toggle-sidebar" data-stop-propagation="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
         </button>
       </div>
 
       <ul class="nav-list">
         <li class="nav-item active" data-view="dashboard">
-          <button type="button" title="Tổng quan" data-tooltip="Tổng quan" aria-current="page" onclick="App.navigateTo('dashboard')">
+          <button type="button" title="Tổng quan" data-tooltip="Tổng quan" aria-current="page" data-action="navigate" data-view="dashboard">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             <span class="nav-label">Tổng quan</span>
             
           </button>
         </li>
         <li class="nav-item" data-view="decks">
-          <button type="button" title="Thư viện thẻ" data-tooltip="Thư viện thẻ" onclick="App.navigateTo('decks')">
+          <button type="button" title="Thư viện thẻ" data-tooltip="Thư viện thẻ" data-action="navigate" data-view="decks">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="8" height="18" x="3" y="3" rx="1"/><rect width="8" height="18" x="13" y="3" rx="1"/></svg>
             <span class="nav-label">Thư viện thẻ</span>
           </button>
         </li>
         <li class="nav-item" data-view="bank">
-          <button type="button" title="Ngân hàng câu hỏi" data-tooltip="Ngân hàng câu hỏi" onclick="App.navigateTo('bank')">
+          <button type="button" title="Ngân hàng câu hỏi" data-tooltip="Ngân hàng câu hỏi" data-action="navigate" data-view="bank">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
             <span class="nav-label">Ngân hàng câu hỏi</span>
           </button>
         </li>
         <li class="nav-item" data-view="import">
-          <button type="button" title="Dán câu hỏi AI" data-tooltip="Dán câu hỏi AI" onclick="App.navigateTo('import')">
+          <button type="button" title="Dán câu hỏi AI" data-tooltip="Dán câu hỏi AI" data-action="navigate" data-view="import">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
             <span class="nav-label">Dán câu hỏi AI</span>
           </button>
         </li>
         <li class="nav-item" data-view="import-lms">
-          <button type="button" title="Nhập từ LMS" data-tooltip="Nhập từ LMS" onclick="App.navigateTo('import-lms')">
+          <button type="button" title="Nhập từ LMS" data-tooltip="Nhập từ LMS" data-action="navigate" data-view="import-lms">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 10h6"/><path d="M12 7v6"/></svg>
             <span class="nav-label">Nhập từ LMS</span>
           </button>
         </li>
         <li class="nav-item" data-view="stats">
-          <button type="button" title="Thống kê" data-tooltip="Thống kê" onclick="App.navigateTo('stats')">
+          <button type="button" title="Thống kê" data-tooltip="Thống kê" data-action="navigate" data-view="stats">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
             <span class="nav-label">Thống kê</span>
           </button>
         </li>
         <li class="nav-item" data-view="settings">
-          <button type="button" title="Cài đặt & Sao lưu" data-tooltip="Cài đặt & Sao lưu" onclick="App.navigateTo('settings')">
+          <button type="button" title="Cài đặt & Sao lưu" data-tooltip="Cài đặt & Sao lưu" data-action="navigate" data-view="settings">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span class="nav-label">Cài đặt & Sao lưu</span>
           </button>
@@ -152,28 +139,28 @@
         <div class="topbar-right">
           <div class="topbar-hud-capsule">
             <div class="theme-quick-switch theme-icon-switcher" role="group" aria-label="Chọn chủ đề màu sắc">
-              <button type="button" class="theme-icon-btn active" data-theme-choice="violet-rose" onclick="App.setTheme('violet-rose')" title="Chế độ Tím Hồng" aria-label="Chế độ Tím Hồng">
+              <button type="button" class="theme-icon-btn active" data-theme-choice="violet-rose" data-action="set-theme" data-theme="violet-rose" title="Chế độ Tím Hồng" aria-label="Chế độ Tím Hồng">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/></svg>
               </button>
-              <button type="button" class="theme-icon-btn" data-theme-choice="monochrome" onclick="App.setTheme('monochrome')" title="Chế độ Trắng Đen" aria-label="Chế độ Trắng Đen">
+              <button type="button" class="theme-icon-btn" data-theme-choice="monochrome" data-action="set-theme" data-theme="monochrome" title="Chế độ Trắng Đen" aria-label="Chế độ Trắng Đen">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
               </button>
-              <button type="button" class="theme-icon-btn" data-theme-choice="white-orange" onclick="App.setTheme('white-orange')" title="Chế độ Trắng Cam Liquid Glass" aria-label="Chế độ Trắng Cam Liquid Glass">
+              <button type="button" class="theme-icon-btn" data-theme-choice="white-orange" data-action="set-theme" data-theme="white-orange" title="Chế độ Trắng Cam Liquid Glass" aria-label="Chế độ Trắng Cam Liquid Glass">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
               </button>
-              <button type="button" class="theme-icon-btn" data-theme-choice="ascii" onclick="App.setTheme('ascii')" title="Chế độ ASCII 3D (>_)" aria-label="Chế độ ASCII 3D">
+              <button type="button" class="theme-icon-btn" data-theme-choice="ascii" data-action="set-theme" data-theme="ascii" title="Chế độ ASCII 3D (>_)" aria-label="Chế độ ASCII 3D">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
               </button>
             </div>
             <div id="ascii-scene-quick-ctrl" class="ascii-scene-quick-ctrl" style="display: none;">
               <div class="hud-divider"></div>
-              <button type="button" id="ascii-scene-cycle-btn" class="ascii-scene-cycle-btn" onclick="App.toggleAsciiScenePopover(event)" title="Chọn hoạt ảnh ASCII: Slideshow / Cây thông / Hố đen" aria-label="Chọn hoạt ảnh ASCII" aria-haspopup="true" aria-expanded="false">
+              <button type="button" id="ascii-scene-cycle-btn" class="ascii-scene-cycle-btn" data-action="toggle-ascii-popover" title="Chọn hoạt ảnh ASCII: Slideshow / Cây thông / Hố đen" aria-label="Chọn hoạt ảnh ASCII" aria-haspopup="true" aria-expanded="false">
                 <span id="ascii-scene-cycle-icon" class="ascii-scene-cycle-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
               </button>
               <div id="ascii-scene-popover" class="ascii-scene-popover" role="menu" aria-label="Danh sách hoạt ảnh ASCII" style="display: none;">
                 <div class="ascii-popover-header">Hoạt ảnh ASCII</div>
                 <div class="ascii-popover-list">
-                  <button type="button" class="ascii-popover-item active" data-ascii-preset="slideshow" role="menuitem" onclick="App.selectAsciiSceneFromPopover('slideshow', event)">
+                  <button type="button" class="ascii-popover-item active" data-ascii-preset="slideshow" data-action="select-ascii-popover" data-preset="slideshow" role="menuitem">
                     <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Slideshow</div>
@@ -181,7 +168,7 @@
                     </div>
                     <span class="ascii-popover-check">✓</span>
                   </button>
-                  <button type="button" class="ascii-popover-item" data-ascii-preset="tree" role="menuitem" onclick="App.selectAsciiSceneFromPopover('tree', event)">
+                  <button type="button" class="ascii-popover-item" data-ascii-preset="tree" data-action="select-ascii-popover" data-preset="tree" role="menuitem">
                     <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"/><line x1="12" y1="17" x2="12" y2="22"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Cây thông Noel</div>
@@ -189,7 +176,7 @@
                     </div>
                     <span class="ascii-popover-check">✓</span>
                   </button>
-                  <button type="button" class="ascii-popover-item" data-ascii-preset="gargantua" role="menuitem" onclick="App.selectAsciiSceneFromPopover('gargantua', event)">
+                  <button type="button" class="ascii-popover-item" data-ascii-preset="gargantua" data-action="select-ascii-popover" data-preset="gargantua" role="menuitem">
                     <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Hố đen Gargantua</div>
@@ -197,7 +184,7 @@
                     </div>
                     <span class="ascii-popover-check">✓</span>
                   </button>
-                  <button type="button" class="ascii-popover-item" data-ascii-preset="cat" role="menuitem" onclick="App.selectAsciiSceneFromPopover('cat', event)">
+                  <button type="button" class="ascii-popover-item" data-ascii-preset="cat" data-action="select-ascii-popover" data-preset="cat" role="menuitem">
                     <span class="ascii-popover-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor"/><circle cx="14.5" cy="12" r=".75" fill="currentColor"/></svg></span>
                     <div class="ascii-popover-meta">
                       <div class="ascii-popover-name">Hiệp sĩ Mèo</div>
@@ -235,7 +222,7 @@
                   <span class="hero-title-sub">BẠN CŨNG THẾ</span>
                 </h2>
                 <div class="hero-lofi-bar" id="hero-lofi-bar">
-                  <button type="button" class="lofi-ctrl-btn" id="btn-lofi-toggle" onclick="LofiPlayer.togglePlay()" title="Phát / Tạm dừng nhạc nền học tập" aria-label="Phát hoặc tạm dừng nhạc nền Lofi">
+                  <button type="button" class="lofi-ctrl-btn" id="btn-lofi-toggle" data-action="lofi-toggle-play" title="Phát / Tạm dừng nhạc nền học tập" aria-label="Phát hoặc tạm dừng nhạc nền Lofi">
                     <svg id="lofi-play-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                   </button>
                   <div class="lofi-eq-bars" id="lofi-eq-bars" aria-hidden="true">
@@ -244,24 +231,24 @@
                   <span class="lofi-status-text">
                     Đang phát: <strong id="lofi-current-track-name">Midnight Rain in Hanoi (Lofi Chill)</strong>
                   </span>
-                  <button type="button" class="lofi-ctrl-btn" onclick="LofiPlayer.nextTrack()" title="Đổi bài nhạc khác" aria-label="Đổi bài nhạc khác">
+                  <button type="button" class="lofi-ctrl-btn" data-action="lofi-next-track" title="Đổi bài nhạc khác" aria-label="Đổi bài nhạc khác">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
                   </button>
-                  <button type="button" class="lofi-ctrl-btn" onclick="LofiPlayer.triggerUpload()" title="Tải nhạc .mp3 / .m4a của bạn lên" aria-label="Tải nhạc cá nhân lên">
+                  <button type="button" class="lofi-ctrl-btn" data-action="lofi-trigger-upload" title="Tải nhạc .mp3 / .m4a của bạn lên" aria-label="Tải nhạc cá nhân lên">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                   </button>
-                  <input type="file" id="lofi-file-upload" accept=".mp3,.m4a,.wav,.ogg,audio/mp3,audio/mpeg,audio/mp4,audio/x-m4a" multiple style="display: none;" onchange="LofiPlayer.handleFilesUpload(event)">
+                  <input type="file" id="lofi-file-upload" accept=".mp3,.m4a,.wav,.ogg,audio/mp3,audio/mpeg,audio/mp4,audio/x-m4a" multiple style="display: none;" data-change-action="lofi-files-upload">
                 </div>
                 <div class="hero-actions">
-                  <button id="dashboard-study-btn" class="btn btn-primary" onclick="App.startSession(null, 'srs')">
+                  <button id="dashboard-study-btn" class="btn btn-primary" data-action="start-session" data-mode="srs">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                     <span>Ôn tập hôm nay</span>
                   </button>
-                  <button class="btn btn-secondary" onclick="App.startSession(null, 'mistakes')">
+                  <button class="btn btn-secondary" data-action="start-session" data-mode="mistakes">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
                     <span>Ôn câu hay sai</span>
                   </button>
-                  <button class="btn btn-secondary" onclick="App.navigateTo('import')">
+                  <button class="btn btn-secondary" data-action="navigate" data-view="import">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z"/></svg>
                     <span>Dán câu hỏi AI</span>
                   </button>
@@ -395,7 +382,7 @@
               </div>
 
               <!-- Scroll Indicator -->
-              <a href="#dashboard-content-below" class="editorial-scroll-cue" onclick="event.preventDefault(); document.getElementById('dashboard-content-below')?.scrollIntoView({ behavior: 'smooth' });">
+              <a href="#dashboard-content-below" class="editorial-scroll-cue" data-action="scroll-to" data-target="dashboard-content-below">
                 <span>↓ CUỘN XUỐNG BỘ CÂU HỎI & CHẾ ĐỘ LUYỆN TẬP</span>
               </a>
             </div>
@@ -415,7 +402,7 @@
 
             <div class="study-modes-grid" id="study-modes-grid">
               <!-- Mode 1: Luyện tập tự do -->
-              <div class="study-mode-card mode-card" data-mode="free" role="button" tabindex="0" onclick="App.startSession(null, 'free')">
+              <div class="study-mode-card mode-card" data-mode="free" role="button" tabindex="0" data-action="start-session">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -431,7 +418,7 @@
               </div>
 
               <!-- Mode 2: Ôn lại câu sai -->
-              <div class="study-mode-card mode-card" data-mode="mistakes" role="button" tabindex="0" onclick="App.startSession(null, 'mistakes')">
+              <div class="study-mode-card mode-card" data-mode="mistakes" role="button" tabindex="0" data-action="start-session">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -447,7 +434,7 @@
               </div>
 
               <!-- Mode 3: Spaced Repetition SM-2 -->
-              <div class="study-mode-card mode-card" data-mode="srs" role="button" tabindex="0" onclick="App.startSession(null, 'srs')">
+              <div class="study-mode-card mode-card" data-mode="srs" role="button" tabindex="0" data-action="start-session">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -463,7 +450,7 @@
               </div>
 
               <!-- Mode 4: Kiểm tra có giới hạn thời gian -->
-              <div class="study-mode-card mode-card" data-mode="exam" role="button" tabindex="0" onclick="App.openExamModal()">
+              <div class="study-mode-card mode-card" data-mode="exam" role="button" tabindex="0" data-action="open-exam-modal">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -479,7 +466,7 @@
               </div>
 
               <!-- Mode 5: Ôn theo Môn & Chương -->
-              <div class="study-mode-card mode-card" data-mode="topic" id="btn-mode-topic" role="button" tabindex="0" onclick="App.openTopicPickerModal()">
+              <div class="study-mode-card mode-card" data-mode="topic" id="btn-mode-topic" role="button" tabindex="0" data-action="open-topic-picker">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -495,7 +482,7 @@
               </div>
 
               <!-- Mode 6: Đoán trước khi xem đáp án -->
-              <div class="study-mode-card mode-card" data-mode="blind" role="button" tabindex="0" onclick="App.startSession(null, 'blind')">
+              <div class="study-mode-card mode-card" data-mode="blind" role="button" tabindex="0" data-action="start-session">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -511,7 +498,7 @@
               </div>
 
               <!-- Mode 7: Ôn nước rút trước thi -->
-              <div class="study-mode-card mode-card" data-mode="sprint" role="button" tabindex="0" onclick="App.openSprintModal()">
+              <div class="study-mode-card mode-card" data-mode="sprint" role="button" tabindex="0" data-action="open-sprint-modal">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -533,7 +520,7 @@
                 <h3 class="section-title">Bộ câu hỏi của bạn</h3>
                 <p style="color: var(--text-secondary); font-size: 0.85rem;">Phân loại theo từng Môn học và tiến độ ôn tập</p>
               </div>
-              <button class="btn btn-secondary" style="font-size: 0.85rem;" onclick="App.navigateTo('decks')">
+              <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="navigate" data-view="decks">
                 Xem tất cả
               </button>
             </div>
@@ -551,16 +538,16 @@
               <p style="color: var(--text-secondary); font-size: 0.9rem;">Phân loại theo từng Môn học, quản lý các bộ thẻ và tiến trình ôn tập.</p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-              <button class="btn btn-secondary" onclick="App.openCreateSubjectModal()" style="font-size: 0.85rem;" title="Tạo môn học mới">
+              <button class="btn btn-secondary" data-action="open-create-subject" style="font-size: 0.85rem;" title="Tạo môn học mới">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Môn học mới
               </button>
-              <button class="btn btn-secondary" onclick="App.openBulkReassignModal()" style="font-size: 0.85rem;" title="Gán lại môn học hàng loạt cho nhiều bộ thẻ">
+              <button class="btn btn-secondary" data-action="open-bulk-reassign" style="font-size: 0.85rem;" title="Gán lại môn học hàng loạt cho nhiều bộ thẻ">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg> Gán lại môn
               </button>
-              <button class="btn btn-secondary" onclick="App.navigateTo('import-lms')" style="font-size: 0.85rem;">
+              <button class="btn btn-secondary" data-action="navigate" data-view="import-lms" style="font-size: 0.85rem;">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg> Nhập từ LMS
               </button>
-              <button class="btn btn-primary" onclick="App.navigateTo('import')">
+              <button class="btn btn-primary" data-action="navigate" data-view="import">
                 + Tạo / Dán thẻ mới
               </button>
             </div>
@@ -584,13 +571,13 @@
                 </p>
               </div>
               <div class="bank-actions-row">
-                <button class="btn btn-secondary" style="font-size: 0.85rem;" onclick="App.openAddCardModal()">
+                <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="open-add-card">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Thêm câu hỏi mới
                 </button>
-                <button class="btn btn-secondary" style="font-size: 0.85rem;" onclick="App.copyFlaggedAIPrompt()">
+                <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="copy-flagged-prompt">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg> Sao chép Prompt AI viết lại
                 </button>
-                <button class="btn btn-primary" style="font-size: 0.85rem;" onclick="App.startSessionFromBank()">
+                <button class="btn btn-primary" style="font-size: 0.85rem;" data-action="start-session-from-bank">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Luyện tập câu trong danh sách
                 </button>
               </div>
@@ -598,11 +585,11 @@
 
             <!-- Filter Bar with Cyber Violet Dropdowns (Subject FIRST) -->
             <div class="bank-filter-bar">
-              <input type="text" id="bank-search-input" class="bank-search-input" placeholder="Tìm kiếm câu hỏi, đáp án, giải thích..." oninput="App.onBankFilterChange()">
+              <input type="text" id="bank-search-input" class="bank-search-input" placeholder="Tìm kiếm câu hỏi, đáp án, giải thích..." data-input-action="bank-filter-change">
               
               <!-- Custom Cyber Violet Dropdown: Chọn Môn Học (FIRST) -->
               <div class="cyber-dropdown" id="bank-subject-dropdown-wrap">
-                <button type="button" class="cyber-dropdown-trigger" id="bank-subject-dropdown-trigger" onclick="App.toggleBankSubjectDropdown(event)">
+                <button type="button" class="cyber-dropdown-trigger" id="bank-subject-dropdown-trigger" data-action="toggle-bank-subject-dd">
                   <span class="cyber-dropdown-icon" id="bank-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                   <span class="cyber-dropdown-label" id="bank-subject-dropdown-label">Chọn Môn Học</span>
                   <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -613,11 +600,11 @@
                   <!-- Dynamically populated by App.renderQuestionBank() -->
                 </div>
               </div>
-              <select id="bank-subject-filter" style="display: none;" onchange="App.onBankSubjectChange()"></select>
+              <select id="bank-subject-filter" style="display: none;" data-change-action="bank-subject-change"></select>
 
               <!-- Custom Cyber Violet Dropdown: Chọn Bộ Thẻ (Deck) -->
               <div class="cyber-dropdown" id="bank-deck-dropdown-wrap">
-                <button type="button" class="cyber-dropdown-trigger" id="bank-deck-dropdown-trigger" onclick="App.toggleBankDeckDropdown(event)" aria-expanded="false">
+                <button type="button" class="cyber-dropdown-trigger" id="bank-deck-dropdown-trigger" data-action="toggle-bank-deck-dd" aria-expanded="false">
                   <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
                   <span class="cyber-dropdown-label" id="bank-deck-dropdown-label">Mọi bộ thẻ</span>
                   <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -628,13 +615,13 @@
                   <!-- Dynamically populated by App.renderQuestionBank() -->
                 </div>
               </div>
-              <select id="bank-deck-filter" class="form-control" style="display: none;" onchange="App.onBankFilterChange()">
+              <select id="bank-deck-filter" class="form-control" style="display: none;" data-change-action="bank-filter-change">
                 <option value="">Mọi bộ thẻ</option>
               </select>
 
               <!-- Custom Cyber Violet Dropdown: Chọn chủ đề/chương -->
               <div class="cyber-dropdown" id="bank-topic-dropdown-wrap">
-                <button type="button" class="cyber-dropdown-trigger" id="bank-topic-dropdown-trigger" onclick="App.toggleBankTopicDropdown(event)">
+                <button type="button" class="cyber-dropdown-trigger" id="bank-topic-dropdown-trigger" data-action="toggle-bank-topic-dd">
                   <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                   <span class="cyber-dropdown-label" id="bank-topic-dropdown-label">Chọn chủ đề / chương</span>
                   <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -648,7 +635,7 @@
 
               <!-- Custom Cyber Violet Dropdown: Mọi độ khó -->
               <div class="cyber-dropdown" id="bank-diff-dropdown-wrap">
-                <button type="button" class="cyber-dropdown-trigger" id="bank-diff-dropdown-trigger" onclick="App.toggleBankDiffDropdown(event)">
+                <button type="button" class="cyber-dropdown-trigger" id="bank-diff-dropdown-trigger" data-action="toggle-bank-diff-dd">
                   <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span>
                   <span class="cyber-dropdown-label" id="bank-diff-dropdown-label">Mọi độ khó</span>
                   <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -656,19 +643,19 @@
                   </svg>
                 </button>
                 <div class="cyber-dropdown-menu" id="bank-diff-dropdown-menu">
-                  <button type="button" class="cyber-dropdown-item active" onclick="App.selectBankDifficulty('')">
+                  <button type="button" class="cyber-dropdown-item active" data-action="select-bank-diff" data-diff="">
                     <span>Mọi độ khó</span>
                     <span class="item-count" id="bank-diff-count-all"></span>
                   </button>
-                  <button type="button" class="cyber-dropdown-item" onclick="App.selectBankDifficulty('easy')">
+                  <button type="button" class="cyber-dropdown-item" data-action="select-bank-diff" data-diff="easy">
                     <span>Dễ (Easy)</span>
                     <span class="item-count" id="bank-diff-count-easy"></span>
                   </button>
-                  <button type="button" class="cyber-dropdown-item" onclick="App.selectBankDifficulty('medium')">
+                  <button type="button" class="cyber-dropdown-item" data-action="select-bank-diff" data-diff="medium">
                     <span>Vừa (Medium)</span>
                     <span class="item-count" id="bank-diff-count-medium"></span>
                   </button>
-                  <button type="button" class="cyber-dropdown-item" onclick="App.selectBankDifficulty('hard')">
+                  <button type="button" class="cyber-dropdown-item" data-action="select-bank-diff" data-diff="hard">
                     <span>Khó (Hard)</span>
                     <span class="item-count" id="bank-diff-count-hard"></span>
                   </button>
@@ -676,11 +663,11 @@
               </div>
 
               <!-- Hidden select preserved for test / fallback sync -->
-              <select id="bank-topic-filter" class="form-control" style="display: none;" onchange="App.onBankFilterChange()">
+              <select id="bank-topic-filter" class="form-control" style="display: none;" data-change-action="bank-filter-change">
                 <option value="">Tất cả chủ đề</option>
               </select>
 
-              <select id="bank-difficulty-filter" class="form-control" style="display: none;" onchange="App.onBankFilterChange()">
+              <select id="bank-difficulty-filter" class="form-control" style="display: none;" data-change-action="bank-filter-change">
                 <option value="">Mọi độ khó</option>
                 <option value="easy">Dễ (Easy)</option>
                 <option value="medium">Vừa (Medium)</option>
@@ -689,7 +676,7 @@
 
               <!-- Custom Cyber Violet Dropdown: Nguồn câu hỏi -->
               <div class="cyber-dropdown" id="bank-source-dropdown-wrap">
-                <button type="button" class="cyber-dropdown-trigger" id="bank-source-dropdown-trigger" onclick="App.toggleBankSourceDropdown(event)">
+                <button type="button" class="cyber-dropdown-trigger" id="bank-source-dropdown-trigger" data-action="toggle-bank-source-dd">
                   <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></span>
                   <span class="cyber-dropdown-label" id="bank-source-dropdown-label">Tất cả nguồn</span>
                   <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -697,22 +684,22 @@
                   </svg>
                 </button>
                 <div class="cyber-dropdown-menu" id="bank-source-dropdown-menu">
-                  <button type="button" class="cyber-dropdown-item active" onclick="App.selectBankSource('')">
+                  <button type="button" class="cyber-dropdown-item active" data-action="select-bank-source" data-source="">
                     <span>Tất cả nguồn</span>
                   </button>
-                  <button type="button" class="cyber-dropdown-item" onclick="App.selectBankSource('lms')">
+                  <button type="button" class="cyber-dropdown-item" data-action="select-bank-source" data-source="lms">
                     <span>Nguồn: LMS</span>
                   </button>
-                  <button type="button" class="cyber-dropdown-item" onclick="App.selectBankSource('ai')">
+                  <button type="button" class="cyber-dropdown-item" data-action="select-bank-source" data-source="ai">
                     <span>Nguồn: AI</span>
                   </button>
-                  <button type="button" class="cyber-dropdown-item" onclick="App.selectBankSource('manual')">
+                  <button type="button" class="cyber-dropdown-item" data-action="select-bank-source" data-source="manual">
                     <span>Nguồn: Thủ công</span>
                   </button>
                 </div>
               </div>
 
-              <select id="bank-source-filter" class="form-control bank-source-filter" style="display: none;" onchange="App.onBankFilterChange()" title="Lọc theo nguồn câu hỏi">
+              <select id="bank-source-filter" class="form-control bank-source-filter" style="display: none;" data-change-action="bank-filter-change" title="Lọc theo nguồn câu hỏi">
                 <option value="">Tất cả nguồn</option>
                 <option value="lms">Nguồn: LMS</option>
                 <option value="ai">Nguồn: AI</option>
@@ -720,13 +707,13 @@
               </select>
 
               <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button id="bank-filter-bookmark" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" onclick="App.toggleBankFilter('bookmark')">
+                <button id="bank-filter-bookmark" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="bookmark">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Đã lưu (<span id="bank-count-bookmark">0</span>)
                 </button>
-                <button id="bank-filter-flag" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" onclick="App.toggleBankFilter('flag')">
+                <button id="bank-filter-flag" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="flag">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Cần sửa (<span id="bank-count-flag">0</span>)
                 </button>
-                <button id="bank-filter-review" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" onclick="App.toggleBankFilter('review')" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
+                <button id="bank-filter-review" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="review" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Cần kiểm tra (<span id="bank-count-review">0</span>)
                 </button>
               </div>
@@ -749,16 +736,16 @@
           <div class="quiz-container">
             <!-- Study Header -->
             <div class="quiz-header-bar">
-              <button id="btn-exit-study" class="btn btn-secondary" style="padding: 6px 14px; font-size: 0.85rem;" onclick="App.exitStudySession('decks')">
+              <button id="btn-exit-study" class="btn btn-secondary" style="padding: 6px 14px; font-size: 0.85rem;" data-action="exit-study" data-target-view="decks">
                 ← Thoát
               </button>
               <div class="quiz-progress-track">
                 <div id="study-progress-fill" class="quiz-progress-fill" style="width: 0%;"></div>
               </div>
-              <button id="btn-toggle-blind" type="button" class="blind-toggle-pill" onclick="App.toggleBlindMode()">
+              <button id="btn-toggle-blind" type="button" class="blind-toggle-pill" data-action="toggle-blind-mode">
                 <svg class="mono-icon" style="width:14px;height:14px;margin-right:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg> Đoán trước: <b id="blind-status-label">Tắt</b>
               </button>
-              <button id="btn-quiz-fast-next" class="btn-quiz-fast-next" onclick="App.nextStudyQuestion()" style="display: none;">
+              <button id="btn-quiz-fast-next" class="btn-quiz-fast-next" data-action="next-study-question" style="display: none;">
                 Tiếp theo
               </button>
               <span id="study-counter" style="font-weight: 700; font-size: 0.9rem; min-width: 50px; text-align: right;">1 / 10</span>
@@ -782,7 +769,7 @@
                   <div id="quiz-card-tag" class="quiz-card-tags"></div>
 
                   <!-- Right Side: Next Button (Visible once answered, strictly text 'Tiếp theo') -->
-                  <button id="btn-quiz-card-next" class="btn-quiz-card-next" title="Câu tiếp theo" onclick="App.nextStudyQuestion()" style="display: none;">
+                  <button id="btn-quiz-card-next" class="btn-quiz-card-next" title="Câu tiếp theo" data-action="next-study-question" style="display: none;">
                     Tiếp theo
                   </button>
                 </div>
@@ -790,10 +777,10 @@
                 <!-- Secondary Action Toolbar (Star, Flag, Edit, Focus aligned to the right) -->
                 <div class="card-actions-toolbar">
                   <div class="card-utility-actions-group" style="margin-left: auto;">
-                    <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" onclick="App.toggleCurrentCardBookmark()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
-                    <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" onclick="App.toggleCurrentCardFlag()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
-                    <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" onclick="App.openEditCurrentCardModal()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
-                    <button type="button" id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" aria-label="Bật hoặc tắt chế độ tập trung" onclick="App.toggleFocusMode()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
+                    <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+                    <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                    <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+                    <button type="button" id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" aria-label="Bật hoặc tắt chế độ tập trung" data-action="toggle-focus-mode"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
                   </div>
                 </div>
                 <h3 id="quiz-card-question" class="quiz-question-text">Câu hỏi đang tải...</h3>
@@ -804,7 +791,7 @@
                   <div class="blind-recall-icon"><svg class="mono-icon" style="width:36px;height:36px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg></div>
                   <h4 class="blind-recall-title">Tự Truy Xuất Kiến Thức (Active Recall)</h4>
                   <p class="blind-recall-desc">Hãy tự suy nghĩ câu trả lời hoặc viết ra nháp trước khi xem 4 lựa chọn!</p>
-                  <button type="button" class="btn-reveal-options" onclick="App.revealBlindOptions()">
+                  <button type="button" class="btn-reveal-options" data-action="reveal-blind-options">
                     Hiện các lựa chọn & Đối chiếu
                   </button>
                 </div>
@@ -818,8 +805,8 @@
                       Nhập đáp án số:
                     </label>
                     <div class="numeric-input-row">
-                      <input type="text" inputmode="decimal" id="quiz-numeric-input" class="numeric-input" placeholder="Ví dụ: 3.14 hoặc 12,5" autocomplete="off" onkeydown="if(event.key==='Enter') App.submitNumericAnswer()">
-                      <button type="button" id="btn-quiz-numeric-submit" class="btn btn-primary btn-numeric-submit" onclick="App.submitNumericAnswer()">
+                      <input type="text" inputmode="decimal" id="quiz-numeric-input" class="numeric-input" placeholder="Ví dụ: 3.14 hoặc 12,5" autocomplete="off" data-keydown-action="quiz-numeric-enter">
+                      <button type="button" id="btn-quiz-numeric-submit" class="btn btn-primary btn-numeric-submit" data-action="submit-numeric-answer">
                         Xác nhận
                       </button>
                     </div>
@@ -835,11 +822,11 @@
 
                 <!-- Footer Actions with fixed height to prevent layout shift -->
                 <div class="quiz-footer-actions" style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-                  <button id="btn-quiz-prev" type="button" class="btn btn-secondary lg-pill-btn btn-quiz-prev" onclick="event.stopPropagation(); App.prevStudyQuestion(event)" style="display: none;">
+                  <button id="btn-quiz-prev" type="button" class="btn btn-secondary lg-pill-btn btn-quiz-prev" data-action="prev-study-question" data-stop-propagation="true" style="display: none;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     <span>Câu trước</span>
                   </button>
-                  <button id="btn-quiz-next" class="btn btn-primary btn-quiz-next" onclick="event.stopPropagation(); App.nextStudyQuestion(event)" style="margin-left: auto;">
+                  <button id="btn-quiz-next" class="btn btn-primary btn-quiz-next" data-action="next-study-question" data-stop-propagation="true" style="margin-left: auto;">
                     Câu tiếp theo
                   </button>
                 </div>
@@ -851,25 +838,25 @@
               <!-- Flashcard Secondary Action Toolbar (Bookmark, Flag, Edit, Prev, Next) -->
               <div class="card-actions-toolbar flashcard-actions-toolbar" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; width: 100%;">
                 <div class="card-nav-actions-group">
-                  <button id="btn-flashcard-prev" type="button" class="btn-card-action btn-card-nav lg-pill-btn" title="Quay lại thẻ trước (Phím ←)" onclick="event.stopPropagation(); App.prevStudyQuestion(event)" style="display: none;">
+                  <button id="btn-flashcard-prev" type="button" class="btn-card-action btn-card-nav lg-pill-btn" title="Quay lại thẻ trước (Phím ←)" data-action="prev-study-question" data-stop-propagation="true" style="display: none;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     <span>Câu trước</span>
                   </button>
-                  <button id="btn-flashcard-next" type="button" class="btn-card-action btn-card-nav lg-pill-btn" title="Sang thẻ tiếp theo (Phím →)" onclick="event.stopPropagation(); App.nextFlashcardReview(event)" style="display: none;">
+                  <button id="btn-flashcard-next" type="button" class="btn-card-action btn-card-nav lg-pill-btn" title="Sang thẻ tiếp theo (Phím →)" data-action="next-flashcard-review" data-stop-propagation="true" style="display: none;">
                     <span>Câu tiếp</span>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                   </button>
                 </div>
                 <div class="card-utility-actions-group">
-                  <button type="button" id="btn-flashcard-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" onclick="event.stopPropagation(); App.toggleCurrentCardBookmark()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
-                  <button type="button" id="btn-flashcard-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" onclick="event.stopPropagation(); App.toggleCurrentCardFlag()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
-                  <button type="button" id="btn-flashcard-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" onclick="event.stopPropagation(); App.openEditCurrentCardModal()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+                  <button type="button" id="btn-flashcard-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+                  <button type="button" id="btn-flashcard-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                  <button type="button" id="btn-flashcard-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
                 </div>
               </div>
 
               <!-- Flashcard Interactive Stage (3D Perspective) -->
               <div class="flashcard-stage">
-                <div id="active-flashcard" class="flashcard-card" role="button" tabindex="0" aria-label="Lật thẻ flashcard để xem đáp án" onclick="App.flipFlashcard()">
+                <div id="active-flashcard" class="flashcard-card" role="button" tabindex="0" aria-label="Lật thẻ flashcard để xem đáp án" data-action="flip-flashcard">
                   <!-- Front Face (Question) -->
                   <div class="flashcard-face flashcard-front">
                     <!-- Top Header: Tags & Hint -->
@@ -904,7 +891,7 @@
                       <div id="flashcard-explanation-wrap" class="flashcard-explanation-box" style="display: none;">
                         <div class="flashcard-explanation-header"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết:</div>
                         <p id="flashcard-explanation-text" class="flashcard-explanation-text">Giải thích</p>
-                        <button type="button" id="btn-flashcard-exp-toggle" class="flashcard-exp-toggle-btn" onclick="event.stopPropagation(); App.toggleFlashcardExplanation();" style="display: none !important;">
+                        <button type="button" id="btn-flashcard-exp-toggle" class="flashcard-exp-toggle-btn" data-action="toggle-flashcard-explanation" data-stop-propagation="true" style="display: none !important;">
                           Xem giải thích đầy đủ ▾
                         </button>
                       </div>
@@ -919,25 +906,25 @@
               <!-- Bottom Actions Bar -->
               <div class="flashcard-bottom-actions">
                 <!-- Reveal Answer Button (Suppressed per C1: tap card directly to flip) -->
-                <button id="btn-flashcard-reveal" type="button" class="btn btn-primary btn-flashcard-reveal" onclick="App.flipFlashcard()" style="display: none !important;">
+                <button id="btn-flashcard-reveal" type="button" class="btn btn-primary btn-flashcard-reveal" data-action="flip-flashcard" style="display: none !important;">
                   <span>Lật thẻ xem đáp án ↺</span>
                 </button>
 
                 <!-- SRS Rating Bar (Visible when flipped, 2x2 grid) -->
                 <div id="flashcard-srs-bar" class="srs-ratings-bar">
-                  <button type="button" class="srs-btn srs-btn-again" onclick="App.rateFlashcard(1)">
+                  <button type="button" class="srs-btn srs-btn-again" data-action="rate-flashcard" data-rating="1">
                     <span class="srs-label">Chưa thuộc (1)</span>
                     <span id="srs-preview-again" class="srs-interval">&lt; 10p</span>
                   </button>
-                  <button type="button" class="srs-btn srs-btn-hard" onclick="App.rateFlashcard(2)">
+                  <button type="button" class="srs-btn srs-btn-hard" data-action="rate-flashcard" data-rating="2">
                     <span class="srs-label">Khó nhớ (2)</span>
                     <span id="srs-preview-hard" class="srs-interval">1 ngày</span>
                   </button>
-                  <button type="button" class="srs-btn srs-btn-good" onclick="App.rateFlashcard(3)">
+                  <button type="button" class="srs-btn srs-btn-good" data-action="rate-flashcard" data-rating="3">
                     <span class="srs-label">Nhớ tốt (3)</span>
                     <span id="srs-preview-good" class="srs-interval">3 ngày</span>
                   </button>
-                  <button type="button" class="srs-btn srs-btn-easy" onclick="App.rateFlashcard(4)">
+                  <button type="button" class="srs-btn srs-btn-easy" data-action="rate-flashcard" data-rating="4">
                     <span class="srs-label">Rất dễ (4)</span>
                     <span id="srs-preview-easy" class="srs-interval">6 ngày</span>
                   </button>
@@ -952,14 +939,14 @@
         <section id="view-exam" class="view-section">
           <div class="quiz-container">
             <div class="quiz-header-bar">
-              <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;" onclick="App.navigateTo('dashboard')">
+              <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;" data-action="navigate" data-view="dashboard">
                 Hủy bài thi
               </button>
               <div class="streak-chip" style="color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg);">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span id="exam-timer-display">10:00</span>
               </div>
               <span id="exam-q-counter" style="font-weight: 700;">Câu 1 / 10</span>
-              <button id="btn-exam-header-submit" class="btn btn-primary" style="display: none; padding: 6px 14px; font-size: 0.85rem;" onclick="App.submitExam()">
+              <button id="btn-exam-header-submit" class="btn btn-primary" style="display: none; padding: 6px 14px; font-size: 0.85rem;" data-action="submit-exam">
                 Nộp bài thi
               </button>
             </div>
@@ -978,16 +965,16 @@
                       Nhập đáp án số:
                     </label>
                     <div class="numeric-input-row">
-                      <input type="text" inputmode="decimal" id="exam-numeric-input" class="numeric-input" placeholder="Ví dụ: 3.14 hoặc 12,5" autocomplete="off" oninput="App.onExamNumericInput(event)">
+                      <input type="text" inputmode="decimal" id="exam-numeric-input" class="numeric-input" placeholder="Ví dụ: 3.14 hoặc 12,5" autocomplete="off" data-input-action="exam-numeric-input">
                     </div>
                   </div>
                 </div>
                 
                 <div style="display: flex; justify-content: space-between; margin-top: 24px;">
-                  <button id="btn-exam-prev" class="btn btn-secondary" onclick="App.examPrevQuestion()">
+                  <button id="btn-exam-prev" class="btn btn-secondary" data-action="exam-prev">
                     Câu trước
                   </button>
-                  <button id="btn-exam-next" class="btn btn-primary" onclick="App.renderExamQuestion()">
+                  <button id="btn-exam-next" class="btn btn-primary" data-action="exam-next">
                     Câu sau
                   </button>
                 </div>
@@ -999,7 +986,7 @@
               <div id="exam-palette-bar" class="exam-palette-bar"></div>
               <div id="exam-all-questions-list" class="exam-all-questions-list"></div>
               <div style="display: flex; justify-content: center; margin-top: 28px; margin-bottom: 40px;">
-                <button class="btn btn-primary btn-lg" style="min-width: 200px;" onclick="App.submitExam()">
+                <button class="btn btn-primary btn-lg" style="min-width: 200px;" data-action="submit-exam">
                   Nộp bài thi
                 </button>
               </div>
@@ -1024,7 +1011,7 @@
                 <div style="font-weight: 700; font-size: 1rem;">Mẫu Prompt AI chuẩn hóa</div>
                 <div class="import-prompt-controls" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <label for="import-prompt-count" style="font-size: 0.82rem; color: var(--text-secondary); font-weight: 600; white-space: nowrap;">Số câu:</label>
-                  <button type="button" id="import-prompt-auto-btn" class="btn btn-secondary" onclick="App.togglePromptAutoMode()" style="font-size: 0.82rem; padding: 8px 12px;" aria-pressed="false" title="Tự động đếm/phủ 100% nội dung tài liệu">Tự động</button>
+                  <button type="button" id="import-prompt-auto-btn" class="btn btn-secondary" data-action="toggle-prompt-auto" style="font-size: 0.82rem; padding: 8px 12px;" aria-pressed="false" title="Tự động đếm/phủ 100% nội dung tài liệu">Tự động</button>
                   <div class="m3e-stepper">
                     <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -1034,7 +1021,7 @@
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
                   </div>
-                  <button class="btn btn-secondary btn-import-copy-prompt" style="font-size: 0.85rem;" onclick="App.copyAIPrompt()">
+                  <button class="btn btn-secondary btn-import-copy-prompt" style="font-size: 0.85rem;" data-action="copy-ai-prompt">
                     Sao chép Prompt AI 1-Click
                   </button>
                 </div>
@@ -1049,7 +1036,7 @@
               <div class="form-group" style="margin-bottom: 16px;">
                 <label class="form-label" id="import-subject-label">1. Chọn Môn Học (Bắt buộc):</label>
                 <div class="cyber-dropdown" id="import-subject-dropdown-wrap" style="width: 100%;">
-                  <button type="button" class="cyber-dropdown-trigger" id="import-subject-dropdown-trigger" onclick="App.toggleImportSubjectDropdown(event)">
+                  <button type="button" class="cyber-dropdown-trigger" id="import-subject-dropdown-trigger" data-action="toggle-import-subject-dd">
                     <span class="cyber-dropdown-icon" id="import-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                     <span class="cyber-dropdown-label" id="import-subject-dropdown-label">Chọn Môn Học...</span>
                     <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -1060,14 +1047,14 @@
                     <!-- Dynamically populated + option to create new subject -->
                   </div>
                 </div>
-                <select id="import-subject-select" style="display: none;" onchange="App.onImportSubjectChange()"></select>
+                <select id="import-subject-select" style="display: none;" data-change-action="import-subject-change"></select>
               </div>
 
               <!-- Target Deck Selector with Cyber Violet Dropdown -->
               <div class="form-group">
                 <label class="form-label" id="import-deck-label">2. Chọn Bộ Câu Hỏi Đích:</label>
                 <div class="cyber-dropdown" id="import-deck-dropdown-wrap" style="width: 100%;">
-                  <button type="button" class="cyber-dropdown-trigger" id="import-deck-dropdown-trigger" onclick="App.toggleImportDeckDropdown(event)">
+                  <button type="button" class="cyber-dropdown-trigger" id="import-deck-dropdown-trigger" data-action="toggle-import-deck-dd">
                     <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
                     <span class="cyber-dropdown-label" id="import-deck-dropdown-label">+ Tạo bộ thẻ mới</span>
                     <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -1078,7 +1065,7 @@
                     <!-- Dynamically populated -->
                   </div>
                 </div>
-                <select id="import-deck-select" class="form-control" style="display: none;" onchange="App.toggleNewDeckFields()"></select>
+                <select id="import-deck-select" class="form-control" style="display: none;" data-change-action="toggle-new-deck-fields"></select>
               </div>
 
               <!-- New Deck fields (shown when "__new__" is selected) -->
@@ -1099,7 +1086,7 @@
                   <label class="form-label" for="import-raw-input" style="margin-bottom: 0;">
                     Dán dữ liệu JSON hoặc Text câu hỏi từ AI:
                   </label>
-                  <button type="button" class="btn btn-secondary btn-import-sample" style="padding: 4px 10px; font-size: 0.78rem;" onclick="App.pasteSampleData()">
+                  <button type="button" class="btn btn-secondary btn-import-sample" style="padding: 4px 10px; font-size: 0.78rem;" data-action="paste-sample-data">
                     Dán mẫu thử
                   </button>
                 </div>
@@ -1129,7 +1116,7 @@
               <div id="import-validation-alert" style="display: none;"></div>
 
               <div class="import-submit-row" style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
-                <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit" style="padding: 12px 28px;" onclick="App.processImport()">
+                <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit" style="padding: 12px 28px;" data-action="process-import">
                   Lưu vào kho thẻ & Ôn tập
                 </button>
               </div>
@@ -1158,7 +1145,7 @@
                 <div class="form-group">
                   <label class="form-label" id="lms-subject-label">1. Chọn Môn Học (Bắt buộc):</label>
                   <div class="cyber-dropdown" id="lms-subject-dropdown-wrap" style="width: 100%;">
-                    <button type="button" class="cyber-dropdown-trigger" id="lms-subject-dropdown-trigger" onclick="App.toggleLmsSubjectDropdown(event)">
+                    <button type="button" class="cyber-dropdown-trigger" id="lms-subject-dropdown-trigger" data-action="toggle-lms-subject-dd">
                       <span class="cyber-dropdown-icon" id="lms-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                       <span class="cyber-dropdown-label" id="lms-subject-dropdown-label">Chọn Môn Học...</span>
                       <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -1169,12 +1156,12 @@
                       <!-- Dynamically populated -->
                     </div>
                   </div>
-                  <select id="lms-subject-select" style="display: none;" onchange="App.onLmsSubjectChange()"></select>
+                  <select id="lms-subject-select" style="display: none;" data-change-action="lms-subject-change"></select>
                 </div>
                 <div class="form-group">
                   <label class="form-label" id="lms-deck-label">2. Chọn Bộ Câu Hỏi Đích:</label>
                   <div class="cyber-dropdown" id="lms-deck-dropdown-wrap" style="width: 100%;">
-                    <button type="button" class="cyber-dropdown-trigger" id="lms-deck-dropdown-trigger" onclick="App.toggleLmsDeckDropdown(event)">
+                    <button type="button" class="cyber-dropdown-trigger" id="lms-deck-dropdown-trigger" data-action="toggle-lms-deck-dd">
                       <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
                       <span class="cyber-dropdown-label" id="lms-deck-dropdown-label">+ Tạo bộ thẻ mới</span>
                       <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -1185,7 +1172,7 @@
                       <!-- Dynamically populated -->
                     </div>
                   </div>
-                  <select id="lms-deck-select" class="form-control" style="display: none;" onchange="App.toggleLmsNewDeckFields()"></select>
+                  <select id="lms-deck-select" class="form-control" style="display: none;" data-change-action="toggle-lms-new-deck-fields"></select>
                 </div>
                 <div class="form-group">
                   <label class="form-label" for="lms-batch-topic">3. Chủ đề / Tag chung (Tùy chọn):</label>
@@ -1211,7 +1198,7 @@
                   <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="tech-tag">MẪU ĐỊNH DẠNG LMS (MOODLE)</span>
                   </div>
-                  <button type="button" id="btn-lms-paste-sample" class="btn btn-secondary btn-lms-paste-sample" onclick="App.pasteLmsSampleData()">
+                  <button type="button" id="btn-lms-paste-sample" class="btn btn-secondary btn-lms-paste-sample" data-action="paste-lms-sample">
                     Dán mẫu LMS thử nghiệm
                   </button>
                 </div>
@@ -1255,7 +1242,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </div>
 
               <div class="lms-parse-btn-row">
-                <button type="button" id="btn-lms-parse" class="btn btn-primary btn-lms-parse" onclick="App.parseLmsInput()">
+                <button type="button" id="btn-lms-parse" class="btn btn-primary btn-lms-parse" data-action="parse-lms-input">
                   Phân tích & Tách câu hỏi
                 </button>
               </div>
@@ -1275,7 +1262,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </p>
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <input type="text" id="lms-batch-answers" class="form-control" style="flex: 1; min-width: 260px;" placeholder="Ví dụ: b, a, c, d, a hoặc 1.b, 2.a, 3.c">
-                <button type="button" id="btn-lms-apply-batch" class="btn btn-secondary" onclick="App.applyBatchAnswers()">
+                <button type="button" id="btn-lms-apply-batch" class="btn btn-secondary" data-action="apply-batch-answers">
                   Áp dụng đáp án
                 </button>
               </div>
@@ -1293,10 +1280,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   </p>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                  <button type="button" class="btn btn-secondary" style="font-size: 0.85rem;" onclick="App.clearLmsPreview()">
+                  <button type="button" class="btn btn-secondary" style="font-size: 0.85rem;" data-action="clear-lms-preview">
                     Xóa làm lại
                   </button>
-                  <button type="button" id="btn-lms-save" class="btn btn-primary" style="font-size: 0.88rem; padding: 10px 20px;" onclick="App.saveLmsImport()">
+                  <button type="button" id="btn-lms-save" class="btn btn-primary" style="font-size: 0.88rem; padding: 10px 20px;" data-action="save-lms-import">
                     Lưu vào kho thẻ & Ôn tập
                   </button>
                 </div>
@@ -1305,7 +1292,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="lms-preview-list" class="lms-preview-list"></div>
 
               <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
-                <button type="button" class="btn btn-primary" style="padding: 12px 32px; font-size: 0.95rem;" onclick="App.saveLmsImport()">
+                <button type="button" class="btn btn-primary" style="padding: 12px 32px; font-size: 0.95rem;" data-action="save-lms-import">
                   Hoàn tất & Lưu vào kho thẻ
                 </button>
               </div>
@@ -1408,7 +1395,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <div style="font-size: 0.85rem; font-weight: 700; color: var(--accent);">
                     Chuỗi dài nhất: <span id="stats-max-streak">0</span> ngày
                   </div>
-                  <button onclick="App.scrollHeatmapToToday()" class="btn btn-secondary" style="font-size: 0.78rem; padding: 5px 12px; border-radius: var(--radius-full);">
+                  <button data-action="scroll-heatmap-today" class="btn btn-secondary" style="font-size: 0.78rem; padding: 5px 12px; border-radius: var(--radius-full);">
                     Hôm nay
                   </button>
                 </div>
@@ -1562,8 +1549,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                     <div class="energy-slider-track-wrap" style="position: relative; display: flex; align-items: center; height: 38px; margin: 6px 0 10px 0;">
                       <!-- Thanh kéo sóng -->
                       <input type="range" id="theme-energy-slider" class="theme-energy-slider" min="0" max="100" step="0.5" value="12.5"
-                             oninput="App.onThemeEnergySliderInput(this.value)"
-                             onchange="App.onThemeEnergySliderCommit(this.value)"
+                             data-input-action="theme-slider-input"
+                             data-change-action="theme-slider-commit"
                              aria-label="Điều chỉnh bước sóng năng lượng giao diện">
 
                       <!-- Cổng Pha 1 (25%: Ranh giới Tím Hồng <-> Trắng Đen) -->
@@ -1582,42 +1569,42 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                       </div>
                     </div>
                     <div class="energy-nodes-row">
-                      <button type="button" class="energy-node-btn" data-theme-opt="purple-pink" data-theme-choice="violet-rose" onclick="App.selectThemeViaEnergyWave('purple-pink')">
+                      <button type="button" class="energy-node-btn" data-theme-opt="purple-pink" data-theme-choice="violet-rose" data-action="select-theme-wave">
                         <span class="energy-node-dot dot-purple"></span>
                         <span class="energy-node-label">Tím Hồng</span>
                       </button>
-                      <button type="button" class="energy-node-btn" data-theme-opt="monochrome" data-theme-choice="monochrome" onclick="App.selectThemeViaEnergyWave('monochrome')">
+                      <button type="button" class="energy-node-btn" data-theme-opt="monochrome" data-theme-choice="monochrome" data-action="select-theme-wave">
                         <span class="energy-node-dot dot-mono"></span>
                         <span class="energy-node-label">Trắng Đen</span>
                       </button>
-                      <button type="button" class="energy-node-btn" data-theme-opt="white-orange" data-theme-choice="white-orange" onclick="App.selectThemeViaEnergyWave('white-orange')">
+                      <button type="button" class="energy-node-btn" data-theme-opt="white-orange" data-theme-choice="white-orange" data-action="select-theme-wave">
                         <span class="energy-node-dot dot-orange"></span>
                         <span class="energy-node-label">Trắng Cam</span>
                       </button>
-                      <button type="button" class="energy-node-btn" data-theme-opt="ascii" data-theme-choice="ascii" onclick="App.selectThemeViaEnergyWave('ascii')">
+                      <button type="button" class="energy-node-btn" data-theme-opt="ascii" data-theme-choice="ascii" data-action="select-theme-wave">
                         <span class="energy-node-dot dot-ascii"></span>
                         <span class="energy-node-label">ASCII 3D</span>
                       </button>
                     </div>
                     <div id="ascii-scene-settings-bar" class="ascii-scene-settings-bar is-ascii-inactive" data-ascii-active="false">
-                      <button type="button" id="ascii-scene-bar-toggle" class="ascii-scene-bar-toggle" onclick="App.toggleAsciiSettingsBar()" aria-expanded="false" aria-controls="ascii-scene-pill-group">
+                      <button type="button" id="ascii-scene-bar-toggle" class="ascii-scene-bar-toggle" data-action="toggle-ascii-bar" aria-expanded="false" aria-controls="ascii-scene-pill-group">
                         <span class="ascii-scene-settings-label">Chế độ phát hoạt ảnh ASCII 3D:</span>
                         <span class="ascii-scene-bar-status" id="ascii-scene-bar-status">Chọn nhanh ▾</span>
                       </button>
                       <div id="ascii-scene-pill-group" class="ascii-scene-pill-group" role="group" aria-label="Chọn chế độ phát hoạt ảnh ASCII">
-                        <button type="button" class="ascii-scene-pill-btn active" data-ascii-preset="slideshow" onclick="App.setAsciiScenePreset('slideshow')">
+                        <button type="button" class="ascii-scene-pill-btn active" data-ascii-preset="slideshow" data-action="set-ascii-preset" data-preset="slideshow">
                           <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
                           <span>Slideshow tự chuyển</span>
                         </button>
-                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="tree" onclick="App.setAsciiScenePreset('tree')">
+                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="tree" data-action="set-ascii-preset" data-preset="tree">
                           <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"/><line x1="12" y1="17" x2="12" y2="22"/></svg></span>
                           <span>Cây thông Noel</span>
                         </button>
-                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="gargantua" onclick="App.setAsciiScenePreset('gargantua')">
+                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="gargantua" data-action="set-ascii-preset" data-preset="gargantua">
                           <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"/></svg></span>
                           <span>Hố đen Gargantua</span>
                         </button>
-                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="cat" onclick="App.setAsciiScenePreset('cat')">
+                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="cat" data-action="set-ascii-preset" data-preset="cat">
                           <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor"/><circle cx="14.5" cy="12" r=".75" fill="currentColor"/></svg></span>
                           <span>Hiệp sĩ Mèo</span>
                         </button>
@@ -1630,43 +1617,43 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div>
                 <div style="font-weight: 600; margin-bottom: 10px;">Hình nền (Backgrounds)</div>
                 <div class="bg-picker-grid" id="bg-picker-grid">
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-pixel-meadow.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-pixel-meadow.webp" alt="Đồi Cỏ Mộng Mơ" loading="lazy">
                     <span class="bg-thumb-label">Đồi Cỏ Mộng Mơ</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-starry-garden.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-starry-garden.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-starry-garden.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-starry-garden.webp" alt="Vườn Sao Lavender" loading="lazy">
                     <span class="bg-thumb-label">Vườn Sao Lavender</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-sunset.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-sunset.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-sunset.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-sunset.webp" alt="Hoàng Hôn" loading="lazy">
                     <span class="bg-thumb-label">Hoàng Hôn</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-lofi-purple.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-lofi-purple.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-lofi-purple.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-lofi-purple.webp" alt="Lo-fi Tím" loading="lazy">
                     <span class="bg-thumb-label">Lo-fi Tím</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-cyberpunk-teal.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-cyberpunk-teal.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-cyberpunk-teal.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-cyberpunk-teal.webp" alt="Cyberpunk" loading="lazy">
                     <span class="bg-thumb-label">Cyberpunk</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-alol.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-alol.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-alol.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-alol.webp" alt="Alol" loading="lazy">
                     <span class="bg-thumb-label">Alol</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-2.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-2.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-2.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-2.webp" alt="Background 2" loading="lazy">
                     <span class="bg-thumb-label">Background 2</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-white-orange.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-white-orange.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-white-orange.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-white-orange.webp" alt="Trắng Cam Kính Ấm" loading="lazy">
                     <span class="bg-thumb-label">Trắng Cam Kính Ấm</span>
                   </div>
-                  <div class="bg-thumb" data-bg="./backgrounds/bg-noir-mono.webp" role="button" tabindex="0" onclick="App.setBackground('./backgrounds/bg-noir-mono.webp')">
+                  <div class="bg-thumb" data-bg="./backgrounds/bg-noir-mono.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-noir-mono.webp" alt="Noir Trắng Đen" loading="lazy">
                     <span class="bg-thumb-label">Noir Trắng Đen</span>
                   </div>
-                  <div class="bg-thumb bg-thumb-none" data-bg="none" role="button" tabindex="0" onclick="App.setBackground('none')">
+                  <div class="bg-thumb bg-thumb-none" data-bg="none" role="button" tabindex="0" data-action="set-background">
                     <span class="bg-thumb-none-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg></span>
                     <span class="bg-thumb-label">Không nền</span>
                   </div>
@@ -1674,10 +1661,25 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <div class="bg-custom-bar">
                   <input type="text" id="bg-url-input" class="bg-url-input" placeholder="Dán link ảnh nền tùy chọn...">
                   <div class="bg-custom-actions">
-                    <button class="btn btn-secondary" onclick="App.setBackground(document.getElementById('bg-url-input').value)" style="white-space:nowrap;">Áp dụng</button>
-                    <button class="btn btn-secondary" onclick="document.getElementById('bg-file-input').click()" style="white-space:nowrap;">Upload</button>
+                    <button class="btn btn-secondary" data-action="set-bg-from-input" data-input-id="bg-url-input" style="white-space:nowrap;">Áp dụng</button>
+                    <button class="btn btn-secondary" data-action="trigger-click" data-target="bg-file-input" style="white-space:nowrap;">Upload</button>
                   </div>
-                  <input type="file" id="bg-file-input" accept="image/*" style="display:none;" onchange="App.handleBgUpload(event)">
+                  <input type="file" id="bg-file-input" accept="image/*" style="display:none;" data-change-action="bg-upload">
+                </div>
+              </div>
+
+              <div class="settings-perf-tier-block" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-color);">
+                <div class="settings-perf-tier-header">
+                  <div>
+                    <div style="font-weight: 600;">Chế độ Hiệu năng &amp; Đồ họa</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Chọn Tự động theo phần cứng hoặc bật Siêu mượt cho máy yếu</div>
+                  </div>
+                  <span id="perf-tier-resolved-badge" class="perf-tier-status-badge">Đang áp dụng: Đầy đủ (Full)</span>
+                </div>
+                <div id="perf-tier-selector" class="perf-tier-segmented" role="radiogroup" aria-label="Chế độ hiệu năng">
+                  <button type="button" class="perf-tier-btn active" role="radio" aria-checked="true" data-action="set-perf-tier" data-tier="auto">Tự động</button>
+                  <button type="button" class="perf-tier-btn" role="radio" aria-checked="false" data-action="set-perf-tier" data-tier="full">Đầy đủ</button>
+                  <button type="button" class="perf-tier-btn" role="radio" aria-checked="false" data-action="set-perf-tier" data-tier="lite">Siêu mượt (Máy yếu)</button>
                 </div>
               </div>
             </div>
@@ -1752,7 +1754,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <div style="font-size: 0.85rem; color: var(--text-secondary);">Mức khuyến nghị 10% - 20% để không át suy nghĩ</div>
                 </div>
                 <div style="display: flex; align-items: center; gap: 10px;">
-                  <input type="range" id="setting-lofi-volume" class="lofi-volume-slider" min="0" max="100" value="14" style="width: 140px; cursor: pointer;" oninput="if(window.LofiPlayer){LofiPlayer.setVolume(this.value / 100); const l=document.getElementById('lofi-volume-label'); if(l) l.textContent=this.value+'%';}">
+                  <input type="range" id="setting-lofi-volume" class="lofi-volume-slider" min="0" max="100" value="14" style="width: 140px; cursor: pointer;" data-input-action="lofi-volume-input">
                 </div>
               </div>
 
@@ -1768,17 +1770,17 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   </button>
                   <div class="cyber-dropdown-menu" id="lofi-track-dropdown-menu" role="listbox">
                   </div>
-                  <select id="setting-lofi-track" class="form-control" style="display: none;" onchange="if(window.LofiPlayer) LofiPlayer.selectTrack(parseInt(this.value))">
+                  <select id="setting-lofi-track" class="form-control" style="display: none;" data-change-action="lofi-select-track-val">
                   </select>
                 </div>
               </div>
 
               <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-                <button type="button" class="btn btn-secondary" onclick="if(window.LofiPlayer) LofiPlayer.triggerUpload()">
+                <button type="button" class="btn btn-secondary" data-action="lofi-trigger-upload">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                   Tải lên file nhạc .mp3 / .m4a
                 </button>
-                <button type="button" class="btn btn-secondary" onclick="if(window.LofiPlayer) LofiPlayer.togglePlay()">
+                <button type="button" class="btn btn-secondary" data-action="lofi-toggle-play">
                   Bật / Dừng nhạc
                 </button>
               </div>
@@ -1792,16 +1794,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </p>
 
               <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-                <button type="button" id="btn-backup-export" class="btn btn-primary" onclick="App.exportBackup()">
+                <button type="button" id="btn-backup-export" class="btn btn-primary" data-action="export-backup">
                   Xuất file Backup JSON
                 </button>
-                <button type="button" id="btn-backup-import-merge" class="btn btn-secondary" onclick="App.triggerImportBackup('merge')">
+                <button type="button" id="btn-backup-import-merge" class="btn btn-secondary" data-action="trigger-import-backup" data-mode="merge">
                   Nhập Backup (Gộp thẻ)
                 </button>
-                <button type="button" id="btn-backup-import-replace" class="btn btn-danger" onclick="App.triggerImportBackup('replace')">
+                <button type="button" id="btn-backup-import-replace" class="btn btn-danger" data-action="trigger-import-backup" data-mode="replace">
                   Nhập Backup (Ghi đè)
                 </button>
-                <input type="file" id="backup-file-input" accept=".json" style="display: none;" onchange="App.handleBackupFileChosen(event)">
+                <input type="file" id="backup-file-input" accept=".json" style="display: none;" data-change-action="backup-file-chosen">
               </div>
             </div>
 
@@ -1824,35 +1826,35 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- Mobile Bottom Navigation -->
   <nav class="bottom-nav" id="mobile-bottom-nav">
-    <button type="button" class="bottom-nav-brand" onclick="App.navigateTo('dashboard')" title="TinhMinhLaKey" aria-label="Về trang chủ TinhMinhLaKey">
+    <button type="button" class="bottom-nav-brand" data-action="navigate" data-view="dashboard" title="TinhMinhLaKey" aria-label="Về trang chủ TinhMinhLaKey">
       <img src="./meo.png" alt="TinhMinhLaKey" class="bottom-nav-brand-img">
     </button>
-    <button type="button" class="bottom-nav-item active" data-view="dashboard" onclick="App.navigateTo('dashboard')" aria-current="page">
+    <button type="button" class="bottom-nav-item active" data-view="dashboard" data-action="navigate" aria-current="page">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
       <span>Trang chủ</span>
     </button>
-    <button type="button" class="bottom-nav-item" data-view="decks" onclick="App.navigateTo('decks')">
+    <button type="button" class="bottom-nav-item" data-view="decks" data-action="navigate">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M4 4h6v16H4z"/><path d="M14 4h6v16h-6z"/></svg>
       <span>Bộ thẻ</span>
     </button>
-    <button type="button" class="bottom-nav-item" data-view="bank" onclick="App.navigateTo('bank')">
+    <button type="button" class="bottom-nav-item" data-view="bank" data-action="navigate">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5z"/><path d="M4 9h16"/><path d="M9 21V9"/></svg>
       <span>Ngân hàng</span>
     </button>
     <!-- Hidden on mobile bottom-nav: accessible via Thư viện thẻ (view-decks) -->
-    <button type="button" class="bottom-nav-item bottom-nav-hidden" data-view="import" style="display: none !important;" aria-hidden="true" onclick="App.navigateTo('import')">
+    <button type="button" class="bottom-nav-item bottom-nav-hidden" data-view="import" style="display: none !important;" aria-hidden="true" data-action="navigate">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14"/></svg>
       <span>Dán AI</span>
     </button>
-    <button type="button" class="bottom-nav-item bottom-nav-hidden" data-view="import-lms" style="display: none !important;" aria-hidden="true" title="Nhập từ LMS" onclick="App.navigateTo('import-lms')">
+    <button type="button" class="bottom-nav-item bottom-nav-hidden" data-view="import-lms" style="display: none !important;" aria-hidden="true" title="Nhập từ LMS" data-action="navigate">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 10h6"/><path d="M12 7v6"/></svg>
       <span>Nhập LMS</span>
     </button>
-    <button type="button" class="bottom-nav-item" data-view="stats" onclick="App.navigateTo('stats')">
+    <button type="button" class="bottom-nav-item" data-view="stats" data-action="navigate">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
       <span>Thống kê</span>
     </button>
-    <button type="button" class="bottom-nav-item" data-view="settings" onclick="App.navigateTo('settings')">
+    <button type="button" class="bottom-nav-item" data-view="settings" data-action="navigate">
       <svg class="bnav-svg" viewBox="0 0 24 24" width="20" height="20"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
       <span>Cài đặt</span>
     </button>
@@ -1869,7 +1871,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div class="form-group">
           <label class="form-label" id="exam-count-label">Số lượng câu hỏi:</label>
           <div class="cyber-dropdown" id="exam-count-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="exam-count-dropdown-trigger" onclick="App.toggleExamCountDropdown(event)">
+            <button type="button" class="cyber-dropdown-trigger" id="exam-count-dropdown-trigger" data-action="toggle-exam-count-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="exam-count-dropdown-label">10 câu (Tiêu chuẩn)</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -1877,16 +1879,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </svg>
             </button>
             <div class="cyber-dropdown-menu" id="exam-count-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectExamQuestionCount(5, '5 câu (Nhanh)')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-exam-count" data-val="5" data-label="5 câu (Nhanh)">
                 <span>5 câu (Nhanh)</span>
               </button>
-              <button type="button" class="cyber-dropdown-item active" onclick="App.selectExamQuestionCount(10, '10 câu (Tiêu chuẩn)')">
+              <button type="button" class="cyber-dropdown-item active" data-action="select-exam-count" data-val="10" data-label="10 câu (Tiêu chuẩn)">
                 <span>10 câu (Tiêu chuẩn)</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectExamQuestionCount(20, '20 câu (Toàn diện)')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-exam-count" data-val="20" data-label="20 câu (Toàn diện)">
                 <span>20 câu (Toàn diện)</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectExamQuestionCount(50, '50 câu (Thử thách)')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-exam-count" data-val="50" data-label="50 câu (Thử thách)">
                 <span>50 câu (Thử thách)</span>
               </button>
             </div>
@@ -1901,7 +1903,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div class="form-group">
           <label class="form-label" id="exam-time-label">Thời gian làm bài:</label>
           <div class="cyber-dropdown" id="exam-time-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="exam-time-dropdown-trigger" onclick="App.toggleExamTimeDropdown(event)">
+            <button type="button" class="cyber-dropdown-trigger" id="exam-time-dropdown-trigger" data-action="toggle-exam-time-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></span>
               <span class="cyber-dropdown-label" id="exam-time-dropdown-label">10 phút</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -1909,16 +1911,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </svg>
             </button>
             <div class="cyber-dropdown-menu" id="exam-time-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectExamTimeLimit(5, '5 phút')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-exam-time" data-val="5" data-label="5 phút">
                 <span>5 phút</span>
               </button>
-              <button type="button" class="cyber-dropdown-item active" onclick="App.selectExamTimeLimit(10, '10 phút')">
+              <button type="button" class="cyber-dropdown-item active" data-action="select-exam-time" data-val="10" data-label="10 phút">
                 <span>10 phút</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectExamTimeLimit(15, '15 phút')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-exam-time" data-val="15" data-label="15 phút">
                 <span>15 phút</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectExamTimeLimit(30, '30 phút')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-exam-time" data-val="30" data-label="30 phút">
                 <span>30 phút</span>
               </button>
             </div>
@@ -1958,7 +1960,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" onclick="App.startExamFromModal()">Bắt đầu làm bài</button>
+        <button class="btn btn-primary" data-action="start-exam-modal">Bắt đầu làm bài</button>
       </div>
     </div>
   </div>
@@ -2011,7 +2013,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div class="form-group">
           <label class="form-label" id="sprint-count-label">Số lượng câu cần gom:</label>
           <div class="cyber-dropdown" id="sprint-count-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="sprint-count-dropdown-trigger" onclick="App.toggleSprintCountDropdown(event)">
+            <button type="button" class="cyber-dropdown-trigger" id="sprint-count-dropdown-trigger" data-action="toggle-sprint-count-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="sprint-count-dropdown-label">15 câu (Tiêu chuẩn)</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2019,16 +2021,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </svg>
             </button>
             <div class="cyber-dropdown-menu" id="sprint-count-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectSprintCardCount(10, '10 câu (Cấp tốc 5 phút)')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-sprint-count" data-val="10" data-label="10 câu (Cấp tốc 5 phút)">
                 <span>10 câu (Cấp tốc 5 phút)</span>
               </button>
-              <button type="button" class="cyber-dropdown-item active" onclick="App.selectSprintCardCount(15, '15 câu (Tiêu chuẩn)')">
+              <button type="button" class="cyber-dropdown-item active" data-action="select-sprint-count" data-val="15" data-label="15 câu (Tiêu chuẩn)">
                 <span>15 câu (Tiêu chuẩn)</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectSprintCardCount(25, '25 câu (Toàn diện)')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-sprint-count" data-val="25" data-label="25 câu (Toàn diện)">
                 <span>25 câu (Toàn diện)</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectSprintCardCount(40, '40 câu (Tổng lực)')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-sprint-count" data-val="40" data-label="40 câu (Tổng lực)">
                 <span>40 câu (Tổng lực)</span>
               </button>
             </div>
@@ -2043,7 +2045,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" onclick="App.startSprintReview()">Bắt đầu ôn nước rút</button>
+        <button class="btn btn-primary" data-action="start-sprint-review">Bắt đầu ôn nước rút</button>
       </div>
     </div>
   </div>
@@ -2089,10 +2091,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <p id="complete-message" style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 20px; text-align: center;">Bạn đã hoàn thành phiên ôn tập!</p>
         
         <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-          <button class="btn btn-secondary modal-close" onclick="App.navigateTo('decks')">
+          <button class="btn btn-secondary modal-close" data-action="navigate" data-view="decks">
             Về thư viện thẻ
           </button>
-          <button class="btn btn-primary modal-close" onclick="App.navigateTo('stats')">
+          <button class="btn btn-primary modal-close" data-action="navigate" data-view="stats">
             Xem thống kê <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
           </button>
         </div>
@@ -2114,7 +2116,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div id="edit-card-subject-group" class="form-group" style="display: none; margin-bottom: 14px;">
           <label class="form-label" id="edit-card-subject-label">Chọn Môn Học (Bắt buộc):</label>
           <div class="cyber-dropdown" id="edit-card-subject-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="edit-card-subject-dropdown-trigger" onclick="App.toggleEditCardSubjectDropdown(event)">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-subject-dropdown-trigger" data-action="toggle-edit-subject-dd">
               <span class="cyber-dropdown-icon" id="edit-card-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-subject-dropdown-label">Chọn Môn Học...</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2125,13 +2127,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <!-- Dynamically populated -->
             </div>
           </div>
-          <select id="edit-card-subject-select" class="form-control" style="display: none;" onchange="App.onEditCardSubjectChange()"></select>
+          <select id="edit-card-subject-select" class="form-control" style="display: none;" data-change-action="edit-subject-change"></select>
         </div>
 
         <div id="edit-card-deck-group" class="form-group" style="display: none; margin-bottom: 14px;">
           <label class="form-label" id="edit-card-deck-label">Chọn bộ thẻ (Deck):</label>
           <div class="cyber-dropdown" id="edit-card-deck-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="edit-card-deck-dropdown-trigger" onclick="App.toggleEditCardDeckDropdown(event)">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-deck-dropdown-trigger" data-action="toggle-edit-deck-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-deck-dropdown-label">Chọn bộ thẻ...</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2153,7 +2155,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" id="edit-card-diff-label">Độ khó:</label>
             <div class="cyber-dropdown" id="edit-card-diff-dropdown-wrap" style="width: 100%;">
-              <button type="button" class="cyber-dropdown-trigger" id="edit-card-diff-dropdown-trigger" onclick="App.toggleEditCardDiffDropdown(event)">
+              <button type="button" class="cyber-dropdown-trigger" id="edit-card-diff-dropdown-trigger" data-action="toggle-edit-diff-dd">
                 <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span>
                 <span class="cyber-dropdown-label" id="edit-card-diff-dropdown-label">Vừa (Medium)</span>
                 <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2161,13 +2163,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 </svg>
               </button>
               <div class="cyber-dropdown-menu" id="edit-card-diff-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
-                <button type="button" class="cyber-dropdown-item" onclick="App.selectEditCardDifficulty('easy')">
+                <button type="button" class="cyber-dropdown-item" data-action="select-edit-diff" data-diff="easy">
                   <span>Dễ (Easy)</span>
                 </button>
-                <button type="button" class="cyber-dropdown-item active" onclick="App.selectEditCardDifficulty('medium')">
+                <button type="button" class="cyber-dropdown-item active" data-action="select-edit-diff" data-diff="medium">
                   <span>Vừa (Medium)</span>
                 </button>
-                <button type="button" class="cyber-dropdown-item" onclick="App.selectEditCardDifficulty('hard')">
+                <button type="button" class="cyber-dropdown-item" data-action="select-edit-diff" data-diff="hard">
                   <span>Khó (Hard)</span>
                 </button>
               </div>
@@ -2186,12 +2188,12 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           </label>
           <textarea id="edit-card-question" class="form-control" rows="3" placeholder="Nhập câu hỏi... (Có thể dán Ctrl+V ảnh tại đây)"></textarea>
           <div id="edit-card-img-zone-question" class="card-image-upload-zone card-image-upload-zone-multi" tabindex="0">
-            <input type="file" id="edit-card-img-file-question" accept="image/*" multiple style="display: none;" onchange="App.onCardImageFileSelect(event, 'question')">
+            <input type="file" id="edit-card-img-file-question" accept="image/*" multiple style="display: none;" data-change-action="card-image-file" data-key="question">
             <div id="edit-card-img-preview-question" class="card-image-preview-list" style="display: none;"></div>
             <div id="edit-card-img-prompt-question" class="card-image-prompt-slot">
-              <button type="button" class="btn btn-secondary" style="padding: 3px 10px; font-size: 0.78rem;" onclick="document.getElementById('edit-card-img-file-question').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh</button>
+              <button type="button" class="btn btn-secondary" style="padding: 3px 10px; font-size: 0.78rem;" data-action="trigger-click" data-target="edit-card-img-file-question"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh</button>
               <span style="font-size: 0.75rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn <b>Ctrl+V</b> để dán thêm ảnh (hỗ trợ nhiều ảnh)</span>
-              <button type="button" id="btn-clear-all-question-images" class="btn-remove-card-image" style="display: none; margin-left: auto;" onclick="App.clearEditCardQuestionImages()">✕ Xóa tất cả</button>
+              <button type="button" id="btn-clear-all-question-images" class="btn-remove-card-image" style="display: none; margin-left: auto;" data-action="clear-edit-q-images">✕ Xóa tất cả</button>
             </div>
           </div>
         </div>
@@ -2205,13 +2207,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <input type="text" id="edit-card-opt-a" class="form-control" placeholder="Đáp án A (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-a" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
-                <input type="file" id="edit-card-img-file-a" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'a')">
+                <input type="file" id="edit-card-img-file-a" accept="image/*" style="display: none;" data-change-action="card-image-file" data-key="a">
                 <div id="edit-card-img-preview-a" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án A" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
-                  <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('a', null)">✕ Xóa ảnh</button>
+                  <img alt="Ảnh đáp án A" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" data-action="open-lightbox-self" title="Bấm để phóng to">
+                  <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="a">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-a" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-a').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh A</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-a"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh A</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2223,13 +2225,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <input type="text" id="edit-card-opt-b" class="form-control" placeholder="Đáp án B (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-b" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
-                <input type="file" id="edit-card-img-file-b" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'b')">
+                <input type="file" id="edit-card-img-file-b" accept="image/*" style="display: none;" data-change-action="card-image-file" data-key="b">
                 <div id="edit-card-img-preview-b" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án B" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
-                  <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('b', null)">✕ Xóa ảnh</button>
+                  <img alt="Ảnh đáp án B" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" data-action="open-lightbox-self" title="Bấm để phóng to">
+                  <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="b">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-b" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-b').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh B</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-b"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh B</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2241,13 +2243,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <input type="text" id="edit-card-opt-c" class="form-control" placeholder="Đáp án C (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-c" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
-                <input type="file" id="edit-card-img-file-c" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'c')">
+                <input type="file" id="edit-card-img-file-c" accept="image/*" style="display: none;" data-change-action="card-image-file" data-key="c">
                 <div id="edit-card-img-preview-c" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án C" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
-                  <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('c', null)">✕ Xóa ảnh</button>
+                  <img alt="Ảnh đáp án C" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" data-action="open-lightbox-self" title="Bấm để phóng to">
+                  <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="c">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-c" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-c').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh C</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-c"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh C</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2259,13 +2261,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <input type="text" id="edit-card-opt-d" class="form-control" placeholder="Đáp án D (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-d" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
-                <input type="file" id="edit-card-img-file-d" accept="image/*" style="display: none;" onchange="App.onCardImageFileSelect(event, 'd')">
+                <input type="file" id="edit-card-img-file-d" accept="image/*" style="display: none;" data-change-action="card-image-file" data-key="d">
                 <div id="edit-card-img-preview-d" class="card-image-preview-slot" style="display: none;">
-                  <img alt="Ảnh đáp án D" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" onclick="if(this.getAttribute('src')) App.openImageLightbox(this.src)" title="Bấm để phóng to">
-                  <button type="button" class="btn-remove-card-image" onclick="App.setEditCardImage('d', null)">✕ Xóa ảnh</button>
+                  <img alt="Ảnh đáp án D" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" data-action="open-lightbox-self" title="Bấm để phóng to">
+                  <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="d">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-d" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" onclick="document.getElementById('edit-card-img-file-d').click()"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh D</button>
+                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-d"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh D</button>
                   <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
@@ -2276,7 +2278,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div class="form-group">
           <label class="form-label" id="edit-card-correct-label">Đáp án đúng:</label>
           <div class="cyber-dropdown" id="edit-card-correct-dropdown-wrap" style="width: auto; min-width: 160px;">
-            <button type="button" class="cyber-dropdown-trigger" id="edit-card-correct-dropdown-trigger" onclick="App.toggleEditCardCorrectDropdown(event)">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-correct-dropdown-trigger" data-action="toggle-edit-correct-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-correct-dropdown-label">Đáp án A</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2284,16 +2286,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </svg>
             </button>
             <div class="cyber-dropdown-menu" id="edit-card-correct-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
-              <button type="button" class="cyber-dropdown-item active" onclick="App.selectEditCardCorrect('a')">
+              <button type="button" class="cyber-dropdown-item active" data-action="select-edit-correct" data-opt="a">
                 <span>Đáp án A</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectEditCardCorrect('b')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-correct" data-opt="b">
                 <span>Đáp án B</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectEditCardCorrect('c')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-correct" data-opt="c">
                 <span>Đáp án C</span>
               </button>
-              <button type="button" class="cyber-dropdown-item" onclick="App.selectEditCardCorrect('d')">
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-correct" data-opt="d">
                 <span>Đáp án D</span>
               </button>
             </div>
@@ -2315,7 +2317,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <!-- Live Preview Toggle & Box -->
         <div style="margin-top: 12px; margin-bottom: 8px;">
-          <button type="button" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;" onclick="App.toggleEditCardPreview()">
+          <button type="button" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;" data-action="toggle-edit-preview">
             Xem trước công thức LaTeX
           </button>
         </div>
@@ -2325,7 +2327,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" onclick="App.saveCardEdit()">Lưu thay đổi</button>
+        <button class="btn btn-primary" data-action="save-card-edit">Lưu thay đổi</button>
       </div>
     </div>
   </div>
@@ -2352,7 +2354,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" onclick="App.saveCreateSubject()">Tạo Môn Học</button>
+        <button class="btn btn-primary" data-action="save-create-subject">Tạo Môn Học</button>
       </div>
     </div>
   </div>
@@ -2379,7 +2381,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
 
         <div style="display: flex; gap: 10px; margin-bottom: 16px;">
-          <button class="btn btn-primary" style="flex: 1;" onclick="App.saveManageSubject()">Lưu Thay Đổi</button>
+          <button class="btn btn-primary" style="flex: 1;" data-action="save-manage-subject">Lưu Thay Đổi</button>
         </div>
 
         <hr style="border: 0; border-top: 1px solid var(--modal-inner-box-border); margin: 16px 0;">
@@ -2390,7 +2392,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <label class="form-label" style="font-size: 0.85rem; margin-bottom: 6px;">Gộp môn này vào môn khác:</label>
           <div class="manage-subject-merge-row" style="display: flex; gap: 8px; margin-top: 6px; align-items: center;">
             <div class="cyber-dropdown" id="manage-subject-merge-dropdown-wrap" style="flex: 1; min-width: 0;">
-              <button type="button" class="cyber-dropdown-trigger" id="manage-subject-merge-dropdown-trigger" onclick="App.toggleManageSubjectMergeDropdown(event)" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="manage-subject-merge-dropdown-menu">
+              <button type="button" class="cyber-dropdown-trigger" id="manage-subject-merge-dropdown-trigger" data-action="toggle-manage-merge-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="manage-subject-merge-dropdown-menu">
                 <span class="cyber-dropdown-icon" id="manage-subject-merge-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                 <span class="cyber-dropdown-label" id="manage-subject-merge-dropdown-label">Chọn môn cần gộp vào...</span>
                 <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2400,7 +2402,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div class="cyber-dropdown-menu" id="manage-subject-merge-dropdown-menu" role="listbox" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
             </div>
             <select id="manage-subject-merge-target" class="form-control" style="display: none;"></select>
-            <button class="btn btn-secondary" onclick="App.mergeCurrentSubject()" style="white-space: nowrap; height: 42px;">Gộp Môn</button>
+            <button class="btn btn-secondary" data-action="merge-current-subject" style="white-space: nowrap; height: 42px;">Gộp Môn</button>
           </div>
         </div>
 
@@ -2409,7 +2411,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px;">Môn bị xóa sẽ chuyển các bộ thẻ về "Chưa phân loại" hoặc môn thay thế bên dưới.</p>
           <div id="manage-subject-delete-reassign-wrap" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
             <div class="cyber-dropdown" id="manage-subject-delete-dropdown-wrap" style="flex: 1; min-width: 0;">
-              <button type="button" class="cyber-dropdown-trigger" id="manage-subject-delete-dropdown-trigger" onclick="App.toggleManageSubjectDeleteDropdown(event)" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="manage-subject-delete-dropdown-menu">
+              <button type="button" class="cyber-dropdown-trigger" id="manage-subject-delete-dropdown-trigger" data-action="toggle-manage-delete-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="manage-subject-delete-dropdown-menu">
                 <span class="cyber-dropdown-icon" id="manage-subject-delete-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                 <span class="cyber-dropdown-label" id="manage-subject-delete-dropdown-label">Chuyển thẻ sang môn khác (tùy chọn)...</span>
                 <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2420,7 +2422,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             </div>
             <select id="manage-subject-delete-target" class="form-control" style="display: none;"></select>
           </div>
-          <button class="btn btn-danger" style="width: 100%;" onclick="App.confirmDeleteCurrentSubject()">Xóa Môn Học Này</button>
+          <button class="btn btn-danger" style="width: 100%;" data-action="confirm-delete-subject">Xóa Môn Học Này</button>
         </div>
       </div>
       <div class="modal-footer">
@@ -2440,7 +2442,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div class="form-group" style="margin-bottom: 16px;">
           <label class="form-label" style="font-weight: 600; margin-bottom: 8px;">1. Chọn Môn Học Đích:</label>
           <div class="cyber-dropdown" id="bulk-reassign-subject-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="bulk-reassign-subject-dropdown-trigger" onclick="App.toggleBulkReassignSubjectDropdown(event)" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="bulk-reassign-subject-dropdown-menu">
+            <button type="button" class="cyber-dropdown-trigger" id="bulk-reassign-subject-dropdown-trigger" data-action="toggle-bulk-subject-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="bulk-reassign-subject-dropdown-menu">
               <span class="cyber-dropdown-icon" id="bulk-reassign-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
               <span class="cyber-dropdown-label" id="bulk-reassign-subject-dropdown-label">Chọn môn học đích...</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2458,7 +2460,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <label class="form-label" style="margin-bottom: 0; font-weight: 600;">2. Chọn Các Bộ Thẻ Cần Chuyển:</label>
             <div style="display: flex; align-items: center; gap: 10px;">
               <span id="bulk-reassign-count" style="font-size: 0.8rem; font-weight: 500;">Đã chọn 0/0 bộ thẻ</span>
-              <button type="button" id="bulk-reassign-select-all-btn" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 0.75rem;" onclick="App.toggleSelectAllBulkDecks()">Chọn tất cả</button>
+              <button type="button" id="bulk-reassign-select-all-btn" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 0.75rem;" data-action="toggle-select-all-bulk">Chọn tất cả</button>
             </div>
           </div>
           <div id="bulk-reassign-deck-list" class="bulk-deck-list" style="max-height: 250px; overflow-y: auto; border-radius: 12px; padding: 8px; scrollbar-width: thin;">
@@ -2468,7 +2470,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       </div>
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
         <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" onclick="App.applyBulkReassignDecks()">Áp Dụng Chuyển Môn</button>
+        <button class="btn btn-primary" data-action="apply-bulk-reassign">Áp Dụng Chuyển Môn</button>
       </div>
     </div>
   </div>
@@ -2526,13 +2528,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <!-- MODAL: Lightbox phóng to ảnh (Prompt 2c) -->
-  <div id="modal-lightbox" class="modal-overlay modal-lightbox" role="dialog" aria-modal="true" aria-labelledby="modal-lightbox-title" onclick="App.closeImageLightbox(event)">
-    <div class="lightbox-content" tabindex="-1" onclick="event.stopPropagation()">
+  <div id="modal-lightbox" class="modal-overlay modal-lightbox" role="dialog" aria-modal="true" aria-labelledby="modal-lightbox-title" data-action="close-lightbox" data-pass-event="true">
+    <div class="lightbox-content" tabindex="-1" data-stop-propagation="true">
       <span id="modal-lightbox-title" class="sr-only">Xem ảnh phóng to</span>
-      <button type="button" class="icon-btn lightbox-close" onclick="App.closeImageLightbox()" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
-      <button type="button" id="lightbox-prev" class="icon-btn lightbox-nav lightbox-prev" onclick="event.stopPropagation(); App.navigateLightbox(-1)" title="Ảnh trước (←)" aria-label="Xem ảnh trước" style="display: none;">‹</button>
+      <button type="button" class="icon-btn lightbox-close" data-action="close-lightbox" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
+      <button type="button" id="lightbox-prev" class="icon-btn lightbox-nav lightbox-prev" data-action="navigate-lightbox" data-delta="-1" data-stop-propagation="true" title="Ảnh trước (←)" aria-label="Xem ảnh trước" style="display: none;">‹</button>
       <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img">
-      <button type="button" id="lightbox-next" class="icon-btn lightbox-nav lightbox-next" onclick="event.stopPropagation(); App.navigateLightbox(1)" title="Ảnh tiếp theo (→)" aria-label="Xem ảnh tiếp theo" style="display: none;">›</button>
+      <button type="button" id="lightbox-next" class="icon-btn lightbox-nav lightbox-next" data-action="navigate-lightbox" data-delta="1" data-stop-propagation="true" title="Ảnh tiếp theo (→)" aria-label="Xem ảnh tiếp theo" style="display: none;">›</button>
       <div id="lightbox-counter" class="lightbox-counter" style="display: none;" aria-live="polite">1 / 1</div>
     </div>
   </div>
@@ -2541,10 +2543,10 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   <div id="session-restore-banner" class="restore-banner" style="display: none;">
     <span class="restore-banner-text" style="font-size: 0.88rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto;"><svg class="mono-icon" style="width: 15px; height: 15px; margin-right: 6px; display: inline-block; vertical-align: -2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Bạn có phiên học chưa hoàn tất trước đó.</span>
     <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-      <button type="button" class="btn btn-primary" style="padding: 8px 18px; font-size: 0.84rem; white-space: nowrap; flex-shrink: 0; border-radius: 9999px;" onclick="App.resumeSavedSession()">
+      <button type="button" class="btn btn-primary" style="padding: 8px 18px; font-size: 0.84rem; white-space: nowrap; flex-shrink: 0; border-radius: 9999px;" data-action="resume-saved-session">
         Tiếp tục học
       </button>
-      <button type="button" class="icon-btn" style="width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" aria-label="Bỏ qua thông báo khôi phục phiên học" onclick="App.dismissSavedSession()">✕</button>
+      <button type="button" class="icon-btn" style="width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" aria-label="Bỏ qua thông báo khôi phục phiên học" data-action="dismiss-saved-session">✕</button>
     </div>
   </div>
 
@@ -2552,16 +2554,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   <script src="./lib/katex/katex.min.js"></script>
   <script src="./lib/katex/auto-render.min.js"></script>
 
-  <!-- Quotes Configuration Module (Round 15) -->
-  <script type="module">
-    import { QUOTES } from './quotes.js';
-    window.QUOTES = QUOTES;
-    if (window.App && typeof window.App.updateHeroQuote === 'function') {
-      window.App.updateHeroQuote();
-    }
-  </script>
-
-  <!-- Scripts: Perf Config, IndexedDB, SRS Engine, AI Parser, Audio Config & Synth, Canvas Confetti, Main App -->
+  <!-- Scripts: Perf Config, IndexedDB, SRS Engine, AI Parser, Audio Config & Synth, Canvas Confetti, Main App (ES Module) -->
   <script src="./js/perf-config.js"></script>
   <script src="./js/db.js"></script>
   <script src="./js/srs.js"></script>
@@ -2571,7 +2564,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   <script src="./js/confetti.js"></script>
   <script src="./js/lofi-music.js"></script>
   <script src="./js/ascii-bg.js"></script>
-  <script src="./js/app.js"></script>
+  <script type="module" src="./js/app.js"></script>
   <div id="theme-wave-transition-overlay" aria-hidden="true"></div>
 </body>
 </html>

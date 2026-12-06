@@ -1,6 +1,19 @@
 const fs = require('fs');
 const path = require('path');
 
+function readAppBundleSource() {
+  const root = path.resolve(__dirname, '..');
+  const modDir = path.join(root, 'js', 'modules');
+  const modFiles = fs.existsSync(modDir)
+    ? fs.readdirSync(modDir).filter(f => f.endsWith('.js')).sort().map(f => path.join(modDir, f))
+    : [];
+  return [
+    path.join(root, 'js', 'boot.js'),
+    path.join(root, 'js', 'app.js'),
+    ...modFiles
+  ].filter(p => fs.existsSync(p)).map(p => fs.readFileSync(p, 'utf8')).join('\n');
+}
+
 // Mock localStorage / window / browser globals if needed
 global.window = {};
 
@@ -439,7 +452,7 @@ console.log('\n=== TEST SUITE 7: Round 4 Meta tags, Console Cleanliness & Sideba
 {
   const htmlContent = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const cssContent = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  const appJsContent = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const appJsContent = readAppBundleSource();
 
   // Meta tags
   assert(
@@ -494,7 +507,7 @@ console.log('\n=== TEST SUITE 8: Pixel Garden, Pixel Battery & Modular Architect
   const themeCssPath = path.join(__dirname, '..', 'css', 'theme.css');
   const fontsCssPath = path.join(__dirname, '..', 'css', 'fonts.css');
   const audioCfgPath = path.join(__dirname, '..', 'js', 'audio-config.js');
-  const appJsContent = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const appJsContent = readAppBundleSource();
 
   // 1. Modular Architecture Files exist
   assert(fs.existsSync(themeCssPath), 'File css/theme.css exists independently');
@@ -545,7 +558,7 @@ console.log('\n=== TEST SUITE 8: Pixel Garden, Pixel Battery & Modular Architect
 
 console.log('\n=== TEST SUITE 9: Decoupled Blind Mode & Answered Question State ===');
 {
-  const appJsContent = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const appJsContent = readAppBundleSource();
 
   // 1. toggleBlindMode does NOT call _renderQuizContent which would reset the question
   assert(!appJsContent.includes('toggleBlindMode() {\n    if (!this.activeSession) return;\n    this.activeSession.blindMode = !this.activeSession.blindMode;\n    const blindBtn'), 'toggleBlindMode implementation is updated');
@@ -709,7 +722,7 @@ console.log('\n=== TEST SUITE 10: LMS Parser & Batch Key Assignment ===');
 
 console.log('\n=== TEST SUITE 11: Numeric Questions & 3-Decimal Rounding ===');
 {
-  const appJsContent = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const appJsContent = readAppBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const cssContent = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
 
@@ -765,7 +778,7 @@ console.log('\n=== TEST SUITE 11: Numeric Questions & 3-Decimal Rounding ===');
 
 console.log('\n=== TEST SUITE 12: Option Shuffling & Bank Source Filtering ===');
 {
-  const appJsContent = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+  const appJsContent = readAppBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const cssContent = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
 
@@ -898,8 +911,8 @@ console.log('\n=== TEST SUITE 13: Desktop Layout Enlargement & Background Standa
   // 1. Background Thumbnail Standardization (16:9 & object-fit: cover)
   assert(html.includes('class="bg-picker-grid" id="bg-picker-grid"'),
     'index.html contains .bg-picker-grid');
-  assert(!html.includes('class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.jpg" onclick="App.setBackground(\'./backgrounds/bg-pixel-meadow.jpg\')" style="background-image:'),
-    'Inline background-image removed from .bg-thumb to avoid layout conflicts');
+  assert(!html.includes('class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.jpg"') && !html.includes('style="background-image:'),
+    'Inline background-image and old .jpg path removed from .bg-thumb');
   assert(html.includes('class="bg-thumb bg-thumb-none" data-bg="none"'),
     'None thumbnail uses standardized .bg-thumb.bg-thumb-none');
   assert(html.includes('class="bg-thumb-none-icon"'),
@@ -1057,7 +1070,7 @@ console.log('\n=== TEST SUITE 15: Subject Classification & Migration v2 (Section
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // 1. AIParser subject support
   const jsonWithSubject = JSON.stringify({
@@ -1135,7 +1148,7 @@ console.log('\n=== TEST SUITE 16: Phase 1j 144fps, 0ms Switch, Modal Scroll, Con
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
@@ -1189,7 +1202,7 @@ console.log('\n=== TEST SUITE 17: Phase 1k Popup Lock Fix, Continuous Glass Volu
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const lofiJsPath = path.join(__dirname, '../js/lofi-music.js');
 
@@ -1248,7 +1261,7 @@ console.log('\n=== TEST SUITE 18: Phase 1l Unified Liquid Glass, 3D Meniscus Bev
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // 1. 4 Quote Stat Boxes (Mục 1)
   assert(themeCss.includes('border-radius: 22px !important;'), 'Stat cards enforce 22px border radius');
@@ -1280,14 +1293,14 @@ console.log('\n=== TEST SUITE 18: Phase 1l Unified Liquid Glass, 3D Meniscus Bev
   assert(themeCss.includes('transform: translateZ(0) !important;') && themeCss.includes('contain: layout paint !important;'), 'theme.css isolates compositor layers on scroll containers');
   assert(themeCss.includes('body.is-scrolling'), 'theme.css defines body.is-scrolling pointer freeze');
   assert(appJs.includes("document.body.classList.contains('is-scrolling')"), 'app.js implements passive scroll pointer freeze');
-  assert(appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {\n    return;'), 'initSpotlightHover returns immediately to guarantee 0% CPU');
+  assert(appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {}') || appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {\n    return;'), 'initSpotlightHover is a 0% CPU no-op');
 }
 
 console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, Focus Preservation & Modal Fixes ===');
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
   // 1. Subject Group Header (Mục 1)
@@ -1325,7 +1338,7 @@ console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, F
   assert(indexHtml.includes('focus-exit-floating-btn'), 'index.html adds focus-exit-floating-btn class');
 
   // 9. Study Exit Button vs ESC Key (Mục 9)
-  assert(indexHtml.includes('id="btn-exit-study"') && indexHtml.includes("App.exitStudySession('decks')"), 'Study exit button targets decks library');
+  assert(indexHtml.includes('id="btn-exit-study"') && indexHtml.includes('data-action="exit-study"') && indexHtml.includes('data-target-view="decks"'), 'Study exit button targets decks library');
   assert(appJs.includes('exitStudySession(targetView'), 'app.js implements exitStudySession');
   assert(appJs.includes("this.exitStudySession('dashboard')"), 'Escape key on study view exits to dashboard');
 
@@ -1338,8 +1351,8 @@ console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, F
   assert(themeCss.includes('.flashcard-explanation-box .flashcard-explanation-text') && themeCss.includes('max-height: none !important;'), 'Flashcard explanation removes small vertical scrollbar');
 
   // 12 & 13. Modal Session Complete Navigation (Mục 12 & 13)
-  assert(appJs.includes("inlineOnClick.includes(\"navigateTo('decks')\")"), 'Capture phase listener allows decks navigation');
-  assert(appJs.includes("inlineOnClick.includes(\"navigateTo('stats')\")"), 'Capture phase listener allows stats navigation');
+  assert(appJs.includes("closeAction === 'navigate' && closeView === 'decks'"), 'Capture phase listener allows decks navigation');
+  assert(appJs.includes("closeAction === 'navigate' && closeView === 'stats'"), 'Capture phase listener allows stats navigation');
 
   // 14. Quote Stat Card 10px Radius (Mục 14)
   assert(themeCss.includes('.editorial-stage-footer .stat-card') && themeCss.includes('border-radius: 10px !important;'), 'Quote stat cards have 10px modern border radius');
@@ -1349,7 +1362,7 @@ console.log('\n=== TEST SUITE 20: Phase 1n 15 UI/UX Refinements, 135deg Directio
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
@@ -1417,7 +1430,7 @@ console.log('\n=== TEST SUITE 21: Phase 1o Free Wave Threshold Switching, Lofi T
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
@@ -1463,7 +1476,7 @@ console.log('\n=== TEST SUITE 21: Phase 1o Free Wave Threshold Switching, Lofi T
 console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletion, Citation Strip, Duplicate Subjects, Options Align, Focus Exit, Study Rewind) ===');
 {
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
@@ -1472,7 +1485,7 @@ console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletio
   // Item 1: Deck Deletion Modal & Event Delegation
   assert(appJs.includes('confirmDeleteDeck(deckId') && appJs.includes('executeDeleteDeck(deckId'), 'app.js implements confirmDeleteDeck and executeDeleteDeck');
   assert(indexHtml.includes('id="modal-confirm-delete-deck"'), 'index.html contains modal-confirm-delete-deck template');
-  assert(appJs.includes('App.confirmDeleteDeck') && appJs.includes('event.stopPropagation()'), 'Deck card delete button triggers App.confirmDeleteDeck with stopPropagation');
+  assert(appJs.includes('data-action="confirm-delete-deck"') && appJs.includes('data-stop-propagation="true"'), 'Deck card delete button delegates confirmDeleteDeck with stopPropagation');
   assert(styleCss.includes('.deck-delete-btn') && styleCss.includes('pointer-events: auto !important;'), 'style.css ensures pointer-events: auto on deck-delete-btn');
 
   // Item 2: Citation Artifacts Stripping & AI Prompt Prohibition
@@ -1520,8 +1533,8 @@ console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletio
   // 0 & 1. Data polymorphism & App.init bootstrap resilience
   assert(dbJs.includes('_cleanCitationText') && dbJs.includes('typeof opt ===') && dbJs.includes('opt.text'), 'db.js handles polymorphic options in _cleanCitationText');
   assert(appJs.indexOf('this.setupEventListeners()') < appJs.indexOf('await db.init()'), 'App.init registers setupEventListeners before db.init');
-  assert(indexHtml.includes('data-view="dashboard" onclick="App.navigateTo(\'dashboard\')"'), 'Sidebar contains direct onclick navigation fallback');
-  assert(indexHtml.includes('class="bottom-nav-item active" data-view="dashboard" onclick="App.navigateTo(\'dashboard\')"'), 'Bottom nav contains direct onclick navigation fallback');
+  assert(indexHtml.includes('data-action="navigate" data-view="dashboard"'), 'Sidebar contains delegated data-action="navigate" for dashboard');
+  assert(indexHtml.includes('class="bottom-nav-item active" data-view="dashboard" data-action="navigate"'), 'Bottom nav contains delegated data-action="navigate" for dashboard');
 
   // 2. Comprehensive closeAllModals & ESC delegation
   assert(appJs.includes('closeAllModals()') && appJs.includes('_batteryAnimToken') && appJs.includes('this._isCompletingSession = false'), 'closeAllModals performs thorough cleanup of modals and battery animation');
@@ -1546,17 +1559,18 @@ console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletio
 // === TEST SUITE 24: Phase 1s Float-Up Bank Cards, 0% Purple Wave, Active Range Sliders, Study Progress Fill, Mobile 60FPS Lock ===
 console.log('\n--- Test Suite 24: Phase 1s Float-Up Bank Cards, 0% Purple Wave, Active Range Sliders, Study Progress Fill, Mobile 60FPS Lock ---');
 {
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
-  // 1. Question Bank Float-Up & Lazy Scroll Reveal with Skeleton
-  assert(appJs.includes('INITIAL_BATCH = 8') && appJs.includes('SCROLL_BATCH = 8'), 'renderQuestionBank implements INITIAL_BATCH = 8 and SCROLL_BATCH = 8');
+  // 1. Question Bank Float-Up & Lazy Scroll Reveal with 16-item batches and 900px prefetch
+  assert(appJs.includes('INITIAL_BATCH = 16') && appJs.includes('BATCH_SIZE = 16'), 'renderQuestionBank implements INITIAL_BATCH = 16 and BATCH_SIZE = 16');
+  assert(appJs.includes("rootMargin: '900px 0px'") && appJs.includes('vpH + 900'), 'renderQuestionBank prefetches 900px ahead of viewport');
   assert(appJs.includes('bank-lazy-sentinel') && appJs.includes('bank-skeleton-card'), 'renderQuestionBank creates skeleton shimmer sentinel on pending batches');
   assert(styleCss.includes('body:not(.no-content-visibility) #view-bank .bank-card-item') && styleCss.includes('content-visibility: visible !important;'), 'style.css keeps #view-bank .bank-card-item content-visibility: visible to prevent KaTeX blank flashes');
-  assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('.bank-card-float-item.is-visible'), 'style.css defines float-up and visible transition for bank cards');
+  assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('@keyframes bankCardReveal'), 'style.css defines crisp bankCardReveal animation without holding cards at opacity: 0');
   assert(styleCss.includes('.bank-skeleton-card') && styleCss.includes('skeletonShimmer'), 'style.css defines skeleton shimmer placeholder animation');
 
   // 2. Wave Chamber & 0% Purple in Monochrome & Orange Themes
@@ -1611,7 +1625,7 @@ console.log('\n--- Test Suite 26: Phase 1u Fixed Floating Sidebar, Layout Center
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // 1. Sidebar Fixed Positioning & Double-Offset Layout Fix
   assert(styleCss.includes('html body .app-container') && styleCss.includes('display: block !important;'), 'style.css sets display: block !important on desktop app-container');
@@ -1644,7 +1658,7 @@ console.log('\n--- Test Suite 27: Phase 1v Full-Width Responsive Layout, Liquid 
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
 
@@ -1718,7 +1732,7 @@ console.log('\n--- Test Suite 28: Phase 1w 3-Layer Zero-Truncation Engine (Parse
 {
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // --- 1. Layer 1: AIParser zero-truncation on raw JSON & text ---
   assert(!parserJs.includes('while (/^[A-Za-z][\\s.):\\-]+/.test(clean))'), 'parser.js removed greedy while-loop that ate formula stems');
@@ -1880,7 +1894,7 @@ console.log('\n--- Test Suite 29: Phase 1x Concentric Topbar Pill & Strict 3-Sou
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
 
   // 1. Concentric Topbar Pill Geometry (padding: 4px, H_inner = 32px, H_outer = 40px, R_outer - R_inner = 4px)
@@ -1949,7 +1963,7 @@ console.log('\n--- Test Suite 29: Phase 1x Concentric Topbar Pill & Strict 3-Sou
 console.log('\n--- Test Suite 30: Phase 2b AI Prompt Template & Pedagogical Explanation Standards ---');
 {
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // 1. Check prompt template generation rules
   const template = AIParser.generateAIPromptTemplate({ topic: 'Đại số quan hệ', count: 10, difficulty: 'hard' });
@@ -1984,7 +1998,7 @@ console.log('\n--- Test Suite 30: Phase 2b AI Prompt Template & Pedagogical Expl
 console.log('\n--- Test Suite 31: Phase 2c Lightweight WebP Images, Ctrl+V Paste, Lightbox & Hybrid Prompt ---');
 {
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
@@ -2041,7 +2055,7 @@ console.log('\n--- Test Suite 31: Phase 2c Lightweight WebP Images, Ctrl+V Paste
   // 3. App Helper: renderCardImageHtml
   assert(appJs.includes('renderCardImageHtml(src, alt = \'Hình minh họa\', compact = false)'), 'App defines renderCardImageHtml helper');
   assert(appJs.includes('loading="lazy"') && appJs.includes('decoding="async"'), 'renderCardImageHtml uses lazy loading and async decoding');
-  assert(appJs.includes('App.openImageLightbox(this.src)'), 'renderCardImageHtml wires click to openImageLightbox');
+  assert(appJs.includes('data-action="open-lightbox-self"'), 'renderCardImageHtml wires delegated open-lightbox-self action');
 
   // Eval test renderCardImageHtml in isolation
   const dummyApp = {
@@ -2617,7 +2631,7 @@ console.log('\n--- Test Suite 37: Escaped Currency Dollar \\$ Isolation, Wide Op
   assert(styleCss.includes('#view-exam .quiz-option-letter'), 'CSS targets exam view option letter');
   assert(styleCss.includes('#view-bank .quiz-option-letter'), 'CSS targets bank view option letter');
   assert(styleCss.includes('min-width: 1.6em !important;'), 'CSS enforces min-width: 1.6em !important on option letters');
-  const appJsSource = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf-8');
+  const appJsSource = readAppBundleSource();
   assert(appJsSource.includes('<span class="quiz-option-letter select-none">${letter}.</span>'), 'renderQuestionBank uses .quiz-option-letter');
 
   // Case 5: Missing image warning badge
@@ -2666,7 +2680,7 @@ console.log('\n--- Test Suite 38: KaTeX Bracket SVG Isolation, Display Math Comp
   const { App, formatRichText } = require('../js/app.js');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // 1. Item 1: KaTeX Delimiters & Matrix Integrity
   assert(!styleCss.includes('.katex svg {\n  display: block !important;\n  position: absolute !important;\n  left: 0 !important;') && !styleCss.includes('.katex, .katex * { line-height: normal !important; }'), 'Intrusive KaTeX SVG and line-height overrides are removed');
@@ -2784,7 +2798,7 @@ console.log('\n--- Test Suite 40: Phase 2i Performance & Architecture Audit Wave
   const swJs = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
   const buildJs = fs.readFileSync(path.join(__dirname, '../scripts/build.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const { AIParser } = require('../js/parser.js');
@@ -2853,7 +2867,7 @@ console.log('\n--- Test Suite 41: Phase 2j Wave 2 (Lofi Bar Spacing, Single-Fire
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const { App } = require('../js/app.js');
 
@@ -2863,8 +2877,8 @@ console.log('\n--- Test Suite 41: Phase 2j Wave 2 (Lofi Bar Spacing, Single-Fire
 
   // 2. #4 Single-fire tab navigation & modal close delegation
   const navListSlice = indexHtml.slice(indexHtml.indexOf('<ul class="nav-list">'), indexHtml.indexOf('</ul>', indexHtml.indexOf('<ul class="nav-list">')));
-  assert(!navListSlice.includes('<button type="button" title="Tổng quan" data-tooltip="Tổng quan" onclick='), 'Sidebar inner buttons do not duplicate parent li onclick handler');
-  assert(appJs.includes("if (btn.hasAttribute('onclick')) return;"), 'setupEventListeners skips [data-view] elements that already declare inline onclick');
+  assert(!/onclick=/i.test(navListSlice), 'Sidebar nav list contains zero inline onclick attributes');
+  assert(appJs.includes('setupDelegatedEvents()') && appJs.includes("case 'navigate':"), 'Delegated event router handles navigation centrally');
   const setupListenersSlice = appJs.slice(appJs.indexOf('setupEventListeners() {'), appJs.indexOf('initSpotlightHover() {'));
   assert(!setupListenersSlice.includes("document.querySelectorAll('.modal-close').forEach"), 'setupEventListeners removes duplicate per-element modal-close listeners');
   assert(!setupListenersSlice.includes("document.querySelectorAll('.modal-overlay').forEach"), 'setupEventListeners removes duplicate per-element modal-overlay listeners');
@@ -2895,7 +2909,7 @@ console.log('\n--- Test Suite 41: Phase 2j Wave 2 (Lofi Bar Spacing, Single-Fire
   const scrollListeners = setupListenersSlice.match(/window\.addEventListener\('scroll'/g) || [];
   assert(scrollListeners.length === 1 && setupListenersSlice.includes('cachedTopbar'), 'Scroll listeners in setupEventListeners merged into 1 passive listener with cached topbar');
   assert(setupListenersSlice.includes("window.addEventListener('resize'") && setupListenersSlice.includes('150);'), 'Window resize listener is debounced at 150ms');
-  assert(appJs.includes('initialRevealEls') && !appJs.includes('requestAnimationFrame(() => this.adaptOptionsLayout(grid))'), 'Bank batch coalesces reveal into 1 rAF and drops per-card adaptOptionsLayout rAF');
+  assert(appJs.includes("cardEl.classList.add('bank-card-float-item', 'is-visible')") && !appJs.includes('requestAnimationFrame(() => this.adaptOptionsLayout(grid))'), 'Bank batch reveals cards immediately with bank-card-float-item + is-visible and drops per-card adaptOptionsLayout rAF');
   assert(appJs.includes("bar.style.transform = 'scaleX(0)'") && !appJs.includes('void bar.offsetWidth'), 'startPerQuestionTimer animates GPU transform scaleX without forced offsetWidth reflow');
   assert(styleCss.includes('transform: scaleX(1);') && styleCss.includes('transition: transform 1s linear;'), 'CSS configures .per-q-timer-fill for GPU transform animation');
 
@@ -2943,7 +2957,7 @@ console.log('\n--- Test Suite 42: Phase 2f Theme ascii & 3D ASCII Christmas Tree
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const buildJs = fs.readFileSync(path.join(__dirname, '../scripts/build.js'), 'utf8');
   const swJs = fs.readFileSync(path.join(__dirname, '../sw.js'), 'utf8');
 
@@ -3058,7 +3072,7 @@ console.log('\n--- Test Suite 43: Wave 2g Snowfall, Multi-Scene Manager & Gargan
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const asciiJs = fs.readFileSync(path.join(__dirname, '../js/ascii-bg.js'), 'utf8');
 
   // 1. Snowfall Generator & Particle Physics
@@ -3370,7 +3384,7 @@ console.log('\n--- Test Suite 46: Wave 2o 4-Milestone Energy Slider, Liquid Glas
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // Group 1: 4-Milestone Theme Slider (25% / 50% / 75%) & Liquid Glass Theme Tokens
   assert(indexHtml.includes('id="phase-gate-1"') && indexHtml.includes('left: 25%') &&
@@ -3385,7 +3399,7 @@ console.log('\n--- Test Suite 46: Wave 2o 4-Milestone Energy Slider, Liquid Glas
          'css/style.css binds slider control deck and ASCII pill group to theme CSS variables');
 
   // Group 2: Smart ASCII Scene Settings Bar & Auto-Switch to ascii Theme
-  assert(indexHtml.includes('id="ascii-scene-settings-bar"') && indexHtml.includes('id="ascii-scene-bar-toggle"') && indexHtml.includes('App.toggleAsciiSettingsBar()'),
+  assert(indexHtml.includes('id="ascii-scene-settings-bar"') && indexHtml.includes('id="ascii-scene-bar-toggle"') && indexHtml.includes('data-action="toggle-ascii-bar"'),
          'index.html includes collapsible smart ASCII scene settings bar toggle');
   assert(styleCss.includes('.ascii-scene-settings-bar.is-ascii-inactive:not(.is-expanded) .ascii-scene-pill-group'),
          'css/style.css compacts inactive ASCII bar cleanly until expanded or activated');
@@ -3407,11 +3421,7 @@ console.log('\n--- Test Suite 46: Wave 2o 4-Milestone Energy Slider, Liquid Glas
          'css/style.css keeps landscape dock logo visible at top with hidden scrollbar and clean inline padding on horizontal subject pills');
 
   // Behavioral JS Verification for 4-milestone math and ASCII scene auto-switch
-  const slice = appJs.slice(
-    appJs.indexOf('// --- ASCII MULTI-SCENE SWITCHER CONTROLS ---'),
-    appJs.indexOf('triggerThemeWaveTransition(targetTheme) {')
-  );
-  const evalObj = eval('({' + slice + '})');
+  const { App: LoadedApp } = require('../js/app.js');
   const prevWin = global.window;
   const prevDoc = global.document;
   let presetSelected = null;
@@ -3477,7 +3487,7 @@ console.log('\n--- Test Suite 46: Wave 2o 4-Milestone Energy Slider, Liquid Glas
   try {
     global.window = mockWin;
     global.document = mockDoc;
-    const mockApp = Object.assign(Object.create(evalObj), {
+    const mockApp = Object.assign(Object.create(LoadedApp), {
       setThemeCalled: null,
       waveTransitionTheme: null,
       setTheme(themeId, opts) {
@@ -3532,7 +3542,7 @@ console.log('\n--- Test Suite 46: Wave 2o 4-Milestone Energy Slider, Liquid Glas
 console.log('\n--- Test Suite 47: Wave 2p Quiz Prompt Quality & Hardened Multi-Block/Noisy Parser ---');
 {
   const { AIParser } = require('../js/parser.js');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
   // Group 1: Upgraded generateAIPromptTemplate (4 Quality Pillars)
@@ -3928,7 +3938,7 @@ console.log('\n--- Test Suite 48: Wave 2q Full Mobile Audit (Portrait & Landscap
 {
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8').replace(/\r\n/g, '\n');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const AsciiBg = require('../js/ascii-bg.js');
 
   const phase2qIdx = styleCss.indexOf('PHASE 2Q: FULL MOBILE AUDIT');
@@ -4183,7 +4193,7 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // 1. [P0-1] Flashcard keyboard shortcuts guarded by !isInput && !hasOpenModal
   const keydownSection = appJs.slice(appJs.indexOf('hasOpenModal'), appJs.indexOf('rateFlashcard(4)') + 60);
@@ -4226,54 +4236,54 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
 
   // Behavioral test for _showModal / _handleModalFocusTrap / _closeModal
   {
-    const vm = require('vm');
-    const match = appJs.match(/const App = \{[\s\S]*?\r?\n\};\r?\n/);
-    assert(Boolean(match), '[P0-4] App object extractable for modal focus trap behavioral verification');
-    if (match) {
-      const makeBtn = (id) => {
-        const b = { id, tagName: 'BUTTON', disabled: false, style: {}, focused: false, focus() { this.focused = true; doc.activeElement = this; }, closest() { return null; } };
-        return b;
-      };
-      const triggerBtn = makeBtn('trigger-btn');
-      const modalBtn1 = makeBtn('m-btn-1');
-      const modalBtn2 = makeBtn('m-btn-2');
-      const modalBox = { focus() { doc.activeElement = this; } };
-      const modalEl = {
-        id: 'modal-test',
-        style: { removeProperty() {} },
-        attrs: {},
-        classList: {
-          set: new Set(),
-          add(...cls) { cls.forEach(c => this.set.add(c)); },
-          remove(...cls) { cls.forEach(c => this.set.delete(c)); },
-          contains(c) { return this.set.has(c); }
-        },
-        getAttribute(k) { return this.attrs[k] || null; },
-        setAttribute(k, v) { this.attrs[k] = v; },
-        contains(node) { return node === modalBtn1 || node === modalBtn2 || node === modalBox; },
-        querySelector(sel) { return sel.includes('modal-box') ? modalBox : null; },
-        querySelectorAll() { return [modalBtn1, modalBtn2]; }
-      };
-      const doc = {
-        activeElement: triggerBtn,
-        body: { classList: { add() {}, remove() {} } },
-        listeners: {},
-        getElementById(id) { return id === 'modal-test' ? modalEl : null; },
-        querySelector() { return null; },
-        querySelectorAll() { return modalEl.classList.contains('show') ? [modalEl] : []; },
-        addEventListener(ev, fn) { this.listeners[ev] = fn; }
-      };
-      const sandbox = {
-        document: doc,
-        window: { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) },
-        localStorage: { getItem: () => null, setItem() {} },
-        console,
-        setTimeout,
-        clearTimeout,
-        requestAnimationFrame: (cb) => cb()
-      };
-      vm.runInNewContext(match[0].replace(/^const App =/, 'this.App ='), sandbox);
-      const TestApp = sandbox.App;
+    const { App: LoadedApp } = require('../js/app.js');
+    const TestApp = Object.assign(Object.create(null), LoadedApp, {
+      _modalFocusStack: [],
+      _modalTrapBound: false,
+      _resolveConfirmDialog: null
+    });
+    const makeBtn = (id) => {
+      const b = { id, tagName: 'BUTTON', disabled: false, style: {}, focused: false, focus() { this.focused = true; doc.activeElement = this; }, closest() { return null; } };
+      return b;
+    };
+    const triggerBtn = makeBtn('trigger-btn');
+    const modalBtn1 = makeBtn('m-btn-1');
+    const modalBtn2 = makeBtn('m-btn-2');
+    const modalBox = { focus() { doc.activeElement = this; } };
+    const modalEl = {
+      id: 'modal-test',
+      style: { removeProperty() {} },
+      attrs: {},
+      classList: {
+        set: new Set(),
+        add(...cls) { cls.forEach(c => this.set.add(c)); },
+        remove(...cls) { cls.forEach(c => this.set.delete(c)); },
+        contains(c) { return this.set.has(c); }
+      },
+      getAttribute(k) { return this.attrs[k] || null; },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      contains(node) { return node === modalBtn1 || node === modalBtn2 || node === modalBox; },
+      querySelector(sel) { return sel.includes('modal-box') ? modalBox : null; },
+      querySelectorAll() { return [modalBtn1, modalBtn2]; }
+    };
+    const doc = {
+      activeElement: triggerBtn,
+      body: { classList: { add() {}, remove() {} } },
+      listeners: {},
+      getElementById(id) { return id === 'modal-test' ? modalEl : null; },
+      querySelector() { return null; },
+      querySelectorAll() { return modalEl.classList.contains('show') ? [modalEl] : []; },
+      addEventListener(ev, fn) { this.listeners[ev] = fn; }
+    };
+    const prevDoc = global.document;
+    const prevWin = global.window;
+    const prevLS = global.localStorage;
+    const prevRAF = global.requestAnimationFrame;
+    global.document = doc;
+    global.window = { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) };
+    global.localStorage = { getItem: () => null, setItem() {} };
+    global.requestAnimationFrame = (cb) => cb();
+    try {
       TestApp._showModal(modalEl);
       assert(doc.activeElement === modalBtn1, '[P0-4] _showModal automatically moves focus to first focusable control inside modal');
 
@@ -4291,6 +4301,11 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
       // _closeModal restores focus to trigger button
       TestApp._closeModal(modalEl);
       assert(doc.activeElement === triggerBtn, '[P0-4] _closeModal restores focus back to the trigger button');
+    } finally {
+      global.document = prevDoc;
+      global.window = prevWin;
+      global.localStorage = prevLS;
+      global.requestAnimationFrame = prevRAF;
     }
   }
 
@@ -4422,8 +4437,9 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
   assert(appJs.includes("removeAttribute('src')"), '[P2-3] js/app.js removes src attribute instead of assigning empty string');
   assert(
     indexHtml.includes('<html lang="vi" data-theme="violet-rose">') &&
-    indexHtml.includes("localStorage.getItem('mindsparks_theme')"),
-    '[P2-7] index.html boots with data-theme="violet-rose" and synchronous anti-FOUC inline script'
+    indexHtml.includes('<script src="./js/boot.js"></script>') &&
+    appJs.includes("localStorage.getItem('mindsparks_theme')"),
+    '[P2-7] index.html boots with data-theme="violet-rose" and synchronous anti-FOUC js/boot.js'
   );
 }
 
@@ -4434,7 +4450,7 @@ console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Emp
 {
   const vm = require('vm');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const productMd = fs.readFileSync(path.join(__dirname, '../PRODUCT.md'), 'utf8');
@@ -4459,37 +4475,33 @@ console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Emp
 
   const navListHtml = indexHtml.slice(indexHtml.indexOf('<ul class="nav-list">'), indexHtml.indexOf('</ul>', indexHtml.indexOf('<ul class="nav-list">')));
   const navLiTags = navListHtml.match(/<li class="nav-item[^"]*"[^>]*>/g) || [];
-  const navBtnTags = navListHtml.match(/<button type="button"[^>]*onclick="App\.navigateTo\(/g) || [];
-  assert(navLiTags.length === 7 && navLiTags.every(li => !/onclick=/.test(li)) && navBtnTags.length === 7,
-    '[P1-4] Sidebar <li class="nav-item"> has no duplicate onclick; all 7 child <button> handle App.navigateTo()');
+  const navBtnTags = navListHtml.match(/<button type="button"[^>]*data-action="navigate"[^>]*>/g) || [];
+  assert(navLiTags.length === 7 && navLiTags.every(li => !/onclick=|data-action=/.test(li)) && navBtnTags.length === 7,
+    '[P1-4] Sidebar <li class="nav-item"> has no duplicate handler; all 7 child <button> use data-action="navigate"');
   assert(
     navListHtml.includes('aria-current="page"') &&
-    indexHtml.includes('class="bottom-nav-item active" data-view="dashboard" onclick="App.navigateTo(\'dashboard\')" aria-current="page"') &&
+    indexHtml.includes('class="bottom-nav-item active" data-view="dashboard" data-action="navigate" aria-current="page"') &&
     appJs.includes("navBtn.setAttribute('aria-current', 'page')") &&
     appJs.includes("item.setAttribute('aria-current', 'page')"),
     '[P1-4] Sidebar and #mobile-bottom-nav synchronize aria-current="page" on active tab'
   );
 
-  // Behavioral VM test for _handleRoleButtonKey, renderEmptyState, withButtonLoading
-  const appStart = appJs.indexOf('const App = {');
-  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
-  assert(Boolean(appMatch), '[Wave 2s] App object extractable for behavioral verification');
-  if (appMatch) {
-    const sandbox = {
-      document: {
-        querySelector() { return null; },
-        querySelectorAll() { return []; },
-        getElementById() { return null; },
-        addEventListener() {}
-      },
-      window: {},
-      localStorage: { getItem: () => null, setItem() {} },
-      console,
-      setTimeout,
-      clearTimeout
+  // Behavioral test for _handleRoleButtonKey, renderEmptyState, withButtonLoading
+  {
+    const { App: LoadedApp } = require('../js/app.js');
+    const TestApp = Object.assign(Object.create(null), LoadedApp);
+    const prevDoc = global.document;
+    const prevWin = global.window;
+    const prevLS = global.localStorage;
+    global.document = {
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      getElementById() { return null; },
+      addEventListener() {}
     };
-    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
-    const TestApp = sandbox.App;
+    global.window = global.document;
+    global.localStorage = { getItem: () => null, setItem() {} };
+    try {
 
     // 1b. _handleRoleButtonKey Enter on keydown & Space on keyup (with nested button guard)
     let clicks = 0;
@@ -4568,13 +4580,19 @@ console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Emp
     TestApp.withButtonLoading(mockBtn, async () => { runCount++; }, 'Đang lưu...');
     assert(runCount === 1, '[P2-5] withButtonLoading blocks duplicate concurrent invocations');
     resolveWork('done');
-    const loadingBlock = appJs.slice(appJs.indexOf('async withButtonLoading('), appJs.indexOf('_handleRoleButtonKey('));
+    const wblStart = appJs.indexOf('async withButtonLoading(');
+    const loadingBlock = appJs.slice(wblStart, appJs.indexOf('_handleRoleButtonKey(', wblStart));
     assert(
       loadingBlock.includes('finally {') &&
       loadingBlock.includes('el.disabled = false;') &&
       loadingBlock.includes("el.removeAttribute('aria-busy')"),
       '[P2-5] withButtonLoading restores button state in finally block after completion or error'
     );
+    } finally {
+      global.document = prevDoc;
+      global.window = prevWin;
+      global.localStorage = prevLS;
+    }
   }
 
   // Verify renderEmptyState wired in all 5 views + Bank 1-click reset + withButtonLoading wired in import/LMS/backup
@@ -4659,7 +4677,7 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
 {
   const vm = require('vm');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const perfConfig = require('../js/perf-config.js');
@@ -4696,26 +4714,17 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
     `[Wave 2t-2] All 4 option .card-image-preview-thumb <img> tags in index.html and dynamic question thumbs in app.js declare role="button", tabindex="0", and aria-label (${previewThumbs.length} static found)`
   );
 
-  const appStart = appJs.indexOf('const App = {');
-  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
-  assert(Boolean(appMatch), '[Wave 2t-2] App object extractable for keyboard Lightbox verification');
-  if (appMatch) {
-    const sandbox = {
-      document: { querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {} },
-      window: {},
-      localStorage: { getItem: () => null, setItem() {} },
-      console, setTimeout, clearTimeout
-    };
-    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
-    const TestApp = sandbox.App;
+  {
+    const { App: LoadedApp } = require('../js/app.js');
+    const TestApp = Object.assign(Object.create(null), LoadedApp);
 
     const renderedImgHtml = TestApp.renderCardImageHtml('./assets/sample.webp', 'Ảnh minh họa', true);
     assert(
       renderedImgHtml.includes('role="button"') &&
       renderedImgHtml.includes('tabindex="0"') &&
       renderedImgHtml.includes('aria-label="Phóng to ảnh"') &&
-      renderedImgHtml.includes('App.openImageLightbox(this.src)'),
-      '[Wave 2t-2] App.renderCardImageHtml() renders keyboard-accessible <img> with role="button", tabindex="0", and aria-label'
+      renderedImgHtml.includes('data-action="open-lightbox-self"'),
+      '[Wave 2t-2] App.renderCardImageHtml() renders keyboard-accessible <img> with role="button", tabindex="0", aria-label, and data-action'
     );
 
     let imgClicks = 0;
@@ -4781,7 +4790,7 @@ console.log('\n--- Test Suite 52: Wave 2u M3E Connected Pill Stepper ---');
 {
   const vm = require('vm');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
 
@@ -4895,10 +4904,9 @@ console.log('\n--- Test Suite 52: Wave 2u M3E Connected Pill Stepper ---');
     '[Wave 2u-5] App wires initNumberSteppers() in setupEventListeners and syncNumberStepper() on settings load'
   );
 
-  const appStart = appJs.indexOf('const App = {');
-  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
-  assert(Boolean(appMatch), '[Wave 2u-5] App object extractable for behavioral stepper verification');
-  if (appMatch) {
+  {
+    const { App: LoadedApp } = require('../js/app.js');
+    const TestApp = Object.assign(Object.create(null), LoadedApp);
     class MockEvent {
       constructor(type, opts = {}) { this.type = type; this.bubbles = Boolean(opts.bubbles); }
     }
@@ -4941,41 +4949,46 @@ console.log('\n--- Test Suite 52: Wave 2u M3E Connected Pill Stepper ---');
     const s1 = buildStepper({ min: 1, max: 3, step: 1, value: 2 });
     const s2 = buildStepper({ min: 0, max: 1, step: 0.5, value: 0.5 });
     const fakeRoot = { querySelectorAll: (sel) => (sel === '.m3e-stepper' ? [s1.stepper, s2.stepper] : []) };
-    const sandbox = {
-      document: fakeRoot,
-      window: {},
-      Event: MockEvent,
-      localStorage: { getItem: () => null, setItem() {} },
-      console, setTimeout, clearTimeout
-    };
-    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
-    const TestApp = sandbox.App;
+    const prevDoc = global.document;
+    const prevWin = global.window;
+    const prevEvent = global.Event;
+    const prevLS = global.localStorage;
+    global.document = fakeRoot;
+    global.window = {};
+    global.Event = MockEvent;
+    global.localStorage = { getItem: () => null, setItem() {} };
+    try {
+      let inputCount = 0;
+      let changeCount = 0;
+      s1.input.addEventListener('input', () => { inputCount++; });
+      s1.input.addEventListener('change', () => { changeCount++; });
 
-    let inputCount = 0;
-    let changeCount = 0;
-    s1.input.addEventListener('input', () => { inputCount++; });
-    s1.input.addEventListener('change', () => { changeCount++; });
+      TestApp.initNumberSteppers(fakeRoot);
+      assert(!s1.decBtn.disabled && !s1.incBtn.disabled, '[Wave 2u-5] Initial mid-range value keeps both -/+ enabled');
 
-    TestApp.initNumberSteppers(fakeRoot);
-    assert(!s1.decBtn.disabled && !s1.incBtn.disabled, '[Wave 2u-5] Initial mid-range value keeps both -/+ enabled');
+      s1.incBtn.click();
+      assert(s1.input.value === '3' && s1.incBtn.disabled === true && s1.decBtn.disabled === false && inputCount === 1 && changeCount === 1,
+        '[Wave 2u-5] Incrementing to max updates value, disables +, and dispatches input/change events');
 
-    s1.incBtn.click();
-    assert(s1.input.value === '3' && s1.incBtn.disabled === true && s1.decBtn.disabled === false && inputCount === 1 && changeCount === 1,
-      '[Wave 2u-5] Incrementing to max updates value, disables +, and dispatches input/change events');
+      s1.decBtn.click();
+      s1.decBtn.click();
+      assert(s1.input.value === '1' && s1.decBtn.disabled === true && s1.incBtn.disabled === false,
+        '[Wave 2u-5] Decrementing to min clamps to min and disables -');
 
-    s1.decBtn.click();
-    s1.decBtn.click();
-    assert(s1.input.value === '1' && s1.decBtn.disabled === true && s1.incBtn.disabled === false,
-      '[Wave 2u-5] Decrementing to min clamps to min and disables -');
+      s1.input.value = '999';
+      s1.input.dispatchEvent(new MockEvent('change'));
+      assert(s1.input.value === '3' && s1.incBtn.disabled === true && s1.decBtn.disabled === false,
+        '[Wave 2u-5] Direct out-of-range input clamps to [min, max] on change and syncs disabled');
 
-    s1.input.value = '999';
-    s1.input.dispatchEvent(new MockEvent('change'));
-    assert(s1.input.value === '3' && s1.incBtn.disabled === true && s1.decBtn.disabled === false,
-      '[Wave 2u-5] Direct out-of-range input clamps to [min, max] on change and syncs disabled');
-
-    s2.incBtn.click();
-    assert(s2.input.value === '1' && s2.incBtn.disabled === true,
-      '[Wave 2u-5] Decimal step (0.5) increments accurately without floating-point drift');
+      s2.incBtn.click();
+      assert(s2.input.value === '1' && s2.incBtn.disabled === true,
+        '[Wave 2u-5] Decimal step (0.5) increments accurately without floating-point drift');
+    } finally {
+      global.document = prevDoc;
+      global.window = prevWin;
+      global.Event = prevEvent;
+      global.localStorage = prevLS;
+    }
   }
 }
 
@@ -5209,7 +5222,7 @@ console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large 
   const vm = require('vm');
   const { AIParser } = require('../js/parser.js');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
 
   // (a) Auto mode generateAIPromptTemplate checks ('auto', 0, '', null)
   for (const autoArg of ['auto', 0, '0', '', null]) {
@@ -5328,16 +5341,15 @@ console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large 
   // (d) UI & App integration checks for Auto toggle, empty/0 count, and copyAIPrompt
   assert(
     indexHtml.includes('id="import-prompt-auto-btn"') &&
-    indexHtml.includes('onclick="App.togglePromptAutoMode()"') &&
+    indexHtml.includes('data-action="toggle-prompt-auto"') &&
     indexHtml.includes('data-allow-auto="1"') &&
     indexHtml.includes('placeholder="Auto"'),
     'index.html adds Auto toggle button and data-allow-auto="1" on #import-prompt-count'
   );
 
-  const appStart = appJs.indexOf('const App = {');
-  const appMatch = appJs.slice(appStart).match(/^const App = \{[\s\S]*?\n\};/m);
-  assert(Boolean(appMatch), 'App object extractable for Auto prompt UI behavioral verification');
-  if (appMatch) {
+  {
+    const { App: LoadedApp } = require('../js/app.js');
+    const TestApp = Object.assign(Object.create(null), LoadedApp);
     class MockEvent {
       constructor(type, opts = {}) { this.type = type; this.bubbles = Boolean(opts.bubbles); }
     }
@@ -5405,15 +5417,21 @@ console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large 
       'import-prompt-auto-btn': autoBtn,
       'import-new-deck-name': deckNameEl
     };
-    const sandbox = {
-      document: {
-        querySelectorAll: (sel) => (sel === '.m3e-stepper' ? [stepper] : []),
-        getElementById: (id) => byId[id] || null
-      },
-      window: {},
-      Event: MockEvent,
-      AIParser,
-      navigator: {
+    const prevDoc = global.document;
+    const prevWin = global.window;
+    const prevEvent = global.Event;
+    const prevAIParser = global.AIParser;
+    const prevNavDesc = Object.getOwnPropertyDescriptor(global, 'navigator');
+    const prevLS = global.localStorage;
+    global.document = {
+      querySelectorAll: (sel) => (sel === '.m3e-stepper' ? [stepper] : []),
+      getElementById: (id) => byId[id] || null
+    };
+    global.window = {};
+    global.Event = MockEvent;
+    global.AIParser = AIParser;
+    Object.defineProperty(global, 'navigator', {
+      value: {
         clipboard: {
           writeText(txt) {
             copiedPrompts.push(txt);
@@ -5421,14 +5439,13 @@ console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large 
           }
         }
       },
-      localStorage: { getItem: () => null, setItem() {} },
-      console, setTimeout, clearTimeout
-    };
-    vm.runInNewContext(appMatch[0].replace(/^const App =/, 'this.App ='), sandbox);
-    const TestApp = sandbox.App;
+      configurable: true
+    });
+    global.localStorage = { getItem: () => null, setItem() {} };
+    try {
     TestApp.showToast = (msg) => toastMessages.push(msg);
 
-    TestApp.initNumberSteppers(sandbox.document);
+    TestApp.initNumberSteppers(global.document);
     assert(autoBtn.getAttribute('aria-pressed') === 'false' && countInput.value === '10', 'Initial state defaults to fixed 10 with Auto inactive');
 
     // Toggle Auto ON
@@ -5491,6 +5508,15 @@ console.log('\n--- Test Suite 54: Auto Question Count Prompt, UI Toggle & Large 
       copiedPrompts[2].includes('"total_questions": 40'),
       'copyAIPrompt() preserves fixed count 40 behavior'
     );
+    } finally {
+      global.document = prevDoc;
+      global.window = prevWin;
+      global.Event = prevEvent;
+      global.AIParser = prevAIParser;
+      if (prevNavDesc) Object.defineProperty(global, 'navigator', prevNavDesc);
+      else delete global.navigator;
+      global.localStorage = prevLS;
+    }
   }
 
   // (e) Topic cataloging rules (3-8 broad topics < 35 chars, exact reuse, no per-question topic) & dropdown overflow CSS
@@ -5642,7 +5668,8 @@ console.log('\n--- Test Suite 55: Needs-Review Detection, Post-Import Notificati
     reviewCardHtml.includes('is-needs-review') &&
     reviewCardHtml.includes('btn-dismiss-missing-image') &&
     reviewCardHtml.includes('Không cần ảnh') &&
-    reviewCardHtml.includes("App.dismissMissingImageWarning('nr1_src'"),
+    reviewCardHtml.includes('data-action="dismiss-missing-image"') &&
+    reviewCardHtml.includes('data-card-id="nr1_src"'),
     'Question Bank card renders Cần kiểm tra badge, is-needs-review class, and quick "Không cần ảnh" dismiss button'
   );
   assert(
@@ -5746,7 +5773,7 @@ console.log('\n--- Test Suite 55: Needs-Review Detection, Post-Import Notificati
   assert(dismissOut.includes('DISMISS_PROBE_OK'), 'Runtime check: dismissMissingImageWarning strips tags, persists to DB, updates counters and DOM');
 
   // Toast action & post-import integration wiring checks
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
@@ -5801,8 +5828,8 @@ console.log('\n--- Test Suite 56: Question Bank Deck Filter & LaTeX Cases Prompt
   assert(
     indexHtml.includes('id="bank-deck-dropdown-label">Mọi bộ thẻ</span>') &&
     indexHtml.includes('id="bank-deck-filter"') &&
-    indexHtml.includes('App.toggleBankDeckDropdown(event)'),
-    'index.html includes #bank-deck-dropdown-label ("Mọi bộ thẻ"), hidden #bank-deck-filter, and toggleBankDeckDropdown handler'
+    indexHtml.includes('data-action="toggle-bank-deck-dd"'),
+    'index.html includes #bank-deck-dropdown-label ("Mọi bộ thẻ"), hidden #bank-deck-filter, and toggle-bank-deck-dd handler'
   );
   assert(
     styleCss.includes('.bank-deck-badge {') &&
@@ -5928,11 +5955,12 @@ console.log('\n--- Test Suite 56: Question Bank Deck Filter & LaTeX Cases Prompt
       const card1Html = App._generateBankCardHtml(cards[0], decksMap, () => false, () => false);
       if (!card1Html.includes('class="bank-deck-badge"') ||
           !card1Html.includes('title="Lọc nhanh theo bộ thẻ: tuh leak"') ||
-          !card1Html.includes('onclick="App.selectBankDeck(\\'d1\\')"')) {
-        throw new Error('Card HTML missing clickable .bank-deck-badge or selectBankDeck handler');
+          !card1Html.includes('data-action="select-bank-deck"') ||
+          !card1Html.includes('data-deck-id="d1"')) {
+        throw new Error('Card HTML missing clickable .bank-deck-badge or data-action="select-bank-deck"');
       }
-      const clickMatch = card1Html.match(/onclick="App\\.selectBankDeck\\('([^']+)'\\)"/);
-      if (!clickMatch) throw new Error('Could not extract onclick deckId from card HTML');
+      const clickMatch = card1Html.match(/data-deck-id="([^"]+)"/);
+      if (!clickMatch) throw new Error('Could not extract data-deck-id from card HTML');
       await App.selectBankDeck(clickMatch[1]);
       if (App.bankFilters.deckId !== 'd1' || App.currentFilteredBankCards.length !== 3) {
         throw new Error('Badge click failed to filter d1');
@@ -6045,7 +6073,7 @@ console.log('\n--- Test Suite 57: Multi-Image Question Support ---');
 {
   const { App, getCardImages, isQuestionMissingImage } = require('../js/app.js');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf-8');
-  const appJs = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf-8');
+  const appJs = readAppBundleSource();
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf-8');
   const { execFileSync } = require('child_process');
 
@@ -6555,23 +6583,20 @@ console.log('\n=== TEST SUITE: Audit Wave B1 — Security & XSS Lockdown ===');
     );
   }
 
-  // Verify broken onclick sink #1 (renderMissingImageBadgeHtml) is locked down against quote breakout
+  // Verify renderMissingImageBadgeHtml uses data-action + escaped data-card-id with zero onclick=
   {
     const badgeHtml = App.renderMissingImageBadgeHtml({
       id: "c1'); global.BADGE_XSS = 1; //",
       question: '[Cần hình minh họa]'
     });
-    const onclickMatch = badgeHtml.match(/onclick="([^"]*)"/);
-    let capturedId = null;
-    const sandbox = {
-      BADGE_XSS: 0,
-      event: { stopPropagation() {} },
-      App: { dismissMissingImageWarning: (id) => { capturedId = id; } }
-    };
-    vm.runInNewContext(decodeHtmlAttr(onclickMatch ? onclickMatch[1] : ''), sandbox);
+    const hasInlineOnclick = /\son[a-z]+\s*=/i.test(badgeHtml);
+    const idAttrMatch = badgeHtml.match(/data-card-id="([^"]*)"/);
+    const decodedId = idAttrMatch ? decodeHtmlAttr(idAttrMatch[1]) : '';
     assert(
-      Boolean(onclickMatch) && sandbox.BADGE_XSS === 0 && capturedId === "c1'); global.BADGE_XSS = 1; //",
-      'renderMissingImageBadgeHtml onclick escapes malicious card.id without quote breakout'
+      !hasInlineOnclick &&
+      badgeHtml.includes('data-action="dismiss-missing-image"') &&
+      decodedId === "c1'); global.BADGE_XSS = 1; //",
+      'renderMissingImageBadgeHtml delegates dismiss action via escaped data-card-id without inline onclick'
     );
   }
 
@@ -6581,6 +6606,12 @@ console.log('\n=== TEST SUITE: Audit Wave B1 — Security & XSS Lockdown ===');
     const path = require('path');
     const vm = require('vm');
     const rootDir = ${JSON.stringify(rootDir)};
+    const decodeHtmlAttr = (s) => String(s || '')
+      .replace(/&quot;/g, '"')
+      .replace(/&#0?39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
 
     const els = {};
     const makeEl = (id = '') => ({
@@ -6687,24 +6718,10 @@ console.log('\n=== TEST SUITE: Audit Wave B1 — Security & XSS Lockdown ===');
       assert(!topicMenuHtml.includes('<img') && topicMenuHtml.includes('&lt;img'), 'bank-topic-dropdown-menu escapes topName');
       assert(!bankSubjHtml.includes('<img') && bankSubjHtml.includes('&lt;img'), 'bank-subject-filter <option> escapes s.icon');
 
-      // Verify onclick in bank-topic-chips cannot break out after HTML decoding
-      const chipOnclicks = [...chipsHtml.matchAll(/onclick="([^"]*)"/g)].map(m => m[1]);
-      let selectedTopic = null;
-      const chipSandbox = {
-        XSS: 0,
-        App: { selectBankTopic: (t) => { selectedTopic = t; } }
-      };
-      for (const rawHandler of chipOnclicks) {
-        const decoded = rawHandler
-          .replace(/&quot;/g, '"')
-          .replace(/&#0?39;/g, "'")
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&amp;/g, '&');
-        vm.runInNewContext(decoded, chipSandbox);
-      }
-      assert.strictEqual(chipSandbox.XSS, 0, 'topName onclick prevents JS injection');
-      assert.strictEqual(selectedTopic, maliciousCard.topic, 'topName onclick preserves exact topic string');
+      // Verify bank-topic-chips uses zero inline onclick and escapes data-topic safely
+      assert(!/\son[a-z]+\s*=/i.test(chipsHtml), 'bank-topic-chips contains zero inline on*= handlers');
+      const topicVals = [...chipsHtml.matchAll(/data-topic="([^"]*)"/g)].map(m => decodeHtmlAttr(m[1]));
+      assert(topicVals.includes(maliciousCard.topic), 'data-topic preserves exact escaped topic string');
 
       // 3. card.difficulty strict allowlist & card.correct_answer in Quiz + Flashcard
       App.activeSession = {
@@ -7033,7 +7050,7 @@ console.log('\n=== TEST SUITE: Audit Wave B2 — Core Flows, DB Atomicity & Asyn
   const { execFileSync } = require('child_process');
   const rootDir = path.resolve(__dirname, '..');
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
+  const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf8');
   const { App } = require('../js/app.js');
 
@@ -7054,15 +7071,15 @@ console.log('\n=== TEST SUITE: Audit Wave B2 — Core Flows, DB Atomicity & Asyn
     'showDuplicateSubjectsModal calls this.renderStatsView() instead of nonexistent this.renderStats()'
   );
   const subjectChangeHandlers = [
-    'onBankSubjectChange',
-    'onImportSubjectChange',
-    'onLmsSubjectChange',
-    'onEditCardSubjectChange'
+    { fn: 'onBankSubjectChange', action: 'bank-subject-change' },
+    { fn: 'onImportSubjectChange', action: 'import-subject-change' },
+    { fn: 'onLmsSubjectChange', action: 'lms-subject-change' },
+    { fn: 'onEditCardSubjectChange', action: 'edit-subject-change' }
   ];
-  for (const fnName of subjectChangeHandlers) {
+  for (const item of subjectChangeHandlers) {
     assert(
-      indexHtml.includes(`App.${fnName}(`) && typeof App[fnName] === 'function',
-      `index.html handler App.${fnName}() is bound to a valid method on App`
+      indexHtml.includes('data-change-action="' + item.action + '"') && typeof App[item.fn] === 'function',
+      `index.html handler data-change-action="${item.action}" maps to valid App.${item.fn}()`
     );
   }
 
@@ -8052,14 +8069,13 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
     };
     const navigator = { hardwareConcurrency: 2, deviceMemory: 4 };
     const matchMedia = () => ({ matches: false, addEventListener: () => {} });
-    const ctx = vm.createContext({
-      console, setTimeout, clearTimeout, Map, Set, URL,
-      localStorage, navigator, matchMedia, document,
-      window: { localStorage, navigator, matchMedia, document, addEventListener: () => {} }
-    });
-    vm.runInContext(fs.readFileSync('js/perf-config.js', 'utf8'), ctx);
-    vm.runInContext(fs.readFileSync('js/app.js', 'utf8') + '\\n;globalThis.__App = App;', ctx);
-    const App = ctx.__App;
+    global.document = document;
+    global.window = { localStorage, navigator, matchMedia, document, addEventListener: () => {} };
+    global.localStorage = localStorage;
+    Object.defineProperty(global, 'navigator', { value: navigator, configurable: true });
+    global.matchMedia = matchMedia;
+    vm.runInThisContext(fs.readFileSync('js/perf-config.js', 'utf8').replace('const PERF_CONFIG =', 'global.PERF_CONFIG ='));
+    const { App } = require('./js/app.js');
     assert.strictEqual(App.applyPerfTier(), 'lite');
     assert(classes.has('perf-lite') && classes.has('disable-backdrop-blur'));
     assert.strictEqual(App.setPerfTier('full'), 'full');
@@ -8076,31 +8092,36 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
   );
 }
 
-console.log('\n=== TEST SUITE: Shared Browser Global Scope — Classic <script> Load Order & Zero Redeclaration Collisions ===');
+console.log('\n=== TEST SUITE: Shared Browser Global Scope — Classic <script> Load Order & ES Module Shell ===');
 {
   const vm = require('vm');
+  const { execFileSync } = require('child_process');
   const rootDir = path.resolve(__dirname, '..');
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
 
-  // 1. Parse every classic <script src="./js/..."> tag from index.html in exact DOM order
+  // 1. Parse <script src="./js/..."> tags (classic + ES module entry) from index.html in exact DOM order
   const scriptTagRe = /<script\b([^>]*)>\s*<\/script>/gi;
   const classicJsScripts = [];
+  const moduleJsScripts = [];
   let tagMatch;
   while ((tagMatch = scriptTagRe.exec(indexHtml)) !== null) {
     const attrs = tagMatch[1] || '';
-    if (/\btype\s*=\s*['"]module['"]/i.test(attrs)) continue;
     const srcMatch = attrs.match(/\bsrc\s*=\s*['"](\.\/js\/[^'"]+)['"]/i);
-    if (srcMatch) {
+    if (!srcMatch) continue;
+    if (/\btype\s*=\s*['"]module['"]/i.test(attrs)) {
+      moduleJsScripts.push(srcMatch[1]);
+    } else {
       classicJsScripts.push(srcMatch[1]);
     }
   }
 
   assert(
     classicJsScripts.length >= 10 &&
+      classicJsScripts[0] === './js/boot.js' &&
       classicJsScripts.indexOf('./js/db.js') !== -1 &&
       classicJsScripts.indexOf('./js/parser.js') > classicJsScripts.indexOf('./js/db.js') &&
-      classicJsScripts[classicJsScripts.length - 1] === './js/app.js',
-    `Parsed ${classicJsScripts.length} classic <script src="./js/..."> tags from index.html in exact DOM order (${classicJsScripts.join(' -> ')})`
+      moduleJsScripts.includes('./js/app.js'),
+    `Parsed ${classicJsScripts.length} classic <script> + ${moduleJsScripts.length} module <script> from index.html in exact DOM order (${classicJsScripts.join(' -> ')} | module: ${moduleJsScripts.join(', ')})`
   );
 
   const makeBrowserGlobal = () => {
@@ -8254,6 +8275,10 @@ console.log('\n=== TEST SUITE: Shared Browser Global Scope — Classic <script> 
     `All ${classicJsScripts.length} classic <script> files execute sequentially in one shared window scope with zero SyntaxError/ReferenceError${loadErrors.length ? ' [' + loadErrors.join(' | ') + ']' : ''}`
   );
 
+  // Compose ES Module App into sharedCtx via require('../js/app.js')
+  const { App: ModApp } = require('../js/app.js');
+  sharedGlobal.App = ModApp;
+
   // 4. Assert required browser globals are all defined and functional in shared global scope
   const requiredGlobals = [
     'AIParser',
@@ -8286,8 +8311,8 @@ console.log('\n=== TEST SUITE: Shared Browser Global Scope — Classic <script> 
       (function () {
         const sampleParsed = AIParser._normalizeJsonData(JSON.parse(__sampleDeckRaw));
         const lmsParsed = LMSParser.parse('Select one:\\n1 + 1 = ?\\na. 1\\nb. 2');
-        const safeImg = MindSparksSecurity.sanitizeImageUrl('./assets/cat-knight.jpg', { allowBlob: false });
-        const unsafeImg = MindSparksSecurity.sanitizeImageUrl('javascript:alert(1)', { allowBlob: true });
+        const safeImg = App.sanitizeImageUrl('./assets/cat-knight.jpg', { allowBlob: false });
+        const unsafeImg = App.sanitizeImageUrl('javascript:alert(1)', { allowBlob: true });
         return Array.isArray(sampleParsed.cards) &&
           sampleParsed.cards.length >= 7 &&
           Array.isArray(lmsParsed) &&
@@ -8301,8 +8326,115 @@ console.log('\n=== TEST SUITE: Shared Browser Global Scope — Classic <script> 
   }
   assert(
     runtimeFlowOk,
-    'Shared browser global scope executes AIParser._normalizeJsonData(sampleDeck), LMSParser.parse(), and MindSparksSecurity.sanitizeImageUrl() without ReferenceError'
+    'Shared browser global scope executes AIParser._normalizeJsonData(sampleDeck), LMSParser.parse(), and App.sanitizeImageUrl() without ReferenceError'
   );
+}
+
+console.log('\n=== TEST SUITE: Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings Perf-Tier UI ===');
+{
+  const rootDir = path.resolve(__dirname, '..');
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const headersRaw = fs.readFileSync(path.join(rootDir, '_headers'), 'utf8');
+  const appShellSrc = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
+  const bankModSrc = fs.readFileSync(path.join(rootDir, 'js/modules/bank.js'), 'utf8');
+  const settingsModSrc = fs.readFileSync(path.join(rootDir, 'js/modules/settings.js'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(rootDir, 'css/style.css'), 'utf8');
+  const { STATIC_ASSETS } = require(path.join(rootDir, 'sw.js'));
+  const { App: ModApp } = require(path.join(rootDir, 'js/app.js'));
+
+  // 1. Zero inline on*= handlers & zero inline <script> blocks in index.html
+  const inlineOnHtml = indexHtml.match(/\son[a-z]+\s*=\s*['"]/gi) || [];
+  const inlineScripts = [...indexHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter(m => !/\bsrc\s*=/.test(m[1]) && m[2].trim().length > 0);
+  assert(inlineOnHtml.length === 0, `[Wave C1-1] Zero inline on*= handlers in index.html (found ${inlineOnHtml.length})`);
+  assert(inlineScripts.length === 0, `[Wave C1-2] Zero inline <script> blocks in index.html (found ${inlineScripts.length})`);
+
+  // 2. Strict CSP script-src 'self' without 'unsafe-inline'
+  const scriptSrcMatch = headersRaw.match(/script-src\s+([^;]+)/i);
+  assert(
+    Boolean(scriptSrcMatch) &&
+      scriptSrcMatch[1].includes("'self'") &&
+      !scriptSrcMatch[1].includes("'unsafe-inline'"),
+    `[Wave C1-3] _headers script-src is strict ('${scriptSrcMatch ? scriptSrcMatch[1].trim() : ''}') without 'unsafe-inline'`
+  );
+
+  // 3. js/app.js shell size <= 500 lines & ES module composition intact
+  const appShellLines = appShellSrc.split('\n').length;
+  assert(appShellLines <= 500 && typeof ModApp.init === 'function' && typeof ModApp.renderQuestionBank === 'function',
+    `[Wave C1-4] js/app.js ES Module shell is ${appShellLines} lines (<= 500) and exposes full App API`);
+
+  // 4. Question Bank batch size >= 16, 900px prefetch, and zero-blank-flash reveal animation
+  assert(
+    bankModSrc.includes('INITIAL_BATCH = 16') &&
+      bankModSrc.includes("rootMargin: '900px 0px'") &&
+      bankModSrc.includes('vpH + 900'),
+    '[Wave C1-5] js/modules/bank.js uses INITIAL_BATCH = 16 and 900px prefetch buffer'
+  );
+  assert(
+    styleCss.includes('@keyframes bankCardReveal') &&
+      styleCss.includes('opacity: 0.25;') &&
+      !styleCss.includes('html body #view-bank .bank-card-item.bank-card-float-item {\n  opacity: 0;'),
+    '[Wave C1-6] css/style.css uses zero-blank-flash @keyframes bankCardReveal without holding cards at opacity: 0'
+  );
+
+  // 5. Settings Performance Tier UI wired to App.setPerfTier
+  assert(
+    indexHtml.includes('id="perf-tier-selector"') &&
+      indexHtml.includes('data-action="set-perf-tier" data-tier="auto"') &&
+      indexHtml.includes('data-action="set-perf-tier" data-tier="full"') &&
+      indexHtml.includes('data-action="set-perf-tier" data-tier="lite"') &&
+      indexHtml.includes('id="perf-tier-resolved-badge"') &&
+      settingsModSrc.includes('syncPerfTierUI('),
+    '[Wave C1-7] Settings Performance Tier 3-option segmented UI is wired to App.setPerfTier & syncPerfTierUI'
+  );
+
+  // 6. SW STATIC_ASSETS includes js/boot.js & all 13 js/modules/*.js files
+  const moduleFiles = fs.readdirSync(path.join(rootDir, 'js/modules')).filter(f => f.endsWith('.js'));
+  assert(
+    STATIC_ASSETS.includes('./js/boot.js') &&
+      moduleFiles.length === 13 &&
+      moduleFiles.every(f => STATIC_ASSETS.includes('./js/modules/' + f)),
+    `[Wave C1-8] sw.js STATIC_ASSETS includes ./js/boot.js and all ${moduleFiles.length} ./js/modules/*.js files`
+  );
+
+  // 7. Review regressions: single-fire examNextQuestion & SVG icon rendering in subject dropdown setters
+  const examModSrc = fs.readFileSync(path.join(rootDir, 'js/modules/exam.js'), 'utf8');
+  assert(
+    typeof ModApp.examNextQuestion === 'function' && !examModSrc.includes('nextBtn.onclick'),
+    '[Wave C1-9] Timed Exam #btn-exam-next uses delegated examNextQuestion() without duplicate nextBtn.onclick'
+  );
+  {
+    let renderCalls = 0;
+    let submitCalls = 0;
+    const examHarness = Object.create(ModApp);
+    examHarness.activeSession = { cards: [{ id: 'c1' }, { id: 'c2' }], currentIndex: 0, submitted: false };
+    examHarness.renderExamQuestion = () => { renderCalls++; };
+    examHarness.submitExam = () => { submitCalls++; examHarness.activeSession.submitted = true; };
+    examHarness.examNextQuestion();
+    assert(examHarness.activeSession.currentIndex === 1 && renderCalls === 1 && submitCalls === 0,
+      '[Wave C1-10] examNextQuestion advances once and renders once on intermediate question');
+    examHarness.examNextQuestion();
+    examHarness.examNextQuestion();
+    assert(submitCalls === 1 && renderCalls === 1,
+      '[Wave C1-11] examNextQuestion submits once on final question and ignores post-submit clicks');
+  }
+  {
+    const iconSlot = { innerHTML: '', textContent: '' };
+    const prevDoc = global.document;
+    global.document = {
+      getElementById: (id) => (id.endsWith('-icon') ? iconSlot : null),
+      querySelectorAll: () => []
+    };
+    try {
+      ModApp.selectManageSubjectMergeTarget('subj_1', 'Toán', 'math');
+      assert(iconSlot.innerHTML.includes('<svg'), '[Wave C1-12] selectManageSubjectMergeTarget renders SVG icon instead of raw text');
+      iconSlot.innerHTML = '';
+      ModApp.selectBulkReassignSubject('subj_1', 'Toán', 'code');
+      assert(iconSlot.innerHTML.includes('<svg'), '[Wave C1-13] selectBulkReassignSubject renders SVG icon instead of raw text');
+    } finally {
+      global.document = prevDoc;
+    }
+  }
 }
 
 console.log(`\n========================================`);
