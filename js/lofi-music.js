@@ -23,9 +23,11 @@
  */
 
 // Danh sách file nhạc cục bộ trong thư mục music/ (nếu người dùng thêm thủ công)
-window.CUSTOM_LOFI_FILES = window.CUSTOM_LOFI_FILES || [
-  // Ví dụ: { title: 'Lofi Chill 1', url: './music/chill-1.mp3' }
-];
+if (typeof window !== 'undefined') {
+  window.CUSTOM_LOFI_FILES = window.CUSTOM_LOFI_FILES || [
+    // Ví dụ: { title: 'Lofi Chill 1', url: './music/chill-1.mp3' }
+  ];
+}
 
 class LofiMusicPlayer {
   constructor() {
@@ -130,6 +132,7 @@ class LofiMusicPlayer {
 
   // Tự động kích hoạt phát nhạc Lofi ngay ở thao tác chạm / click / phím bấm đầu tiên khi vào App
   setupFirstInteractionAutoPlay() {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
     if (this._firstInteractionBound) return;
     this._firstInteractionBound = true;
 
@@ -181,7 +184,7 @@ class LofiMusicPlayer {
   }
 
   initAudioElement() {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof Audio === 'undefined') return;
     if (!this.audioElement) {
       this.audioElement = new Audio();
       this.audioElement.volume = this.volume;
@@ -246,13 +249,16 @@ class LofiMusicPlayer {
       getReq.onsuccess = () => {
         const files = getReq.result || [];
         this.revokeCustomTrackUrls();
-        this.customTracks = files.map(f => ({
-          id: f.id,
-          title: f.title || f.name,
-          type: 'uploaded',
-          blob: f.blob,
-          url: URL.createObjectURL(f.blob)
-        }));
+        this.customTracks = files.map((f, idx) => {
+          const cleanTitle = String(f.title || f.name || `Track ${idx + 1}`).replace(/[\x00-\x1F\x7F]/g, '').trim() || `Track ${idx + 1}`;
+          return {
+            id: f.id,
+            title: cleanTitle,
+            type: 'uploaded',
+            blob: f.blob,
+            url: URL.createObjectURL(f.blob)
+          };
+        });
         this.updateUI();
       };
     } catch (err) {
@@ -262,10 +268,11 @@ class LofiMusicPlayer {
 
   async saveTrackToDB(file) {
     if (!file) return null;
+    const cleanTitle = String(file.name || '').replace(/\.[^/.]+$/, '').replace(/[\x00-\x1F\x7F]/g, '').trim() || 'Untitled Track';
     const trackRecord = {
       id: 'lofi_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-      name: file.name.replace(/\.[^/.]+$/, ''),
-      title: file.name.replace(/\.[^/.]+$/, ''),
+      name: cleanTitle,
+      title: cleanTitle,
       blob: file,
       addedAt: Date.now()
     };
@@ -297,20 +304,32 @@ class LofiMusicPlayer {
 
   getAllTracks() {
     const list = [...this.proceduralTracks];
-    if (Array.isArray(window.CUSTOM_LOFI_FILES)) {
-      window.CUSTOM_LOFI_FILES.forEach((f, idx) => {
-        if (f && f.url) {
-          list.push({
-            id: 'custom_file_' + idx,
-            title: f.title || `Track ${idx + 1}`,
-            type: 'file',
-            url: f.url
-          });
-        }
-      });
-    }
+    const customFiles = (typeof window !== 'undefined' && Array.isArray(window.CUSTOM_LOFI_FILES))
+      ? window.CUSTOM_LOFI_FILES
+      : [];
+    customFiles.forEach((f, idx) => {
+      if (f && f.url) {
+        const cleanTitle = String(f.title || `Track ${idx + 1}`).replace(/[\x00-\x1F\x7F]/g, '').trim() || `Track ${idx + 1}`;
+        list.push({
+          id: 'custom_file_' + idx,
+          title: cleanTitle,
+          type: 'file',
+          url: f.url
+        });
+      }
+    });
     this.customTracks.forEach(t => list.push(t));
     return list;
+  }
+
+  _escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
   }
 
   getCurrentTrack() {
@@ -728,7 +747,7 @@ class LofiMusicPlayer {
     if (setTrack) {
       setTrack.innerHTML = tracks.map((t, idx) => `
         <option value="${idx}" ${idx === this.currentTrackIndex ? 'selected' : ''}>
-          ${idx + 1}. ${t.title}
+          ${idx + 1}. ${this._escapeHtml(t.title)}
         </option>
       `).join('');
     }
@@ -748,7 +767,7 @@ class LofiMusicPlayer {
                 aria-selected="${idx === this.currentTrackIndex ? 'true' : 'false'}"
                 onclick="if(window.LofiPlayer){window.LofiPlayer.selectTrack(${idx}, event);}">
           <span style="font-weight: 700; opacity: 0.6; margin-right: 6px;">${idx + 1}.</span>
-          <span style="flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${t.title}</span>
+          <span style="flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this._escapeHtml(t.title)}</span>
           ${idx === this.currentTrackIndex ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left: 8px;"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
         </button>
       `).join('');
@@ -757,5 +776,11 @@ class LofiMusicPlayer {
 }
 
 // Global Singleton
-const LofiPlayer = new LofiMusicPlayer();
-window.LofiPlayer = LofiPlayer;
+const LofiPlayer = (typeof document !== 'undefined') ? new LofiMusicPlayer() : null;
+if (typeof window !== 'undefined') {
+  if (LofiPlayer) window.LofiPlayer = LofiPlayer;
+  window.LofiMusicPlayer = LofiMusicPlayer;
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { LofiMusicPlayer, LofiPlayer };
+}

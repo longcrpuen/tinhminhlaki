@@ -630,12 +630,16 @@ const App = {
           await this.setBackground('none', true);
         }
       } else if (typeof savedBg === 'string' && savedBg.startsWith('data:image/')) {
-        // Migration: convert legacy base64 dataURL to Blob in IndexedDB
-        try {
-          const res = await fetch(savedBg);
-          const blob = await res.blob();
-          await this.setBackground(blob, false);
-        } catch (e) {
+        // Migration: convert legacy base64 dataURL to Blob in IndexedDB (only if allowed raster image)
+        if (this.isAllowedImageUrl(savedBg, { allowBlob: false })) {
+          try {
+            const res = await fetch(savedBg);
+            const blob = await res.blob();
+            await this.setBackground(blob, false);
+          } catch (e) {
+            await this.setBackground('none', true);
+          }
+        } else {
           await this.setBackground('none', true);
         }
       } else if (savedBg && savedBg !== 'none') {
@@ -934,16 +938,61 @@ const App = {
     return false;
   },
 
-  // --- MISSING IMAGE & NEEDS-REVIEW DETECTOR & RENDERER ---
-  getCardImages(card) {
+  // --- CENTRALIZED IMAGE URL ALLOWLIST & MISSING IMAGE DETECTOR ---
+  sanitizeImageUrl(rawUrl, options = {}) {
+    if (typeof rawUrl !== 'string') return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed || /[\x00-\x20\x7f]/.test(trimmed)) return '';
+    if (/^data:/i.test(trimmed)) {
+      return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed) ? trimmed : '';
+    }
+    const allowBlob = !options || options.allowBlob !== false;
+    if (/^blob:/i.test(trimmed)) {
+      if (!allowBlob || trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';
+      const blobRest = trimmed.slice(5);
+      if (!blobRest || /^(?:javascript|data|vbscript):/i.test(blobRest)) return '';
+      return /^blob:[A-Za-z0-9._:/-]+$/.test(trimmed) ? trimmed : '';
+    }
+    if (trimmed.includes(':') || trimmed.startsWith('/') || trimmed.includes('\\') || /["'<>()`;]/.test(trimmed)) {
+      return '';
+    }
+    if (!trimmed.startsWith('./') && trimmed.includes('/')) return '';
+    let decoded = trimmed;
+    try {
+      decoded = decodeURIComponent(trimmed);
+    } catch (_) {
+      return '';
+    }
+    if (decoded.includes(':') || decoded.startsWith('/') || decoded.includes('\\') || /[\x00-\x1f\x7f"'<>()`;]/.test(decoded)) {
+      return '';
+    }
+    if (!decoded.startsWith('./') && decoded.includes('/')) return '';
+    const cleanPath = decoded.split(/[?#]/)[0];
+    if (!cleanPath) return '';
+    const segments = cleanPath.split('/');
+    const startIdx = segments[0] === '.' ? 1 : 0;
+    if (segments.length <= startIdx) return '';
+    for (let i = startIdx; i < segments.length; i++) {
+      const seg = segments[i];
+      if (!seg || seg === '.' || seg === '..') return '';
+    }
+    return trimmed;
+  },
+
+  isAllowedImageUrl(rawUrl, options = {}) {
+    return Boolean(this.sanitizeImageUrl(rawUrl, options));
+  },
+
+  getCardImages(card, options = {}) {
     if (!card || typeof card !== 'object') return [];
+    const allowBlob = !options || options.allowBlob !== false;
     if (Array.isArray(card.images)) {
       const valid = card.images
-        .map((src) => (typeof src === 'string' ? src.trim() : ''))
+        .map((src) => this.sanitizeImageUrl(src, { allowBlob }))
         .filter(Boolean);
       if (valid.length > 0) return valid;
     }
-    const single = typeof card.image === 'string' ? card.image.trim() : '';
+    const single = this.sanitizeImageUrl(card.image, { allowBlob });
     return single ? [single] : [];
   },
 
@@ -953,12 +1002,12 @@ const App = {
     const rawOpts = Array.isArray(card.rawOptions) ? card.rawOptions : [];
     for (let i = 0; i < rawOpts.length; i++) {
       const o = rawOpts[i];
-      if (o && typeof o === 'object' && o.image && String(o.image).trim()) return true;
+      if (o && typeof o === 'object' && o.image && this.isAllowedImageUrl(o.image, { allowBlob: true })) return true;
     }
     const opts = Array.isArray(card.options) ? card.options : [];
     for (let i = 0; i < opts.length; i++) {
       const o = opts[i];
-      if (o && typeof o === 'object' && o.image && String(o.image).trim()) return true;
+      if (o && typeof o === 'object' && o.image && this.isAllowedImageUrl(o.image, { allowBlob: true })) return true;
     }
     return false;
   },
@@ -1083,7 +1132,7 @@ const App = {
     let html = '';
     if (this.isQuestionMissingImage(card)) {
       const safeId = card && card.id
-        ? this._escapeHtml(String(card.id)).replace(/'/g, "\\'")
+        ? this._escapeJsAttr(String(card.id))
         : '';
       const dismissBtnHtml = safeId && options.allowDismiss !== false
         ? `<button type="button" class="btn-dismiss-missing-image" onclick="event.stopPropagation(); App.dismissMissingImageWarning('${safeId}', this)" title="Gỡ cảnh báo nếu câu hỏi đã đủ dữ kiện, không cần ảnh">Không cần ảnh</button>`
@@ -1249,11 +1298,12 @@ const App = {
     if (!hasChange) return text;
 
     // 1. Bảo vệ khối Code Blocks, Inline Code và LaTeX
+    const nonce = this._makeRichTextNonce();
     const protectedBlocks = [];
     const protect = (match) => {
       const idx = protectedBlocks.length;
       protectedBlocks.push(match);
-      return `@@@MS_EXP_PROTECTED_${idx}@@@`;
+      return `@@@MS_${nonce}_EXP_PROTECTED_${idx}@@@`;
     };
 
     let str = text;
@@ -1281,7 +1331,7 @@ const App = {
 
     // 3. Khôi phục lại các khối được bảo vệ
     protectedBlocks.forEach((block, idx) => {
-      str = str.replace(`@@@MS_EXP_PROTECTED_${idx}@@@`, block);
+      str = str.replace(`@@@MS_${nonce}_EXP_PROTECTED_${idx}@@@`, () => block);
     });
 
     return str;
@@ -1386,20 +1436,21 @@ const App = {
 
   _renderTableCell(cellText) {
     if (!cellText) return '';
+    const nonce = this._makeRichTextNonce();
     // 1. Tokenize inline code `...`
     const inlineCodes = [];
     let str = cellText.replace(/`([^`\r\n]+)`/g, (match, inline) => {
       const idx = inlineCodes.length;
       inlineCodes.push(`<code class="inline-code">${this._escapeHtml(inline)}</code>`);
-      return `@@@MS_INLINE_CODE_${idx}@@@`;
+      return `@@@MS_${nonce}_INLINE_CODE_${idx}@@@`;
     });
 
     // 2. Render LaTeX & escape HTML
     let rendered = this.renderLatexText(str);
 
-    // 3. Restore inline code
+    // 3. Restore inline code (use callback so $& / $' patterns in code never corrupt output)
     inlineCodes.forEach((cHtml, idx) => {
-      rendered = rendered.replace(`@@@MS_INLINE_CODE_${idx}@@@`, cHtml);
+      rendered = rendered.replace(`@@@MS_${nonce}_INLINE_CODE_${idx}@@@`, () => cHtml);
     });
 
     return rendered;
@@ -1445,7 +1496,10 @@ const App = {
       } else {
         rendered = katexEngine.renderToString(code, {
           displayMode: isBlock,
-          throwOnError: false
+          throwOnError: false,
+          maxSize: 50,
+          maxExpand: 100,
+          trust: false
         });
         if (cache) {
           if (cache.size >= 2500) {
@@ -1473,54 +1527,51 @@ const App = {
     let str = this.stripCitationArtifacts(String(text));
     if (!str.trim()) return '';
 
+    const nonce = this._makeRichTextNonce();
+    const dollarToken = `@@@MS_${nonce}_DOLLAR@@@`;
+    const tokenMap = new Map();
+    const makeToken = (kind, html) => {
+      const token = `@@@MS_${nonce}_${kind}_${tokenMap.size}@@@`;
+      tokenMap.set(token, html);
+      return token;
+    };
+
     // 1. Bảo vệ ký hiệu đô-la tiền tệ đã escape \$ trước khi tokenize
-    str = str.replace(/(?<!\\)\\\$/g, '@@@MS_ESCAPED_DOLLAR@@@');
+    str = str.replace(/(?<!\\)\\\$/g, dollarToken);
 
     // 2. Tokenize fenced code blocks (```lang\n...``` hoặc ```...```)
-    const codeBlocks = [];
     str = str.replace(/```([a-zA-Z0-9_\-]+)?\s*[\r\n]([\s\S]*?)```/g, (match, lang, code) => {
-      const idx = codeBlocks.length;
-      const cleanCode = code.replace(/\r?\n$/, '');
+      const cleanCode = code.replace(/\r?\n$/, '').split(dollarToken).join('\\$');
       const safeCode = this._escapeHtml(cleanCode);
       const langAttr = lang ? ` data-lang="${this._escapeHtml(lang)}" class="language-${this._escapeHtml(lang)}"` : '';
-      codeBlocks.push(`<pre class="code-block"${langAttr}><code>${safeCode}</code></pre>`);
-      return `\n@@@MS_CODE_BLOCK_${idx}@@@\n`;
+      return `\n${makeToken('BLOCK', `<pre class="code-block"${langAttr}><code>${safeCode}</code></pre>`)}\n`;
     });
 
     // Fenced code block một dòng ```code```
     str = str.replace(/```([\s\S]*?)```/g, (match, code) => {
-      const idx = codeBlocks.length;
-      const safeCode = this._escapeHtml(code.trim());
-      codeBlocks.push(`<pre class="code-block"><code>${safeCode}</code></pre>`);
-      return `\n@@@MS_CODE_BLOCK_${idx}@@@\n`;
+      const safeCode = this._escapeHtml(code.trim().split(dollarToken).join('\\$'));
+      return `\n${makeToken('BLOCK', `<pre class="code-block"><code>${safeCode}</code></pre>`)}\n`;
     });
 
     // 3. Tokenize Markdown Tables
-    const tables = [];
     const tableRegex = /((?:^[ \t]*\|?[^\r\n|]+\|[^\r\n]*\|?[ \t]*\r?\n)+^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(?:\|[ \t]*:?-{2,}:?[ \t]*)+[ \t]*\|?[ \t]*(?:\r?\n^[ \t]*\|?[^\r\n|]+\|[^\r\n]*\|?[ \t]*)*)/gm;
     str = str.replace(tableRegex, (match) => {
-      const tableHtml = this._renderMarkdownTable(match);
+      const rawTable = match.split(dollarToken).join('\\$');
+      const tableHtml = this._renderMarkdownTable(rawTable);
       if (!tableHtml) return match;
-      const idx = tables.length;
-      tables.push(tableHtml);
-      return `\n@@@MS_TABLE_${idx}@@@\n`;
+      return `\n${makeToken('BLOCK', tableHtml)}\n`;
     });
 
     // 4. Tokenize inline code `...`
-    const inlineCodes = [];
     str = str.replace(/`([^`\r\n]+)`/g, (match, inline) => {
-      const idx = inlineCodes.length;
-      const safeInline = this._escapeHtml(inline);
-      inlineCodes.push(`<code class="inline-code">${safeInline}</code>`);
-      return `@@@MS_INLINE_CODE_${idx}@@@`;
+      const safeInline = this._escapeHtml(inline.split(dollarToken).join('\\$'));
+      return makeToken('INLINE', `<code class="inline-code">${safeInline}</code>`);
     });
 
     // 5. Tokenize & Render KaTeX Math formulas (BẢO VỆ TUYỆT ĐỐI KHÔNG BỊ \n -> <br> LÀM HỎNG SVG PATHS)
-    const mathBlocks = [];
     const mathRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+?\$)/g;
 
     str = str.replace(mathRegex, (match) => {
-      const idx = mathBlocks.length;
       let isBlock = false;
       let code = match;
       if (code.startsWith('$$') && code.endsWith('$$')) {
@@ -1537,16 +1588,16 @@ const App = {
         code = code.slice(1, -1);
       }
 
-      const renderedHtml = this._renderMathCode(code.trim(), isBlock);
-      mathBlocks.push({ isBlock, html: renderedHtml });
-      return isBlock ? `\n@@@MS_MATH_BLOCK_${idx}@@@\n` : `@@@MS_MATH_INLINE_${idx}@@@`;
+      const cleanMathCode = code.split(dollarToken).join('\\$').trim();
+      const renderedHtml = this._renderMathCode(cleanMathCode, isBlock);
+      return isBlock ? `\n${makeToken('BLOCK', renderedHtml)}\n` : makeToken('INLINE', renderedHtml);
     });
 
-    // 6. Xử lý Plain text: Escape HTML an toàn và in đậm **bold**
-    const tokenRegex = /(@@@MS_(?:CODE_BLOCK|TABLE|INLINE_CODE|MATH_BLOCK|MATH_INLINE)_\d+@@@)/g;
+    // 6. Xử lý Plain text: Escape HTML an toàn (chỉ giữ token khớp đúng nonce trong tokenMap)
+    const tokenRegex = new RegExp(`(@@@MS_${nonce}_(?:BLOCK|INLINE)_\\d+@@@)`, 'g');
     const segments = str.split(tokenRegex);
     const escapedSegments = segments.map(seg => {
-      if (seg.startsWith('@@@MS_') && seg.endsWith('@@@')) {
+      if (tokenMap.has(seg)) {
         return seg;
       }
       return this._escapeHtml(seg).replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>');
@@ -1554,43 +1605,26 @@ const App = {
     let processed = escapedSegments.join('');
 
     // 7. Xử lý xuống dòng: Chuẩn hóa khoảng trống quanh các khối block rồi chuyển \r?\n thành <br>
-    processed = processed.replace(/(?:\r?\n)*@@@MS_CODE_BLOCK_(\d+)@@@(?:\r?\n)*/g, '\n@@@MS_CODE_BLOCK_$1@@@\n');
-    processed = processed.replace(/(?:\r?\n)*@@@MS_TABLE_(\d+)@@@(?:\r?\n)*/g, '\n@@@MS_TABLE_$1@@@\n');
-    processed = processed.replace(/(?:\r?\n)*@@@MS_MATH_BLOCK_(\d+)@@@(?:\r?\n)*/g, '\n@@@MS_MATH_BLOCK_$1@@@\n');
+    const blockWrapRe = new RegExp(`(?:\\r?\\n)*(@@@MS_${nonce}_BLOCK_\\d+@@@)(?:\\r?\\n)*`, 'g');
+    processed = processed.replace(blockWrapRe, '\n$1\n');
 
     processed = processed.replace(/\r?\n/g, '<br>');
 
     // Loại bỏ các thẻ <br> thừa nằm liền kề trước hoặc sau các block vì block đã tự ngắt dòng
-    processed = processed.replace(/(?:<br\s*\/?>)+@@@MS_MATH_BLOCK_/gi, '@@@MS_MATH_BLOCK_');
-    processed = processed.replace(/@@@MS_MATH_BLOCK_(\d+)@@@(?:<br\s*\/?>)+/gi, '@@@MS_MATH_BLOCK_$1@@@');
-    processed = processed.replace(/(?:<br\s*\/?>)+@@@MS_CODE_BLOCK_/gi, '@@@MS_CODE_BLOCK_');
-    processed = processed.replace(/@@@MS_CODE_BLOCK_(\d+)@@@(?:<br\s*\/?>)+/gi, '@@@MS_CODE_BLOCK_$1@@@');
-    processed = processed.replace(/(?:<br\s*\/?>)+@@@MS_TABLE_/gi, '@@@MS_TABLE_');
-    processed = processed.replace(/@@@MS_TABLE_(\d+)@@@(?:<br\s*\/?>)+/gi, '@@@MS_TABLE_$1@@@');
+    const brBeforeBlockRe = new RegExp(`(?:<br\\s*\\/?>)+(@@@MS_${nonce}_BLOCK_\\d+@@@)`, 'gi');
+    const brAfterBlockRe = new RegExp(`(@@@MS_${nonce}_BLOCK_\\d+@@@)(?:<br\\s*\\/?>)+`, 'gi');
+    processed = processed.replace(brBeforeBlockRe, '$1');
+    processed = processed.replace(brAfterBlockRe, '$1');
 
-    // 8. Restore Math (Đảm bảo 100% SVG và newlines trong KaTeX còn nguyên vẹn)
-    mathBlocks.forEach((m, idx) => {
-      const placeholder = m.isBlock ? `@@@MS_MATH_BLOCK_${idx}@@@` : `@@@MS_MATH_INLINE_${idx}@@@`;
-      processed = processed.replace(placeholder, () => m.html);
-    });
+    // 8. Restore all protected tokens in reverse order using callback replacement
+    const entries = Array.from(tokenMap.entries());
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const [token, html] = entries[i];
+      processed = processed.replace(token, () => html);
+    }
 
-    // 9. Restore Inline code
-    inlineCodes.forEach((cHtml, idx) => {
-      processed = processed.replace(`@@@MS_INLINE_CODE_${idx}@@@`, () => cHtml);
-    });
-
-    // 10. Restore Tables
-    tables.forEach((tHtml, idx) => {
-      processed = processed.replace(`@@@MS_TABLE_${idx}@@@`, () => tHtml);
-    });
-
-    // 11. Restore Code blocks
-    codeBlocks.forEach((bHtml, idx) => {
-      processed = processed.replace(`@@@MS_CODE_BLOCK_${idx}@@@`, () => bHtml);
-    });
-
-    // 12. Restore escaped dollars
-    processed = processed.replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '$');
+    // 9. Restore escaped dollars
+    processed = processed.split(dollarToken).join('$');
 
     return processed;
   },
@@ -1601,28 +1635,31 @@ const App = {
     let str = this.stripCitationArtifacts(String(text));
     if (!str.trim()) return '';
 
-    // Bảo vệ ký hiệu đô-la tiền tệ đã escape \$ trước khi tokenize công thức
-    str = str.replace(/(?<!\\)\\\$/g, '@@@MS_ESCAPED_DOLLAR@@@');
-
     // Nếu văn bản có chứa code block, inline code hoặc bảng markdown thì ưu tiên xử lý qua formatRichText
     if (str.includes('```') || str.includes('`') || (str.includes('|') && /\|[ \t]*:?-{2,}:?[ \t]*\|/.test(str))) {
       return this.formatRichText(text);
     }
 
+    // High-level full-string LRU cache (max 1500 entries)
+    const rawCacheKey = str;
+    if (typeof globalThis !== 'undefined') {
+      if (!globalThis._msFullLatexCache) globalThis._msFullLatexCache = new Map();
+      if (globalThis._msFullLatexCache.has(rawCacheKey)) {
+        return globalThis._msFullLatexCache.get(rawCacheKey);
+      }
+    }
+
+    // Bảo vệ ký hiệu đô-la tiền tệ đã escape \$ bằng per-call nonce
+    const nonce = this._makeRichTextNonce();
+    const dollarToken = `@@@MS_${nonce}_DOLLAR@@@`;
+    str = str.replace(/(?<!\\)\\\$/g, dollarToken);
+
     // Fast-path non-math bypass
     if (str.indexOf('$') === -1 && str.indexOf('\\(') === -1 && str.indexOf('\\[') === -1) {
       if (str.indexOf('**') !== -1) {
-        return this._escapeHtml(str).replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>').replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '$');
+        return this._escapeHtml(str).replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>').split(dollarToken).join('$');
       }
-      return this._escapeHtml(str).replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '$');
-    }
-
-    // High-level full-string LRU cache (max 1500 entries)
-    if (typeof globalThis !== 'undefined') {
-      if (!globalThis._msFullLatexCache) globalThis._msFullLatexCache = new Map();
-      if (globalThis._msFullLatexCache.has(str)) {
-        return globalThis._msFullLatexCache.get(str);
-      }
+      return this._escapeHtml(str).split(dollarToken).join('$');
     }
 
     // Khôi phục các ký tự LaTeX bị JSON.parse nuốt biến thành ký tự điều khiển (Prompt 1i Mục 1.3)
@@ -1630,12 +1667,6 @@ const App = {
              .replace(/\x0crac/g, '\\frac')
              .replace(/\x08eta/g, '\\beta')
              .replace(/\x0dho/g, '\\rho');
-
-    const hasKatex = (typeof katex !== 'undefined' && typeof katex.renderToString === 'function') ||
-                     (typeof window !== 'undefined' && typeof window.katex !== 'undefined' && typeof window.katex.renderToString === 'function');
-    const katexEngine = typeof katex !== 'undefined' && typeof katex.renderToString === 'function'
-      ? katex
-      : (typeof window !== 'undefined' ? window.katex : null);
 
     // Regex distinguishes Block Math $$...$$ and \[...\], and Inline Math $...$ and \(...\)
     const mathRegex = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+?\$)/g;
@@ -1654,14 +1685,6 @@ const App = {
     if (lastIdx < str.length) {
       parts.push({ type: 'text', content: str.slice(lastIdx) });
     }
-
-    const escapeHtml = (s) => {
-      return s
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    };
 
     const cleanMath = (raw) => {
       let isBlock = false;
@@ -1688,7 +1711,7 @@ const App = {
                  .replace(/\\frac\{/g, '\\dfrac{');
 
       // Khôi phục placeholder escaped dollar nếu có trong math
-      code = code.replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '\\$');
+      code = code.split(dollarToken).join('\\$');
 
       // Step 3 Requirement: Auto-escape unescaped % into \% inside math formulas
       code = code.replace(/(^|[^\\])%/g, '$1\\%');
@@ -1698,22 +1721,21 @@ const App = {
 
     const renderedParts = parts.map(p => {
       if (p.type === 'text') {
-        // Plain text: safely escape HTML (&, <, >, ") without corrupting _ or normal chars
-        return escapeHtml(p.content).replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>').replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '$');
+        return this._escapeHtml(p.content).replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>').split(dollarToken).join('$');
       } else {
         const { code, isBlock } = cleanMath(p.raw);
         return this._renderMathCode(code, isBlock);
       }
     }).join('');
 
-    const finalHtml = renderedParts.replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '$');
+    const finalHtml = renderedParts.split(dollarToken).join('$');
 
     if (typeof globalThis !== 'undefined' && globalThis._msFullLatexCache) {
       if (globalThis._msFullLatexCache.size >= 1500) {
         const firstKey = globalThis._msFullLatexCache.keys().next().value;
         globalThis._msFullLatexCache.delete(firstKey);
       }
-      globalThis._msFullLatexCache.set(str, finalHtml);
+      globalThis._msFullLatexCache.set(rawCacheKey, finalHtml);
     }
     return finalHtml;
   },
@@ -1728,7 +1750,10 @@ const App = {
             { left: '$', right: '$', display: false }
           ],
           ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
-          throwOnError: false
+          throwOnError: false,
+          maxSize: 50,
+          maxExpand: 100,
+          trust: false
         });
       } catch (err) {
         console.warn('KaTeX rendering error:', err);
@@ -1901,7 +1926,10 @@ const App = {
    */
   renderCardImageHtml(src, alt = 'Hình minh họa', compact = false) {
     if (!src || typeof src !== 'string' || !src.trim()) return '';
-    const cleanSrc = src.trim();
+    const cleanSrc = typeof this.sanitizeImageUrl === 'function'
+      ? this.sanitizeImageUrl(src, { allowBlob: true })
+      : (typeof sanitizeImageUrl === 'function' ? sanitizeImageUrl(src, { allowBlob: true }) : '');
+    if (!cleanSrc) return '';
     const cleanAlt = this._escapeHtml(alt || 'Hình minh họa');
     const compactClass = compact ? ' card-media-compact' : '';
     return `<div class="card-media-wrap${compactClass}"><img src="${this._escapeHtml(cleanSrc)}" alt="${cleanAlt}" role="button" tabindex="0" aria-label="Phóng to ảnh" loading="lazy" decoding="async" onclick="event.stopPropagation(); App.openImageLightbox(this.src)" title="Bấm để phóng to"></div>`;
@@ -1909,10 +1937,10 @@ const App = {
 
   openImageLightbox(src) {
     const gallery = Array.isArray(arguments[1])
-      ? arguments[1].map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
+      ? arguments[1].map((s) => this.sanitizeImageUrl(s, { allowBlob: true })).filter(Boolean)
       : [];
     const requestedIdx = typeof arguments[2] === 'number' ? arguments[2] : -1;
-    const cleanSrc = typeof src === 'string' ? src.trim() : '';
+    const cleanSrc = this.sanitizeImageUrl(src, { allowBlob: true });
     const images = gallery.length > 0 ? gallery : (cleanSrc ? [cleanSrc] : []);
     if (images.length === 0) return;
     if (typeof window !== 'undefined' && images.length === 1 && images[0] === window.location.href) return;
@@ -1961,8 +1989,10 @@ const App = {
     state.index = idx;
 
     const img = document.getElementById('lightbox-image');
+    const safeLightboxSrc = this.sanitizeImageUrl(images[idx], { allowBlob: true });
+    if (!safeLightboxSrc) return;
     if (img) {
-      img.src = images[idx];
+      img.src = safeLightboxSrc;
       img.alt = total > 1 ? `Ảnh phóng to (${idx + 1}/${total})` : 'Ảnh phóng to';
     }
     const showNav = total >= 2;
@@ -2008,8 +2038,8 @@ const App = {
 
   renderCardImagesHtml(cardOrImages, alt = 'Hình minh họa', compact = false) {
     const images = Array.isArray(cardOrImages)
-      ? cardOrImages.map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean)
-      : this.getCardImages(cardOrImages);
+      ? cardOrImages.map((s) => this.sanitizeImageUrl(s, { allowBlob: true })).filter(Boolean)
+      : this.getCardImages(cardOrImages, { allowBlob: true });
     if (images.length === 0) return '';
     if (images.length === 1) {
       return this.renderCardImageHtml(images[0], alt, compact);
@@ -2031,7 +2061,7 @@ const App = {
       this._editCardImages = { question: [], a: null, b: null, c: null, d: null };
     }
     if (!Array.isArray(this._editCardImages.question)) {
-      const single = typeof this._editCardImages.question === 'string' ? this._editCardImages.question.trim() : '';
+      const single = this.sanitizeImageUrl(this._editCardImages.question, { allowBlob: true });
       this._editCardImages.question = single ? [single] : [];
     }
     return this._editCardImages;
@@ -2043,7 +2073,7 @@ const App = {
       ? images
       : (typeof images === 'string' && images.trim() ? [images] : []);
     state.question = list
-      .map((src) => (typeof src === 'string' ? src.trim() : ''))
+      .map((src) => this.sanitizeImageUrl(src, { allowBlob: true }))
       .filter(Boolean);
     this.renderEditCardQuestionImages();
     return state.question;
@@ -2053,7 +2083,7 @@ const App = {
     const state = this._ensureEditCardImagesState();
     const additions = Array.isArray(dataUrl) ? dataUrl : [dataUrl];
     for (let i = 0; i < additions.length; i++) {
-      const clean = typeof additions[i] === 'string' ? additions[i].trim() : '';
+      const clean = this.sanitizeImageUrl(additions[i], { allowBlob: true });
       if (clean) state.question.push(clean);
     }
     this.renderEditCardQuestionImages();
@@ -2078,7 +2108,10 @@ const App = {
 
   renderEditCardQuestionImages() {
     const state = this._ensureEditCardImagesState();
-    const images = state.question;
+    const images = state.question
+      .map((src) => this.sanitizeImageUrl(src, { allowBlob: true }))
+      .filter(Boolean);
+    state.question = images;
     if (typeof document === 'undefined') return;
     const previewList = document.getElementById('edit-card-img-preview-question');
     const promptSlot = document.getElementById('edit-card-img-prompt-question');
@@ -2112,15 +2145,16 @@ const App = {
       return this.setEditCardQuestionImages(dataUrl);
     }
     const state = this._ensureEditCardImagesState();
-    state[key] = dataUrl || null;
+    const safeUrl = dataUrl ? this.sanitizeImageUrl(dataUrl, { allowBlob: true }) : '';
+    state[key] = safeUrl || null;
 
     if (typeof document === 'undefined') return;
     const previewSlot = document.getElementById(`edit-card-img-preview-${key}`);
     const promptSlot = document.getElementById(`edit-card-img-prompt-${key}`);
     if (previewSlot && promptSlot) {
-      if (dataUrl) {
+      if (safeUrl) {
         const thumb = previewSlot.querySelector('.card-image-preview-thumb');
-        if (thumb) thumb.src = dataUrl;
+        if (thumb) thumb.src = safeUrl;
         previewSlot.style.display = 'flex';
         promptSlot.style.display = 'none';
       } else {
@@ -2300,18 +2334,25 @@ const App = {
           }
         }
 
+        const cleanBgSrc = this.sanitizeImageUrl(src, { allowBlob: true });
+        if (!cleanBgSrc) {
+          return this.setBackground('none', skipSave);
+        }
+
         // Pre-decode image before applying to prevent UI jank
         try {
-          const preloader = new Image();
-          preloader.src = src;
-          if (preloader.decode) {
-            await preloader.decode();
+          if (typeof Image !== 'undefined') {
+            const preloader = new Image();
+            preloader.src = cleanBgSrc;
+            if (preloader.decode) {
+              await preloader.decode();
+            }
           }
         } catch (decodeErr) {
           // Continue if decode API unsupported or non-blocking error
         }
 
-        const safeSrc = src.replace(/"/g, '\\"');
+        const safeSrc = cleanBgSrc.replace(/[\r\n\f\0]/g, '').replace(/([\\"'()])/g, '\\$1');
         const urlVal = `url("${safeSrc}")`;
         if (layer) {
           layer.style.backgroundImage = urlVal;
@@ -2320,7 +2361,7 @@ const App = {
         document.body.classList.add('has-custom-bg');
 
         if (!skipSave) {
-          await db.setMeta('backgroundSrc', src);
+          await db.setMeta('backgroundSrc', cleanBgSrc);
           await db.setMeta('customBackgroundBlob', null);
         }
       }
@@ -4279,7 +4320,7 @@ const App = {
         if (count > 0) {
           const isActive = currentFilter === s.id;
           filterHtml += `
-            <button type="button" class="dashboard-subject-pill ${isActive ? 'active' : ''}" onclick="App.filterDashboardDecks('${s.id}')">
+            <button type="button" class="dashboard-subject-pill ${isActive ? 'active' : ''}" onclick="App.filterDashboardDecks('${this._escapeJsAttr(s.id)}')">
               <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
               <span style="opacity: 0.75; font-size: 0.75rem;">(${count})</span>
             </button>
@@ -4332,15 +4373,17 @@ const App = {
   _createDeckCardHtml(deck, totalCards, dueCards, subject = null, options = {}) {
     const subjName = subject?.name || 'Chưa phân loại';
     const hasDesc = deck.description && deck.description.trim() && deck.description.trim() !== 'Không có mô tả';
+    const safeDeckIdAttr = this._escapeHtml(deck.id);
+    const safeDeckIdJs = this._escapeJsAttr(deck.id);
     return `
-      <div class="deck-card" data-deck-id="${deck.id}">
+      <div class="deck-card" data-deck-id="${safeDeckIdAttr}">
         <div>
           <div class="deck-header">
             <h3 class="deck-name">${this._escapeHtml(deck.name)}</h3>
             <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
               <span class="deck-subject-badge"><span class="deck-subject-icon">${this.renderSubjectIcon(subject?.icon)}</span> <span class="deck-subject-name">${this._escapeHtml(subjName)}</span></span>
               ${options.showDelete ? `
-                <button class="icon-btn deck-delete-btn" title="Xóa bộ thẻ" onclick="event.stopPropagation(); App.confirmDeleteDeck('${deck.id}', event)" aria-label="Xóa bộ thẻ">
+                <button class="icon-btn deck-delete-btn" title="Xóa bộ thẻ" onclick="event.stopPropagation(); App.confirmDeleteDeck('${safeDeckIdJs}', event)" aria-label="Xóa bộ thẻ">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                 </button>
               ` : ''}
@@ -4355,19 +4398,19 @@ const App = {
             <span class="${dueCards > 0 ? 'due-highlight' : ''}"><strong>${dueCards}</strong> cần ôn</span>
           </div>
           <div class="deck-actions">
-            <button class="btn btn-primary btn-deck-study" onclick="App.startSession('${deck.id}', 'srs')">
+            <button class="btn btn-primary btn-deck-study" onclick="App.startSession('${safeDeckIdJs}', 'srs')">
               Ôn tập
             </button>
-            <button class="btn btn-secondary" onclick="App.startSession('${deck.id}', 'flashcard')">
+            <button class="btn btn-secondary" onclick="App.startSession('${safeDeckIdJs}', 'flashcard')">
               Lật thẻ
             </button>
-            <button class="btn btn-secondary" onclick="App.openExamModal('${deck.id}')">
+            <button class="btn btn-secondary" onclick="App.openExamModal('${safeDeckIdJs}')">
               Thi thử
             </button>
-            <button class="btn btn-secondary" onclick="App.openAddCardModal('${deck.id}')">
+            <button class="btn btn-secondary" onclick="App.openAddCardModal('${safeDeckIdJs}')">
               Thêm câu
             </button>
-            <button class="btn btn-secondary" title="Đặt lại tiến trình học về ban đầu" onclick="App.confirmResetDeckProgress('${deck.id}')">
+            <button class="btn btn-secondary" title="Đặt lại tiến trình học về ban đầu" onclick="App.confirmResetDeckProgress('${safeDeckIdJs}')">
               Đặt lại
             </button>
           </div>
@@ -4391,7 +4434,8 @@ const App = {
     this.renderDecks();
     if (subjId !== 'all') {
       setTimeout(() => {
-        const groupEl = document.querySelector(`.subject-group[data-subject-id="${subjId}"]`);
+        const groupEl = Array.from(document.querySelectorAll('.subject-group'))
+          .find(el => el.getAttribute('data-subject-id') === String(subjId));
         if (groupEl) groupEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 50);
     }
@@ -4442,7 +4486,7 @@ const App = {
           if (s.id === 'subj_unassigned' && (!s.decks || s.decks.length === 0)) continue;
           const isActive = activeSubj === s.id;
           pillsHtml += `
-            <button type="button" class="subject-jump-pill ${isActive ? 'active' : ''}" onclick="App.filterDecksBySubject('${s.id}')">
+            <button type="button" class="subject-jump-pill ${isActive ? 'active' : ''}" onclick="App.filterDecksBySubject('${this._escapeJsAttr(s.id)}')">
               <span class="mono-emoji">${this.renderSubjectIcon(s.icon)}</span>
               <span>${this._escapeHtml(s.name)}</span>
               <span class="jump-pill-badge">${s.decks?.length || 0}</span>
@@ -4512,17 +4556,19 @@ const App = {
     }
 
     let html = '';
-    for (const s of summaries) {
+    for (const rawSubj of summaries) {
       // Don't render empty default unassigned group if user has no unassigned decks and other subjects exist
-      if (s.id === 'subj_unassigned' && s.decks.length === 0 && summaries.length > 1) {
+      if (rawSubj.id === 'subj_unassigned' && rawSubj.decks.length === 0 && summaries.length > 1) {
         continue;
       }
 
-      const isCollapsed = this.collapsedSubjectIds.has(s.id);
+      const isCollapsed = this.collapsedSubjectIds.has(rawSubj.id);
+      const safeSubjIdJs = this._escapeJsAttr(rawSubj.id);
+      const s = { ...rawSubj, id: this._escapeHtml(rawSubj.id) };
 
       html += `
         <div class="subject-group" data-subject-id="${s.id}">
-          <div class="subject-group-header" role="button" tabindex="0" aria-expanded="${!isCollapsed ? 'true' : 'false'}" aria-controls="subject-body-${s.id}" onclick="App.toggleSubjectCollapse('${s.id}')">
+          <div class="subject-group-header" role="button" tabindex="0" aria-expanded="${!isCollapsed ? 'true' : 'false'}" aria-controls="subject-body-${s.id}" onclick="App.toggleSubjectCollapse('${safeSubjIdJs}')">
             <div class="subject-group-title">
               <span class="subject-icon">${this.renderSubjectIcon(s.icon)}</span>
               <span class="subject-name">${this._escapeHtml(s.name)}</span>
@@ -4532,14 +4578,14 @@ const App = {
             </div>
             <div class="subject-group-actions" onclick="event.stopPropagation()">
               ${s.totalCards > 0 ? `
-                <button class="btn btn-sm btn-primary" onclick="App.startSubjectSession('${s.id}', 'srs')" title="Ôn tập toàn bộ môn này">
+                <button class="btn btn-sm btn-primary" onclick="App.startSubjectSession('${safeSubjIdJs}', 'srs')" title="Ôn tập toàn bộ môn này">
                   ${this.getMonoSvg('target')} Ôn cả môn
                 </button>
               ` : ''}
-              <button class="btn btn-sm btn-secondary" onclick="App.openManageSubjectModal('${s.id}')" title="Chỉnh sửa hoặc xóa môn">
+              <button class="btn btn-sm btn-secondary" onclick="App.openManageSubjectModal('${safeSubjIdJs}')" title="Chỉnh sửa hoặc xóa môn">
                 ${this.getMonoSvg('settings')} Quản lý
               </button>
-              <button type="button" class="icon-btn subject-collapse-btn" onclick="App.toggleSubjectCollapse('${s.id}')" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
+              <button type="button" class="icon-btn subject-collapse-btn" onclick="App.toggleSubjectCollapse('${safeSubjIdJs}')" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
                 ${this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon')}
               </button>
             </div>
@@ -4552,13 +4598,13 @@ const App = {
           icon: 'folder',
           title: 'Chưa có bộ thẻ nào trong môn này',
           desc: 'Thêm bộ câu hỏi vào môn để bắt đầu ôn tập.',
-          actions: [{ label: '+ Thêm bộ thẻ vào môn', onclick: `App.navigateTo('import', { subjectId: '${s.id}' })`, variant: 'secondary btn-sm' }],
+          actions: [{ label: '+ Thêm bộ thẻ vào môn', onclick: `App.navigateTo('import', { subjectId: '${safeSubjIdJs}' })`, variant: 'secondary btn-sm' }],
           compact: true
         });
       } else {
         html += '<div class="decks-grid">';
         for (const item of s.decks) {
-          html += this._createDeckCardHtml(item.deck, item.count, item.due, s, { showDelete: true });
+          html += this._createDeckCardHtml(item.deck, item.count, item.due, rawSubj, { showDelete: true });
         }
         html += '</div>';
       }
@@ -4942,7 +4988,7 @@ const App = {
   // Multiple Choice Quiz Renderer
   _renderQuizContent(card) {
     const tagEl = document.getElementById('quiz-card-tag');
-    const diff = card.difficulty || 'medium';
+    const diff = this.normalizeDifficulty(card.difficulty);
     const diffLabel = diff === 'easy' ? 'Dễ' : diff === 'hard' ? 'Khó' : 'Trung bình';
     const cardRefCode = card.id ? `REF//MS-${card.id.toString().slice(-4).toUpperCase()}` : 'REF//MS-8X4';
     if (tagEl) {
@@ -5007,10 +5053,10 @@ const App = {
             feedbackEl.style.display = 'block';
             if (answeredState.isCorrect) {
               feedbackEl.className = 'numeric-feedback correct';
-              feedbackEl.innerHTML = `Chính xác! Đáp án đúng: <b>${card.correct_answer}</b>`;
+              feedbackEl.innerHTML = `Chính xác! Đáp án đúng: <b>${this._escapeHtml(card.correct_answer)}</b>`;
             } else {
               feedbackEl.className = 'numeric-feedback incorrect';
-              feedbackEl.innerHTML = `Chưa chính xác. Bạn nhập: <i>${this._escapeHtml(answeredState.userVal || '')}</i>. Đáp án đúng: <b>${card.correct_answer}</b>`;
+              feedbackEl.innerHTML = `Chưa chính xác. Bạn nhập: <i>${this._escapeHtml(answeredState.userVal || '')}</i>. Đáp án đúng: <b>${this._escapeHtml(card.correct_answer)}</b>`;
             }
           }
         } else {
@@ -5492,10 +5538,10 @@ const App = {
       feedbackEl.style.display = 'block';
       if (isCorrect) {
         feedbackEl.className = 'numeric-feedback correct';
-        feedbackEl.innerHTML = `Chính xác! Đáp án đúng: <b>${card.correct_answer}</b>`;
+        feedbackEl.innerHTML = `Chính xác! Đáp án đúng: <b>${this._escapeHtml(card.correct_answer)}</b>`;
       } else {
         feedbackEl.className = 'numeric-feedback incorrect';
-        feedbackEl.innerHTML = `Chưa chính xác. Bạn nhập: <i>${this._escapeHtml(userVal)}</i>. Đáp án đúng: <b>${card.correct_answer}</b>`;
+        feedbackEl.innerHTML = `Chưa chính xác. Bạn nhập: <i>${this._escapeHtml(userVal)}</i>. Đáp án đúng: <b>${this._escapeHtml(card.correct_answer)}</b>`;
       }
     }
 
@@ -5816,7 +5862,7 @@ const App = {
     }
 
     const tagFront = document.getElementById('flashcard-tag-front');
-    const diff = card.difficulty || 'medium';
+    const diff = this.normalizeDifficulty(card.difficulty);
     const diffLabel = diff === 'easy' ? 'Dễ' : diff === 'hard' ? 'Khó' : 'Trung bình';
     if (tagFront) {
       const typeBadge = card.type === 'numeric' ? '<span class="topic-badge" style="background: rgba(168, 85, 247, 0.2); color: #c084fc;">Điền số</span>' : '';
@@ -6981,7 +7027,7 @@ const App = {
     const curSubjObj = subjects.find(s => s.id === currentSubjectId) || subjects[0];
     const subjSelect = document.getElementById('import-subject-select');
     if (subjSelect) {
-      subjSelect.innerHTML = subjects.map(s => `<option value="${s.id}" ${s.id === currentSubjectId ? 'selected' : ''}>${s.icon || 'book'} ${this._escapeHtml(s.name)}</option>`).join('');
+      subjSelect.innerHTML = subjects.map(s => `<option value="${this._escapeHtml(s.id)}" ${s.id === currentSubjectId ? 'selected' : ''}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`).join('');
       subjSelect.value = currentSubjectId;
     }
 
@@ -7000,7 +7046,7 @@ const App = {
       subjects.forEach(s => {
         const isActive = s.id === currentSubjectId;
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectImportSubject('${s.id}', '${this._escapeHtml(s.name).replace(/'/g, "\\'")}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectImportSubject('${this._escapeJsAttr(s.id)}', '${this._escapeJsAttr(s.name)}')">
             <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
           </button>
         `;
@@ -7052,7 +7098,7 @@ const App = {
       let html = '<option value="__new__">+ Tạo bộ thẻ mới</option>';
       decks.forEach(d => {
         const isSelected = selectedDeckId === d.id ? 'selected' : '';
-        html += `<option value="${d.id}" ${isSelected}>${this._escapeHtml(d.name)}</option>`;
+        html += `<option value="${this._escapeHtml(d.id)}" ${isSelected}>${this._escapeHtml(d.name)}</option>`;
       });
       select.innerHTML = html;
       select.value = selectedDeckId;
@@ -7071,7 +7117,7 @@ const App = {
       decks.forEach(d => {
         const isActive = d.id === curDeckId;
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectImportDeck('${d.id}', '${this._escapeHtml(d.name).replace(/'/g, "\\'")}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectImportDeck('${this._escapeJsAttr(d.id)}', '${this._escapeJsAttr(d.name)}')">
             <span>${this._escapeHtml(d.name)}</span>
           </button>
         `;
@@ -7336,7 +7382,7 @@ const App = {
         }
         if (parsed.errors && parsed.errors.length > 0) {
           parsed.errors.forEach(e => {
-            alertItems.push(`<li><b>Câu ${e.index} (${e.id}):</b> ${this._escapeHtml(e.message)}</li>`);
+            alertItems.push(`<li><b>Câu ${this._escapeHtml(e.index)} (${this._escapeHtml(e.id)}):</b> ${this._escapeHtml(e.message)}</li>`);
           });
         }
 
@@ -7485,7 +7531,7 @@ const App = {
     const curSubjObj = subjects.find(s => s.id === currentSubjectId) || subjects[0];
     const subjSelect = document.getElementById('lms-subject-select');
     if (subjSelect) {
-      subjSelect.innerHTML = subjects.map(s => `<option value="${s.id}" ${s.id === currentSubjectId ? 'selected' : ''}>${s.icon || 'book'} ${this._escapeHtml(s.name)}</option>`).join('');
+      subjSelect.innerHTML = subjects.map(s => `<option value="${this._escapeHtml(s.id)}" ${s.id === currentSubjectId ? 'selected' : ''}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`).join('');
       subjSelect.value = currentSubjectId;
     }
 
@@ -7503,7 +7549,7 @@ const App = {
       subjects.forEach(s => {
         const isActive = s.id === currentSubjectId;
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectLmsSubject('${s.id}', '${this._escapeHtml(s.name).replace(/'/g, "\\'")}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectLmsSubject('${this._escapeJsAttr(s.id)}', '${this._escapeJsAttr(s.name)}')">
             <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
           </button>
         `;
@@ -7555,7 +7601,7 @@ const App = {
       let html = '<option value="__new__">+ Tạo bộ thẻ mới</option>';
       decks.forEach(d => {
         const isSelected = selectedDeckId === d.id ? 'selected' : '';
-        html += `<option value="${d.id}" ${isSelected}>${this._escapeHtml(d.name)}</option>`;
+        html += `<option value="${this._escapeHtml(d.id)}" ${isSelected}>${this._escapeHtml(d.name)}</option>`;
       });
       select.innerHTML = html;
       select.value = selectedDeckId;
@@ -7574,7 +7620,7 @@ const App = {
       decks.forEach(d => {
         const isActive = d.id === curDeckId;
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectLmsDeck('${d.id}', '${this._escapeHtml(d.name).replace(/'/g, "\\'")}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectLmsDeck('${this._escapeJsAttr(d.id)}', '${this._escapeJsAttr(d.name)}')">
             <span>${this._escapeHtml(d.name)}</span>
           </button>
         `;
@@ -7745,14 +7791,16 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         optionsHtml = `
           <div class="lms-options-group">
             ${(q.options || []).map((opt, optIdx) => {
-              const optId = opt.id || defaultLetters[optIdx].toLowerCase();
+              const optId = String(opt.id || defaultLetters[optIdx].toLowerCase());
+              const safeOptIdAttr = this._escapeHtml(optId);
+              const safeOptIdJs = this._escapeJsAttr(optId);
               const isCorrect = q.correct_option_id === optId;
-              const letterLabel = defaultLetters[optIdx] || optId.toUpperCase();
+              const letterLabel = this._escapeHtml(defaultLetters[optIdx] || optId.toUpperCase());
               return `
                 <label class="lms-option-row ${isCorrect ? 'is-correct' : ''}">
-                  <input type="radio" class="lms-option-radio" name="lms_correct_${idx}" value="${optId}" ${isCorrect ? 'checked' : ''} onchange="App.onLmsRadioChange(${idx}, '${optId}')">
+                  <input type="radio" class="lms-option-radio" name="lms_correct_${idx}" value="${safeOptIdAttr}" ${isCorrect ? 'checked' : ''} onchange="App.onLmsRadioChange(${idx}, '${safeOptIdJs}')">
                   <span class="lms-option-letter">${letterLabel}.</span>
-                  <input type="text" class="lms-option-text-input" value="${this._escapeHtml(opt.text || '')}" placeholder="Nội dung phương án ${letterLabel}" oninput="App.onLmsOptionTextChange(${idx}, '${optId}', this.value)">
+                  <input type="text" class="lms-option-text-input" value="${this._escapeHtml(opt.text || '')}" placeholder="Nội dung phương án ${letterLabel}" oninput="App.onLmsOptionTextChange(${idx}, '${safeOptIdJs}', this.value)">
                 </label>
               `;
             }).join('')}
@@ -8245,7 +8293,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             : '<span style="color: var(--danger); font-weight: 700;">✗ Sai</span>';
           html += `
             <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-color); font-size: 0.9rem;">
-              <span>${d} (${l.mode || 'quiz'})</span>
+              <span>${this._escapeHtml(d)} (${this._escapeHtml(l.mode || 'quiz')})</span>
               <span>${badge}</span>
             </div>
           `;
@@ -8419,7 +8467,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const curSubj = subjects.find(s => s.id === currentSubjectId) || subjects[0];
     const subjSelect = document.getElementById('edit-card-subject-select');
     if (subjSelect) {
-      subjSelect.innerHTML = subjects.map(s => `<option value="${s.id}" ${s.id === currentSubjectId ? 'selected' : ''}>${s.icon || 'book'} ${this._escapeHtml(s.name)}</option>`).join('');
+      subjSelect.innerHTML = subjects.map(s => `<option value="${this._escapeHtml(s.id)}" ${s.id === currentSubjectId ? 'selected' : ''}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`).join('');
       subjSelect.value = currentSubjectId;
     }
 
@@ -8437,7 +8485,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       subjects.forEach(s => {
         const isActive = s.id === currentSubjectId;
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectEditCardSubject('${s.id}', '${this._escapeHtml(s.name).replace(/'/g, "\\'")}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectEditCardSubject('${this._escapeJsAttr(s.id)}', '${this._escapeJsAttr(s.name)}')">
             <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
           </button>
         `;
@@ -8564,7 +8612,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const select = document.getElementById('edit-card-deck-select');
     if (select) {
       if (decks.length > 0) {
-        select.innerHTML = decks.map(d => `<option value="${d.id}">${this._escapeHtml(d.name)}</option>`).join('');
+        select.innerHTML = decks.map(d => `<option value="${this._escapeHtml(d.id)}">${this._escapeHtml(d.name)}</option>`).join('');
         if (targetDeckId) {
           select.value = targetDeckId;
         } else {
@@ -8585,7 +8633,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         decks.forEach(d => {
           const isActive = d.id === selectedDeckId;
           menuHtml += `
-            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectEditCardDeck('${d.id}', '${this._escapeHtml(d.name).replace(/'/g, "\\'")}')">
+            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectEditCardDeck('${this._escapeJsAttr(d.id)}', '${this._escapeJsAttr(d.name)}')">
               <span>${this._escapeHtml(d.name)}</span>
             </button>
           `;
@@ -9239,7 +9287,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       let html = '<option value="__all__">Tất cả môn</option>';
       subjects.forEach(s => {
         const isSel = this.currentBankSubjectId === s.id ? 'selected' : '';
-        html += `<option value="${s.id}" ${isSel}>${s.icon || 'book'} ${this._escapeHtml(s.name)}</option>`;
+        html += `<option value="${this._escapeHtml(s.id)}" ${isSel}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`;
       });
       bankSubjSelect.innerHTML = html;
       bankSubjSelect.value = this.currentBankSubjectId;
@@ -9251,7 +9299,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       subjects.forEach(s => {
         const isActive = s.id === this.currentBankSubjectId;
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectBankSubject('${s.id}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" onclick="App.selectBankSubject('${this._escapeJsAttr(s.id)}')">
             <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
           </button>
         `;
@@ -9323,7 +9371,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       decks.forEach(d => {
         const isActive = curDeckId === d.id;
         const escapedDeckName = this._escapeHtml(d.name);
-        const escapedDeckIdJs = this._escapeHtml(String(d.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+        const escapedDeckIdJs = this._escapeJsAttr(d.id);
         deckMenuHtml += `
           <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedDeckName}" onclick="App.selectBankDeck('${escapedDeckIdJs}')">
             <span>${escapedDeckName}</span>
@@ -9379,8 +9427,9 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       uniqueTopics.forEach(topName => {
         const isActive = curTopic === topName;
         const escapedTopic = this._escapeHtml(topName);
+        const escapedTopicJs = this._escapeJsAttr(topName);
         menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedTopic}" onclick="App.selectBankTopic('${topName.replace(/'/g, "\\'")}')">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedTopic}" onclick="App.selectBankTopic('${escapedTopicJs}')">
             <span>${escapedTopic}</span>
             <span class="item-count">(${topicCounts[topName]})</span>
           </button>
@@ -9398,9 +9447,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       `;
       uniqueTopics.forEach(topName => {
         const isActive = curTopic === topName;
+        const escapedTopic = this._escapeHtml(topName);
+        const escapedTopicJs = this._escapeJsAttr(topName);
         chipsHtml += `
-          <button type="button" class="topic-filter-chip ${isActive ? 'active' : ''}" onclick="App.selectBankTopic('${topName.replace(/'/g, "\\'")}')">
-            ${topName} (${topicCounts[topName]})
+          <button type="button" class="topic-filter-chip ${isActive ? 'active' : ''}" onclick="App.selectBankTopic('${escapedTopicJs}')">
+            ${escapedTopic} (${topicCounts[topName]})
           </button>
         `;
       });
@@ -9749,14 +9800,17 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const rawDeckId = card.deckId ? String(card.deckId) : '';
     const isActiveDeck = Boolean(rawDeckId && this.bankFilters?.deckId === rawDeckId);
     const escapedDeckName = this._escapeHtml(deckName);
-    const escapedDeckIdJs = this._escapeHtml(rawDeckId.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    const escapedDeckIdJs = this._escapeJsAttr(rawDeckId);
     const deckBadgeIcon = '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
     const deckBadgeHtml = rawDeckId
       ? `<button type="button" class="bank-deck-badge${isActiveDeck ? ' is-active' : ''}" data-deck-id="${this._escapeHtml(rawDeckId)}" title="Lọc nhanh theo bộ thẻ: ${escapedDeckName}" aria-label="Lọc nhanh theo bộ thẻ ${escapedDeckName}" aria-pressed="${isActiveDeck ? 'true' : 'false'}" onclick="App.selectBankDeck('${escapedDeckIdJs}')">${deckBadgeIcon}<span>${escapedDeckName}</span></button>`
       : `<span class="bank-deck-badge is-static">${deckBadgeIcon}<span>${escapedDeckName}</span></span>`;
 
+    const safeCardIdAttr = this._escapeHtml(card.id);
+    const safeCardIdJs = this._escapeJsAttr(card.id);
+
     return `
-      <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}" id="bank-item-${card.id}">
+      <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}" id="bank-item-${safeCardIdAttr}">
         <div class="bank-card-header">
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             ${sourceBadge}
@@ -9767,13 +9821,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             <span style="font-size: 0.78rem;">${srsCountdown}</span>
           </div>
           <div style="display: flex; gap: 6px;">
-            <button type="button" class="btn-card-action ${isBookmarked ? 'active-bookmark' : ''}" title="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" aria-label="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" onclick="App.toggleBankCardBookmark('${card.id}')">
+            <button type="button" class="btn-card-action ${isBookmarked ? 'active-bookmark' : ''}" title="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" aria-label="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" onclick="App.toggleBankCardBookmark('${safeCardIdJs}')">
               ${isBookmarked ? this.getMonoSvg('star', 'mono-icon') : '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>'}
             </button>
-            <button type="button" class="btn-card-action ${isFlagged ? 'active-flag' : ''}" title="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" aria-label="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" onclick="App.toggleBankCardFlag('${card.id}')">
+            <button type="button" class="btn-card-action ${isFlagged ? 'active-flag' : ''}" title="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" aria-label="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" onclick="App.toggleBankCardFlag('${safeCardIdJs}')">
               ${this.getMonoSvg('flag', 'mono-icon')}
             </button>
-            <button type="button" class="btn-card-action" title="Sửa nhanh nội dung" aria-label="Sửa nhanh nội dung câu hỏi" onclick="App.openEditCardById('${card.id}')">
+            <button type="button" class="btn-card-action" title="Sửa nhanh nội dung" aria-label="Sửa nhanh nội dung câu hỏi" onclick="App.openEditCardById('${safeCardIdJs}')">
               ${this.getMonoSvg('edit', 'mono-icon')}
             </button>
           </div>
@@ -10489,7 +10543,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           <td style="padding: 10px 12px; text-align: center; font-weight: 700; color: ${accColor};">${accText}</td>
           <td style="padding: 10px 12px; text-align: center;">
             ${stat.totalCards > 0 ? `
-              <button class="btn btn-sm btn-primary" onclick="App.startSubjectSession('${stat.subject.id}', 'srs')" style="padding: 3px 10px; font-size: 0.78rem;">
+              <button class="btn btn-sm btn-primary" onclick="App.startSubjectSession('${this._escapeJsAttr(stat.subject.id)}', 'srs')" style="padding: 3px 10px; font-size: 0.78rem;">
                 Ôn môn
               </button>
             ` : '-'}
@@ -10550,7 +10604,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (grid) {
       grid.innerHTML = this.SUBJECT_ICON_PRESETS.map(preset => {
         const isActive = preset.key === currentIcon;
-        return `<button type="button" class="btn btn-secondary subject-icon-btn emoji-preset-btn ${isActive ? 'active selected' : ''}" style="height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;" data-icon-key="${preset.key}" data-emoji="${preset.key}" aria-pressed="${isActive ? 'true' : 'false'}" aria-label="Chọn biểu tượng ${preset.name}" onclick="App.selectSubjectIcon('${mode}', '${preset.key}', this)" title="${preset.name}">${this.getMonoSvg(preset.key)}</button>`;
+        return `<button type="button" class="btn btn-secondary subject-icon-btn emoji-preset-btn ${isActive ? 'active selected' : ''}" style="height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;" data-icon-key="${this._escapeHtml(preset.key)}" data-emoji="${this._escapeHtml(preset.key)}" aria-pressed="${isActive ? 'true' : 'false'}" aria-label="Chọn biểu tượng ${preset.name}" onclick="App.selectSubjectIcon('${this._escapeJsAttr(mode)}', '${this._escapeJsAttr(preset.key)}', this)" title="${this._escapeHtml(preset.name)}">${this.getMonoSvg(preset.key)}</button>`;
       }).join('');
     }
   },
@@ -10672,12 +10726,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (targetOptions.length > 0) {
       const firstTarget = targetOptions[0];
       if (mergeSelect) {
-        mergeSelect.innerHTML = targetOptions.map(s => `<option value="${s.id}">${this._escapeHtml(s.name)}</option>`).join('');
+        mergeSelect.innerHTML = targetOptions.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
         mergeSelect.value = firstTarget.id;
       }
       if (mergeMenu) {
         mergeMenu.innerHTML = targetOptions.map((s, idx) => `
-          <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-target-subj-id="${s.id}" data-target-subj-name="${this._escapeHtml(s.name)}">
+          <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
             <span style="display: inline-flex; align-items: center; gap: 8px;">
               ${this.renderSubjectIcon(s.icon)}
               <span>${this._escapeHtml(s.name)}</span>
@@ -10731,12 +10785,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         if (targetOptions.length > 0) {
           const firstTarget = targetOptions[0];
           if (deleteSelect) {
-            deleteSelect.innerHTML = targetOptions.map(s => `<option value="${s.id}">${this._escapeHtml(s.name)}</option>`).join('');
+            deleteSelect.innerHTML = targetOptions.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
             deleteSelect.value = firstTarget.id;
           }
           if (deleteMenu) {
             deleteMenu.innerHTML = targetOptions.map((s, idx) => `
-              <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-target-subj-id="${s.id}" data-target-subj-name="${this._escapeHtml(s.name)}">
+              <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
                 <span style="display: inline-flex; align-items: center; gap: 8px;">
                   ${this.renderSubjectIcon(s.icon)}
                   <span>${this._escapeHtml(s.name)}</span>
@@ -10969,7 +11023,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const defaultSubject = reassignOptions.find(s => s.id === lastUsedSubjectId) || reassignOptions[0];
 
     if (targetSelect) {
-      targetSelect.innerHTML = reassignOptions.map(s => `<option value="${s.id}">${this._escapeHtml(s.name)}</option>`).join('');
+      targetSelect.innerHTML = reassignOptions.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
       targetSelect.value = defaultSubject.id;
     }
 
@@ -10977,7 +11031,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       menu.innerHTML = reassignOptions.map((s, idx) => {
         const isActive = s.id === defaultSubject.id;
         return `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive}" data-target-subj-id="${s.id}" data-target-subj-name="${this._escapeHtml(s.name)}">
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
             <span style="display: inline-flex; align-items: center; gap: 8px;">
               ${this.renderSubjectIcon(s.icon)}
               <span>${this._escapeHtml(s.name)}</span>
@@ -11025,9 +11079,10 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         let html = '';
         decks.forEach(d => {
           const s = subjectsMap[d.subjectId] || subjectsMap['subj_unassigned'] || { name: 'Chưa phân loại', icon: 'folder', color: '#8b5cf6' };
+          const safeDeckIdAttr = this._escapeHtml(d.id);
           html += `
-            <label class="bulk-deck-row" data-deck-id="${d.id}">
-              <input type="checkbox" class="bulk-deck-checkbox cyber-checkbox" value="${d.id}" onchange="App.onBulkDeckCheckboxChange(this)" aria-label="${this._escapeHtml(d.name)}">
+            <label class="bulk-deck-row" data-deck-id="${safeDeckIdAttr}">
+              <input type="checkbox" class="bulk-deck-checkbox cyber-checkbox" value="${safeDeckIdAttr}" onchange="App.onBulkDeckCheckboxChange(this)" aria-label="${this._escapeHtml(d.name)}">
               <span class="bulk-deck-title">${this._escapeHtml(d.name)}</span>
               <span class="subject-badge" style="margin-left: auto; flex-shrink: 0;"><span class="subject-badge-icon">${this.renderSubjectIcon(s.icon)}</span> <span>${this._escapeHtml(s.name)}</span></span>
             </label>
@@ -11135,14 +11190,43 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     return arr;
   },
 
+  _makeRichTextNonce() {
+    if (typeof crypto !== 'undefined') {
+      if (typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID().replace(/-/g, '');
+      }
+      if (typeof crypto.getRandomValues === 'function') {
+        const buf = new Uint32Array(4);
+        crypto.getRandomValues(buf);
+        return Array.from(buf, n => n.toString(16).padStart(8, '0')).join('');
+      }
+    }
+    return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`.replace(/[^a-zA-Z0-9]/g, '');
+  },
+
   _escapeHtml(str) {
-    if (!str) return '';
+    if (str === null || str === undefined || str === false) return '';
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#039;');
+  },
+
+  _escapeJsAttr(str) {
+    if (str === null || str === undefined || str === false) return '';
+    const jsEscaped = String(str)
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '\\"')
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+      .replace(/</g, '\\x3c')
+      .replace(/>/g, '\\x3e');
+    return this._escapeHtml(jsEscaped);
   }
 };
 
@@ -11151,7 +11235,9 @@ if (typeof window !== 'undefined') {
   window.formatRichText = (t) => App.formatRichText(t);
   window.remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
   window.isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
-  window.getCardImages = (c) => App.getCardImages(c);
+  window.getCardImages = (c, opts) => App.getCardImages(c, opts);
+  window.sanitizeImageUrl = (u, opts) => App.sanitizeImageUrl(u, opts);
+  window.isAllowedImageUrl = (u, opts) => App.isAllowedImageUrl(u, opts);
   window.isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
   window.getCardReviewReasons = (c) => App.getCardReviewReasons(c);
   window.isCardNeedsReview = (c) => App.isCardNeedsReview(c);
@@ -11162,7 +11248,9 @@ if (typeof global !== 'undefined') {
   global.formatRichText = (t) => App.formatRichText(t);
   global.remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
   global.isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
-  global.getCardImages = (c) => App.getCardImages(c);
+  global.getCardImages = (c, opts) => App.getCardImages(c, opts);
+  global.sanitizeImageUrl = (u, opts) => App.sanitizeImageUrl(u, opts);
+  global.isAllowedImageUrl = (u, opts) => App.isAllowedImageUrl(u, opts);
   global.isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
   global.getCardReviewReasons = (c) => App.getCardReviewReasons(c);
   global.isCardNeedsReview = (c) => App.isCardNeedsReview(c);
@@ -11175,7 +11263,9 @@ if (typeof module !== 'undefined' && module.exports) {
     formatRichText: (t) => App.formatRichText(t),
     remapExplanationLetters: (t, m) => App.remapExplanationLetters(t, m),
     isWideMatrixOrTableOption: (t) => App.isWideMatrixOrTableOption(t),
-    getCardImages: (c) => App.getCardImages(c),
+    getCardImages: (c, opts) => App.getCardImages(c, opts),
+    sanitizeImageUrl: (u, opts) => App.sanitizeImageUrl(u, opts),
+    isAllowedImageUrl: (u, opts) => App.isAllowedImageUrl(u, opts),
     isQuestionMissingImage: (c) => App.isQuestionMissingImage(c),
     getCardReviewReasons: (c) => App.getCardReviewReasons(c),
     isCardNeedsReview: (c) => App.isCardNeedsReview(c),
