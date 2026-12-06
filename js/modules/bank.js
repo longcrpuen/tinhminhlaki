@@ -12,8 +12,50 @@ export const bankModule = {
   currentFilteredBankCards: [],
   _resumeBankInfiniteScroll: null,
   _bankFilterDebounceTimer: null,
+  _bankLastRenderSig: null,
+  _bankLastListEl: null,
+  _bankInitialBatchDone: false,
+  _bankChunkRafId: null,
+  _bankSentinelCheckRafId: null,
+
+  _getBankRenderSignature(rev) {
+    const f = this.bankFilters || {};
+    const theme = (typeof document !== 'undefined' && document.documentElement && typeof document.documentElement.getAttribute === 'function')
+      ? (document.documentElement.getAttribute('data-theme') || '')
+      : '';
+    const perf = (typeof document !== 'undefined' && document.body && document.body.classList && typeof document.body.classList.contains === 'function' && document.body.classList.contains('perf-lite'))
+      ? 'lite'
+      : 'full';
+    return [
+      rev,
+      this.currentBankSubjectId || '',
+      f.search || '',
+      f.deckId || '',
+      f.topic || '',
+      f.difficulty || '',
+      f.source || '',
+      f.sort || '',
+      f.bookmarkOnly ? '1' : '0',
+      f.flagOnly ? '1' : '0',
+      f.reviewOnly ? '1' : '0',
+      theme,
+      perf
+    ].join('|');
+  },
 
   _disconnectBankObservers() {
+    if (this._bankChunkRafId !== null && this._bankChunkRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._bankChunkRafId);
+      }
+      this._bankChunkRafId = null;
+    }
+    if (this._bankSentinelCheckRafId !== null && this._bankSentinelCheckRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._bankSentinelCheckRafId);
+      }
+      this._bankSentinelCheckRafId = null;
+    }
     if (this._bankScrollObserver) {
       this._bankScrollObserver.disconnect();
       this._bankScrollObserver = null;
@@ -25,6 +67,21 @@ export const bankModule = {
   },
 
   async renderQuestionBank() {
+    const preRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+    const preListEl = document.getElementById('bank-cards-list');
+    const preSig = this.currentBankSubjectId ? this._getBankRenderSignature(preRev) : null;
+    const hasPopulatedList = Boolean(
+      preListEl &&
+      preListEl === this._bankLastListEl &&
+      ((preListEl.childElementCount || 0) > 0 || (preListEl.children && preListEl.children.length > 0))
+    );
+    if (preSig && this._bankInitialBatchDone && this._bankLastRenderSig === preSig && hasPopulatedList) {
+      if (typeof this._resumeBankInfiniteScroll === 'function') {
+        this._resumeBankInfiniteScroll();
+      }
+      return;
+    }
+
     if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
     const seq = ++this._renderSeq.bank;
 
@@ -35,6 +92,13 @@ export const bankModule = {
       this.currentBankSubjectId = this.lastUsedSubjectId || subjects[0]?.id || '__all__';
     }
     const targetBankSubj = this.currentBankSubjectId;
+    const postSubjSig = this._getBankRenderSignature(startRev);
+    if (this._bankInitialBatchDone && this._bankLastRenderSig === postSubjSig && hasPopulatedList) {
+      if (typeof this._resumeBankInfiniteScroll === 'function') {
+        this._resumeBankInfiniteScroll();
+      }
+      return;
+    }
 
     const [allCards, decks] = await Promise.all([
       (targetBankSubj && targetBankSubj !== '__all__') ? db.getCardsBySubject(targetBankSubj) : db.getAllCards(),
@@ -353,9 +417,14 @@ export const bankModule = {
 
     this._disconnectBankObservers();
     this._resumeBankInfiniteScroll = null;
+    this._bankInitialBatchDone = false;
+    this._bankLastRenderSig = null;
+    if (this._viewRendered) this._viewRendered.bank = false;
 
     const listContainer = document.getElementById('bank-cards-list');
     if (!listContainer) return;
+
+    const finalRenderSig = this._getBankRenderSignature(startRev);
 
     if (filtered.length === 0) {
       listContainer.innerHTML = this.renderEmptyState({
@@ -368,6 +437,9 @@ export const bankModule = {
         ]
       });
       if (seq === this._renderSeq.bank) {
+        this._bankLastRenderSig = finalRenderSig;
+        this._bankLastListEl = listContainer;
+        this._bankInitialBatchDone = true;
         if (this._viewRendered) this._viewRendered.bank = true;
         if (this._renderedViewRevision) this._renderedViewRevision.bank = startRev;
       }
@@ -375,7 +447,10 @@ export const bankModule = {
     }
 
     const INITIAL_BATCH = 16;
+    const FIRST_PAINT_CHUNK = 4;
+    const PROGRESSIVE_CHUNK = 4;
     const BATCH_SIZE = 16;
+    const initialTarget = Math.min(INITIAL_BATCH, filtered.length);
     let renderedCount = 0;
 
     const appendNextBankBatch = (batchSize, isInitial = false) => {
@@ -407,10 +482,11 @@ export const bankModule = {
     };
 
     listContainer.innerHTML = '';
-    appendNextBankBatch(INITIAL_BATCH, true);
+    appendNextBankBatch(FIRST_PAINT_CHUNK, true);
 
-    if (renderedCount < filtered.length) {
-      const sentinel = document.createElement('div');
+    let sentinel = null;
+    if (filtered.length > INITIAL_BATCH) {
+      sentinel = document.createElement('div');
       sentinel.className = 'bank-lazy-sentinel';
       sentinel.innerHTML = `
         <div class="bank-skeleton-card">
@@ -425,88 +501,149 @@ export const bankModule = {
         </div>
       `;
       listContainer.appendChild(sentinel);
-
-      if (typeof IntersectionObserver !== 'undefined') {
-        let pumping = false;
-        const isSentinelNearViewport = () => {
-          if (!sentinel.isConnected) return false;
-          if (typeof sentinel.getBoundingClientRect !== 'function') return false;
-          const rect = sentinel.getBoundingClientRect();
-          const vpH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 800;
-          return rect.top <= vpH + 900;
-        };
-
-        const pumpStep = () => {
-          pumping = false;
-          if (this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
-          if (renderedCount >= filtered.length) return;
-
-          appendNextBankBatch(BATCH_SIZE, false);
-          if (renderedCount >= filtered.length) {
-            if (this._bankScrollObserver) {
-              this._bankScrollObserver.disconnect();
-              this._bankScrollObserver = null;
-            }
-            this._resumeBankInfiniteScroll = null;
-            sentinel.remove();
-            return;
-          }
-
-          if (isSentinelNearViewport()) {
-            schedulePump();
-          }
-        };
-
-        const schedulePump = () => {
-          if (pumping || renderedCount >= filtered.length) return;
-          pumping = true;
-          if (typeof requestAnimationFrame === 'function') {
-            requestAnimationFrame(pumpStep);
-          } else {
-            pumpStep();
-          }
-        };
-
-        const bindSentinelObserver = () => {
-          if (!sentinel.isConnected || renderedCount >= filtered.length) return;
-          if (this._bankScrollObserver) {
-            this._bankScrollObserver.disconnect();
-          }
-          this._bankScrollObserver = new IntersectionObserver((entries) => {
-            const entry = entries[0];
-            if (!entry || !entry.isIntersecting) return;
-            if (this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
-            schedulePump();
-          }, { root: null, rootMargin: '900px 0px', threshold: 0 });
-          this._bankScrollObserver.observe(sentinel);
-          if (this.currentView === 'bank' && isSentinelNearViewport()) {
-            schedulePump();
-          }
-        };
-
-        this._resumeBankInfiniteScroll = () => {
-          if (this.currentFilteredBankCards !== filtered || renderedCount >= filtered.length || !sentinel.isConnected) {
-            this._resumeBankInfiniteScroll = null;
-            return;
-          }
-          if (!this._bankScrollObserver) {
-            bindSentinelObserver();
-          } else if (isSentinelNearViewport()) {
-            schedulePump();
-          }
-        };
-
-        bindSentinelObserver();
-      } else {
-        appendNextBankBatch(filtered.length - renderedCount, false);
-        sentinel.remove();
-      }
     }
 
-    this.observeUnrevealedItems();
-    if (seq === this._renderSeq.bank) {
-      if (this._viewRendered) this._viewRendered.bank = true;
-      if (this._renderedViewRevision) this._renderedViewRevision.bank = startRev;
+    const removeSentinel = () => {
+      if (sentinel && typeof sentinel.remove === 'function') {
+        sentinel.remove();
+      }
+      sentinel = null;
+    };
+
+    const finalizeInitialBatch = () => {
+      if (seq !== this._renderSeq.bank || this.currentFilteredBankCards !== filtered) return;
+
+      if (sentinel) {
+        if (renderedCount >= filtered.length) {
+          removeSentinel();
+        } else if (typeof IntersectionObserver !== 'undefined') {
+          let pumping = false;
+          const isSentinelNearViewport = () => {
+            if (!sentinel || !sentinel.isConnected) return false;
+            if (typeof sentinel.getBoundingClientRect !== 'function') return false;
+            const rect = sentinel.getBoundingClientRect();
+            const vpH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 800;
+            return rect.top <= vpH + 900;
+          };
+
+          const pumpStep = () => {
+            pumping = false;
+            if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+            if (renderedCount >= filtered.length) return;
+
+            appendNextBankBatch(BATCH_SIZE, false);
+            if (renderedCount >= filtered.length) {
+              if (this._bankScrollObserver) {
+                this._bankScrollObserver.disconnect();
+                this._bankScrollObserver = null;
+              }
+              this._resumeBankInfiniteScroll = null;
+              removeSentinel();
+              return;
+            }
+
+            if (isSentinelNearViewport()) {
+              schedulePump();
+            }
+          };
+
+          const schedulePump = () => {
+            if (pumping || renderedCount >= filtered.length) return;
+            pumping = true;
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(pumpStep);
+            } else {
+              pumpStep();
+            }
+          };
+
+          const checkSentinelNearAsync = () => {
+            if (typeof requestAnimationFrame === 'function') {
+              if (this._bankSentinelCheckRafId !== null && this._bankSentinelCheckRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(this._bankSentinelCheckRafId);
+              }
+              this._bankSentinelCheckRafId = requestAnimationFrame(() => {
+                this._bankSentinelCheckRafId = null;
+                if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+                if (isSentinelNearViewport()) schedulePump();
+              });
+            } else if (isSentinelNearViewport()) {
+              schedulePump();
+            }
+          };
+
+          const bindSentinelObserver = () => {
+            if (!sentinel || !sentinel.isConnected || renderedCount >= filtered.length) return;
+            if (this._bankScrollObserver) {
+              this._bankScrollObserver.disconnect();
+            }
+            this._bankScrollObserver = new IntersectionObserver((entries) => {
+              const entry = entries[0];
+              if (!entry || !entry.isIntersecting) return;
+              if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+              schedulePump();
+            }, { root: null, rootMargin: '900px 0px', threshold: 0 });
+            this._bankScrollObserver.observe(sentinel);
+            if (this.currentView === 'bank') {
+              checkSentinelNearAsync();
+            }
+          };
+
+          this._resumeBankInfiniteScroll = () => {
+            if (this.currentFilteredBankCards !== filtered || renderedCount >= filtered.length || !sentinel || !sentinel.isConnected) {
+              this._resumeBankInfiniteScroll = null;
+              return;
+            }
+            if (!this._bankScrollObserver) {
+              bindSentinelObserver();
+            } else {
+              checkSentinelNearAsync();
+            }
+          };
+
+          bindSentinelObserver();
+        } else {
+          appendNextBankBatch(filtered.length - renderedCount, false);
+          removeSentinel();
+        }
+      }
+
+      this.observeUnrevealedItems();
+      if (seq === this._renderSeq.bank) {
+        this._bankLastRenderSig = finalRenderSig;
+        this._bankLastListEl = listContainer;
+        this._bankInitialBatchDone = true;
+        if (this._viewRendered) this._viewRendered.bank = true;
+        if (this._renderedViewRevision) this._renderedViewRevision.bank = startRev;
+      }
+    };
+
+    if (renderedCount < initialTarget) {
+      const pumpInitialChunks = () => {
+        this._bankChunkRafId = null;
+        if (seq !== this._renderSeq.bank || this.currentFilteredBankCards !== filtered) return;
+        const remaining = initialTarget - renderedCount;
+        if (remaining > 0) {
+          appendNextBankBatch(Math.min(PROGRESSIVE_CHUNK, remaining), false);
+        }
+        if (renderedCount < initialTarget) {
+          if (typeof requestAnimationFrame === 'function') {
+            this._bankChunkRafId = requestAnimationFrame(pumpInitialChunks);
+          } else {
+            pumpInitialChunks();
+          }
+        } else {
+          finalizeInitialBatch();
+        }
+      };
+
+      if (typeof requestAnimationFrame === 'function') {
+        this._bankChunkRafId = requestAnimationFrame(pumpInitialChunks);
+      } else {
+        pumpInitialChunks();
+      }
+    } else {
+      finalizeInitialBatch();
     }
   },
 
@@ -962,6 +1099,7 @@ export const bankModule = {
       const curCount = parseInt(bCountEl.textContent, 10) || 0;
       bCountEl.textContent = Math.max(0, curCount + (nextState ? 1 : -1));
     }
+    this._bankLastRenderSig = null;
   },
 
   async toggleBankCardFlag(cardId) {
@@ -986,6 +1124,7 @@ export const bankModule = {
       const curCount = parseInt(fCountEl.textContent, 10) || 0;
       fCountEl.textContent = Math.max(0, curCount + (nextState ? 1 : -1));
     }
+    this._bankLastRenderSig = null;
   },
 
   async copyFlaggedAIPrompt() {

@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'mindsparks-v4.16.0';
+const CACHE_VERSION_PREFIX = 'mindsparks-v4.17.0';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
@@ -10,9 +10,14 @@ const STATIC_ASSETS = [
   './css/theme.css',
   './css/fonts.css',
   './css/style.css',
-  './lib/fonts/vt323.ttf',
-  './lib/fonts/caveat.ttf',
-  './lib/fonts/pixelify-sans-bold.ttf',
+  './fonts/plus-jakarta-sans-vietnamese.woff2',
+  './fonts/plus-jakarta-sans-latin.woff2',
+  './fonts/montserrat-vietnamese.woff2',
+  './fonts/montserrat-latin.woff2',
+  './fonts/newsreader-vietnamese.woff2',
+  './fonts/newsreader-latin.woff2',
+  './fonts/playfair-display-italic-vietnamese.woff2',
+  './fonts/playfair-display-italic-latin.woff2',
   './lib/katex/katex.min.css',
   './lib/katex/katex.min.js',
   './lib/katex/auto-render.min.js',
@@ -140,19 +145,26 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
       return;
     }
 
+    const isStaticMediaOrFont = isSameOrigin && /\.(?:webp|png|jpg|jpeg|svg|ico|woff2?|mp3|m4a|ogg|wav)$/i.test(pathname);
+
     event.respondWith(
       caches.match(event.request).then((cachedResponse) => {
         if (cachedResponse) {
-          // Fetch update in background if online (stale-while-revalidate wrapped in waitUntil)
-          event.waitUntil(
-            fetch(event.request).then((networkResponse) => {
-              if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-                return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
-              }
-            }).catch(() => {
-              // Offline, ignore background fetch error
-            })
-          );
+          // Pure Cache-First for content-versioned static media/fonts so offline mode triggers zero failed fetches
+          if (isStaticMediaOrFont) {
+            return cachedResponse;
+          }
+          if (typeof self.navigator === 'undefined' || self.navigator.onLine !== false) {
+            event.waitUntil(
+              fetch(event.request).then((networkResponse) => {
+                if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                  return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+                }
+              }).catch(() => {
+                // Offline, ignore background fetch error
+              })
+            );
+          }
           return cachedResponse;
         }
 

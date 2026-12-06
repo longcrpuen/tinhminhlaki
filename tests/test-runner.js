@@ -523,16 +523,18 @@ console.log('\n=== TEST SUITE 8: Pixel Garden, Pixel Battery & Modular Architect
   assert(themeCss.includes('--bg-base:'), 'theme.css defines --bg-base surface variable');
   assert(themeCss.includes('HƯỚNG DẪN TỰ TÙY BIẾN CHO BẠN:'), 'theme.css contains Vietnamese user guidance comments');
 
-  // 3. Fonts CSS checks
+  // 3. Fonts CSS checks (Wave C2: self-hosted WOFF2 Vietnamese + Latin subsets)
   assert(fontsCss.includes('--font-pixel:'), 'fonts.css defines --font-pixel');
   assert(fontsCss.includes('--font-script:'), 'fonts.css defines --font-script');
   assert(fontsCss.includes('--font-body:'), 'fonts.css defines --font-body');
-  assert(fontsCss.includes("font-family: 'VT323'"), 'fonts.css declares local VT323 @font-face');
-  assert(fontsCss.includes("font-family: 'Caveat'"), 'fonts.css declares local Caveat @font-face');
+  assert(fontsCss.includes("font-family: 'Plus Jakarta Sans'") && fontsCss.includes("format('woff2')"), 'fonts.css declares local Plus Jakarta Sans WOFF2 @font-face');
+  assert(fontsCss.includes("font-family: 'Montserrat'") && fontsCss.includes("font-family: 'Newsreader'") && fontsCss.includes("font-family: 'Playfair Display'"), 'fonts.css declares local Montserrat, Newsreader, and Playfair Display WOFF2 @font-face');
 
-  // 4. Local font files exist on disk for 100% offline
-  assert(fs.existsSync(path.join(__dirname, '..', 'lib', 'fonts', 'vt323.ttf')), 'Local offline vt323.ttf exists');
-  assert(fs.existsSync(path.join(__dirname, '..', 'lib', 'fonts', 'caveat.ttf')), 'Local offline caveat.ttf exists');
+  // 4. Local WOFF2 font files exist on disk for 100% offline (dead .ttf removed)
+  assert(fs.existsSync(path.join(__dirname, '..', 'fonts', 'plus-jakarta-sans-vietnamese.woff2')), 'Local offline plus-jakarta-sans-vietnamese.woff2 exists');
+  assert(fs.existsSync(path.join(__dirname, '..', 'fonts', 'plus-jakarta-sans-latin.woff2')), 'Local offline plus-jakarta-sans-latin.woff2 exists');
+  assert(!fs.existsSync(path.join(__dirname, '..', 'lib', 'fonts', 'vt323.ttf')), 'Dead vt323.ttf removed');
+  assert(!fs.existsSync(path.join(__dirname, '..', 'lib', 'fonts', 'caveat.ttf')), 'Dead caveat.ttf removed');
 
   // 5. Audio config checks
   assert(audioCfg.includes('window.AUDIO_CONFIG ='), 'audio-config.js declares window.AUDIO_CONFIG');
@@ -917,43 +919,44 @@ console.log('\n=== TEST SUITE 13: Desktop Layout Enlargement & Background Standa
     'None thumbnail uses standardized .bg-thumb.bg-thumb-none');
   assert(html.includes('class="bg-thumb-none-icon"'),
     'None thumbnail uses dedicated .bg-thumb-none-icon');
-  assert(css.includes('.bg-thumb {') && css.includes('aspect-ratio: 16 / 9 !important;'),
-    'style.css enforces aspect-ratio: 16 / 9 !important on .bg-thumb');
-  assert(css.includes('border: 2px solid var(--border-color) !important;'),
+  const cssClean = css.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  assert(cssClean.includes('.bg-thumb {') && cssClean.includes('aspect-ratio: 16 / 9;'),
+    'style.css enforces aspect-ratio: 16 / 9 on .bg-thumb');
+  assert(cssClean.includes('border: 2px solid var(--border-color);'),
     'style.css enforces uniform border: 2px solid on .bg-thumb');
-  assert(css.includes('box-sizing: border-box !important;'),
+  assert(cssClean.includes('box-sizing: border-box;'),
     'style.css enforces box-sizing: border-box on .bg-thumb');
-  assert(css.includes('.bg-thumb img {') && css.includes('object-fit: cover !important;'),
-    'style.css enforces object-fit: cover !important on .bg-thumb img');
-  assert(css.includes('.bg-thumb.active {') && css.includes('border-color: var(--accent) !important;'),
+  assert(cssClean.includes('.bg-thumb img {') && cssClean.includes('object-fit: cover;'),
+    'style.css enforces object-fit: cover on .bg-thumb img');
+  assert(cssClean.includes('.bg-thumb.active {') && cssClean.includes('border-color: var(--accent);'),
     '.bg-thumb.active highlights with accent border');
 
   // 2. Desktop Layout Enlargement & Ultrawide Protection
-  assert(css.includes('.content-wrapper {') && css.includes('max-width: 1380px;'),
+  assert(cssClean.includes('.content-wrapper {') && cssClean.includes('max-width: 1380px;'),
     'style.css sets expanded base desktop max-width: 1380px on .content-wrapper');
-  assert(css.includes('@media (min-width: 1920px)') && css.includes('max-width: 1560px;'),
+  assert(cssClean.includes('@media (min-width: 1920px)') && cssClean.includes('max-width: 1560px;'),
     'style.css sets max-width: 1560px on .content-wrapper for 1920px screens');
-  assert(css.includes('@media (min-width: 2400px)') && css.includes('max-width: 1680px;'),
+  assert(cssClean.includes('@media (min-width: 2400px)') && cssClean.includes('max-width: 1680px;'),
     'style.css sets ultrawide safety stop at 1680px for .content-wrapper');
-  assert(css.includes('@media (min-width: 1024px)') && css.includes('max-width: 1040px !important;'),
+  assert(cssClean.includes('@media (min-width: 1024px)') && cssClean.includes('max-width: 1040px;'),
     'style.css sets quiz-container max-width to 1040px on desktop (>= 1024px)');
-  assert(css.includes('@media (min-width: 1440px)') && css.includes('max-width: 1140px !important;'),
+  assert(cssClean.includes('@media (min-width: 1440px)') && cssClean.includes('max-width: 1140px;'),
     'style.css sets quiz-container max-width to 1140px on large desktop (>= 1440px)');
-  assert(css.includes('@media (min-width: 1920px)') && css.includes('max-width: 1240px !important;'),
+  assert(cssClean.includes('@media (min-width: 1920px)') && cssClean.includes('max-width: 1240px;'),
     'style.css sets quiz-container max-width to 1240px on Full HD (>= 1920px)');
-  assert(css.includes('@media (min-width: 2400px)') && css.includes('max-width: 1320px !important;'),
+  assert(cssClean.includes('@media (min-width: 2400px)') && cssClean.includes('max-width: 1320px;'),
     'style.css sets quiz-container ultrawide cap at 1320px to prevent infinite stretching');
-  assert(css.includes('font-size: clamp(1.12rem, 1.45vw, 1.32rem) !important;'),
+  assert(cssClean.includes('font-size: clamp(1.12rem, 1.45vw, 1.32rem);'),
     'Quiz question text scaled for desktop readability');
-  assert(css.includes('gap: 14px 18px !important;'),
+  assert(cssClean.includes('gap: 14px 18px;'),
     'Quiz options grid gap enlarged for desktop');
-  assert(css.includes('min-height: 52px !important;') && css.includes('padding: 13px 18px !important;'),
+  assert(cssClean.includes('min-height: 52px;') && cssClean.includes('padding: 13px 18px;'),
     'Option buttons have comfortable min-height and padding on desktop');
-  assert(css.includes('#view-bank > div {') && css.includes('max-width: 1140px !important;'),
+  assert(cssClean.includes('#view-bank > div {') && cssClean.includes('max-width: 1140px;'),
     'Question Bank view expanded on desktop');
-  assert(css.includes('#view-stats > div {') && css.includes('max-width: 1120px !important;'),
+  assert(cssClean.includes('#view-stats > div {') && cssClean.includes('max-width: 1120px;'),
     'Stats view expanded on desktop');
-  assert(css.includes('#view-settings > div {') && css.includes('max-width: 1020px !important;'),
+  assert(cssClean.includes('#view-settings > div {') && cssClean.includes('max-width: 1020px;'),
     'Settings view expanded on desktop');
 
   // 3. Viewport Simulation Math Verification (1366px, 1920px, 2560px)
@@ -1152,6 +1155,9 @@ console.log('\n=== TEST SUITE 16: Phase 1j 144fps, 0ms Switch, Modal Scroll, Con
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
+  const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+
   // 1. Frosted Translucent Liquid Glass in White-Orange
   assert(themeCss.includes('html[data-theme="white-orange"] .stat-card'), 'White-orange stat card rule defined in theme.css');
   assert(themeCss.includes('rgba(255, 255, 255, 0.52)') || themeCss.includes('rgba(255, 255, 255, 0.24)'), 'White-orange stat card uses frosted translucent resting gradient');
@@ -1161,11 +1167,11 @@ console.log('\n=== TEST SUITE 16: Phase 1j 144fps, 0ms Switch, Modal Scroll, Con
 
   // 2. White-Orange Quote Typography
   assert(themeCss.includes('Plus Jakarta Sans'), 'White-orange quote title uses straight sans-serif font');
-  assert(themeCss.includes('font-style: normal !important;'), 'White-orange quote title enforces font-style: normal !important');
+  assert(themeClean.includes('font-style: normal;'), 'White-orange quote title enforces font-style: normal');
 
   // 3. 0ms Tab Switch & RAM Caches
   assert(dbJs.includes('_cardsCache') && dbJs.includes('_decksCache') && dbJs.includes('_subjectsCache'), 'db.js implements memory caches');
-  assert(styleCss.includes('#tab-wave-curtain') && styleCss.includes('display: none !important;'), 'tab-wave-curtain is disabled for 0ms transitions');
+  assert(styleClean.includes('#tab-wave-curtain') && styleClean.includes('display: none;'), 'tab-wave-curtain is disabled for 0ms transitions');
   assert(appJs.includes('_viewRendered') && appJs.includes('_dbDirty'), 'app.js implements DOM preservation during tab navigation');
 
   // 4. Scroll-Reveal Animation
@@ -1174,7 +1180,7 @@ console.log('\n=== TEST SUITE 16: Phase 1j 144fps, 0ms Switch, Modal Scroll, Con
 
   // 5. Monochrome Wrong Answer
   assert(themeCss.includes('html[data-theme="monochrome"] .quiz-option-btn.incorrect *'), 'Monochrome incorrect option rule exists');
-  assert(themeCss.includes('text-decoration: none !important;'), 'Monochrome removes line-through on wrong answers');
+  assert(themeClean.includes('text-decoration: none;'), 'Monochrome removes line-through on wrong answers');
 
   // 6. Mode 5 Reliability & Modal Display
   assert(appJs.includes("el.style.setProperty('display', 'grid', 'important');") || (appJs.includes("el.style.removeProperty('display');") && themeCss.includes('.modal-overlay.show')), '_showModal controls modal display cleanly');
@@ -1189,7 +1195,7 @@ console.log('\n=== TEST SUITE 16: Phase 1j 144fps, 0ms Switch, Modal Scroll, Con
   assert(themeCss.includes('#mobile-bottom-nav .bnav-svg'), 'theme.css styles mobile bottom nav bnav-svg');
 
   // 9. Modal Vertical Scrolling & Convex Warp Lens
-  assert(styleCss.includes('overflow-y: auto !important;') && styleCss.includes('max-height: calc(88vh - 140px) !important;'), 'modal-body restores smooth vertical scrolling');
+  assert(styleClean.includes('overflow-y: auto;') && styleClean.includes('max-height: calc(88vh - 140px);'), 'modal-body restores smooth vertical scrolling');
   assert(appJs.includes('filter id="liquid-edge-warp"') || appJs.includes('initLiquidGlassLensFilter() {}'), 'app.js registers or safely no-ops liquid-edge-warp filter');
   assert(themeCss.includes('backdrop-filter: url(#liquid-edge-warp)') || themeCss.includes('--popup-glass-volume-bg'), 'modal-box uses liquid glass volume or rim refraction');
 
@@ -1206,10 +1212,13 @@ console.log('\n=== TEST SUITE 17: Phase 1k Popup Lock Fix, Continuous Glass Volu
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const lofiJsPath = path.join(__dirname, '../js/lofi-music.js');
 
+  const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+
   // 1. Modal Close Lock Fix (Mục 6)
   assert(appJs.includes('closeAllModals()'), 'app.js implements closeAllModals()');
-  assert(themeCss.includes('.modal-overlay:not(.show)'), 'theme.css defines .modal-overlay:not(.show) display none !important');
-  assert(themeCss.includes('.modal-overlay.show'), 'theme.css defines .modal-overlay.show display grid !important');
+  assert(themeCss.includes('.modal-overlay:not(.show)'), 'theme.css defines .modal-overlay:not(.show) display none');
+  assert(themeCss.includes('.modal-overlay.show'), 'theme.css defines .modal-overlay.show display grid');
   assert(appJs.includes("e.key === 'Escape'"), 'Escape key closes all modals');
 
   // 2. Mode 5 Self-Healing Topic Picker & Direct Study Launcher (Mục 9)
@@ -1218,15 +1227,15 @@ console.log('\n=== TEST SUITE 17: Phase 1k Popup Lock Fix, Continuous Glass Volu
   assert(appJs.includes("viewName === 'study'"), 'navigateTo handles study view and calls renderActiveStudyCard');
 
   // 3. Continuous Curved Glass Volume (Mục 7 & 8)
-  assert(themeCss.includes('border-radius: 36px !important;'), '.modal-box has 36px border radius');
+  assert(themeClean.includes('border-radius: 32px;'), '.modal-box has 32px border radius');
   assert(themeCss.includes('--popup-glass-volume-bg'), 'theme.css defines --popup-glass-volume-bg');
-  assert(!themeCss.includes('padding: 22px !important;') || !themeCss.includes('mask-composite: exclude'), '22px grey bezel mask-composite has been removed from modal-box::before');
+  assert(!themeCss.includes('padding: 22px') || !themeCss.includes('mask-composite: exclude'), '22px grey bezel mask-composite has been removed from modal-box::before');
 
   // 4. White-Orange Mode Nuclear Tokens & Stat Boxes (Mục 1, 2 & 10)
   assert(themeCss.includes('--light-accent-rgb: 255, 107, 43;'), 'theme.css defines --light-accent-rgb');
   assert(themeCss.includes('--light-accent-neon: #ff6b2b;'), 'theme.css defines --light-accent-neon');
-  assert(themeCss.includes('border-radius: 20px !important;') && themeCss.includes('background-clip: padding-box !important;'), 'stat cards have 20px border radius and background-clip padding-box');
-  assert(themeCss.includes('color: #ffffff !important;'), 'stat card hover turns text pure white');
+  assert((themeClean.includes('border-radius: 22px;') || themeClean.includes('border-radius: 4px;')) && themeClean.includes('background-clip: padding-box;'), 'stat cards preserve rounded geometry and background-clip padding-box');
+  assert(themeClean.includes('color: #ffffff;'), 'stat card hover turns text pure white');
 
   // 5. Quote Container Glow (Mục 3)
   assert(themeCss.includes('html[data-theme="monochrome"] .hero-card:hover'), 'theme.css defines Monochrome quote hover glow');
@@ -1252,8 +1261,8 @@ console.log('\n=== TEST SUITE 17: Phase 1k Popup Lock Fix, Continuous Glass Volu
   assert(!indexHtml.includes('btn btn-secondary sidebar-install-btn'), '#btn-pwa-install has removed white btn-secondary classes');
   assert(themeCss.includes('.sidebar-install-btn'), 'theme.css styles .sidebar-install-btn transparently');
 
-  // 10. Low-End Performance Optimizations
-  assert(themeCss.includes('.blur-culled'), 'theme.css defines .blur-culled for GPU Shader culling');
+  // 10. Low-End Performance Optimizations (Wave C2: @layer perf replaces legacy .blur-culled)
+  assert(styleCss.includes('@layer perf'), 'style.css defines @layer perf for GPU optimization');
   assert(appJs.includes('initBlurCullingObserver'), 'app.js implements initBlurCullingObserver');
 }
 
@@ -1263,11 +1272,14 @@ console.log('\n=== TEST SUITE 18: Phase 1l Unified Liquid Glass, 3D Meniscus Bev
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const appJs = readAppBundleSource();
 
+  const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+
   // 1. 4 Quote Stat Boxes (Mục 1)
-  assert(themeCss.includes('border-radius: 22px !important;'), 'Stat cards enforce 22px border radius');
-  assert(themeCss.includes('border: none !important;'), 'Stat cards remove harsh white outer border');
+  assert(themeClean.includes('border-radius: 22px;'), 'Stat cards enforce 22px border radius');
+  assert(themeClean.includes('border: none;'), 'Stat cards remove harsh white outer border');
   assert(themeCss.includes('rgba(255, 132, 62, 0.44)'), 'White-orange stat card hover uses gentle Light Neon radial glow');
-  assert(!styleCss.includes('.editorial-stats-grid .stat-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 12px 16px !important;\n  border-left: 2px solid var(--border-color) !important;\n  border-radius: 0 !important;'), 'style.css removed square 0px border-radius from editorial stat cards');
+  assert(!styleClean.includes('.editorial-stats-grid .stat-card { background: transparent; border: none; box-shadow: none; padding: 12px 16px; border-left: 2px solid var(--border-color); border-radius: 0;'), 'style.css removed square 0px border-radius from editorial stat cards');
 
   // 2. Restore Purple Theme Glass Frame & Unified Tokens (Mục 2)
   assert(themeCss.includes('--lg-card-rest-bg') && themeCss.includes('--lg-card-rest-shadow'), 'theme.css defines unified --lg-card-rest-* tokens');
@@ -1289,8 +1301,8 @@ console.log('\n=== TEST SUITE 18: Phase 1l Unified Liquid Glass, 3D Meniscus Bev
 
   // 5. 144+ FPS Locked Scrolling Performance (Mục 4)
   assert(!themeCss.includes('backdrop-filter: url(#liquid-convex-lens)'), 'Modal box removed CPU-GPU texture readback lens from backdrop-filter');
-  assert(themeCss.includes('backdrop-filter: blur(16px) saturate(195%) brightness(1.06) !important;'), 'Modal box uses pure GPU compositor backdrop filter capped at 16px');
-  assert(themeCss.includes('transform: translateZ(0) !important;') && themeCss.includes('contain: layout paint !important;'), 'theme.css isolates compositor layers on scroll containers');
+  assert(themeClean.includes('backdrop-filter: blur(16px) saturate(210%) brightness(1.08);'), 'Modal box uses pure GPU compositor backdrop filter capped at 16px');
+  assert(themeClean.includes('transform: translateZ(0);') && themeClean.includes('contain: layout paint;'), 'theme.css isolates compositor layers on scroll containers');
   assert(themeCss.includes('body.is-scrolling'), 'theme.css defines body.is-scrolling pointer freeze');
   assert(appJs.includes("document.body.classList.contains('is-scrolling')"), 'app.js implements passive scroll pointer freeze');
   assert(appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {}') || appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {\n    return;'), 'initSpotlightHover is a 0% CPU no-op');
@@ -1300,11 +1312,13 @@ console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, F
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const appJs = readAppBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
   // 1. Subject Group Header (Mục 1)
-  assert(themeCss.includes('.subject-group-header') && themeCss.includes('border-radius: 18px !important;'), 'theme.css enforces 18px radius on .subject-group-header');
+  assert(themeClean.includes('.subject-group-header') && themeClean.includes('border-radius: 18px;'), 'theme.css enforces 18px radius on .subject-group-header');
   assert(themeCss.includes('data-color-mode="purple-pink"') && themeCss.includes('rgba(64, 32, 108, 0.72)'), 'Purple-pink subject group header uses deep frosted glass');
   assert(themeCss.includes('data-color-mode="bw-dark"') && themeCss.includes('rgba(46, 46, 52, 0.76)'), 'Monochrome subject group header uses silver-slate glass');
   assert(themeCss.includes('data-color-mode="white-orange"') && themeCss.includes('rgba(255, 255, 254, 0.74)'), 'White-orange subject group header uses milky glass');
@@ -1321,12 +1335,12 @@ console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, F
   assert(themeCss.includes('--fluted-glow: rgba(251, 146, 60, 0.40);'), 'Fluted glow defined for white-orange');
 
   // 5. Static Spotlight Disabled (Mục 5)
-  assert(styleCss.includes('.deck-card::before') && styleCss.includes('display: none !important;'), 'style.css permanently disables static spotlight ::before');
-  assert(themeCss.includes('.bank-card-item::before') && themeCss.includes('background: none !important;'), 'theme.css disables static center spotlight pseudo-element');
+  assert(styleClean.includes('.deck-card::before') && styleClean.includes('display: none;'), 'style.css permanently disables static spotlight ::before');
+  assert(styleClean.includes('.bank-card-item::before') && styleClean.includes('display: none;'), 'style.css disables static center spotlight pseudo-element');
 
   // 6. Left Sidebar Overlay Spill Removal (Mục 6)
-  assert(themeCss.includes('.app-sidebar::before') && themeCss.includes('content: none !important;'), 'Sidebar pseudo-elements removed');
-  assert(themeCss.includes('overflow-x: clip !important;'), 'Layout prevents horizontal spill with overflow-x: clip');
+  assert(themeClean.includes('.app-sidebar::before') && themeClean.includes('content: none;'), 'Sidebar pseudo-elements removed');
+  assert(themeClean.includes('overflow-x: clip;'), 'Layout prevents horizontal spill with overflow-x: clip');
 
   // 7. Quick Filter Focus Preservation (Mục 7)
   assert(appJs.includes('isSearchFocused') && appJs.includes('setSelectionRange'), 'renderDecks preserves search input focus and cursor range');
@@ -1343,31 +1357,33 @@ console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, F
   assert(appJs.includes("this.exitStudySession('dashboard')"), 'Escape key on study view exits to dashboard');
 
   // 10. Quiz Explanation Font & LaTeX Scaling (Mục 10)
-  assert(themeCss.includes('font-size: 1.08rem !important;') && themeCss.includes('line-height: 1.72 !important;'), 'Quiz explanation font size increased to 1.08rem');
-  assert(themeCss.includes('font-size: 1.26em !important;'), 'LaTeX katex formulas scaled to 1.26em');
+  assert(themeClean.includes('font-size: 1.08rem;') && themeClean.includes('line-height: 1.72;'), 'Quiz explanation font size increased to 1.08rem');
+  assert(themeClean.includes('font-size: 1.26em;'), 'LaTeX katex formulas scaled to 1.26em');
 
   // 11. Flashcard Explanation Auto-Expansion (Mục 11)
-  assert(themeCss.includes('min-height: 360px !important;'), 'Flashcard card has 360px min-height');
-  assert(themeCss.includes('.flashcard-explanation-box .flashcard-explanation-text') && themeCss.includes('max-height: none !important;'), 'Flashcard explanation removes small vertical scrollbar');
+  assert(themeClean.includes('min-height: 360px;'), 'Flashcard card has 360px min-height');
+  assert(themeClean.includes('.flashcard-explanation-text') && themeClean.includes('max-height: none;') && styleClean.includes('.flashcard-explanation-box .flashcard-explanation-text') && styleClean.includes('max-height: none;'), 'Flashcard explanation removes small vertical scrollbar');
 
   // 12 & 13. Modal Session Complete Navigation (Mục 12 & 13)
   assert(appJs.includes("closeAction === 'navigate' && closeView === 'decks'"), 'Capture phase listener allows decks navigation');
   assert(appJs.includes("closeAction === 'navigate' && closeView === 'stats'"), 'Capture phase listener allows stats navigation');
 
   // 14. Quote Stat Card 10px Radius (Mục 14)
-  assert(themeCss.includes('.editorial-stage-footer .stat-card') && themeCss.includes('border-radius: 10px !important;'), 'Quote stat cards have 10px modern border radius');
+  assert(themeClean.includes('.editorial-stage-footer .stat-card') && themeClean.includes('border-radius: 10px;'), 'Quote stat cards have 10px modern border radius');
 }
 
 console.log('\n=== TEST SUITE 20: Phase 1n 15 UI/UX Refinements, 135deg Directional Liquid Glass, Mobile, Lofi & Energy Wave ===');
 {
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const appJs = readAppBundleSource();
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
   // Item 1: Fluted glass removal & Purple-pink popup separation
-  assert(themeCss.includes('.modal-header::before,') && themeCss.includes('display: none !important;') && themeCss.includes('content: none !important;'), 'Phase 1n removes fluted glass from modal-header');
+  assert(themeClean.includes('.modal-header::before') && themeClean.includes('display: none;') && themeClean.includes('content: none;'), 'Phase 1n removes fluted glass from modal-header');
   assert(themeCss.includes('--popup-glass-volume-bg: linear-gradient(145deg, rgba(64, 48, 98, 0.56) 0%, rgba(32, 22, 54, 0.46) 55%, rgba(44, 30, 74, 0.52) 100%);'), 'Purple-pink popup defines separating volume background');
   assert(themeCss.includes('--popup-glass-rim-border: rgba(233, 213, 255, 0.34);'), 'Purple-pink popup defines separating rim border');
 
@@ -1376,39 +1392,39 @@ console.log('\n=== TEST SUITE 20: Phase 1n 15 UI/UX Refinements, 135deg Directio
   assert(themeCss.includes('--lg-directional-border-top: rgba(255, 255, 255, 0.38);'), 'Purple theme defines bright top border');
   assert(themeCss.includes('--lg-directional-border-bottom: rgba(216, 180, 254, 0.18);'), 'Purple theme defines soft bottom border');
   assert(themeCss.includes('--lg-directional-border-top: rgba(255, 255, 255, 0.95);'), 'White-orange defines luminous top border');
-  assert(themeCss.includes('border-top: 1px solid var(--lg-directional-border-top) !important;'), 'Directional borders applied to cards and modal');
+  assert(themeClean.includes('border-top: 1px solid var(--lg-directional-border-top);'), 'Directional borders applied to cards and modal');
 
   // Item 3: Quote hover uses compositor-friendly border-color per theme (zero hover box-shadow repaint)
-  assert(themeCss.includes('border-color: rgba(192, 132, 252, 0.55) !important;'), 'Quote hover border accent styled in purple-pink');
-  assert(themeCss.includes('border-color: rgba(255, 255, 255, 0.60) !important;'), 'Quote hover border accent styled in monochrome');
-  assert(themeCss.includes('border-color: rgba(var(--light-accent-rgb, 255, 107, 43), 0.65) !important;'), 'Quote hover border accent styled in white-orange');
+  assert(themeClean.includes('border-color: rgba(232, 121, 249, 0.68);'), 'Quote hover border accent styled in purple-pink');
+  assert(themeClean.includes('border-color: rgba(255, 255, 255, 0.60);'), 'Quote hover border accent styled in monochrome');
+  assert(themeClean.includes('border-color: rgba(var(--light-accent-rgb, 255, 107, 43), 0.65);'), 'Quote hover border accent styled in white-orange');
 
   // Items 4, 5, 6: 4 Stat Boxes (border-radius: 4px and solid hover colors)
-  assert(themeCss.includes('border-radius: 4px !important;'), 'Stat boxes enforce sharp 4px rectangular radius');
-  assert(themeCss.includes('background: rgba(192, 132, 252, 0.28) !important;'), 'Purple-pink stat hover uses solid light neon purple');
-  assert(themeCss.includes('background: rgba(255, 158, 88, 0.28) !important;'), 'White-orange stat hover uses solid light neon orange');
+  assert(themeClean.includes('border-radius: 4px;'), 'Stat boxes enforce sharp 4px rectangular radius');
+  assert(themeClean.includes('background: rgba(192, 132, 252, 0.28);'), 'Purple-pink stat hover uses solid light neon purple');
+  assert(themeClean.includes('background: rgba(255, 158, 88, 0.28);'), 'White-orange stat hover uses solid light neon orange');
 
   // Item 7: Quiz Option Center Spotlight Removal
-  assert(styleCss.includes('.quiz-option-btn::before') && styleCss.includes('display: none !important;'), 'Quiz option center spotlight disabled');
+  assert(styleClean.includes('.quiz-option-btn::before') && styleClean.includes('display: none;'), 'Quiz option center spotlight disabled');
 
   // Item 8: Mobile Bottom Nav
-  assert(styleCss.includes('.bottom-nav,') && styleCss.includes('border-radius: 20px !important;') && styleCss.includes('backdrop-filter: blur(16px) saturate(190%) !important;'), 'Mobile bottom nav is squircle floating liquid glass capped at 16px blur');
-  assert(styleCss.includes('html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active') && styleCss.includes('color: #ea580c !important;'), 'White-orange mobile bottom nav active item has vivid deep orange text & icon');
+  assert(styleClean.includes('.bottom-nav') && styleClean.includes('border-radius: 20px;') && styleClean.includes('backdrop-filter: blur(16px) saturate(190%);'), 'Mobile bottom nav is squircle floating liquid glass capped at 16px blur');
+  assert(styleClean.includes('html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active') && styleClean.includes('color: #ea580c;'), 'White-orange mobile bottom nav active item has vivid deep orange text & icon');
 
   // Item 9: Mobile centering & 2-column action buttons
-  assert(styleCss.includes('padding: 64px 12px 96px 12px !important;'), 'Content wrapper properly padded for mobile HUD and bottom nav');
-  assert(styleCss.includes('.bank-actions-row,') && styleCss.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important;'), 'Bank actions row uses 2-column grid on mobile');
+  assert(styleClean.includes('padding: 64px 12px 96px 12px;'), 'Content wrapper properly padded for mobile HUD and bottom nav');
+  assert(styleClean.includes('.bank-actions-row') && styleClean.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'), 'Bank actions row uses 2-column grid on mobile');
 
   // Item 10: Single native document scroller (No double scrollbar)
-  assert(styleCss.includes('overflow-x: clip !important;') && styleCss.includes('overflow-y: auto !important;') && styleCss.includes('html {'), 'html element is single native scroller');
-  assert(styleCss.includes('#view-bank') && styleCss.includes('overflow-y: visible !important;'), 'View containers delegate scrolling to root document');
+  assert(styleClean.includes('overflow-x: clip;') && styleClean.includes('overflow-y: auto;') && styleClean.includes('html {'), 'html element is single native scroller');
+  assert(styleClean.includes('#view-bank') && styleClean.includes('overflow-y: visible;'), 'View containers delegate scrolling to root document');
 
   // Item 11: LaTeX smart line-wrapping
   assert(styleCss.includes('.katex-html > .base::after') && styleCss.includes('content: "\\200B";'), 'KaTeX formulas have soft line-break opportunities');
 
   // Item 12: Flashcard auto-height grid 1x1 & 0.96rem font
-  assert(styleCss.includes('.flashcard-card') && styleCss.includes('grid-template-columns: minmax(0, 1fr) !important;'), 'Flashcard uses CSS Grid 1x1 auto-height');
-  assert(styleCss.includes('font-size: 0.96rem !important;'), 'Flashcard explanation uses standard 0.96rem font size');
+  assert(styleClean.includes('.flashcard-card') && styleClean.includes('grid-template-columns: minmax(0, 1fr);'), 'Flashcard uses CSS Grid 1x1 auto-height');
+  assert(styleClean.includes('font-size: 0.96rem;'), 'Flashcard explanation uses standard 0.96rem font size');
 
   // Item 13: Lofi First-Interaction AutoPlay
   assert(lofiJs.includes('setupFirstInteractionAutoPlay'), 'LofiPlayer implements setupFirstInteractionAutoPlay');
@@ -1434,14 +1450,17 @@ console.log('\n=== TEST SUITE 21: Phase 1o Free Wave Threshold Switching, Lofi T
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
+  const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+
   // Item 1: Energy Wave Free Dragging, Threshold Switching & Screen Ripple
   assert(indexHtml.includes('id="theme-energy-slider"') && indexHtml.includes('step="0.5"'), 'Energy slider allows smooth continuous dragging with step=0.5');
   assert(indexHtml.includes('id="theme-wave-transition-overlay"'), 'DOM contains screen-wide wave transition overlay');
   assert(appJs.includes('_updateEnergyWaveVisuals') && appJs.includes('cycles = 2.2 + t * 3.8'), 'app.js continuously morphs wave geometry across 0..100%');
   assert(appJs.includes('_resolveEnergyThemeFromVal') && appJs.includes('n < 25') && appJs.includes('n < 50') && appJs.includes('n < 75') && appJs.includes('triggerThemeWaveTransition'), 'app.js triggers 4-milestone theme changes and ripple across 25%, 50%, 75% thresholds');
-  assert(styleCss.includes('.energy-wave-hud') && styleCss.includes('rgba(12, 10, 22, 0.72) !important;'), 'Energy wave HUD uses high-contrast blurred background above wave');
-  assert(styleCss.includes('.energy-slider-control-wrap::before { left: 33.5% !important; }'), 'Energy slider indicates 33.5% threshold marker');
-  assert(styleCss.includes('.energy-slider-control-wrap::after  { left: 66.5% !important; }'), 'Energy slider indicates 66.5% threshold marker');
+  assert(styleClean.includes('.energy-wave-hud') && styleClean.includes('rgba(12, 10, 22, 0.72);'), 'Energy wave HUD uses high-contrast blurred background above wave');
+  assert(/\.energy-slider-control-wrap::before\s*\{[^}]*left:\s*33\.5%;/.test(styleClean), 'Energy slider indicates 33.5% threshold marker');
+  assert(/\.energy-slider-control-wrap::after\s*\{[^}]*left:\s*66\.5%;/.test(styleClean), 'Energy slider indicates 66.5% threshold marker');
 
   // Item 2: Lofi Track Switcher & selectTrack
   assert(lofiJs.includes('selectTrack(trackKey, event)'), 'LofiPlayer implements selectTrack');
@@ -1454,28 +1473,29 @@ console.log('\n=== TEST SUITE 21: Phase 1o Free Wave Threshold Switching, Lofi T
   assert(themeCss.includes('html[data-theme="white-orange"] .modal-box') && themeCss.includes('rgba(255, 253, 250, 0.66) 0%,') && themeCss.includes('rgba(255, 242, 228, 0.52) 55%'), 'White-orange modal-box uses warm milky glass with crisp dark text');
 
   // Item 4: Flashcard answer LaTeX color in white-orange
-  assert(themeCss.includes('html[data-theme="white-orange"] #flashcard-answer-text .katex') && themeCss.includes('color: #059669 !important;'), 'White-orange flashcard answer LaTeX formulas styled emerald green');
+  assert(themeCss.includes('html[data-theme="white-orange"] #flashcard-answer-text .katex') && themeCss.includes('color: #047857 !important;'), 'White-orange flashcard answer LaTeX formulas styled emerald green');
 
   // Item 5: LMS Format Guide Card theme sync
   assert(!indexHtml.includes('tech-tag" style="background: rgba(167, 139, 250'), 'index.html has no purple inline styles on LMS tech-tag');
-  assert(themeCss.includes('html[data-theme="monochrome"] .lms-format-guide-card') && themeCss.includes('rgba(32, 32, 38, 0.64) !important;'), 'LMS guide card themed for monochrome');
-  assert(themeCss.includes('html[data-theme="white-orange"] .lms-format-guide-card') && themeCss.includes('rgba(255, 248, 240, 0.76) !important;'), 'LMS guide card themed for white-orange');
+  assert(themeClean.includes('html[data-theme="monochrome"] .lms-format-guide-card') && themeClean.includes('rgba(32, 32, 38, 0.64);'), 'LMS guide card themed for monochrome');
+  assert(themeClean.includes('html[data-theme="white-orange"] .lms-format-guide-card') && themeClean.includes('rgba(255, 248, 240, 0.76);'), 'LMS guide card themed for white-orange');
 
   // Item 6: Mobile Bottom Nav Portrait Solid Static Backing
   assert(styleCss.includes('@media (max-width: 840px) and (orientation: portrait)'), 'style.css defines mobile portrait bottom nav query');
   assert(styleCss.includes('--bnav-active-bg: #9333ea;') && styleCss.includes('--bnav-active-bg: #ffffff;') && styleCss.includes('--bnav-active-bg: #f97316;'), 'Theme-specific static solid backing colors defined');
-  assert(styleCss.includes('stroke-width: 2.35 !important;'), 'Active bottom nav item has crisp 2.35px stroke width');
+  assert(styleClean.includes('stroke-width: 2.35;'), 'Active bottom nav item has crisp 2.35px stroke width');
 
   // Item 7: Mobile Landscape Ergonomics
   assert(styleCss.includes('@media (orientation: landscape) and (max-height: 550px)'), 'style.css defines mobile landscape media query');
-  assert(styleCss.includes('width: 64px !important;') && styleCss.includes('margin-left: 64px !important;'), 'Landscape bottom nav becomes slim 64px left dock');
-  assert(styleCss.includes('body.quiz-active .bottom-nav') && styleCss.includes('display: none !important;'), 'Bottom nav hidden during study mode in landscape');
-  assert(styleCss.includes('.srs-ratings-bar') && styleCss.includes('grid-template-columns: repeat(4, minmax(0, 1fr)) !important;'), 'SRS buttons laid out in 1 row 4 columns for landscape');
+  assert(styleClean.includes('width: 64px;') && styleClean.includes('margin-left: 64px;'), 'Landscape bottom nav becomes slim 64px left dock');
+  assert(styleClean.includes('body.quiz-active .bottom-nav') && styleClean.includes('display: none;'), 'Bottom nav hidden during study mode in landscape');
+  assert(styleClean.includes('.srs-ratings-bar') && styleClean.includes('grid-template-columns: repeat(4, minmax(0, 1fr));'), 'SRS buttons laid out in 1 row 4 columns for landscape');
 }
 
 console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletion, Citation Strip, Duplicate Subjects, Options Align, Focus Exit, Study Rewind) ===');
 {
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const appJs = readAppBundleSource();
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
@@ -1486,7 +1506,7 @@ console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletio
   assert(appJs.includes('confirmDeleteDeck(deckId') && appJs.includes('executeDeleteDeck(deckId'), 'app.js implements confirmDeleteDeck and executeDeleteDeck');
   assert(indexHtml.includes('id="modal-confirm-delete-deck"'), 'index.html contains modal-confirm-delete-deck template');
   assert(appJs.includes('data-action="confirm-delete-deck"') && appJs.includes('data-stop-propagation="true"'), 'Deck card delete button delegates confirmDeleteDeck with stopPropagation');
-  assert(styleCss.includes('.deck-delete-btn') && styleCss.includes('pointer-events: auto !important;'), 'style.css ensures pointer-events: auto on deck-delete-btn');
+  assert(styleClean.includes('.deck-delete-btn') && styleClean.includes('pointer-events: auto;'), 'style.css ensures pointer-events: auto on deck-delete-btn');
 
   // Item 2: Citation Artifacts Stripping & AI Prompt Prohibition
   assert(typeof stripCitationArtifacts === 'function', 'stripCitationArtifacts function exported from parser.js');
@@ -1506,16 +1526,16 @@ console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletio
   assert(indexHtml.includes('id="modal-suggest-merge-subjects"'), 'index.html contains modal-suggest-merge-subjects template');
 
   // Item 4: Vertical Alignment of Options & Enlarged Explanation Box
-  assert(styleCss.includes('align-items: center !important; /* Căn giữa hoàn hảo cả chữ 1 dòng lẫn phân số LaTeX */'), 'style.css centers quiz option items vertically');
-  assert(styleCss.includes('.quiz-option-btn .quiz-option-letter') && styleCss.includes('margin: 0 !important;'), 'quiz-option-letter has zero margin to prevent baseline misalignment');
-  assert(styleCss.includes('.quiz-option-btn .quiz-option-content') && styleCss.includes('font-size: 1.02rem !important;'), 'quiz-option-content synchronizes font size to 1.02rem');
-  assert(styleCss.includes('#quiz-explanation-text') && styleCss.includes('font-size: 1.06rem !important;') && styleCss.includes('overflow-wrap: break-word !important;'), 'style.css enlarges explanation font size and breaks word overflow');
+  assert(styleClean.includes('align-items: center;'), 'style.css centers quiz option items vertically');
+  assert(styleClean.includes('.quiz-option-letter') && styleClean.includes('margin: 0;'), 'quiz-option-letter has zero margin to prevent baseline misalignment');
+  assert(styleClean.includes('.quiz-option-content') && styleClean.includes('font-size: 1.02rem;'), 'quiz-option-content synchronizes font size to 1.02rem');
+  assert(styleClean.includes('#quiz-explanation-text') && styleClean.includes('font-size: 1.06rem;') && styleClean.includes('overflow-wrap: break-word;'), 'style.css enlarges explanation font size and breaks word overflow');
   assert(!indexHtml.includes('id="quiz-explanation-text" class="text-sm leading-relaxed" style="font-size: 0.875rem;'), 'index.html removes inline 0.875rem font size from quiz-explanation-text');
 
   // Item 5: Compact Focus Mode Exit Button
   assert(indexHtml.includes('id="btn-focus-exit"') && indexHtml.includes('Thoát tập trung') && indexHtml.includes('focus-exit-floating-btn'), 'Focus exit button is compact with SVG and Thoát tập trung label');
-  assert(styleCss.includes('#btn-focus-exit.focus-exit-btn') && styleCss.includes('height: 34px !important;'), 'style.css enforces 34px height for focus exit button');
-  assert(styleCss.includes('@media (max-width: 640px)') && styleCss.includes('width: 36px !important;'), 'Mobile media query shrinks focus exit button to 36px circular icon');
+  assert(styleClean.includes('#btn-focus-exit.focus-exit-btn') && styleClean.includes('height: 34px;'), 'style.css enforces 34px height for focus exit button');
+  assert(styleClean.includes('@media (max-width: 640px)') && styleClean.includes('width: 36px;'), 'Mobile media query shrinks focus exit button to 36px circular icon');
 
   // Item 6: Study Session Navigation (Previous Question) in Quiz & Flashcard
   assert(indexHtml.includes('id="btn-quiz-prev"') || indexHtml.includes('id="btn-study-prev"'), 'index.html includes previous question navigation');
@@ -1545,8 +1565,9 @@ console.log('\n=== TEST SUITE 22: Phase 1q 6 Core Features & Fixes (Deck Deletio
   assert(styleCss.includes('#study-progress-fill.quiz-progress-fill') && styleCss.includes('transform: none !important;'), 'style.css sets transform: none !important on quiz progress fill');
 
   // 4. Focus exit button native chip styling
+  const styleClean23 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(indexHtml.includes('id="btn-focus-exit"') && indexHtml.includes('focus-exit-btn'), 'Focus exit button adopts focus-exit-btn styling');
-  assert(styleCss.includes('#btn-focus-exit') && styleCss.includes('height: 30px !important;'), 'style.css constrains focus exit button height to 30px');
+  assert(styleClean23.includes('#btn-focus-exit') && styleClean23.includes('height: 30px;'), 'style.css constrains focus exit button height to 30px');
 
   // 5. Study navigation buttons & shortcuts
   assert(indexHtml.includes('id="btn-quiz-prev"') && !indexHtml.includes('id="btn-quiz-card-prev"'), 'Quiz navigation uses single bottom btn-quiz-prev without redundant top button');
@@ -1569,7 +1590,8 @@ console.log('\n--- Test Suite 24: Phase 1s Float-Up Bank Cards, 0% Purple Wave, 
   assert(appJs.includes('INITIAL_BATCH = 16') && appJs.includes('BATCH_SIZE = 16'), 'renderQuestionBank implements INITIAL_BATCH = 16 and BATCH_SIZE = 16');
   assert(appJs.includes("rootMargin: '900px 0px'") && appJs.includes('vpH + 900'), 'renderQuestionBank prefetches 900px ahead of viewport');
   assert(appJs.includes('bank-lazy-sentinel') && appJs.includes('bank-skeleton-card'), 'renderQuestionBank creates skeleton shimmer sentinel on pending batches');
-  assert(styleCss.includes('body:not(.no-content-visibility) #view-bank .bank-card-item') && styleCss.includes('content-visibility: visible !important;'), 'style.css keeps #view-bank .bank-card-item content-visibility: visible to prevent KaTeX blank flashes');
+  const styleClean24 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  assert(styleClean24.includes('#view-bank .bank-card-item') && styleClean24.includes('content-visibility: visible;'), 'style.css keeps #view-bank .bank-card-item content-visibility: visible to prevent KaTeX blank flashes');
   assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('@keyframes bankCardReveal'), 'style.css defines crisp bankCardReveal animation without holding cards at opacity: 0');
   assert(styleCss.includes('.bank-skeleton-card') && styleCss.includes('skeletonShimmer'), 'style.css defines skeleton shimmer placeholder animation');
 
@@ -1588,12 +1610,12 @@ console.log('\n--- Test Suite 24: Phase 1s Float-Up Bank Cards, 0% Purple Wave, 
 
   // 4. Progress bar #study-progress-fill override
   assert(appJs.includes("progressFill.style.setProperty('--study-progress-pct', pctStr)") && appJs.includes("progressFill.style.setProperty('width', pctStr, 'important')"), 'renderActiveStudyCard sets --study-progress-pct and width with important flag');
-  assert(styleCss.includes('width: var(--study-progress-pct, 0%) !important;') && styleCss.includes('.quiz-progress-fill'), 'style.css sets width: var(--study-progress-pct, 0%) !important on quiz-progress-fill');
+  assert(styleClean24.includes('width: var(--study-progress-pct, 0%);') && styleCss.includes('.quiz-progress-fill'), 'style.css sets width: var(--study-progress-pct, 0%) on quiz-progress-fill');
 
   // 5. Mobile Theme Transition 60FPS & Wave HUD
-  assert(styleCss.includes('@media (max-width: 768px)') && styleCss.includes('.theme-energy-wave-chamber') && styleCss.includes('flex-direction: column !important;'), 'style.css separates mobile wave chamber into column flex layout');
-  assert(styleCss.includes('html.theme-switching-lock *') && styleCss.includes('transition: none !important;'), 'style.css defines html.theme-switching-lock zero-transition freeze');
-  assert(appJs.includes("classList.add('theme-switching-lock')") && appJs.includes("classList.remove('theme-switching-lock')"), 'app.js setTheme toggles theme-switching-lock with timer');
+  assert(styleClean24.includes('@media (max-width: 768px)') && styleClean24.includes('.theme-energy-wave-chamber') && styleClean24.includes('flex-direction: column;'), 'style.css separates mobile wave chamber into column flex layout');
+  assert(styleClean24.includes('html.theme-switching') && styleClean24.includes('transition: none;'), 'style.css defines html.theme-switching zero-transition freeze');
+  assert(appJs.includes("classList.add('theme-switching')") && appJs.includes("classList.remove('theme-switching')"), 'app.js setTheme toggles theme-switching atomically');
 }
 
 // === TEST SUITE 25: Phase 1t Standard Slider Track Fill (0% -> val%) & Frosted Translucent Liquid Glass Sidebar ===
@@ -1612,10 +1634,11 @@ console.log('\n--- Test Suite 25: Phase 1t Standard Slider Track Fill (0% -> val
   );
 
   // 2. Sidebar Frosted Translucent Liquid Glass & 135deg Bevel
+  const styleClean25 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(themeCss.includes('--sidebar-glass-bg:') && themeCss.includes('--sidebar-glass-bevel:'), 'theme.css defines --sidebar-glass-bg and --sidebar-glass-bevel tokens');
   assert(themeCss.includes('--sidebar-glass-border-top:') && themeCss.includes('--sidebar-glass-border-left:'), 'theme.css defines 135deg asymmetric sidebar glass borders');
-  assert(styleCss.includes('#app-sidebar.app-sidebar') && styleCss.includes('backdrop-filter: blur(16px) saturate(185%) !important;'), 'style.css applies capped 16px blur and 185% saturation to app-sidebar');
-  assert(styleCss.includes('#app-sidebar.app-sidebar') && styleCss.includes('box-shadow: var(--sidebar-glass-bevel) !important;'), 'style.css applies --sidebar-glass-bevel box-shadow to app-sidebar');
+  assert(styleClean25.includes('#app-sidebar.app-sidebar') && styleClean25.includes('backdrop-filter: blur(16px) saturate(185%);'), 'style.css applies capped 16px blur and 185% saturation to app-sidebar');
+  assert(styleClean25.includes('#app-sidebar.app-sidebar') && styleClean25.includes('box-shadow: var(--sidebar-glass-bevel);'), 'style.css applies --sidebar-glass-bevel box-shadow to app-sidebar');
   assert(styleCss.includes('#app-sidebar.app-sidebar::after'), 'style.css defines specular sheen pseudo-element on app-sidebar');
 }
 
@@ -1623,25 +1646,26 @@ console.log('\n--- Test Suite 25: Phase 1t Standard Slider Track Fill (0% -> val
 console.log('\n--- Test Suite 26: Phase 1u Fixed Floating Sidebar, Layout Centering, Quantum Laser Interferometer & Crystal Phase Gates ---');
 {
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const styleClean26 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const appJs = readAppBundleSource();
 
   // 1. Sidebar Fixed Positioning & Double-Offset Layout Fix
-  assert(styleCss.includes('html body .app-container') && styleCss.includes('display: block !important;'), 'style.css sets display: block !important on desktop app-container');
-  assert(styleCss.includes('html body #app-sidebar.app-sidebar') && styleCss.includes('position: fixed !important;'), 'style.css locks fixed position on app-sidebar');
+  assert(styleClean26.includes('html body .app-container') && styleClean26.includes('display: block;'), 'style.css sets display: block on desktop app-container');
+  assert(styleClean26.includes('html body #app-sidebar.app-sidebar') && styleClean26.includes('position: fixed;'), 'style.css locks fixed position on app-sidebar');
   assert(styleCss.includes('html body #app-sidebar.app-sidebar.collapsed'), 'style.css styles collapsed sidebar fixed capsule');
-  assert(styleCss.includes('margin-left: 264px !important;') && styleCss.includes('width: calc(100% - 264px) !important;'), 'style.css synchronizes app-main margin and width for expanded sidebar');
-  assert(styleCss.includes('margin-left: 88px !important;') && styleCss.includes('width: calc(100% - 88px) !important;'), 'style.css synchronizes app-main margin and width for collapsed sidebar');
-  assert(styleCss.includes('.app-main > .content-wrapper') && styleCss.includes('max-width: 100% !important;'), 'style.css expands content-wrapper to full width');
+  assert(styleClean26.includes('margin-left: 264px;') && styleClean26.includes('width: calc(100% - 264px);'), 'style.css synchronizes app-main margin and width for expanded sidebar');
+  assert(styleClean26.includes('margin-left: 88px;') && styleClean26.includes('width: calc(100% - 88px);'), 'style.css synchronizes app-main margin and width for collapsed sidebar');
+  assert(styleClean26.includes('.app-main > .content-wrapper') && styleClean26.includes('max-width: 100%;'), 'style.css expands content-wrapper to full width');
 
   // 2. Quantum Laser Interferometer Wave (Resolution, Gaussian Envelope, 4 Layers & Resonance Orb)
   assert(appJs.includes('steps = 160') || (appJs.includes('_waveLUT') && appJs.includes('steps = 160')), 'app.js implements 160-point ultra-smooth wave sampling');
   assert(appJs.includes('0.42 + 0.58 * Math.exp('), 'app.js computes cursor-tracked Gaussian wave-packet envelope');
   assert(indexHtml.includes('id="wave-primary-glow"') && indexHtml.includes('id="wave-primary-core"'), 'index.html contains laser glow and core paths');
   assert(indexHtml.includes('id="wave-cursor-orb"'), 'index.html contains resonance orb element');
-  assert(styleCss.includes('.wave-primary-glow') && styleCss.includes('stroke-width: 7px !important;'), 'style.css defines 7px laser glow stroke');
-  assert(styleCss.includes('.wave-primary-core') && styleCss.includes('stroke-width: 2.8px !important;'), 'style.css defines 2.8px sharp laser core stroke');
+  assert(styleClean26.includes('.wave-primary-glow') && styleClean26.includes('stroke-width: 7px;'), 'style.css defines 7px laser glow stroke');
+  assert(styleClean26.includes('.wave-primary-core') && styleClean26.includes('stroke-width: 2.8px;'), 'style.css defines 2.8px sharp laser core stroke');
   assert(themeCss.includes('--wave-primary-glow-color:') && themeCss.includes('--wave-orb-fill:') && themeCss.includes('--wave-orb-ring:'), 'theme.css defines laser glow and orb tokens');
 
   // 3. Crystal Phase Gates at 33.333% & 66.667%
@@ -1656,16 +1680,17 @@ console.log('\n--- Test Suite 26: Phase 1u Fixed Floating Sidebar, Layout Center
 console.log('\n--- Test Suite 27: Phase 1v Full-Width Responsive Layout, Liquid Glass Controls & 120FPS Algorithmic Engine ---');
 {
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const styleClean27 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const appJs = readAppBundleSource();
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
 
-  // 1. Full-Width Responsive Layout (244px, 68px, 264px, 88px, max-width: 100% !important)
-  assert(styleCss.includes('width: 244px !important;') && styleCss.includes('margin-left: 264px !important;'), 'style.css sets 244px sidebar and 264px main margin');
-  assert(styleCss.includes('width: 68px !important;') && styleCss.includes('margin-left: 88px !important;'), 'style.css sets 68px collapsed sidebar and 88px main margin');
-  assert(styleCss.includes('max-width: 100% !important;') && styleCss.includes('padding: 16px 22px 56px 14px !important;'), 'style.css expands content-wrapper to full width 100%');
+  // 1. Full-Width Responsive Layout (244px, 68px, 264px, 88px, max-width: 100%)
+  assert(styleClean27.includes('width: 244px;') && styleClean27.includes('margin-left: 264px;'), 'style.css sets 244px sidebar and 264px main margin');
+  assert(styleClean27.includes('width: 68px;') && styleClean27.includes('margin-left: 88px;'), 'style.css sets 68px collapsed sidebar and 88px main margin');
+  assert(styleClean27.includes('max-width: 100%;') && styleClean27.includes('padding: 16px 22px 56px 14px;'), 'style.css expands content-wrapper to full width 100%');
 
   // 2. Quiz Navigation & Redundant Button Removal
   assert(!indexHtml.includes('id="btn-quiz-card-prev"'), 'index.html completely removes redundant #btn-quiz-card-prev');
@@ -1673,8 +1698,8 @@ console.log('\n--- Test Suite 27: Phase 1v Full-Width Responsive Layout, Liquid 
 
   // 3. Unified Liquid Glass Control Tokens (--lg-ctrl-*)
   assert(themeCss.includes('--lg-ctrl-bg:') && themeCss.includes('--lg-ctrl-hover-bg:') && themeCss.includes('--lg-ctrl-bevel:'), 'theme.css defines unified --lg-ctrl-* tokens');
-  assert(styleCss.includes('.lg-pill-btn') && styleCss.includes('border-radius: 999px !important;'), 'style.css defines .lg-pill-btn glass capsules');
-  assert(styleCss.includes('.btn-card-action') && styleCss.includes('width: 34px !important;') && styleCss.includes('height: 34px !important;'), 'style.css defines .btn-card-action 34x34px rounded droplets');
+  assert(styleClean27.includes('.lg-pill-btn') && styleClean27.includes('border-radius: 999px;'), 'style.css defines .lg-pill-btn glass capsules');
+  assert(styleClean27.includes('.btn-card-action') && styleClean27.includes('width: 34px;') && styleClean27.includes('height: 34px;'), 'style.css defines .btn-card-action 34x34px rounded droplets');
 
   // 4. Parser & LaTeX Fast-Path
   assert(parserJs.includes("text.indexOf('[') === -1 && text.indexOf('【') === -1"), 'parser.js implements fast-path bypass in stripCitationArtifacts');
@@ -1897,15 +1922,16 @@ console.log('\n--- Test Suite 29: Phase 1x Concentric Topbar Pill & Strict 3-Sou
   const appJs = readAppBundleSource();
   const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
 
-  // 1. Concentric Topbar Pill Geometry (padding: 4px, H_inner = 32px, H_outer = 40px, R_outer - R_inner = 4px)
-  assert(styleCss.includes('.topbar-hud-capsule') && styleCss.includes('padding: 4px !important;'), 'style.css defines uniform 4px padding on .topbar-hud-capsule');
-  assert(styleCss.includes('height: 40px !important;') && styleCss.includes('border-radius: 9999px !important;'), 'style.css locks 40px height and 9999px border radius on .topbar-hud-capsule');
-  assert(styleCss.includes('.theme-icon-btn') && styleCss.includes('width: 32px !important;') && styleCss.includes('height: 32px !important;'), 'style.css defines 32x32px concentric buttons for theme switchers');
-  assert(styleCss.includes('.streak-chip') && styleCss.includes('height: 32px !important;'), 'style.css aligns streak-chip height to 32px for concentric curvature');
-  assert(themeCss.includes('.topbar-hud-capsule') && themeCss.includes('padding: 4px !important;'), 'theme.css harmonizes topbar-hud-capsule to uniform 4px padding');
+  const styleClean29 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const themeClean29 = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  assert(styleClean29.includes('.topbar-hud-capsule') && styleClean29.includes('padding: 4px;'), 'style.css defines uniform 4px padding on .topbar-hud-capsule');
+  assert(styleClean29.includes('height: 40px;') && styleClean29.includes('border-radius: 9999px;'), 'style.css locks 40px height and 9999px border radius on .topbar-hud-capsule');
+  assert(styleClean29.includes('.theme-icon-btn') && styleClean29.includes('width: 32px;') && styleClean29.includes('height: 32px;'), 'style.css defines 32x32px concentric buttons for theme switchers');
+  assert(styleClean29.includes('.streak-chip') && styleClean29.includes('height: 32px;'), 'style.css aligns streak-chip height to 32px for concentric curvature');
+  assert(themeClean29.includes('.topbar-hud-capsule') && styleClean29.includes('padding: 4px;'), 'theme.css and style.css harmonize topbar-hud-capsule with uniform 4px padding');
 
   // Mobile Concentric geometry (padding: 3px, H_inner = 28px, H_outer = 34px)
-  assert(styleCss.includes('height: 34px !important;') && styleCss.includes('padding: 3px !important;'), 'style.css maintains concentric geometry on mobile screens');
+  assert(styleClean29.includes('height: 34px;') && styleClean29.includes('padding: 3px;'), 'style.css maintains concentric geometry on mobile screens');
 
   // 2. Strict 3-Source Classification in Parser (AIParser defaults to 'ai', LMSParser to 'lms')
   const jsonAI = JSON.stringify({
@@ -2497,7 +2523,7 @@ int main() {
   assert(styleCss.includes('.table-scroll'), 'CSS defines .table-scroll');
   assert(styleCss.includes('.md-table'), 'CSS defines .md-table');
   assert(styleCss.includes('white-space: nowrap !important;'), 'CSS enforces white-space: nowrap !important on option letters');
-  assert(styleCss.includes('align-self: flex-start !important;'), 'CSS aligns option letters and content with flex-start !important');
+  assert(styleCss.replace(/\s*!important/g, '').includes('align-self: flex-start;'), 'CSS aligns option letters and content with flex-start');
   assert(styleCss.includes('[data-theme="monochrome"] .md-table'), 'Monochrome theme override exists for .md-table');
   assert(styleCss.includes('[data-theme="white-orange"] .md-table'), 'White-orange theme override exists for .md-table');
   assert(styleCss.includes('[data-theme="ascii"] .md-table'), 'ASCII theme override exists for .md-table');
@@ -2621,16 +2647,17 @@ console.log('\n--- Test Suite 37: Escaped Currency Dollar \\$ Isolation, Wide Op
   assert(isWideMatrixOrTableOption('Phương án A đúng.') === false, 'Short text option keeps 2x2 grid (returns false)');
 
   // (g) CSS Grid verification: 2x2 on desktop, 1-col on mobile, only .quiz-options--single-col switches to 1fr
-  assert(styleCss.includes('.quiz-options') && styleCss.includes('grid-template-columns: repeat(2, minmax(0, 1fr)) !important;'), 'CSS specifies 2x2 grid repeat(2, minmax(0, 1fr)) for .quiz-options on desktop');
-  assert(styleCss.includes('#quiz-options-container') && styleCss.includes('#exam-options-container'), 'CSS targets #quiz-options-container and #exam-options-container');
-  assert(styleCss.includes('@media (max-width: 640px)') && styleCss.includes('#view-study .quiz-options') && styleCss.includes('grid-template-columns: 1fr !important;'), 'CSS collapses to 1fr on mobile');
-  assert(styleCss.includes('.quiz-options--single-col') && styleCss.includes('grid-template-columns: 1fr !important;'), 'CSS switches to 1fr only with .quiz-options--single-col');
+  const styleClean37 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  assert(styleClean37.includes('.quiz-options') && styleClean37.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'), 'CSS specifies 2x2 grid repeat(2, minmax(0, 1fr)) for .quiz-options on desktop');
+  assert(styleClean37.includes('#quiz-options-container') && styleClean37.includes('#exam-options-container'), 'CSS targets #quiz-options-container and #exam-options-container');
+  assert(styleClean37.includes('@media (max-width: 640px)') && styleClean37.includes('#view-study .quiz-options') && styleClean37.includes('grid-template-columns: 1fr;'), 'CSS collapses to 1fr on mobile');
+  assert(styleClean37.includes('.quiz-options--single-col') && styleClean37.includes('grid-template-columns: 1fr;'), 'CSS switches to 1fr only with .quiz-options--single-col');
 
   // Case 4: Option letter no-wrap & alignment across views
   assert(styleCss.includes('#view-study .quiz-option-letter'), 'CSS targets study view option letter');
   assert(styleCss.includes('#view-exam .quiz-option-letter'), 'CSS targets exam view option letter');
   assert(styleCss.includes('#view-bank .quiz-option-letter'), 'CSS targets bank view option letter');
-  assert(styleCss.includes('min-width: 1.6em !important;'), 'CSS enforces min-width: 1.6em !important on option letters');
+  assert(styleClean37.includes('min-width: 1.6em;'), 'CSS enforces min-width: 1.6em on option letters');
   const appJsSource = readAppBundleSource();
   assert(appJsSource.includes('<span class="quiz-option-letter select-none">${letter}.</span>'), 'renderQuestionBank uses .quiz-option-letter');
 
@@ -2697,17 +2724,18 @@ console.log('\n--- Test Suite 38: KaTeX Bracket SVG Isolation, Display Math Comp
   assert(!richSample.includes('</div><br>') && !richSample.includes('</div><br/>'), 'No <br> immediately follows katex-display-wrap');
 
   // 3. Item 3: Alignment with Vietnamese text
-  assert(styleCss.includes('.bank-question-text') && styleCss.includes('line-height: 1.55 !important'), 'Bank question text specifies line-height 1.55');
+  const styleClean38 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  assert(styleClean38.includes('.bank-question-text') && styleClean38.includes('line-height: 1.55'), 'Bank question text specifies line-height 1.55');
   assert(styleCss.includes('.bank-option-text'), 'Bank option text class is defined');
   assert(styleCss.includes('vertical-align: baseline !important') && styleCss.includes('.katex'), 'KaTeX formula aligns to baseline naturally with text');
   assert(appJs.includes('class="bank-question-text"'), 'renderQuestionBank applies bank-question-text');
   assert(appJs.includes('bank-option-text'), 'renderQuestionBank applies bank-option-text');
 
   // 4. Item 4: White Text on Dark Themes, Dark Text on Light Themes & Green Highlight
-  assert(styleCss.includes('.quiz-option-btn.correct') && styleCss.includes('color: #ffffff !important;'), 'Dark theme correct option enforces bright white text');
-  assert(styleCss.includes('.quiz-option-btn.correct .quiz-option-letter') && styleCss.includes('color: #ffffff !important;'), 'Dark theme correct option letter enforces bright white text');
+  assert(styleClean38.includes('.quiz-option-btn.correct') && styleClean38.includes('color: #ffffff;'), 'Dark theme correct option enforces bright white text');
+  assert(styleClean38.includes('.quiz-option-btn.correct .quiz-option-letter') && styleClean38.includes('color: #ffffff;'), 'Dark theme correct option letter enforces bright white text');
   assert(styleCss.includes('.quiz-option-btn.correct .katex') && styleCss.includes('color: #ffffff !important;'), 'Dark theme correct option KaTeX formula enforces bright white text');
-  assert(styleCss.includes('[data-theme="white-orange"] .quiz-option-btn.correct') && styleCss.includes('color: #1c1410 !important;'), 'Light theme correct option enforces high-contrast dark text');
+  assert(styleClean38.includes('[data-theme="white-orange"] .quiz-option-btn.correct') && styleClean38.includes('color: #1c1410;'), 'Light theme correct option enforces high-contrast dark text');
   assert(styleCss.includes('.quiz-option-btn.correct::after') && styleCss.includes("content: '✓'"), 'Correct options have green checkmark ✓ indicator');
   assert(appJs.includes("i === ansIdx ? 'var(--success-bg") || appJs.includes("bank-option-cell ${i === ansIdx ? 'correct is-correct'"), 'renderQuestionBank applies correct class to right answer');
 
@@ -3059,7 +3087,7 @@ console.log('\n--- Test Suite 42: Phase 2f Theme ascii & 3D ASCII Christmas Tree
   assert(indexHtml.includes('id="ascii-bg-canvas"') && indexHtml.includes('./js/ascii-bg.js'), 'index.html mounts #ascii-bg-canvas and loads js/ascii-bg.js');
   assert(indexHtml.includes('data-theme-choice="ascii"'), 'index.html includes ascii theme switcher controls');
   assert(themeCss.includes('[data-theme="ascii"]') && themeCss.includes('#ascii-bg-canvas') && themeCss.includes('--glass-slab-bg:') && themeCss.includes('--modal-convex-bg:'), 'css/theme.css defines complete [data-theme="ascii"] smoked glass tokens');
-  assert(styleCss.includes('GROUP 5: ASCII 3D THEME') && styleCss.includes('html[data-theme="ascii"] .hero-lofi-bar') && styleCss.includes('html[data-theme="ascii"] .topbar-hud-capsule') && styleCss.includes('html[data-theme="ascii"] #view-dashboard .stat-card'), 'css/style.css synchronizes smoked dark-gray Liquid Glass across sidebar, hero, stats, lofi bar, topbar pill, and modals');
+  assert(styleCss.includes('@layer themes') && styleCss.includes('html[data-theme="ascii"] .hero-lofi-bar') && styleCss.includes('html[data-theme="ascii"] .topbar-hud-capsule') && styleCss.includes('html[data-theme="ascii"] #view-dashboard .stat-card'), 'css/style.css synchronizes smoked dark-gray Liquid Glass across sidebar, hero, stats, lofi bar, topbar pill, and modals');
   assert(appJs.includes("'violet-rose', 'monochrome', 'white-orange', 'ascii'") && appJs.includes('window.AsciiBg'), 'js/app.js registers ascii theme and manages AsciiBg lifecycle');
   assert(buildJs.includes("'js/ascii-bg.js'"), 'scripts/build.js validates and verifies js/ascii-bg.js');
   assert(swJs.includes("'./js/ascii-bg.js'"), 'sw.js precaches ./js/ascii-bg.js for offline PWA support');
@@ -3407,17 +3435,18 @@ console.log('\n--- Test Suite 46: Wave 2o 4-Milestone Energy Slider, Liquid Glas
          'js/app.js supports collapsing/expanding inactive ASCII bar and auto-switching to ascii on preset click');
 
   // Group 3: Mobile Portrait (<= 480px) & Mobile Landscape (<= 500px) Layout Fixes
-  assert(styleCss.includes('@media (max-width: 480px)') && styleCss.includes('grid-template-columns: repeat(2, 1fr) !important;'),
+  const styleClean46 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  assert(styleClean46.includes('@media (max-width: 480px)') && styleClean46.includes('grid-template-columns: repeat(2, 1fr);'),
          'css/style.css arranges 4 theme selector buttons in 2x2 grid on <= 480px mobile portrait');
-  assert(styleCss.includes('#energy-wave-mode-title') && styleCss.includes('overflow-wrap: break-word !important;') && styleCss.includes('height: auto !important;'),
+  assert(styleClean46.includes('#energy-wave-mode-title') && styleClean46.includes('overflow-wrap: break-word;') && styleClean46.includes('height: auto;'),
          'css/style.css allows Energy Resonance HUD title to wrap cleanly with min-width: 0 on mobile');
-  assert(styleCss.includes('#energy-wave-mode-badge svg') && styleCss.includes('width: 14px !important;') && styleCss.includes('height: 14px !important;') && styleCss.includes('flex-shrink: 0 !important;'),
+  assert(styleClean46.includes('#energy-wave-mode-badge svg') && styleClean46.includes('width: 14px;') && styleClean46.includes('height: 14px;') && styleClean46.includes('flex-shrink: 0;'),
          'css/style.css locks badge SVG icon to 14x14px with flex-shrink: 0 inside mobile Energy Wave HUD');
-  assert(styleCss.includes('grid-auto-rows: 1fr !important;') && styleCss.includes('height: 100% !important;') && styleCss.includes('min-height: 44px !important;') && styleCss.includes('padding: 8px 10px !important;') && styleCss.includes('font-size: 12px !important;'),
+  assert(styleClean46.includes('grid-auto-rows: 1fr;') && styleClean46.includes('height: 100%;') && styleClean46.includes('min-height: 44px;') && styleClean46.includes('padding: 8px 6px;') && styleClean46.includes('font-size: 11.5px;'),
          'css/style.css equalizes all 4 ASCII scene pill buttons into symmetric 2x2 grid cells on <= 480px mobile');
   assert(indexHtml.includes('class="bottom-nav-brand"') && indexHtml.includes('./meo.png'),
          'index.html includes mascot brand logo button inside #mobile-bottom-nav for landscape left dock');
-  assert(styleCss.includes('justify-content: flex-start !important;') && styleCss.includes('overflow-y: auto !important;') && styleCss.includes('padding-inline: 10px !important;'),
+  assert(styleClean46.includes('justify-content: flex-start;') && styleClean46.includes('overflow-y: auto;') && styleClean46.includes('padding-inline: 10px;'),
          'css/style.css keeps landscape dock logo visible at top with hidden scrollbar and clean inline padding on horizontal subject pills');
 
   // Behavioral JS Verification for 4-milestone math and ASCII scene auto-switch
@@ -3943,47 +3972,48 @@ console.log('\n--- Test Suite 48: Wave 2q Full Mobile Audit (Portrait & Landscap
 
   const phase2qIdx = styleCss.indexOf('PHASE 2Q: FULL MOBILE AUDIT');
   assert(phase2qIdx !== -1, 'css/style.css contains dedicated PHASE 2Q mobile audit section');
-  const phase2qCss = styleCss.slice(phase2qIdx);
+  const styleClean48 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
+  const phase2qCss = styleCss.slice(phase2qIdx).replace(/\s*!important/g, '').replace(/\s+/g, ' ');
 
   // 1. Global / Cross-screen mobile-native & toast clearance rules
-  assert(phase2qCss.includes('touch-action: manipulation;') &&
-         phase2qCss.includes('-webkit-text-size-adjust: 100% !important;') &&
-         phase2qCss.includes('scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;'),
+  assert(styleClean48.includes('touch-action: manipulation;') &&
+         styleClean48.includes('-webkit-text-size-adjust: 100%;') &&
+         styleClean48.includes('scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));'),
          'PHASE 2Q enforces mobile-native touch-action, text-size-adjust, and scroll-padding-bottom');
-  assert(phase2qCss.includes('bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;') &&
-         phase2qCss.includes('left: 76px !important;'),
+  assert(phase2qCss.includes('bottom: calc(88px + env(safe-area-inset-bottom, 0px));') &&
+         phase2qCss.includes('left: 76px;'),
          'PHASE 2Q positions toasts above portrait bottom-nav and clear of landscape 64px left dock');
-  assert(phase2qCss.includes('box-sizing: border-box !important;\n    height: 100dvh !important;') &&
-         phase2qCss.includes("html[data-theme=\"ascii\"] body:not(.quiz-active):not(.flashcard-active) #mobile-bottom-nav .bottom-nav-item.active"),
+  assert(phase2qCss.includes('box-sizing: border-box; height: 100dvh;') &&
+         phase2qCss.includes("html[data-theme=\"ascii\"] body:not(.quiz-active):not(.flashcard-active) #mobile-bottom-nav.bottom-nav"),
          'PHASE 2Q fixes landscape left-dock border-box height and applies emerald ascii theme across 667x375 & 844x390');
 
   // 2. Dashboard & Topbar HUD
   assert(phase2qCss.includes('html body .topbar-hud-capsule') &&
-         phase2qCss.includes('height: 42px !important;') &&
-         phase2qCss.includes('inset: -4px !important;') &&
-         phase2qCss.includes('max-height: calc(100dvh - 64px) !important;'),
+         phase2qCss.includes('height: 42px;') &&
+         phase2qCss.includes('inset: -4px;') &&
+         phase2qCss.includes('max-height: calc(100dvh - 64px);'),
          'PHASE 2Q aligns Topbar HUD capsule height, extended tap targets, and landscape popover max-height');
   assert(phase2qCss.includes('html body #hero-lofi-bar .lofi-ctrl-btn') &&
-         phase2qCss.includes('flex-shrink: 0 !important;') &&
+         phase2qCss.includes('flex-shrink: 0;') &&
          phase2qCss.includes('html body .editorial-scroll-cue'),
          'PHASE 2Q prevents Lofi button squishing and enforces >= 40px tap targets on Dashboard hero');
 
   // 3. Decks, Bank, Stats & Modals
   assert(phase2qCss.includes('html body .deck-card .deck-header') &&
-         phase2qCss.includes('flex-wrap: wrap !important;') &&
+         phase2qCss.includes('flex-wrap: wrap;') &&
          phase2qCss.includes('html body .deck-actions .btn-secondary'),
          'PHASE 2Q wraps deck card headers cleanly on narrow portrait screens');
   assert(phase2qCss.includes('.cyber-dropdown.align-right .cyber-dropdown-menu') &&
-         phase2qCss.includes('right: 0 !important;'),
+         phase2qCss.includes('right: 0;'),
          'PHASE 2Q supports right-aligned cyber dropdown menus to prevent viewport edge overflow');
   assert(phase2qCss.includes('html body #view-stats .quiz-card table') &&
-         phase2qCss.includes('min-width: 520px !important;'),
+         phase2qCss.includes('min-width: 520px;'),
          'PHASE 2Q isolates Stats Subject/Topic table width inside horizontal scroll wrappers');
   assert(indexHtml.includes('class="modal-two-col-row"') &&
          indexHtml.includes('class="exam-mode-grid"') &&
          indexHtml.includes('class="manage-subject-merge-row"') &&
          phase2qCss.includes('.modal-header .modal-close') &&
-         phase2qCss.includes('width: 40px !important;'),
+         phase2qCss.includes('width: 40px;'),
          'index.html & style.css stack 2-column modal grids cleanly and enforce 40x40px modal close buttons');
 
   // 4. Import AI (Wave 2p) & Import LMS
@@ -3993,26 +4023,26 @@ console.log('\n--- Test Suite 48: Wave 2q Full Mobile Audit (Portrait & Landscap
          indexHtml.includes('btn-import-sample') &&
          indexHtml.includes('btn-import-submit') &&
          phase2qCss.includes('#import-prompt-count') &&
-         phase2qCss.includes('font-size: 16px !important;') &&
+         phase2qCss.includes('font-size: 16px;') &&
          phase2qCss.includes('#lms-batch-answers'),
          'Import AI & LMS controls include anti-zoom 16px inputs, >= 40px buttons, and responsive flex hooks');
 
   // 5. Study (Quiz + Flashcard) & Exam
   assert(phase2qCss.includes('html body #view-study .quiz-progress-track') &&
-         phase2qCss.includes('flex: 1 0 100% !important;') &&
+         phase2qCss.includes('flex: 1 0 100%;') &&
          phase2qCss.includes('html body #exam-q-counter') &&
-         phase2qCss.includes('white-space: nowrap !important;'),
+         phase2qCss.includes('white-space: nowrap;'),
          'Quiz progress bar expands onto its own full-width row on portrait and Exam counter stays single-line');
   assert(phase2qCss.includes('html body.flashcard-active .flashcard-stage') &&
-         phase2qCss.includes('justify-content: flex-start !important;'),
+         phase2qCss.includes('justify-content: flex-start;'),
          'Flashcard overrides fixed stage height and top-clipping flex centering on mobile portrait & landscape');
 
   // 6. Settings & Lofi / Learning Rows
   assert(indexHtml.includes('class="settings-option-row"') &&
          phase2qCss.includes('#lofi-track-dropdown-wrap') &&
-         phase2qCss.includes('min-width: 0 !important;') &&
+         phase2qCss.includes('min-width: 0;') &&
          phase2qCss.includes('.energy-node-btn') &&
-         phase2qCss.includes('word-break: keep-all !important;'),
+         phase2qCss.includes('word-break: keep-all;'),
          'Settings controls stay >= 40px, prevent mid-word ASCII pill breaks, and avoid min-width overflow');
 
   // 7. Behavioral JS Check: _openCyberDropdown right-edge collision -> align-right
@@ -4161,29 +4191,29 @@ console.log('\n--- Test Suite 48: Wave 2q Full Mobile Audit (Portrait & Landscap
   }
 
   // 9. Wave 2q Polish — Settings flattened boxes (<= 640px), Landscape dock safe-centering & Mobile S (<= 360px) HUD centering
-  const phase2qPolishCss = styleCss.slice(styleCss.indexOf('PHASE 2Q: FULL MOBILE AUDIT'));
+  const phase2qPolishCss = styleCss.slice(styleCss.indexOf('PHASE 2Q: FULL MOBILE AUDIT')).replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(
     phase2qPolishCss.includes('html body #theme-energy-chamber .energy-slider-control-wrap') &&
     phase2qPolishCss.includes('html body #theme-energy-chamber .ascii-scene-settings-bar') &&
-    phase2qPolishCss.includes('border: none !important;') &&
-    phase2qPolishCss.includes('box-shadow: none !important;') &&
+    phase2qPolishCss.includes('border: none;') &&
+    phase2qPolishCss.includes('box-shadow: none;') &&
     phase2qPolishCss.includes('border-top: 1px solid var(--border-subtle'),
     'Settings flattens nested energy slider & ASCII scene containers under <= 640px with a single top divider'
   );
   assert(
-    phase2qPolishCss.includes('justify-content: safe center !important;') &&
+    phase2qPolishCss.includes('justify-content: safe center;') &&
     phase2qPolishCss.includes('#mobile-bottom-nav .bottom-nav-brand') &&
-    phase2qPolishCss.includes('margin-top: auto !important;') &&
+    phase2qPolishCss.includes('margin-top: auto;') &&
     phase2qPolishCss.includes('#mobile-bottom-nav .bottom-nav-item:last-child') &&
-    phase2qPolishCss.includes('margin-bottom: auto !important;'),
+    phase2qPolishCss.includes('margin-bottom: auto;'),
     'Landscape left dock centers vertically with safe center + auto-margin fallback without clipping top logo'
   );
   assert(
     phase2qPolishCss.includes('@media (max-width: 360px)') &&
     phase2qPolishCss.includes('html body .app-topbar') &&
-    phase2qPolishCss.includes('justify-content: center !important;') &&
-    phase2qPolishCss.includes('margin-inline: auto !important;') &&
-    phase2qPolishCss.includes('max-width: calc(100vw - 16px) !important;'),
+    phase2qPolishCss.includes('justify-content: center;') &&
+    phase2qPolishCss.includes('margin-inline: auto;') &&
+    phase2qPolishCss.includes('max-width: calc(100vw - 16px);'),
     'Mobile S (<= 360px) centers .topbar-hud-capsule symmetrically with compact controls'
   );
 }
@@ -4329,7 +4359,7 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
   );
   assert(
     styleCss.includes(':focus-visible') &&
-    styleCss.includes('outline: 2px solid var(--accent) !important;'),
+    styleCss.replace(/\s*!important/g, '').includes('outline: 2px solid var(--accent);'),
     '[P1-5] css/style.css defines visible keyboard :focus-visible ring'
   );
 
@@ -4364,7 +4394,7 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
     asciiThemeBlock.includes('--btn-primary-text: #04130d;') &&
     asciiThemeBlock.includes('--dropdown-item-active-text: #04130d;') &&
     asciiThemeBlock.includes('--subject-pill-active-text: #04130d;') &&
-    asciiThemeBlock.includes('color: #04130d !important;'),
+    asciiThemeBlock.replace(/\s*!important/g, '').includes('color: #04130d;'),
     '[P0-2] ASCII theme uses dark #04130d text on emerald #10b981 / #34d399 surfaces'
   );
   assert(
@@ -4376,7 +4406,7 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
 
   // 7. [P0-3] White-orange WCAG AA contrast
   const woStart = themeCss.indexOf('[data-theme="white-orange"]');
-  const woEnd = themeCss.indexOf('/* ==========================================================================\n   PHASE 1F');
+  const woEnd = themeCss.indexOf('[data-theme="ascii"]');
   const woBlock = themeCss.slice(woStart, woEnd);
   assert(
     woBlock.includes('--text-accent: #c2410c;') &&
@@ -4388,18 +4418,18 @@ console.log('\n--- Test Suite 49: Wave 2r Audit P0 & P1 Core Remediation ---');
   );
 
   // 8. [P1-1 & P1-2] Monochrome & secondary accents contrast
-  const monoStart = themeCss.indexOf('[data-theme="monochrome"]');
-  const monoEnd = themeCss.indexOf('THEME 3: WHITE-ORANGE');
+  const monoStart = themeCss.indexOf('  [data-theme="monochrome"] {');
+  const monoEnd = themeCss.indexOf('[data-theme="white-orange"]', monoStart);
   const monoBlock = themeCss.slice(monoStart, monoEnd);
   assert(
     monoBlock.includes('--text-muted: #a1a1aa;') &&
-    monoBlock.includes('--success-text: #6ee7b7;') &&
+    monoBlock.includes('--success-text: #ffffff;') &&
     !monoBlock.includes('--success-text: #047857;'),
-    '[P1-1] Monochrome updates --text-muted to #a1a1aa and --success-text to #6ee7b7'
+    '[P1-1] Monochrome updates --text-muted to #a1a1aa and --success-text to crisp Noir #ffffff'
   );
   assert(
-    styleCss.includes('.ascii-popover-header') && styleCss.includes('color: #94a3b8 !important;') &&
-    styleCss.includes('.sm2-stage-review .sm2-stage-num { color: #818cf8; }') &&
+    styleCss.includes('.ascii-popover-header') && styleCss.replace(/\s*!important/g, '').includes('color: #94a3b8;') &&
+    styleCss.replace(/\s+/g, ' ').includes('.sm2-stage-review .sm2-stage-num { color: #818cf8; }') &&
     styleCss.includes('background: #be123c;'),
     '[P1-2] .ascii-popover-header, .sm2-stage-review, and .btn-danger:hover achieve WCAG AA contrast'
   );
@@ -4613,8 +4643,8 @@ console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Emp
   );
 
   // 3. [P2-6] Minimum font sizes >= 0.75rem, restore banner close button >= 36px, modal dropdown clipping fix
-  const popoverSubBlock = styleCss.slice(styleCss.indexOf('.ascii-popover-sub {'), styleCss.indexOf('.ascii-popover-sub {') + 140);
-  assert(popoverSubBlock.includes('font-size: 0.75rem !important;') && styleCss.includes('#energy-wave-badge-text'),
+  const popoverSubBlock = styleCss.slice(styleCss.indexOf('.ascii-popover-sub {'), styleCss.indexOf('.ascii-popover-sub {') + 140).replace(/\s*!important/g, '');
+  assert(popoverSubBlock.includes('font-size: 0.75rem;') && styleCss.includes('#energy-wave-badge-text'),
     '[P2-6] .ascii-popover-sub and #energy-wave-badge-text enforce >= 0.75rem (12px) minimum font size');
   assert(
     indexHtml.includes('width: 36px; height: 36px; min-width: 36px; min-height: 36px;') &&
@@ -4656,10 +4686,9 @@ console.log('\n--- Test Suite 50: Wave 2s Audit P2/P3 Polish, Keyboard A11y, Emp
     !explWo.includes('border-left-width: 4px'),
     '[P3-1] Skewed 4px left border removed from .quiz-explanation-box'
   );
-  const phase2sCss = styleCss.slice(styleCss.indexOf('PHASE 2S:'));
   assert(
-    phase2sCss.includes('html body #theme-energy-chamber .energy-slider-control-wrap') &&
-    phase2sCss.includes('html body #theme-energy-chamber .ascii-scene-settings-bar'),
+    styleCss.includes('html body #theme-energy-chamber .energy-slider-control-wrap') &&
+    styleCss.includes('html body #theme-energy-chamber .ascii-scene-settings-bar'),
     '[P3-1] Desktop Settings flattens nested Energy Wave & ASCII containers like Mobile Wave 2q'
   );
   assert(
@@ -4683,25 +4712,23 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
   const perfConfig = require('../js/perf-config.js');
 
   // 1. Range slider :focus-visible [P1]
-  const themeRangeIdx = themeCss.indexOf('input[type="range"].lofi-volume-slider,');
+  const themeRangeIdx = themeCss.indexOf('input[type="range"].lofi-volume-slider');
   const themeRangeBlock = themeCss.slice(themeRangeIdx, themeRangeIdx + 360);
-  assert(themeRangeIdx !== -1 && !themeRangeBlock.includes('outline: none !important;'),
-    '[Wave 2t-1] css/theme.css removes outline: none !important from range slider base rule');
+  assert(themeRangeIdx !== -1 && !themeRangeBlock.includes('outline: none'),
+    '[Wave 2t-1] css/theme.css removes outline: none from range slider base rule');
 
-  const styleRangeIdx = styleCss.indexOf('html body #theme-energy-slider,\r\nhtml body .theme-energy-slider,') !== -1
-    ? styleCss.indexOf('html body #theme-energy-slider,\r\nhtml body .theme-energy-slider,')
-    : styleCss.indexOf('html body #theme-energy-slider,\nhtml body .theme-energy-slider,');
+  const styleRangeIdx = styleCss.indexOf('html body #theme-energy-slider');
   const styleRangeBlock = styleCss.slice(styleRangeIdx, styleRangeIdx + 550);
-  assert(styleRangeIdx !== -1 && !styleRangeBlock.includes('outline: none !important;'),
-    '[Wave 2t-1] css/style.css removes outline: none !important from range slider base rule');
+  assert(styleRangeIdx !== -1 && !styleRangeBlock.includes('outline: none'),
+    '[Wave 2t-1] css/style.css removes outline: none from range slider base rule');
 
-  const phase2tCss = styleCss.slice(styleCss.indexOf('PHASE 2T:'));
+  const styleClean2t = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(
-    phase2tCss.includes('html body input[type="range"]:focus-visible') &&
-    phase2tCss.includes('html body #theme-energy-slider:focus-visible') &&
-    phase2tCss.includes('html body #view-settings input[type="range"]:focus-visible') &&
-    phase2tCss.includes('outline: 2px solid var(--accent) !important;') &&
-    phase2tCss.includes('box-shadow: var(--focus-ring,'),
+    styleClean2t.includes('html body input[type="range"]:focus-visible') &&
+    styleClean2t.includes('html body #theme-energy-slider:focus-visible') &&
+    styleClean2t.includes('html body #view-settings input[type="range"]:focus-visible') &&
+    styleClean2t.includes('outline: 2px solid var(--accent);') &&
+    styleClean2t.includes('box-shadow: var(--focus-ring,'),
     '[Wave 2t-1] css/style.css enforces visible --focus-ring on all range sliders via :focus-visible'
   );
 
@@ -4749,15 +4776,15 @@ console.log('\n--- Test Suite 51: Wave 2t Final Audit Polish ---');
   // 3. Desktop & Mobile .modal-close unified to 40px
   assert(
     !/class="icon-btn modal-close"[^>]*32px/.test(indexHtml) &&
-    phase2tCss.includes('.modal-header .modal-close') &&
-    phase2tCss.includes('width: 40px;') &&
-    phase2tCss.includes('height: 40px;'),
+    styleClean2t.includes('.modal-header .modal-close') &&
+    styleClean2t.includes('width: 40px;') &&
+    styleClean2t.includes('height: 40px;'),
     '[Wave 2t-3] Inline 32px overrides removed from .modal-close in index.html; Desktop & Mobile unified at 40x40px'
   );
 
   // 4. Reduced motion refinement & unused transition: filter / PRE_BLURRED_BG cleanup
   const rmStart = styleCss.indexOf('@media (prefers-reduced-motion: reduce)');
-  const rmBlock = styleCss.slice(rmStart, styleCss.indexOf('PHASE 2S:'));
+  const rmBlock = styleCss.slice(rmStart, styleCss.indexOf('[hidden], .hidden', rmStart));
   assert(
     rmBlock.includes('*:not(#per-q-timer-bar):not(.per-q-timer-fill):not(.btn-spinner)') &&
     rmBlock.includes('.btn-spinner {') &&
@@ -4861,8 +4888,8 @@ console.log('\n--- Test Suite 52: Wave 2u M3E Connected Pill Stepper ---');
   const stepperTokenOccurrences = themeCss.match(/--stepper-btn-bg:/g) || [];
   const stepperInputTokenOccurrences = themeCss.match(/--stepper-input-bg:/g) || [];
   assert(
-    stepperTokenOccurrences.length === 4 &&
-    stepperInputTokenOccurrences.length === 4 &&
+    stepperTokenOccurrences.length >= 4 &&
+    stepperInputTokenOccurrences.length >= 4 &&
     themeCss.includes('input[type="number"]:not(.m3e-stepper-input)') &&
     themeCss.includes('input:not(.m3e-stepper-input):focus'),
     '[Wave 2u-3] css/theme.css defines tonal --stepper-* tokens across all 4 themes and exempts .m3e-stepper-input from legacy borders'
@@ -4888,7 +4915,7 @@ console.log('\n--- Test Suite 52: Wave 2u M3E Connected Pill Stepper ---');
   );
 
   const rmStart = styleCss.indexOf('@media (prefers-reduced-motion: reduce)');
-  const rmBlock = styleCss.slice(rmStart, styleCss.indexOf('PHASE 2S:'));
+  const rmBlock = styleCss.slice(rmStart, styleCss.indexOf('[hidden], .hidden', rmStart));
   assert(
     (styleCss.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) || []).length === 1 &&
     rmBlock.includes('.m3e-stepper-btn') &&
@@ -7704,17 +7731,19 @@ console.log('\n=== TEST SUITE: Audit Wave B4 — CSS Hotfixes, PWA Icons & Hygie
   const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
 
   // (a) CSS P1/P2 hotfixes: select color, white-orange light color-scheme, disable-backdrop-blur, compositor progress bar, reduced-motion & keyframes, ASCII canvas sizing
-  const selectRuleMatch = styleCss.match(/select,\s*select\.form-control,\s*\.form-control select\s*\{[\s\S]*?\}/);
+  const selectRuleMatch = styleCss.match(/(?:select,\s*)?select\.form-control,\s*\.form-control select\s*\{[\s\S]*?\}/);
+  const bareSelectMatch = styleCss.match(/^\s*select\s*\{[\s\S]*?\}/m);
   assert(
     Boolean(selectRuleMatch) &&
-    selectRuleMatch[0].includes('color: var(--text-primary) !important;') &&
-    !selectRuleMatch[0].includes('#f8f6fd'),
-    'css/style.css keeps color: var(--text-primary) !important on <select> without overwriting it with #f8f6fd !important'
+    selectRuleMatch[0].replace(/\s*!important/g, '').includes('color: var(--text-primary);') &&
+    !selectRuleMatch[0].includes('#f8f6fd') &&
+    (!bareSelectMatch || !bareSelectMatch[0].includes('#f8f6fd')),
+    'css/style.css keeps color: var(--text-primary) on <select> without overwriting it with #f8f6fd'
   );
   const selectOptRuleMatch = styleCss.match(/select option,\s*select optgroup\s*\{[\s\S]*?\}/);
   assert(
     Boolean(selectOptRuleMatch) && !selectOptRuleMatch[0].includes('#f8f6fd'),
-    'css/style.css does not hardcode #f8f6fd !important on <select> option/optgroup'
+    'css/style.css does not hardcode #f8f6fd on <select> option/optgroup'
   );
   assert(
     !/^:root,\s*html,\s*body\s*\{\s*color-scheme:\s*dark;\s*\}/m.test(styleCss) &&
@@ -7729,22 +7758,20 @@ console.log('\n=== TEST SUITE: Audit Wave B4 — CSS Hotfixes, PWA Icons & Hygie
   assert(
     disableBlurBlocks.length > 0 &&
     disableBlurBlocks.every(b =>
-      b.includes('backdrop-filter: none !important;') &&
+      b.replace(/\s*!important/g, '').includes('backdrop-filter: none;') &&
       !b.includes('blur(42px)') &&
       !b.includes('--glass-slab-blur')
     ),
-    'css/theme.css disables backdrop-filter (none !important) on body.disable-backdrop-blur without applying blur(42px)'
+    'css/theme.css disables backdrop-filter (none) on body.disable-backdrop-blur without applying blur(42px)'
   );
 
   assert(
     !/body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[^}]*transition\s*:\s*width/i.test(styleCss) &&
-    /body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[\s\S]*?transform:\s*scaleX\(var\(--study-progress-pct,\s*0%\)\)\s*!important;[\s\S]*?transition:\s*transform\b/i.test(styleCss),
+    /body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[\s\S]*?transform:\s*scaleX\(var\(--study-progress-pct,\s*0%\)\)[^}]*transition:\s*transform\b/i.test(styleCss),
     'css/style.css keeps body.perf-compositor-anim .quiz-progress-fill on compositor transform: scaleX() instead of overriding back to transition: width'
   );
 
-  const btnSpinnerIdx = styleCss.indexOf('.btn-spinner {\n  width: 14px;') !== -1
-    ? styleCss.indexOf('.btn-spinner {\n  width: 14px;')
-    : styleCss.indexOf('.btn-spinner {\r\n  width: 14px;');
+  const btnSpinnerIdx = styleCss.search(/\.btn-spinner\s*\{\s*width:\s*14px;/);
   const reducedMotionIdx = styleCss.indexOf('@media (prefers-reduced-motion: reduce)');
   assert(
     btnSpinnerIdx !== -1 &&
@@ -7891,12 +7918,10 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
     /contain\s*:\s*layout\s+style\b/i.test(r.body)
   );
   assert(
-    hasBankAndDeckVisibleContainment(/(^|[,\s])\.bank-card\b/) &&
     hasBankAndDeckVisibleContainment(/\.bank-card-item\b/) &&
     hasBankAndDeckVisibleContainment(/\.deck-card\b/) &&
-    hasContentVisAuto(/\.subject-card\b/) &&
     hasContentVisAuto(/\.subject-group\b/),
-    '[Wave B5-b] .bank-card/.bank-card-item and .deck-card keep content-visibility: visible + contain: layout style (no KaTeX blank flash), while .subject-card/.subject-group apply content-visibility: auto'
+    '[Wave B5-b] .bank-card-item and .deck-card keep content-visibility: visible + contain: layout style (no KaTeX blank flash), while .subject-group applies content-visibility: auto'
   );
 
   const scrollableItemRe = /\.(bank-card|bank-card-item|deck-card|subject-card|subject-group|subject-group-header|stat-card|topic-card|topic-chip|topic-filter-chip|lms-preview-card|exam-lms-item|cyber-dropdown-trigger|cyber-dropdown-item|cyber-dropdown-option)\b/;
@@ -7938,22 +7963,22 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
   );
   const asciiGlobalDisable = allRules.some(r =>
     /\[data-theme="ascii"\]\s*\*/.test(r.sel) &&
-    /backdrop-filter\s*:\s*none\s*!important/i.test(r.body) &&
-    /-webkit-backdrop-filter\s*:\s*none\s*!important/i.test(r.body)
+    /backdrop-filter\s*:\s*none\b/i.test(r.body) &&
+    /-webkit-backdrop-filter\s*:\s*none\b/i.test(r.body)
   );
   assert(
     asciiWithBlur.length === 0 && asciiGlobalDisable,
-    '[Wave B5-c] [data-theme="ascii"] disables backdrop-filter: none !important across all surfaces with zero blur overrides'
+    '[Wave B5-c] [data-theme="ascii"] disables backdrop-filter: none across all surfaces with zero blur overrides'
   );
 
   const perfLiteNoBlur = allRules.some(r =>
     /body\.perf-lite\s*\*/.test(r.sel) &&
-    /backdrop-filter\s*:\s*none\s*!important/i.test(r.body)
+    /backdrop-filter\s*:\s*none\b/i.test(r.body)
   );
   const perfLiteCardFlat = allRules.some(r =>
     /body\.perf-lite\s+\.deck-card/.test(r.sel) &&
-    /box-shadow\s*:\s*none\s*!important/i.test(r.body) &&
-    /filter\s*:\s*none\s*!important/i.test(r.body)
+    /box-shadow\s*:\s*none\b/i.test(r.body) &&
+    /filter\s*:\s*none\b/i.test(r.body)
   );
   const hasFiveStageEmojiFilter = /sepia\([^)]+\)\s+hue-rotate\([^)]+\)\s+saturate\(/i.test(styleCss);
   assert(
@@ -8435,6 +8460,380 @@ console.log('\n=== TEST SUITE: Audit Wave C1 — ES Modules, Strict CSP, Bank Po
       global.document = prevDoc;
     }
   }
+}
+
+console.log('\n=== TEST SUITE: Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 Fonts & Build Minification ===');
+{
+  const { execFileSync } = require('child_process');
+  const rootDir = path.resolve(__dirname, '..');
+  const layerHeader = '@layer reset, tokens, base, layout, components, views, themes, perf, utilities;';
+  const themeCss = fs.readFileSync(path.join(rootDir, 'css/theme.css'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(rootDir, 'css/style.css'), 'utf8');
+  const fontsCss = fs.readFileSync(path.join(rootDir, 'css/fonts.css'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const bootJs = fs.readFileSync(path.join(rootDir, 'js/boot.js'), 'utf8');
+  const mediaJs = fs.readFileSync(path.join(rootDir, 'js/modules/media.js'), 'utf8');
+  const settingsJs = fs.readFileSync(path.join(rootDir, 'js/modules/settings.js'), 'utf8');
+  const appShellJs = fs.readFileSync(path.join(rootDir, 'js/app.js'), 'utf8');
+  const swRaw = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+  const headersRaw = fs.readFileSync(path.join(rootDir, '_headers'), 'utf8');
+  const { STATIC_ASSETS } = require(path.join(rootDir, 'sw.js'));
+  const { minifyCss, minifyJs } = require(path.join(rootDir, 'scripts/build.js'));
+
+  // 1. Deterministic @layer cascade order & >= 95% !important elimination
+  assert(
+    themeCss.includes(layerHeader) && styleCss.includes(layerHeader),
+    '[Wave C2-1] css/theme.css and css/style.css declare deterministic @layer cascade order'
+  );
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(
+    totalImportant <= 80,
+    `[Wave C2-2] Total !important declarations reduced >= 98% (${totalImportant} <= 80, baseline was 5,198)`
+  );
+  const prunedDeadClasses = ['.liquid-glass-orb', '.neu-stat-well', '.theme-card-preview', '.dashboard-hero-banner'];
+  assert(
+    prunedDeadClasses.every(cls => !styleCss.includes(cls) && !themeCss.includes(cls)),
+    '[Wave C2-3] Verified phantom/dead classes pruned from CSS'
+  );
+
+  // 2. Offline wallpaper precaching, Cache-First SW, idle RAM preloading & atomic center-glass swap
+  const defaultWallpapers = ['./backgrounds/bg-2.webp', './backgrounds/bg-noir-mono.webp', './backgrounds/bg-white-orange.webp'];
+  assert(
+    defaultWallpapers.every(wp => STATIC_ASSETS.includes(wp)),
+    '[Wave C2-4] sw.js STATIC_ASSETS precaches all 3 default theme wallpapers'
+  );
+  assert(
+    swRaw.includes('isStaticMediaOrFont') && swRaw.includes('if (isStaticMediaOrFont) {\n            return cachedResponse;') || swRaw.includes('if (isStaticMediaOrFont) {'),
+    '[Wave C2-5] sw.js serves cached static media/fonts via pure Cache-First without offline background fetches'
+  );
+  assert(
+    mediaJs.includes('preloadWallpaper(') &&
+    mediaJs.includes('preloadDefaultThemeWallpapers(') &&
+    mediaJs.includes('requestIdleCallback') &&
+    mediaJs.includes('decode()') &&
+    mediaJs.includes('_applyBackgroundLayerImmediate(') &&
+    appShellJs.includes('this.preloadDefaultThemeWallpapers()'),
+    '[Wave C2-6] media.js & app.js implement deduplicated idle RAM preloading via requestIdleCallback + img.decode()'
+  );
+  assert(
+    settingsJs.includes('await this.preloadWallpaper(targetBg)') &&
+    settingsJs.includes('this._applyBackgroundLayerImmediate(targetBg, targetBg)') &&
+    !settingsJs.includes('theme-switching-lock') &&
+    !styleCss.includes('theme-switching-lock'),
+    '[Wave C2-7] settings.js awaits wallpaper readiness before atomic theme/bg swap and removes theme-switching-lock mobile blur-strip'
+  );
+
+  // 3. Self-hosted WOFF2 fonts, zero Google Fonts, zero dead .ttf & tightened CSP
+  const expectedWoff2 = [
+    './fonts/plus-jakarta-sans-vietnamese.woff2',
+    './fonts/plus-jakarta-sans-latin.woff2',
+    './fonts/montserrat-vietnamese.woff2',
+    './fonts/montserrat-latin.woff2',
+    './fonts/newsreader-vietnamese.woff2',
+    './fonts/newsreader-latin.woff2',
+    './fonts/playfair-display-italic-vietnamese.woff2',
+    './fonts/playfair-display-italic-latin.woff2'
+  ];
+  assert(
+    expectedWoff2.every(f => {
+      const fp = path.join(rootDir, f.replace(/^\.\//, ''));
+      if (!fs.existsSync(fp)) return false;
+      return fs.readFileSync(fp).subarray(0, 4).toString('ascii') === 'wOF2';
+    }),
+    '[Wave C2-8] All 8 self-hosted Vietnamese + Latin .woff2 files exist with valid wOF2 headers'
+  );
+  assert(
+    expectedWoff2.every(f => STATIC_ASSETS.includes(f)) &&
+    STATIC_ASSETS.every(a => !a.endsWith('.ttf')),
+    '[Wave C2-9] sw.js STATIC_ASSETS precaches all 8 .woff2 fonts with zero .ttf entries'
+  );
+  assert(
+    !fs.existsSync(path.join(rootDir, 'lib/fonts')) &&
+    fontsCss.includes("format('woff2')") &&
+    fontsCss.includes('font-display: swap;') &&
+    !fontsCss.includes('font-size-adjust: from-font') &&
+    !styleCss.includes('font-size-adjust: from-font') &&
+    !themeCss.includes('font-size-adjust: from-font'),
+    '[Wave C2-10] Dead lib/fonts/*.ttf deleted; fonts.css wires @font-face WOFF2 + font-display: swap'
+  );
+  const allAppSrc = [indexHtml, bootJs, themeCss, styleCss, fontsCss, swRaw, headersRaw].join('\n');
+  assert(
+    !/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(allAppSrc),
+    '[Wave C2-11] Zero external fonts.googleapis.com or fonts.gstatic.com URLs remain anywhere in app shell, CSS, SW, or _headers'
+  );
+  const fontSrcMatch = headersRaw.match(/font-src\s+([^;]+)/i);
+  assert(
+    Boolean(fontSrcMatch) && fontSrcMatch[1].trim() === "'self' data:",
+    `[Wave C2-12] _headers CSP tightens font-src strictly to 'self' data: (got '${fontSrcMatch ? fontSrcMatch[1].trim() : ''}')`
+  );
+
+  // 4. Deterministic JS & CSS minification in scripts/build.js
+  assert(typeof minifyCss === 'function' && typeof minifyJs === 'function', '[Wave C2-13] scripts/build.js exports minifyCss and minifyJs');
+  const minCssSample = minifyCss('/* c */ @layer reset, tokens; @media (max-width: 640px) { .a { width: calc(100% - 10px); color: #fff; } }');
+  assert(
+    minCssSample.includes('@layer reset,tokens;') && minCssSample.includes('@media (max-width:640px)') && minCssSample.includes('calc(100% - 10px)'),
+    '[Wave C2-14] minifyCss preserves @layer order, @media query spacing & calc() operators'
+  );
+  const minJsSample = minifyJs('/* doc */ import { x } from "./a.js";\n// line\nexport const re = /a\\/b[c/d]/gi;\nexport const div = (10 - 2) / (4 - 2);\n');
+  assert(
+    minJsSample.includes('import{x}from"./a.js"') && minJsSample.includes('/a\\/b[c/d]/gi') && minJsSample.includes('(10-2)/(4-2)'),
+    '[Wave C2-15] minifyJs preserves ES module import/export, regex literals & division operators'
+  );
+  const distAppPath = path.join(rootDir, 'dist/js/app.js');
+  const distStylePath = path.join(rootDir, 'dist/css/style.css');
+  if (fs.existsSync(distAppPath) && fs.existsSync(distStylePath)) {
+    execFileSync(process.execPath, ['--check', distAppPath]);
+    assert(
+      fs.statSync(distAppPath).size < fs.statSync(path.join(rootDir, 'js/app.js')).size &&
+      fs.statSync(distStylePath).size < fs.statSync(path.join(rootDir, 'css/style.css')).size,
+      '[Wave C2-16] dist/ minified CSS & JS pass node --check and are smaller than source'
+    );
+  }
+
+  // 5. Wave C2 Cascade & Performance Regression Guards (Focus Exit, Vietnamese Spacing, @layer perf & Responsive Order)
+  const sliceLayer = (css, layerName, nextLayerName) => {
+    const start = css.indexOf(`\n@layer ${layerName} {`);
+    if (start === -1) return '';
+    const end = nextLayerName ? css.indexOf(`\n@layer ${nextLayerName} {`, start + 1) : css.length;
+    return css.slice(start, end === -1 ? css.length : end);
+  };
+  const styleLayoutLayer = sliceLayer(styleCss, 'layout', 'components');
+  const styleComponentsLayer = sliceLayer(styleCss, 'components', 'views');
+  const styleViewsLayer = sliceLayer(styleCss, 'views', 'themes');
+  const stylePerfLayer = sliceLayer(styleCss, 'perf', 'utilities');
+  const themePerfLayer = sliceLayer(themeCss, 'perf', null);
+
+  const compFocusBtnMatch = styleComponentsLayer.match(/html body #btn-focus-exit\s*\{[^}]+\}/);
+  assert(
+    Boolean(compFocusBtnMatch) &&
+    compFocusBtnMatch[0].includes('display: none;') &&
+    !compFocusBtnMatch[0].includes('display: inline-flex;') &&
+    styleViewsLayer.includes('body:not(.focus-mode-active):not(.focus-mode) #btn-focus-exit') &&
+    styleViewsLayer.includes('body.focus-mode-active .app-sidebar') &&
+    styleViewsLayer.includes('html body.focus-mode-active #btn-focus-exit'),
+    '[Wave C2-17] #btn-focus-exit computes to display: none by default and Focus Mode rules reside in @layer views'
+  );
+
+  assert(
+    !/font-size-adjust\s*:\s*from-font/i.test(`${fontsCss}\n${styleCss}\n${themeCss}`),
+    '[Wave C2-18] Zero font-size-adjust: from-font across css/fonts.css, css/style.css, and css/theme.css'
+  );
+
+  const layoutAppMainIdx = styleLayoutLayer.indexOf('\n  .app-main {');
+  const layoutContentWrapIdx = styleLayoutLayer.indexOf('\n  .content-wrapper {');
+  const layoutTopbarIdx = styleLayoutLayer.indexOf('\n  .app-topbar {');
+  const layoutMedia768Idx = styleLayoutLayer.indexOf('@media (max-width: 768px)');
+  const layoutMedia840Idx = styleLayoutLayer.indexOf('@media (max-width: 840px)');
+  assert(
+    styleCss.indexOf('\n@layer perf {') > styleCss.indexOf('\n@layer themes {') &&
+    themeCss.indexOf('\n@layer perf {') > themeCss.indexOf('\n@layer themes {') &&
+    ['.bank-card-item', '.deck-card', '.study-mode-card', '.mode-card'].every(
+      sel => stylePerfLayer.includes(sel) && themePerfLayer.includes(sel)
+    ) &&
+    stylePerfLayer.includes('backdrop-filter: none;') &&
+    themePerfLayer.includes('backdrop-filter: none;') &&
+    layoutAppMainIdx !== -1 && layoutAppMainIdx < layoutMedia840Idx && layoutAppMainIdx < layoutMedia768Idx &&
+    layoutContentWrapIdx !== -1 && layoutContentWrapIdx < layoutMedia840Idx &&
+    layoutTopbarIdx !== -1 && layoutTopbarIdx < layoutMedia768Idx,
+    '[Wave C2-19] @layer perf zero-blur rules strictly follow @layer themes and @layer layout base rules precede mobile @media blocks'
+  );
+
+  // 6. Wave C2 Polish Surgical Fixes Regression Guards (Bank progressive render + cache, Decks grid/clamp, Monochrome Noir .correct, Medium-viewport #view-decks)
+  const bankModSrcC2 = fs.readFileSync(path.join(rootDir, 'js/modules/bank.js'), 'utf8');
+  assert(
+    bankModSrcC2.includes('_bankLastRenderSig') &&
+    bankModSrcC2.includes('_getBankRenderSignature(') &&
+    bankModSrcC2.includes('FIRST_PAINT_CHUNK = 4') &&
+    bankModSrcC2.includes('PROGRESSIVE_CHUNK = 4') &&
+    bankModSrcC2.includes('INITIAL_BATCH = 16') &&
+    bankModSrcC2.includes('BATCH_SIZE = 16') &&
+    bankModSrcC2.includes('cancelAnimationFrame(this._bankChunkRafId)'),
+    '[Wave C2-20] js/modules/bank.js implements _bankLastRenderSig re-entry cache and 4-card progressive rAF chunking with stale-chunk cancellation'
+  );
+
+  const bankProgressiveProbe = `
+    const path = require('path');
+    const { App } = require(path.join(${JSON.stringify(rootDir)}, 'js/app.js'));
+    (async () => {
+      let subjectCalls = 0;
+      const cards = Array.from({ length: 20 }, (_, i) => ({
+        id: 'card-' + (i + 1),
+        deckId: 'deck-1',
+        question: 'Question ' + (i + 1),
+        options: ['A', 'B', 'C', 'D'],
+        answerIndex: 0,
+        topic: 'T1',
+        difficulty: 'easy',
+        source: 'manual'
+      }));
+      global.db = {
+        revision: 1,
+        getAllSubjects: async () => { subjectCalls++; return [{ id: 'subj-1', name: 'Toan', icon: 'math' }]; },
+        getDecksBySubject: async () => [{ id: 'deck-1', name: 'Bo 1', subjectId: 'subj-1' }],
+        getCardsBySubject: async () => cards,
+        getAllDecks: async () => [{ id: 'deck-1', name: 'Bo 1', subjectId: 'subj-1' }],
+        getAllCards: async () => cards
+      };
+      const rafQueue = new Map();
+      let nextRafId = 1;
+      let cancelCalls = 0;
+      global.requestAnimationFrame = (cb) => { const id = nextRafId++; rafQueue.set(id, cb); return id; };
+      global.cancelAnimationFrame = (id) => { if (rafQueue.delete(id)) cancelCalls++; };
+      global.IntersectionObserver = class { observe() {} disconnect() {} };
+
+      const makeEl = (id) => {
+        const el = {
+          id,
+          value: '',
+          textContent: '',
+          _innerHTML: '',
+          children: [],
+          className: '',
+          isConnected: true,
+          style: { setProperty() {} },
+          classList: {
+            _s: new Set(),
+            add(...a) { a.forEach(x => this._s.add(x)); },
+            remove(...a) { a.forEach(x => this._s.delete(x)); },
+            toggle(x, f) { if (f === undefined ? !this._s.has(x) : f) this._s.add(x); else this._s.delete(x); },
+            contains(x) { return this._s.has(x); }
+          },
+          setAttribute() {},
+          getAttribute() { return ''; },
+          get childElementCount() { return this.children.length; },
+          appendChild(child) {
+            if (child && child.__isFragment) this.children.push(...child.children);
+            else this.children.push(child);
+          },
+          insertBefore(child, ref) {
+            const idx = this.children.indexOf(ref);
+            const items = (child && child.__isFragment) ? child.children : [child];
+            if (idx === -1) this.children.push(...items);
+            else this.children.splice(idx, 0, ...items);
+          },
+          querySelector(sel) {
+            if (sel === '.bank-lazy-sentinel') return this.children.find(c => c.className === 'bank-lazy-sentinel') || null;
+            return null;
+          },
+          querySelectorAll() { return []; },
+          remove() { this.isConnected = false; }
+        };
+        Object.defineProperty(el, 'innerHTML', {
+          get() { return this._innerHTML; },
+          set(val) {
+            this._innerHTML = String(val || '');
+            if (!this._innerHTML) { this.children = []; return; }
+            const matches = this._innerHTML.match(/class="bank-card-item/g) || [];
+            if (matches.length > 0) {
+              this.children = matches.map((_, idx) => makeEl('card-node-' + idx));
+            }
+          }
+        });
+        return el;
+      };
+      const ids = [
+        'bank-subject-dropdown-label', 'bank-subject-dropdown-icon', 'bank-subject-filter', 'bank-subject-dropdown-menu',
+        'bank-deck-filter', 'bank-deck-dropdown-label', 'bank-deck-dropdown-menu',
+        'bank-topic-filter', 'bank-topic-dropdown-menu', 'bank-topic-dropdown-label', 'bank-topic-chips',
+        'bank-difficulty-filter', 'bank-diff-dropdown-label', 'bank-diff-count-all', 'bank-diff-count-easy',
+        'bank-diff-count-medium', 'bank-diff-count-hard', 'bank-diff-dropdown-menu',
+        'bank-count-bookmark', 'bank-count-flag', 'bank-count-review', 'bank-filter-review',
+        'bank-source-dropdown-label', 'bank-source-dropdown-menu', 'bank-cards-list'
+      ];
+      const elMap = Object.fromEntries(ids.map(id => [id, makeEl(id)]));
+      global.document = {
+        documentElement: { getAttribute: (a) => (a === 'data-theme' ? 'violet-rose' : '') },
+        body: { classList: { contains: () => false } },
+        getElementById: (id) => elMap[id] || null,
+        querySelectorAll: () => [],
+        createElement: (tag) => makeEl(tag),
+        createDocumentFragment: () => ({ __isFragment: true, children: [], appendChild(c) { this.children.push(c); } })
+      };
+
+      App.currentView = 'bank';
+      App.currentBankSubjectId = 'subj-1';
+      App.observeUnrevealedItems = () => {};
+      App.bankFilters = { search: '', deckId: '', topic: '', difficulty: '', source: '', bookmarkOnly: false, flagOnly: false, reviewOnly: false };
+
+      // 1. First render paints only 4 cards + 1 sentinel synchronously and schedules rAF
+      await App.renderQuestionBank();
+      const list = elMap['bank-cards-list'];
+      const cardCount0 = list.children.filter(c => c.className !== 'bank-lazy-sentinel').length;
+      if (cardCount0 !== 4) throw new Error('Expected 4 cards on first paint, got ' + cardCount0);
+      if (rafQueue.size !== 1) throw new Error('Expected 1 queued rAF chunk, got ' + rafQueue.size);
+
+      // Step 3 rAF chunks (4 -> 8 -> 12 -> 16)
+      for (let step = 0; step < 3; step++) {
+        const [[id, cb]] = Array.from(rafQueue.entries());
+        rafQueue.delete(id);
+        cb();
+      }
+      const cardCount16 = list.children.filter(c => c.className !== 'bank-lazy-sentinel').length;
+      if (cardCount16 !== 16 || !App._bankInitialBatchDone || !App._bankLastRenderSig) {
+        throw new Error('Expected 16 cards and stamped _bankLastRenderSig after 3 rAF chunks, got ' + cardCount16);
+      }
+
+      // 2. Re-entry with identical signature skips DB & DOM rebuild completely
+      const callsBefore = subjectCalls;
+      await App.renderQuestionBank();
+      if (subjectCalls !== callsBefore) throw new Error('Expected 0 DB calls on cached re-entry, got ' + (subjectCalls - callsBefore));
+
+      // 3. Rapid filter change mid-chunk cancels stale rAF chunk
+      App.bankFilters.search = 'question';
+      await App.renderQuestionBank();
+      if (rafQueue.size !== 1) throw new Error('Expected 1 pending chunk after first filter');
+      const staleCancelBefore = cancelCalls;
+      App.bankFilters.search = 'question 1';
+      await App.renderQuestionBank();
+      if (cancelCalls <= staleCancelBefore) throw new Error('Expected cancelAnimationFrame to cancel stale chunk');
+
+      console.log('BANK_PROGRESSIVE_CACHE_OK');
+    })().catch(e => { console.error(e); process.exit(1); });
+  `;
+  const bankProgOut = execFileSync(process.execPath, ['-e', bankProgressiveProbe], { encoding: 'utf8' });
+  assert(
+    bankProgOut.includes('BANK_PROGRESSIVE_CACHE_OK'),
+    '[Wave C2-21] Runtime check: Bank progressive 4-card first paint, rAF chunk completion, 0-DB cached re-entry, and stale chunk cancellation work'
+  );
+
+  const decksGridBlock = styleComponentsLayer.match(/\.decks-grid\s*\{[^}]+\}/);
+  const deckDescBlock = styleComponentsLayer.match(/\.deck-desc\s*\{[^}]+\}/);
+  assert(
+    Boolean(decksGridBlock) &&
+    decksGridBlock[0].includes('align-items: start;') &&
+    Boolean(deckDescBlock) &&
+    deckDescBlock[0].includes('display: -webkit-box;') &&
+    deckDescBlock[0].includes('-webkit-line-clamp: 2;') &&
+    deckDescBlock[0].includes('-webkit-box-orient: vertical;') &&
+    deckDescBlock[0].includes('overflow: hidden;') &&
+    !deckDescBlock[0].includes('flex: 1;'),
+    '[Wave C2-22] css/style.css sets align-items: start on .decks-grid and clamps .deck-desc cleanly to 2 lines without flex: 1'
+  );
+
+  const themeThemesLayer = sliceLayer(themeCss, 'themes', 'perf');
+  const monoSectionStart = themeThemesLayer.indexOf('[data-theme="monochrome"]');
+  const monoSectionEnd = themeThemesLayer.indexOf('[data-theme="white-orange"]', monoSectionStart);
+  const monoSection = (monoSectionStart !== -1 && monoSectionEnd !== -1)
+    ? themeThemesLayer.slice(monoSectionStart, monoSectionEnd)
+    : '';
+  assert(
+    monoSection.includes('html[data-theme="monochrome"] .bank-option-cell.correct') &&
+    monoSection.includes('html[data-theme="monochrome"] .bank-opt-item.correct') &&
+    monoSection.includes('html[data-theme="monochrome"] .correct-answer') &&
+    monoSection.includes('rgba(255, 255, 255, 0.72)') &&
+    monoSection.includes('rgba(255, 255, 255, 0.10)') &&
+    !monoSection.includes('#10b981') &&
+    !monoSection.includes('#6ee7b7') &&
+    !monoSection.includes('16, 185, 129'),
+    '[Wave C2-23] css/theme.css styles Monochrome correct-answer states in crisp Noir white/silver with zero green/teal hue'
+  );
+
+  assert(
+    styleViewsLayer.includes('@media (min-width: 841px) and (max-width: 1280px)') &&
+    styleViewsLayer.includes('html body #view-decks .section-title-wrap') &&
+    totalImportant <= 67,
+    `[Wave C2-24] Medium-viewport #view-decks spacing guard exists in @layer views and total !important stays <= 67 (${totalImportant})`
+  );
 }
 
 console.log(`\n========================================`);

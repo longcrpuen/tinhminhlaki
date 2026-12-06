@@ -210,6 +210,9 @@ const App = {
       this.updateHeroQuote();
       await this.updateGlobalStats();
       await this.renderDashboard();
+      if (typeof this.preloadDefaultThemeWallpapers === 'function') {
+        this.preloadDefaultThemeWallpapers();
+      }
       if (this.currentView === 'bank') {
         await this.renderQuestionBank();
       } else if (this.currentView === 'decks') {
