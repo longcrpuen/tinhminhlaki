@@ -21,6 +21,10 @@ const App = {
   collapsedSubjectIds: new Set(),
   _viewRendered: { dashboard: false, decks: false, bank: false, stats: false },
   _renderedViewRevision: { dashboard: 0, decks: 0, bank: 0, stats: 0 },
+  _renderSeq: { dashboard: 0, decks: 0, bank: 0, stats: 0 },
+  _bgReqSeq: 0,
+  _themeReqSeq: 0,
+  _decksSearchDebounceTimer: null,
   _katexCache: new Map(),
   _dbDirty: true,
   _scrollObserver: null,
@@ -2285,19 +2289,18 @@ const App = {
   },
 
   async setBackground(src, skipSave) {
+    const seq = (this._bgReqSeq = (this._bgReqSeq || 0) + 1);
     try {
       if (typeof src === 'string' && src.startsWith('./backgrounds/') && /\.(jpg|jpeg|png)$/i.test(src)) {
         src = src.replace(/\.(jpg|jpeg|png)$/i, '.webp');
       }
       const layer = document.getElementById('bg-layer');
 
-      // Clear previous blob object URL if switching away
-      if (this._currentBgBlobUrl && this._currentBgBlobUrl !== src) {
-        URL.revokeObjectURL(this._currentBgBlobUrl);
-        this._currentBgBlobUrl = null;
-      }
-
       if (!src || src === 'none') {
+        if (this._currentBgBlobUrl && this._currentBgBlobUrl !== src) {
+          URL.revokeObjectURL(this._currentBgBlobUrl);
+          this._currentBgBlobUrl = null;
+        }
         if (layer) {
           layer.style.backgroundImage = '';
           layer.classList.remove('active');
@@ -2308,8 +2311,13 @@ const App = {
         if (!skipSave) {
           await db.setMeta('backgroundSrc', 'none');
           await db.setMeta('customBackgroundBlob', null);
+          if (seq !== this._bgReqSeq) return;
         }
       } else if (src instanceof Blob) {
+        if (this._currentBgBlobUrl) {
+          URL.revokeObjectURL(this._currentBgBlobUrl);
+          this._currentBgBlobUrl = null;
+        }
         // Blob instance (uploaded custom wallpaper)
         this._currentBgBlobUrl = URL.createObjectURL(src);
         const urlVal = `url("${this._currentBgBlobUrl}")`;
@@ -2322,11 +2330,13 @@ const App = {
         if (!skipSave) {
           await db.setMeta('customBackgroundBlob', src);
           await db.setMeta('backgroundSrc', 'custom_blob');
+          if (seq !== this._bgReqSeq) return;
         }
       } else {
         // Preset or URL string
         if (src === 'custom_blob') {
           const blob = await db.getMeta('customBackgroundBlob', null);
+          if (seq !== this._bgReqSeq) return;
           if (blob instanceof Blob) {
             return this.setBackground(blob, true);
           } else {
@@ -2351,6 +2361,12 @@ const App = {
         } catch (decodeErr) {
           // Continue if decode API unsupported or non-blocking error
         }
+        if (seq !== this._bgReqSeq) return;
+
+        if (this._currentBgBlobUrl && this._currentBgBlobUrl !== cleanBgSrc) {
+          URL.revokeObjectURL(this._currentBgBlobUrl);
+          this._currentBgBlobUrl = null;
+        }
 
         const safeSrc = cleanBgSrc.replace(/[\r\n\f\0]/g, '').replace(/([\\"'()])/g, '\\$1');
         const urlVal = `url("${safeSrc}")`;
@@ -2363,9 +2379,11 @@ const App = {
         if (!skipSave) {
           await db.setMeta('backgroundSrc', cleanBgSrc);
           await db.setMeta('customBackgroundBlob', null);
+          if (seq !== this._bgReqSeq) return;
         }
       }
 
+      if (seq !== this._bgReqSeq) return;
       // Update picker thumb states
       document.querySelectorAll('.bg-thumb').forEach(thumb => {
         const thumbBg = thumb.dataset.bg;
@@ -2382,6 +2400,7 @@ const App = {
   },
 
   async handleBgUpload(event) {
+    let instantPreviewUrl = null;
     try {
       const file = event.target.files?.[0];
       if (!file) return;
@@ -2398,7 +2417,7 @@ const App = {
       this.showToast('Đang tối ưu hóa hình nền...', 'info');
 
       // 1. Instant preview using temporary ObjectURL
-      const instantPreviewUrl = URL.createObjectURL(file);
+      instantPreviewUrl = URL.createObjectURL(file);
       const layer = document.getElementById('bg-layer');
       if (layer) {
         layer.style.backgroundImage = `url("${instantPreviewUrl}")`;
@@ -2409,8 +2428,9 @@ const App = {
       // 2. Compress image via canvas to Blob (max 1920px, WebP with JPEG fallback)
       const compressedBlob = await this._compressImageToBlob(file, 1920, 0.80);
 
-      // Clean up temporary preview
+      // Clean up temporary preview before permanent Blob URL is created
       URL.revokeObjectURL(instantPreviewUrl);
+      instantPreviewUrl = null;
 
       // 3. Save compressed Blob to DB and apply permanently
       await this.setBackground(compressedBlob, false);
@@ -2421,11 +2441,17 @@ const App = {
     } catch (err) {
       console.error('Lỗi tải ảnh nền:', err);
       this.showToast('Không thể lưu hình nền: ' + (err.message || 'Lỗi không xác định'), 'danger');
+    } finally {
+      if (instantPreviewUrl) {
+        URL.revokeObjectURL(instantPreviewUrl);
+        instantPreviewUrl = null;
+      }
     }
   },
 
   // --- 4-THEME SYSTEM (violet-rose, monochrome, white-orange, ascii) ---
   async setTheme(themeId, options = { syncDefaultBg: true }) {
+    const seq = (this._themeReqSeq = (this._themeReqSeq || 0) + 1);
     const validThemes = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
     const theme = validThemes.includes(themeId) ? themeId : 'violet-rose';
 
@@ -2480,6 +2506,7 @@ const App = {
     try {
       await db.setMeta('appTheme', theme);
     } catch (e) {}
+    if (seq !== this._themeReqSeq) return;
 
     // Auto-sync default background for theme if requested (skip ascii to preserve user wallpaper)
     if (options && options.syncDefaultBg && theme !== 'ascii') {
@@ -2490,6 +2517,7 @@ const App = {
       } else {
         await this.setBackground('./backgrounds/bg-2.webp');
       }
+      if (seq !== this._themeReqSeq) return;
     }
 
     // Update active state on all theme selector elements
@@ -3273,6 +3301,9 @@ const App = {
       }
       this.closeAllModals();
     }
+    if (this.currentView === 'bank' && viewName !== 'bank') {
+      this._disconnectBankObservers();
+    }
 
     this.currentView = viewName;
     document.body.classList.remove('modal-open');
@@ -3379,22 +3410,16 @@ const App = {
         const needsRender = !this._viewRendered.dashboard || (this._renderedViewRevision && this._renderedViewRevision.dashboard !== curRev);
         if (needsRender) {
           this.renderDashboard();
-          this._viewRendered.dashboard = true;
-          if (this._renderedViewRevision) this._renderedViewRevision.dashboard = curRev;
         }
       } else if (viewName === 'decks') {
         const needsRender = !this._viewRendered.decks || (this._renderedViewRevision && this._renderedViewRevision.decks !== curRev);
         if (needsRender) {
           this.renderDecks();
-          this._viewRendered.decks = true;
-          if (this._renderedViewRevision) this._renderedViewRevision.decks = curRev;
         }
       } else if (viewName === 'bank') {
         const needsRender = !this._viewRendered.bank || (this._renderedViewRevision && this._renderedViewRevision.bank !== curRev);
         if (needsRender) {
           this.renderQuestionBank();
-          this._viewRendered.bank = true;
-          if (this._renderedViewRevision) this._renderedViewRevision.bank = curRev;
         }
       } else if (viewName === 'import') {
         this.setupImportView(params);
@@ -3404,8 +3429,6 @@ const App = {
         const needsRender = !this._viewRendered.stats || (this._renderedViewRevision && this._renderedViewRevision.stats !== curRev);
         if (needsRender) {
           this.renderStatsView();
-          this._viewRendered.stats = true;
-          if (this._renderedViewRevision) this._renderedViewRevision.stats = curRev;
         }
       } else if (viewName === 'settings') {
         this.renderSettingsView();
@@ -4146,6 +4169,10 @@ const App = {
 
   // --- DASHBOARD VIEW ---
   async renderDashboard() {
+    if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    const seq = ++this._renderSeq.dashboard;
+    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+
     this.updateHeroQuote();
 
     // 1b Performance Overhaul: Parallelize IndexedDB queries
@@ -4157,6 +4184,7 @@ const App = {
       db.getMeta('dailyGoal', 20),
       db.getRecentLogs(200)
     ]);
+    if (seq !== this._renderSeq.dashboard) return;
 
     const nowTs = Date.now();
     let dueCardsCount = 0;
@@ -4188,6 +4216,7 @@ const App = {
       }
     }
     await this.updateGlobalStats(streakData, dueCardsCount);
+    if (seq !== this._renderSeq.dashboard) return;
 
     // Build subjects lookup map
     const subjectsMap = {};
@@ -4368,6 +4397,10 @@ const App = {
       }
     }
     this.observeUnrevealedItems();
+    if (seq === this._renderSeq.dashboard) {
+      if (this._viewRendered) this._viewRendered.dashboard = true;
+      if (this._renderedViewRevision) this._renderedViewRevision.dashboard = startRev;
+    }
   },
 
   _createDeckCardHtml(deck, totalCards, dueCards, subject = null, options = {}) {
@@ -4443,11 +4476,25 @@ const App = {
 
   onDecksSearchInput(query) {
     this._decksSearchQuery = (query || '').trim().toLowerCase();
-    this.renderDecks();
+    if (this._decksSearchDebounceTimer) {
+      clearTimeout(this._decksSearchDebounceTimer);
+    }
+    this._decksSearchDebounceTimer = setTimeout(() => {
+      this._decksSearchDebounceTimer = null;
+      this.renderDecks();
+    }, 150);
   },
 
   // --- DECKS VIEW (GROUPED BY SUBJECT) ---
   async renderDecks() {
+    if (this._decksSearchDebounceTimer) {
+      clearTimeout(this._decksSearchDebounceTimer);
+      this._decksSearchDebounceTimer = null;
+    }
+    if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    const seq = ++this._renderSeq.decks;
+    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+
     // Prompt 1m Mục 7: Preserve search input focus & cursor range
     const activeEl = document.activeElement;
     const isSearchFocused = activeEl && (
@@ -4464,6 +4511,7 @@ const App = {
     const activeVal = isSearchFocused ? activeEl.value : null;
 
     let summaries = await db.getSubjectSummaries();
+    if (seq !== this._renderSeq.decks) return;
     const container = document.getElementById('decks-list-container');
     if (!container) return;
 
@@ -4552,6 +4600,10 @@ const App = {
           { label: 'Môn học mới', onclick: 'App.openCreateSubjectModal()', variant: 'secondary' }
         ]
       });
+      if (seq === this._renderSeq.decks) {
+        if (this._viewRendered) this._viewRendered.decks = true;
+        if (this._renderedViewRevision) this._renderedViewRevision.decks = startRev;
+      }
       return;
     }
 
@@ -4632,6 +4684,10 @@ const App = {
           newInput.setSelectionRange(cursorStart ?? len, cursorEnd ?? len);
         } catch (_) {}
       }
+    }
+    if (seq === this._renderSeq.decks) {
+      if (this._viewRendered) this._viewRendered.decks = true;
+      if (this._renderedViewRevision) this._renderedViewRevision.decks = startRev;
     }
   },
 
@@ -4752,7 +4808,10 @@ const App = {
       return;
     }
 
-    this._shuffleArray(sessionCards);
+    const blindMode = mode === 'blind';
+    if (mode !== 'mistakes' && mode !== 'sprint') {
+      this._shuffleArray(sessionCards);
+    }
     this.activeSession = {
       mode: mode,
       subjectId: targetSubjId,
@@ -4763,14 +4822,16 @@ const App = {
       score: 0,
       correctCount: 0,
       incorrectCount: 0,
-      answers: [],
+      blindMode: blindMode,
+      blindRevealed: false,
+      userAnswers: {},
+      answeredList: [],
       startTime: Date.now(),
       timerRemaining: null
     };
 
     this.saveActiveSessionState();
     this.navigateTo('study');
-    this.initStudySession();
   },
 
   async startSession(deckId, mode = 'srs', options = {}) {
@@ -4862,7 +4923,6 @@ const App = {
     };
 
     this.navigateTo('study');
-    this.renderActiveStudyCard();
   },
 
   renderActiveStudyCard() {
@@ -6307,7 +6367,7 @@ const App = {
     const minutes = parseInt(document.getElementById('exam-time-limit')?.value || '10');
     const timerEnabled = document.getElementById('exam-timer-enabled')?.checked ?? true;
     const modal = document.getElementById('modal-exam-setup');
-    if (modal) modal.classList.remove('show');
+    if (modal) this._closeModal(modal);
 
     let all = this.currentDeckIdForExam 
       ? await db.getCardsByDeck(this.currentDeckIdForExam)
@@ -6361,7 +6421,8 @@ const App = {
       timerEnabled: timerEnabled,
       timeRemainingSec: timerEnabled ? minutes * 60 : null,
       userAnswers: {},
-      answeredList: []
+      answeredList: [],
+      submitted: false
     };
 
     this.navigateTo('exam');
@@ -6376,7 +6437,10 @@ const App = {
     const mainEl = document.querySelector('.app-main');
     if (mainEl) mainEl.scrollTop = 0;
 
-    if (this.examTimerInterval) clearInterval(this.examTimerInterval);
+    if (this.examTimerInterval) {
+      clearInterval(this.examTimerInterval);
+      this.examTimerInterval = null;
+    }
 
     const timerDisplay = document.getElementById('exam-timer-display');
 
@@ -6384,9 +6448,15 @@ const App = {
       if (timerDisplay) timerDisplay.textContent = 'Không giới hạn';
     } else {
       this.examTimerInterval = setInterval(() => {
+        if (session.submitted) {
+          clearInterval(this.examTimerInterval);
+          this.examTimerInterval = null;
+          return;
+        }
         session.timeRemainingSec--;
         if (session.timeRemainingSec <= 0) {
           clearInterval(this.examTimerInterval);
+          this.examTimerInterval = null;
           this.submitExam();
           return;
         }
@@ -6625,7 +6695,6 @@ const App = {
     };
 
     this.navigateTo('study');
-    this.renderActiveStudyCard();
   },
 
   startTopicSession() {
@@ -6977,9 +7046,14 @@ const App = {
   },
 
   async submitExam() {
-    if (this.examTimerInterval) clearInterval(this.examTimerInterval);
+    if (this.examTimerInterval) {
+      clearInterval(this.examTimerInterval);
+      this.examTimerInterval = null;
+    }
     const session = this.activeSession;
-    if (!session) return;
+    if (!session || session.submitted) return;
+    session.submitted = true;
+    session.answeredList = [];
 
     let correct = 0;
     session.cards.forEach((card, idx) => {
@@ -7065,6 +7139,13 @@ const App = {
 
   toggleImportSubjectDropdown(e) {
     this._toggleCyberDropdownById('import-subject-dropdown-wrap', e);
+  },
+
+  onImportSubjectChange(event) {
+    const sel = event?.target || document.getElementById('import-subject-select');
+    const val = sel?.value || '';
+    const label = sel?.selectedOptions?.[0]?.textContent || '';
+    return this.selectImportSubject(val, label);
   },
 
   async selectImportSubject(subjectId, subjectLabelText) {
@@ -7568,6 +7649,13 @@ const App = {
 
   toggleLmsSubjectDropdown(e) {
     this._toggleCyberDropdownById('lms-subject-dropdown-wrap', e);
+  },
+
+  onLmsSubjectChange(event) {
+    const sel = event?.target || document.getElementById('lms-subject-select');
+    const val = sel?.value || '';
+    const label = sel?.selectedOptions?.[0]?.textContent || '';
+    return this.selectLmsSubject(val, label);
   },
 
   async selectLmsSubject(subjectId, subjectLabelText) {
@@ -8176,6 +8264,10 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
   // --- STATS VIEW ---
   async renderStatsView() {
+    if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    const seq = ++this._renderSeq.stats;
+    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+
     const [allCards, logs, streak, subjects, decks] = await Promise.all([
       db.getAllCards(),
       db.getRecentLogs(2000),
@@ -8183,6 +8275,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       db.getAllSubjects(),
       db.getAllDecks()
     ]);
+    if (seq !== this._renderSeq.stats) return;
 
     // States breakdown & accuracy calculation
     let states = null;
@@ -8214,6 +8307,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           lightLogs[i] = { timestamp: l.timestamp, isCorrect: l.isCorrect };
         }
         statsWorkerRes = await this.callWorker('COMPUTE_STATS', { cards: lightCards, logs: lightLogs });
+        if (seq !== this._renderSeq.stats) return;
         if (statsWorkerRes && statsWorkerRes.states) {
           states = statsWorkerRes.states;
           accPct = statsWorkerRes.accPct;
@@ -8267,9 +8361,12 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (barReview) barReview.style.width = `${pctReview}%`;
     if (barMastered) barMastered.style.width = `${pctMastered}%`;
 
-    document.getElementById('stat-acc-pct').textContent = `${accPct}%`;
-    document.getElementById('stat-total-reviews').textContent = totalReviews;
-    document.getElementById('stat-view-streak').textContent = `${streak.count} ngày`;
+    const elAccPct = document.getElementById('stat-acc-pct');
+    if (elAccPct) elAccPct.textContent = `${accPct}%`;
+    const elTotalReviews = document.getElementById('stat-total-reviews');
+    if (elTotalReviews) elTotalReviews.textContent = totalReviews;
+    const elViewStreak = document.getElementById('stat-view-streak');
+    if (elViewStreak) elViewStreak.textContent = `${streak.count} ngày`;
 
     // Render Recent Activity Logs
     const logList = document.getElementById('stats-recent-logs');
@@ -8303,13 +8400,20 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     await this.renderContributionHeatmap(statsWorkerRes?.heatmapMap || null);
+    if (seq !== this._renderSeq.stats) return;
     await this.renderSubjectPerformanceTable(allCards, {
       subjects,
       decks,
       subjectStats: statsWorkerRes?.subjectStats || null
     });
+    if (seq !== this._renderSeq.stats) return;
     await this.renderTopicPerformanceTable(allCards, statsWorkerRes?.topicStats || null);
+    if (seq !== this._renderSeq.stats) return;
     this.observeUnrevealedItems();
+    if (seq === this._renderSeq.stats) {
+      if (this._viewRendered) this._viewRendered.stats = true;
+      if (this._renderedViewRevision) this._renderedViewRevision.stats = startRev;
+    }
   },
 
   // --- SECTION 5: CARD ACTIONS & FOCUS MODE ---
@@ -8384,16 +8488,31 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   // --- PER-QUESTION COUNTDOWN TIMER ---
   perQuestionTimerTimeout: null,
   _perQTimerRafId: null,
+  _perQTimerToken: 0,
 
   async startPerQuestionTimer() {
     this.clearPerQuestionTimer();
-    const enabled = await db.getMeta('perQTimerEnabled', false);
-    if (!enabled) return;
+    const token = this._perQTimerToken;
 
-    const seconds = await db.getMeta('perQSeconds', 30);
+    const enabled = await db.getMeta('perQTimerEnabled', false);
+    if (token !== this._perQTimerToken || !enabled) return;
+
+    const rawSeconds = await db.getMeta('perQSeconds', 30);
+    if (token !== this._perQTimerToken) return;
+    const seconds = Math.max(1, Number(rawSeconds) || 30);
+
     const track = document.getElementById('per-q-timer-wrap');
     const bar = document.getElementById('per-q-timer-bar');
     if (!track || !bar) return;
+
+    if (this._perQTimerRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._perQTimerRafId);
+      this._perQTimerRafId = null;
+    }
+    if (this.perQuestionTimerTimeout) {
+      clearTimeout(this.perQuestionTimerTimeout);
+      this.perQuestionTimerTimeout = null;
+    }
 
     track.style.display = 'block';
     bar.style.transition = 'none';
@@ -8402,6 +8521,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     bar.style.transform = 'scaleX(1)';
 
     const startAnim = () => {
+      if (token !== this._perQTimerToken) return;
       this._perQTimerRafId = null;
       bar.style.transition = `transform ${seconds}s linear`;
       bar.style.transform = 'scaleX(0)';
@@ -8409,6 +8529,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     if (typeof requestAnimationFrame === 'function') {
       this._perQTimerRafId = requestAnimationFrame(() => {
+        if (token !== this._perQTimerToken) return;
         this._perQTimerRafId = requestAnimationFrame(startAnim);
       });
     } else {
@@ -8416,6 +8537,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     this.perQuestionTimerTimeout = setTimeout(() => {
+      if (token !== this._perQTimerToken) return;
+      this.perQuestionTimerTimeout = null;
       if (typeof sounds !== 'undefined' && typeof sounds.playIncorrect === 'function') {
         sounds.playIncorrect();
       }
@@ -8424,6 +8547,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   },
 
   clearPerQuestionTimer() {
+    this._perQTimerToken = (this._perQTimerToken || 0) + 1;
     if (this._perQTimerRafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this._perQTimerRafId);
       this._perQTimerRafId = null;
@@ -8581,6 +8705,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
   toggleEditCardSubjectDropdown(e) {
     this._toggleCyberDropdownById('edit-card-subject-dropdown-wrap', e);
+  },
+
+  onEditCardSubjectChange(event) {
+    const sel = event?.target || document.getElementById('edit-card-subject-select');
+    const val = sel?.value || '';
+    const label = sel?.selectedOptions?.[0]?.textContent || '';
+    return this.selectEditCardSubject(val, label);
   },
 
   async selectEditCardSubject(subjectId, subjectLabelText) {
@@ -8826,118 +8957,140 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       }
     }
 
-    if (cardId) {
-      // 1. UPDATE EXISTING CARD
-      const updates = {
-        topic,
-        tag: topic,
-        difficulty,
-        question,
-        image: questionImage,
-        images: questionImages,
-        options: formattedOpts,
-        rawOptions: rawOpts,
-        answerIndex,
-        correct_option_id: chosenId,
-        correctOptionId: chosenId,
-        explanation,
-        hasDuplicateOptions,
-        needsReview: false,
-        needs_review: false,
-        reviewReason: '',
-        reviewWarning: '',
-        ...(this._hasMissingImageTag(question) || cleanOpts.some(t => this._hasMissingImageTag(t)) ? { ignoreMissingImage: false } : {})
-      };
+    try {
+      if (cardId) {
+        // 1. UPDATE EXISTING CARD
+        const updates = {
+          topic,
+          tag: topic,
+          difficulty,
+          question,
+          images: questionImages,
+          options: formattedOpts,
+          rawOptions: rawOpts,
+          answerIndex,
+          correct_option_id: chosenId,
+          correctOptionId: chosenId,
+          explanation,
+          hasDuplicateOptions,
+          needsReview: false,
+          needs_review: false,
+          reviewReason: '',
+          reviewWarning: '',
+          ...(this._hasMissingImageTag(question) || cleanOpts.some(t => this._hasMissingImageTag(t)) ? { ignoreMissingImage: false } : {})
+        };
 
-      await db.updateCardContent(cardId, updates);
+        const savedCard = await db.updateCardContent(cardId, updates);
 
-      // Update in-memory session if card is currently active
-      if (this.activeSession) {
-        const idx = this.activeSession.cards.findIndex(c => c.id === cardId);
-        if (idx !== -1) {
-          Object.assign(this.activeSession.cards[idx], updates);
-          if (this.currentView === 'study') {
-            this.renderActiveStudyCard();
+        // Update in-memory session if card is currently active
+        if (this.activeSession) {
+          const idx = this.activeSession.cards.findIndex(c => c.id === cardId);
+          if (idx !== -1) {
+            Object.assign(this.activeSession.cards[idx], savedCard || updates);
+            if (typeof db._attachCardImageGetter === 'function') {
+              db._attachCardImageGetter(this.activeSession.cards[idx]);
+            }
+            if (this.currentView === 'study') {
+              this.renderActiveStudyCard();
+            }
           }
         }
-      }
 
-      this.showToast('Đã lưu chỉnh sửa câu hỏi thành công!', 'success');
-    } else {
-      // 2. CREATE NEW CARD (ADD QUESTION WITHOUT OVERWRITING)
-      const targetSubjectId = document.getElementById('edit-card-subject-select')?.value || this.lastUsedSubjectId || (await db.ensureDefaultSubject()).id;
-      this.setLastUsedSubject(targetSubjectId);
+        this.showToast('Đã lưu chỉnh sửa câu hỏi thành công!', 'success');
+      } else {
+        // 2. CREATE NEW CARD (ADD QUESTION WITHOUT OVERWRITING)
+        const targetSubjectId = document.getElementById('edit-card-subject-select')?.value || this.lastUsedSubjectId || (await db.ensureDefaultSubject()).id;
+        this.setLastUsedSubject(targetSubjectId);
 
-      let targetDeckId = document.getElementById('edit-card-deck-select')?.value;
-      if (!targetDeckId || targetDeckId === '__new__') {
-        const decks = await db.getDecksBySubject(targetSubjectId);
-        if (decks.length > 0) {
-          targetDeckId = decks[0].id;
-        } else {
-          const newDeck = await db.saveDeck({ name: 'Bộ thẻ mặc định', description: 'Tự động tạo khi thêm câu hỏi', subjectId: targetSubjectId });
-          targetDeckId = newDeck.id;
+        let targetDeckId = document.getElementById('edit-card-deck-select')?.value;
+        if (!targetDeckId || targetDeckId === '__new__') {
+          const decks = await db.getDecksBySubject(targetSubjectId);
+          if (decks.length > 0) {
+            targetDeckId = decks[0].id;
+          } else {
+            const newDeck = await db.saveDeck({ name: 'Bộ thẻ mặc định', description: 'Tự động tạo khi thêm câu hỏi', subjectId: targetSubjectId });
+            targetDeckId = newDeck.id;
+          }
+        }
+
+        const newCard = {
+          id: db.generateUniqueCardId(),
+          deckId: targetDeckId,
+          subjectId: targetSubjectId,
+          question,
+          images: questionImages,
+          options: formattedOpts,
+          rawOptions: rawOpts,
+          answerIndex,
+          correct_option_id: chosenId,
+          correctOptionId: chosenId,
+          explanation,
+          topic,
+          tag: topic,
+          difficulty,
+          source: 'manual',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          srs: {
+            repetition: 0,
+            interval: 0,
+            easeFactor: 2.5,
+            dueDate: Date.now(),
+            state: 'new'
+          },
+          stats: {
+            reviewsCount: 0,
+            correctCount: 0,
+            incorrectCount: 0,
+            lastReviewed: null
+          }
+        };
+
+        // Append new question safely without data loss
+        await db.saveCard(newCard, { forceNew: true });
+
+        // Safe state update: append using spread operator to activeSession if currently studying this deck
+        if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+          this.activeSession.cards = [...(this.activeSession.cards || []), newCard];
+        }
+
+        this.showToast('Đã thêm câu hỏi mới vào bộ thẻ thành công!', 'success');
+        if (typeof Confetti !== 'undefined' && Confetti && typeof Confetti.fire === 'function') {
+          Confetti.fire({ count: 40, duration: 2000 });
         }
       }
 
-      const newCard = {
-        id: db.generateUniqueCardId(),
-        deckId: targetDeckId,
-        subjectId: targetSubjectId,
-        question,
-        image: questionImage,
-        images: questionImages,
-        options: formattedOpts,
-        rawOptions: rawOpts,
-        answerIndex,
-        correct_option_id: chosenId,
-        correctOptionId: chosenId,
-        explanation,
-        topic,
-        tag: topic,
-        difficulty,
-        source: 'manual',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        srs: {
-          repetition: 0,
-          interval: 0,
-          easeFactor: 2.5,
-          dueDate: Date.now(),
-          state: 'new'
-        },
-        stats: {
-          reviewsCount: 0,
-          correctCount: 0,
-          incorrectCount: 0,
-          lastReviewed: null
+      // Refresh views to show the newly added / updated question immediately
+      if (this.currentView === 'bank') {
+        await this.renderQuestionBank();
+      } else {
+        if (this._viewRendered) this._viewRendered.bank = false;
+        if (this.currentView === 'decks') {
+          await this.renderDecks();
         }
-      };
-
-      // Append new question safely without data loss
-      await db.saveCard(newCard, { forceNew: true });
-
-      // Safe state update: append using spread operator to activeSession if currently studying this deck
-      if (this.activeSession && this.activeSession.deckId === targetDeckId) {
-        this.activeSession.cards = [...(this.activeSession.cards || []), newCard];
       }
+      await this.updateGlobalStats();
 
-      this.showToast('Đã thêm câu hỏi mới vào bộ thẻ thành công!', 'success');
-      Confetti.fire({ count: 40, duration: 2000 });
-    }
-
-    // Refresh views to show the newly added / updated question immediately
-    if (this.currentView === 'bank') {
-      await this.renderQuestionBank();
-    } else {
-      if (this._viewRendered) this._viewRendered.bank = false;
-      if (this.currentView === 'decks') {
-        await this.renderDecks();
+      const modal = document.getElementById('modal-edit-card');
+      if (modal) this._closeModal(modal);
+    } catch (err) {
+      console.error('[saveCardEdit] Lỗi khi lưu câu hỏi:', err);
+      const isQuota = Boolean(
+        err && (
+          err.name === 'QuotaExceededError' ||
+          err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+          err.code === 22 ||
+          err.code === 1014 ||
+          /quota/i.test(String(err.name || '')) ||
+          /quota/i.test(String(err.message || ''))
+        )
+      );
+      if (isQuota) {
+        this.showToast('Bộ nhớ trình duyệt đã đầy (QuotaExceededError). Vui lòng xóa bớt ảnh/bộ thẻ cũ hoặc xuất sao lưu trước khi lưu thêm!', 'danger');
+      } else {
+        this.showToast('Không thể lưu câu hỏi: ' + (err?.message || 'Lỗi không xác định'), 'danger');
       }
     }
-    await this.updateGlobalStats();
-
-    const modal = document.getElementById('modal-edit-card');
-    if (modal) this._closeModal(modal);
   },
 
   // --- SESSION AUTO-SAVE & RESTORE ---
@@ -8964,7 +9117,9 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         userAnswers: s.userAnswers || {},
         savedAt: Date.now()
       };
-      db.setMeta('activeSessionBackup', state);
+      if (typeof db !== 'undefined' && db && typeof db.setMeta === 'function') {
+        db.setMeta('activeSessionBackup', state);
+      }
     };
 
     if (immediate) {
@@ -8979,7 +9134,9 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       clearTimeout(this._saveSessionTimer);
       this._saveSessionTimer = null;
     }
-    db.setMeta('activeSessionBackup', null);
+    if (typeof db !== 'undefined' && db && typeof db.setMeta === 'function') {
+      db.setMeta('activeSessionBackup', null);
+    }
     const banner = document.getElementById('session-restore-banner');
     if (banner) banner.style.display = 'none';
   },
@@ -9021,7 +9178,6 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     if (banner) banner.style.display = 'none';
 
     this.navigateTo('study');
-    this.renderActiveStudyCard();
     this.showToast('Đã khôi phục phiên học trước đó!', 'success');
   },
 
@@ -9262,11 +9418,34 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   },
   currentFilteredBankCards: [],
 
+  _disconnectBankObservers() {
+    if (this._bankScrollObserver) {
+      this._bankScrollObserver.disconnect();
+      this._bankScrollObserver = null;
+    }
+    if (this._bankCardRevealObserver) {
+      this._bankCardRevealObserver.disconnect();
+      this._bankCardRevealObserver = null;
+    }
+  },
+
   async renderQuestionBank() {
+    if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    const seq = ++this._renderSeq.bank;
+    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+
     const subjects = await db.getAllSubjects();
+    if (seq !== this._renderSeq.bank) return;
     if (!this.currentBankSubjectId) {
       this.currentBankSubjectId = this.lastUsedSubjectId || subjects[0]?.id || '__all__';
     }
+    const targetBankSubj = this.currentBankSubjectId;
+
+    const [allCards, decks] = await Promise.all([
+      (targetBankSubj && targetBankSubj !== '__all__') ? db.getCardsBySubject(targetBankSubj) : db.getAllCards(),
+      (targetBankSubj && targetBankSubj !== '__all__') ? db.getDecksBySubject(targetBankSubj) : db.getAllDecks()
+    ]);
+    if (seq !== this._renderSeq.bank) return;
 
     const curSubj = subjects.find(s => s.id === this.currentBankSubjectId);
     const bankSubjLabel = document.getElementById('bank-subject-dropdown-label');
@@ -9316,14 +9495,6 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       bankSubjMenu.innerHTML = menuHtml;
     }
 
-    // Fast indexed query: only fetch cards for selected subject, or all cards if __all__
-    const allCards = (this.currentBankSubjectId && this.currentBankSubjectId !== '__all__')
-      ? await db.getCardsBySubject(this.currentBankSubjectId)
-      : await db.getAllCards();
-
-    const decks = (this.currentBankSubjectId && this.currentBankSubjectId !== '__all__')
-      ? await db.getDecksBySubject(this.currentBankSubjectId)
-      : await db.getAllDecks();
     const decksMap = {};
     decks.forEach(d => { decksMap[d.id] = d.name; });
 
@@ -9605,6 +9776,9 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     this.currentFilteredBankCards = filtered;
 
+    // Hủy observer cũ nếu đang tồn tại từ lần lọc trước (kể cả khi kết quả lọc rỗng)
+    this._disconnectBankObservers();
+
     const listContainer = document.getElementById('bank-cards-list');
     if (!listContainer) return;
 
@@ -9618,17 +9792,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           { label: '+ Thêm từ AI', onclick: "App.navigateTo('import')", variant: 'secondary' }
         ]
       });
+      if (seq === this._renderSeq.bank) {
+        if (this._viewRendered) this._viewRendered.bank = true;
+        if (this._renderedViewRevision) this._renderedViewRevision.bank = startRev;
+      }
       return;
-    }
-
-    // Hủy observer cũ nếu đang tồn tại từ lần lọc trước
-    if (this._bankScrollObserver) {
-      this._bankScrollObserver.disconnect();
-      this._bankScrollObserver = null;
-    }
-    if (this._bankCardRevealObserver) {
-      this._bankCardRevealObserver.disconnect();
-      this._bankCardRevealObserver = null;
     }
 
     const INITIAL_BATCH = 8;
@@ -9752,6 +9920,10 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     this.observeUnrevealedItems();
+    if (seq === this._renderSeq.bank) {
+      if (this._viewRendered) this._viewRendered.bank = true;
+      if (this._renderedViewRevision) this._renderedViewRevision.bank = startRev;
+    }
   },
 
   renderQuestionBankCardItem(card, decksMap, isCardBookmarked, isCardFlagged) {
@@ -9876,6 +10048,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
   toggleBankSubjectDropdown(e) {
     this._toggleCyberDropdownById('bank-subject-dropdown-wrap', e);
+  },
+
+  onBankSubjectChange(event) {
+    const val = event?.target?.value ?? document.getElementById('bank-subject-filter')?.value ?? '__all__';
+    return this.selectBankSubject(val);
   },
 
   selectBankSubject(subjectId) {
@@ -10281,7 +10458,6 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     };
 
     this.navigateTo('study');
-    this.renderActiveStudyCard();
   },
 
   // --- SETTINGS & BACKUP ---
@@ -10303,7 +10479,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         this.showToast('Đã tải xuống file backup JSON thành công!', 'success');
       } catch (err) {
         this.showToast('Lỗi xuất dữ liệu: ' + err.message, 'error');
@@ -10399,7 +10575,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           this.renderDashboard(),
           this.renderDecks(),
           this.renderQuestionBank(),
-          this.renderStats()
+          this.renderStatsView()
         ]);
         this.showToast(`Đã gộp thành công ${count} môn học trùng tên!`, 'success');
       };
@@ -10773,64 +10949,67 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     // Check if subject has decks for deletion
     const decks = await db.getDecksBySubject(subject.id);
-    const deleteReassignWrap = document.getElementById('manage-subject-delete-reassign-wrap');
+    const deleteReassignWrap = document.getElementById('manage-subject-delete-reassign-wrap')
+      || document.getElementById('manage-subject-delete-dropdown-wrap');
     const deleteSelect = document.getElementById('manage-subject-delete-target');
     const deleteMenu = document.getElementById('manage-subject-delete-dropdown-menu');
     const deleteLabel = document.getElementById('manage-subject-delete-dropdown-label');
     const deleteIcon = document.getElementById('manage-subject-delete-dropdown-icon');
 
-    if (deleteReassignWrap) {
-      if (decks.length > 0) {
-        deleteReassignWrap.style.display = 'block';
-        if (targetOptions.length > 0) {
-          const firstTarget = targetOptions[0];
-          if (deleteSelect) {
-            deleteSelect.innerHTML = targetOptions.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
-            deleteSelect.value = firstTarget.id;
-          }
-          if (deleteMenu) {
-            deleteMenu.innerHTML = targetOptions.map((s, idx) => `
-              <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
-                <span style="display: inline-flex; align-items: center; gap: 8px;">
-                  ${this.renderSubjectIcon(s.icon)}
-                  <span>${this._escapeHtml(s.name)}</span>
-                </span>
-              </button>
-            `).join('');
-
-            deleteMenu.querySelectorAll('.cyber-dropdown-item').forEach(btn => {
-              btn.addEventListener('click', (ev) => {
-                ev.stopPropagation();
-                const targetId = btn.getAttribute('data-target-subj-id');
-                const targetName = btn.getAttribute('data-target-subj-name');
-                const targetSubj = targetOptions.find(s => s.id === targetId);
-                if (deleteSelect) deleteSelect.value = targetId;
-                if (deleteLabel) deleteLabel.textContent = targetName;
-                if (deleteIcon && targetSubj) deleteIcon.innerHTML = this.renderSubjectIcon(targetSubj.icon);
-                deleteMenu.querySelectorAll('.cyber-dropdown-item').forEach(b => {
-                  const isMatch = b === btn;
-                  b.classList.toggle('active', isMatch);
-                  b.setAttribute('aria-selected', isMatch ? 'true' : 'false');
-                });
-                this.closeAllCyberDropdowns();
-              });
-            });
-          }
-          if (deleteLabel) deleteLabel.textContent = firstTarget.name;
-          if (deleteIcon) deleteIcon.innerHTML = this.renderSubjectIcon(firstTarget.icon);
-        } else {
-          if (deleteSelect) {
-            deleteSelect.innerHTML = '<option value="">(Không có môn khác)</option>';
-            deleteSelect.value = '';
-          }
-          if (deleteMenu) {
-            deleteMenu.innerHTML = '<div style="padding: 10px; color: var(--text-muted); font-size: 0.85rem; text-align: center;">Không có môn khác</div>';
-          }
-          if (deleteLabel) deleteLabel.textContent = 'Không có môn khác';
-          if (deleteIcon) deleteIcon.innerHTML = this.getMonoSvg('info');
+    if (decks.length > 0) {
+      if (deleteReassignWrap) deleteReassignWrap.style.display = 'flex';
+      if (targetOptions.length > 0) {
+        const firstTarget = targetOptions[0];
+        if (deleteSelect) {
+          deleteSelect.innerHTML = targetOptions.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
+          deleteSelect.value = firstTarget.id;
         }
+        if (deleteMenu) {
+          deleteMenu.innerHTML = targetOptions.map((s, idx) => `
+            <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
+              <span style="display: inline-flex; align-items: center; gap: 8px;">
+                ${this.renderSubjectIcon(s.icon)}
+                <span>${this._escapeHtml(s.name)}</span>
+              </span>
+            </button>
+          `).join('');
+
+          deleteMenu.querySelectorAll('.cyber-dropdown-item').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const targetId = btn.getAttribute('data-target-subj-id');
+              const targetName = btn.getAttribute('data-target-subj-name');
+              const targetSubj = targetOptions.find(s => s.id === targetId);
+              if (deleteSelect) deleteSelect.value = targetId;
+              if (deleteLabel) deleteLabel.textContent = targetName;
+              if (deleteIcon && targetSubj) deleteIcon.innerHTML = this.renderSubjectIcon(targetSubj.icon);
+              deleteMenu.querySelectorAll('.cyber-dropdown-item').forEach(b => {
+                const isMatch = b === btn;
+                b.classList.toggle('active', isMatch);
+                b.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+              });
+              this.closeAllCyberDropdowns();
+            });
+          });
+        }
+        if (deleteLabel) deleteLabel.textContent = firstTarget.name;
+        if (deleteIcon) deleteIcon.innerHTML = this.renderSubjectIcon(firstTarget.icon);
       } else {
-        deleteReassignWrap.style.display = 'none';
+        if (deleteSelect) {
+          deleteSelect.innerHTML = '<option value="">(Không có môn khác)</option>';
+          deleteSelect.value = '';
+        }
+        if (deleteMenu) {
+          deleteMenu.innerHTML = '<div style="padding: 10px; color: var(--text-muted); font-size: 0.85rem; text-align: center;">Không có môn khác</div>';
+        }
+        if (deleteLabel) deleteLabel.textContent = 'Không có môn khác';
+        if (deleteIcon) deleteIcon.innerHTML = this.getMonoSvg('info');
+      }
+    } else {
+      if (deleteReassignWrap) deleteReassignWrap.style.display = 'none';
+      if (deleteSelect) {
+        deleteSelect.innerHTML = '';
+        deleteSelect.value = '';
       }
     }
 
@@ -10922,7 +11101,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     const currentSubj = await db.getSubject(currentId);
-    const targetSubj = await db.getSubject(targetId);
+    const targetSubj = (await db.getSubject(targetId)) || (targetId === 'subj_unassigned' ? await db.ensureDefaultSubject() : null);
+    if (!currentSubj || !targetSubj) return;
 
     const confirmed = await this.openConfirmDialog({
       title: 'Xác nhận gộp môn học',
@@ -10959,6 +11139,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     }
 
     const currentSubj = await db.getSubject(currentId);
+    if (!currentSubj) return;
     const decks = await db.getDecksBySubject(currentId);
     let targetId = null;
 
@@ -10968,10 +11149,11 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         this.showToast('Môn học này vẫn còn bộ thẻ. Bạn phải chọn một môn để chuyển toàn bộ thẻ sang trước khi xóa!', 'warning');
         return;
       }
-      const targetSubj = await db.getSubject(targetId);
+      const targetSubj = (await db.getSubject(targetId)) || (targetId === 'subj_unassigned' ? await db.ensureDefaultSubject() : null);
+      const targetName = targetSubj ? targetSubj.name : 'Chưa phân loại';
       const confirmed = await this.openConfirmDialog({
         title: 'Xác nhận xóa môn học',
-        message: `Môn "${currentSubj.name}" đang có ${decks.length} bộ thẻ. Xóa môn này sẽ chuyển toàn bộ thẻ sang "${targetSubj.name}". Bạn có chắc chắn không?`,
+        message: `Môn "${currentSubj.name}" đang có ${decks.length} bộ thẻ. Xóa môn này sẽ chuyển toàn bộ thẻ sang "${targetName}". Bạn có chắc chắn không?`,
         confirmText: 'Xóa môn học',
         cancelText: 'Hủy',
         danger: true
@@ -11004,6 +11186,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     await this.renderDecks();
     if (this.currentView === 'bank') await this.renderQuestionBank();
+    if (this.currentView === 'dashboard') await this.renderDashboard();
+    if (this.currentView === 'stats') await this.renderStatsView();
   },
 
   async openBulkReassignModal() {

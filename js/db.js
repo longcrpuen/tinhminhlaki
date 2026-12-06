@@ -215,16 +215,50 @@ class QuizDatabase {
         }
       };
 
+      request.onblocked = () => {
+        console.warn('[DB] IndexedDB open blocked by another connection.');
+      };
+
       request.onsuccess = async (event) => {
-        this.db = event.target.result;
-        await this._migrateIfNeeded();
-        await this._checkAndSeedDefaultData();
-        resolve(this.db);
+        const dbConn = event.target.result;
+        this.db = dbConn;
+
+        if (dbConn) {
+          dbConn.onversionchange = () => {
+            try { dbConn.close(); } catch (_) {}
+            if (this.db === dbConn) {
+              this.db = null;
+              this.initPromise = null;
+            }
+          };
+          dbConn.onclose = () => {
+            if (this.db === dbConn) {
+              this.db = null;
+              this.initPromise = null;
+            }
+          };
+        }
+
+        try {
+          await this._migrateIfNeeded();
+          await this._checkAndSeedDefaultData();
+          resolve(dbConn);
+        } catch (err) {
+          try {
+            if (dbConn && typeof dbConn.close === 'function') dbConn.close();
+          } catch (_) {}
+          this.db = null;
+          this.initPromise = null;
+          reject(err);
+        }
       };
 
       request.onerror = (event) => {
-        console.error('IndexedDB error:', event.target.error);
-        reject(event.target.error);
+        const err = event?.target?.error || new Error('IndexedDB open failed');
+        console.error('IndexedDB error:', err);
+        this.db = null;
+        this.initPromise = null;
+        reject(err);
       };
     });
 
@@ -295,11 +329,26 @@ class QuizDatabase {
         }
       } catch (err) {
         console.warn('Could not load sample deck automatically:', err);
+        throw err;
       }
     } else {
       // Ensure data integrity on existing decks (self-healing, version-gated)
       await this.ensureDataIntegrity();
     }
+  }
+
+  _isQuotaExceededError(err) {
+    if (!err) return false;
+    const name = String(err.name || '');
+    const msg = String(err.message || '');
+    return (
+      name === 'QuotaExceededError' ||
+      name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      err.code === 22 ||
+      err.code === 1014 ||
+      /quota/i.test(name) ||
+      /quota/i.test(msg)
+    );
   }
 
   // --- TRANSACTION HELPERS ---
@@ -350,6 +399,7 @@ class QuizDatabase {
 
       return backupData;
     } catch (e) {
+      if (this._isQuotaExceededError(e)) throw e;
       console.error('[DB] Không thể tạo bản sao lưu trước migration:', e);
       return null;
     }
@@ -403,6 +453,7 @@ class QuizDatabase {
       }
     } catch (err) {
       console.error('[MIGRATION] Lỗi khi thực hiện migration v2:', err);
+      throw err;
     }
   }
 
@@ -422,6 +473,7 @@ class QuizDatabase {
       const tx = this._tx('subjects', 'readwrite');
       const store = tx.objectStore('subjects');
       await this._promisify(store.put(subject));
+      this.invalidateSubjectCache();
     }
     return subject;
   }
@@ -431,6 +483,10 @@ class QuizDatabase {
       return this._memCache.subjects.slice();
     }
     await this.init();
+    if (this._memCache && this._memCache.revision === this.revision && this._memCache.subjects) {
+      return this._memCache.subjects.slice();
+    }
+    const startRev = this.revision;
     const tx = this._tx('subjects', 'readonly');
     const store = tx.objectStore('subjects');
     let subjects = await this._promisify(store.getAll());
@@ -439,13 +495,13 @@ class QuizDatabase {
       subjects = [def];
     }
     subjects.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0));
-    if (!this._memCache) this._memCache = { revision: this.revision };
-    if (this._memCache.revision !== this.revision) {
-      this._memCache.cards = null;
-      this._memCache.decks = null;
-      this._memCache.revision = this.revision;
+    if (this.revision === startRev) {
+      if (!this._memCache) this._memCache = { revision: this.revision };
+      if (this._memCache.revision !== startRev) {
+        this._memCache = { revision: startRev, cards: null, decks: null, subjects: null };
+      }
+      this._memCache.subjects = subjects;
     }
-    this._memCache.subjects = subjects;
     return subjects.slice();
   }
 
@@ -522,7 +578,10 @@ class QuizDatabase {
   async reassignDecksSubject(deckIds, targetSubjectId) {
     await this.init();
     if (!Array.isArray(deckIds) || deckIds.length === 0 || !targetSubjectId) return 0;
-    const targetSubject = await this.getSubject(targetSubjectId);
+    let targetSubject = await this.getSubject(targetSubjectId);
+    if (!targetSubject && targetSubjectId === 'subj_unassigned') {
+      targetSubject = await this.ensureDefaultSubject();
+    }
     if (!targetSubject) throw new Error('Không tìm thấy môn học đích.');
 
     for (const deckId of deckIds) {
@@ -545,9 +604,13 @@ class QuizDatabase {
 
   async getDecksBySubject(subjectId) {
     await this.init();
+    if (subjectId === 'subj_unassigned') {
+      const all = await this.getAllDecks();
+      return all.filter(d => d && (d.subjectId == null || d.subjectId === '' || d.subjectId === 'subj_unassigned'));
+    }
     const tx = this._tx('decks', 'readonly');
     const store = tx.objectStore('decks');
-    if (store.indexNames.contains('subjectId')) {
+    if (store.indexNames && typeof store.indexNames.contains === 'function' && store.indexNames.contains('subjectId')) {
       const index = store.index('subjectId');
       return this._promisify(index.getAll(subjectId));
     }
@@ -596,12 +659,21 @@ class QuizDatabase {
     return this.logReview(sessionData);
   }
 
+  _cloneSubjectSummaries(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(s => ({
+      ...s,
+      decks: Array.isArray(s.decks) ? s.decks.slice() : []
+    }));
+  }
+
   async getSubjectSummaries() {
     await this.init();
     if (this._subjectCache && this._subjectCache.revision === this.revision && (Date.now() - this._subjectCache.timestamp < 10000)) {
-      return this._subjectCache.data;
+      return this._cloneSubjectSummaries(this._subjectCache.data);
     }
 
+    const startRev = this.revision;
     const [subjects, decks, cards] = await Promise.all([
       this.getAllSubjects(),
       this.getAllDecks(),
@@ -666,12 +738,14 @@ class QuizDatabase {
       });
     }
 
-    this._subjectCache = {
-      timestamp: Date.now(),
-      revision: this.revision,
-      data: summaries
-    };
-    return summaries;
+    if (this.revision === startRev) {
+      this._subjectCache = {
+        timestamp: Date.now(),
+        revision: startRev,
+        data: summaries
+      };
+    }
+    return this._cloneSubjectSummaries(summaries);
   }
 
   // --- DECKS ---
@@ -680,16 +754,19 @@ class QuizDatabase {
       return this._memCache.decks.slice();
     }
     await this.init();
+    if (this._memCache && this._memCache.revision === this.revision && this._memCache.decks) {
+      return this._memCache.decks.slice();
+    }
+    const startRev = this.revision;
     const tx = this._tx('decks', 'readonly');
     const store = tx.objectStore('decks');
     const decks = await this._promisify(store.getAll());
-    if (!this._memCache) this._memCache = { revision: this.revision };
-    if (this._memCache.revision !== this.revision) {
-      this._memCache.cards = null;
-      this._memCache.subjects = null;
-      this._memCache.revision = this.revision;
+    if (this.revision === startRev) {
+      if (!this._memCache || this._memCache.revision !== startRev) {
+        this._memCache = { revision: startRev, cards: null, decks: null, subjects: null };
+      }
+      this._memCache.decks = decks;
     }
-    this._memCache.decks = decks;
     return decks.slice();
   }
 
@@ -736,24 +813,80 @@ class QuizDatabase {
 
   async deleteDeck(id) {
     await this.init();
-    // Delete deck
     const tx = this._tx(['decks', 'cards'], 'readwrite');
-    const deckStore = tx.objectStore('decks');
-    const cardStore = tx.objectStore('cards');
 
-    await this._promisify(deckStore.delete(id));
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err || tx.error || new Error('Failed to delete deck'));
+      };
 
-    // Delete associated cards
-    const cardIndex = cardStore.index('deckId');
-    const cards = await this._promisify(cardIndex.getAll(id));
-    for (const card of cards) {
-      cardStore.delete(card.id);
-    }
+      tx.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        this.invalidateSubjectCache();
+        resolve(true);
+      };
+      tx.onerror = (e) => fail(tx.error || e?.target?.error);
+      tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('Delete deck transaction aborted'));
 
-    this.revision = (this.revision || 1) + 1;
-    this.invalidateSubjectCache();
-    return new Promise((resolve) => {
-      tx.oncomplete = () => resolve(true);
+      try {
+        const deckStore = tx.objectStore('decks');
+        const cardStore = tx.objectStore('cards');
+        deckStore.delete(id);
+
+        if (cardStore.indexNames && typeof cardStore.indexNames.contains === 'function' && !cardStore.indexNames.contains('deckId')) {
+          const allReq = cardStore.getAll();
+          if (allReq && typeof allReq === 'object' && 'onsuccess' in allReq) {
+            allReq.onsuccess = () => {
+              const list = Array.isArray(allReq.result) ? allReq.result : [];
+              for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].deckId === id) cardStore.delete(list[i].id);
+              }
+            };
+          } else if (Array.isArray(allReq)) {
+            for (let i = 0; i < allReq.length; i++) {
+              if (allReq[i] && allReq[i].deckId === id) cardStore.delete(allReq[i].id);
+            }
+          }
+        } else {
+          const cardIndex = cardStore.index('deckId');
+          if (typeof cardIndex.getAllKeys === 'function') {
+            const keysReq = cardIndex.getAllKeys(id);
+            if (keysReq && typeof keysReq === 'object' && 'onsuccess' in keysReq) {
+              keysReq.onsuccess = () => {
+                const keys = Array.isArray(keysReq.result) ? keysReq.result : [];
+                for (let i = 0; i < keys.length; i++) {
+                  cardStore.delete(keys[i]);
+                }
+              };
+            } else if (Array.isArray(keysReq)) {
+              for (let i = 0; i < keysReq.length; i++) {
+                cardStore.delete(keysReq[i]);
+              }
+            }
+          } else {
+            const cardsReq = cardIndex.getAll(id);
+            if (cardsReq && typeof cardsReq === 'object' && 'onsuccess' in cardsReq) {
+              cardsReq.onsuccess = () => {
+                const cards = Array.isArray(cardsReq.result) ? cardsReq.result : [];
+                for (let i = 0; i < cards.length; i++) {
+                  if (cards[i]) cardStore.delete(cards[i].id);
+                }
+              };
+            } else if (Array.isArray(cardsReq)) {
+              for (let i = 0; i < cardsReq.length; i++) {
+                if (cardsReq[i]) cardStore.delete(cardsReq[i].id);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        try { if (typeof tx.abort === 'function') tx.abort(); } catch (_) {}
+        fail(err);
+      }
     });
   }
 
@@ -763,16 +896,24 @@ class QuizDatabase {
       return this._memCache.cards.slice();
     }
     await this.init();
+    if (this._memCache && this._memCache.revision === this.revision && this._memCache.cards) {
+      return this._memCache.cards.slice();
+    }
+    const startRev = this.revision;
     const tx = this._tx('cards', 'readonly');
     const store = tx.objectStore('cards');
     const cards = await this._promisify(store.getAll());
-    if (!this._memCache) this._memCache = { revision: this.revision };
-    if (this._memCache.revision !== this.revision) {
-      this._memCache.decks = null;
-      this._memCache.subjects = null;
-      this._memCache.revision = this.revision;
+    if (Array.isArray(cards)) {
+      for (let i = 0; i < cards.length; i++) {
+        this._attachCardImageGetter(cards[i]);
+      }
     }
-    this._memCache.cards = cards;
+    if (this.revision === startRev) {
+      if (!this._memCache || this._memCache.revision !== startRev) {
+        this._memCache = { revision: startRev, cards: null, decks: null, subjects: null };
+      }
+      this._memCache.cards = cards;
+    }
     return cards.slice();
   }
 
@@ -780,7 +921,8 @@ class QuizDatabase {
     await this.init();
     const tx = this._tx('cards', 'readonly');
     const store = tx.objectStore('cards');
-    return this._promisify(store.get(id));
+    const card = await this._promisify(store.get(id));
+    return card ? this._attachCardImageGetter(card) : card;
   }
 
   async getCardsByDeck(deckId) {
@@ -788,7 +930,13 @@ class QuizDatabase {
     const tx = this._tx('cards', 'readonly');
     const store = tx.objectStore('cards');
     const index = store.index('deckId');
-    return this._promisify(index.getAll(deckId));
+    const cards = await this._promisify(index.getAll(deckId));
+    if (Array.isArray(cards)) {
+      for (let i = 0; i < cards.length; i++) {
+        this._attachCardImageGetter(cards[i]);
+      }
+    }
+    return cards;
   }
 
   // --- UNIQUE ID GENERATION & SANITIZATION ---
@@ -810,11 +958,40 @@ class QuizDatabase {
     return /^(q\d+|\d+|card_\d+|item[_-]?\d+)$/i.test(s);
   }
 
+  _attachCardImageGetter(card) {
+    if (!card || typeof card !== 'object') return card;
+    if (!Array.isArray(card.images) && card.image) {
+      const single = sanitizeImageUrl(card.image, { allowBlob: false });
+      card.images = single ? [single] : [];
+    }
+    delete card.image;
+    Object.defineProperty(card, 'image', {
+      get() {
+        return (Array.isArray(this.images) && this.images.length > 0) ? (this.images[0] || '') : '';
+      },
+      set(val) {
+        const single = sanitizeImageUrl(val, { allowBlob: false });
+        if (single) {
+          if (Array.isArray(this.images) && this.images.length > 0) {
+            this.images[0] = single;
+          } else {
+            this.images = [single];
+          }
+        } else if (!Array.isArray(this.images) || this.images.length <= 1) {
+          this.images = [];
+        }
+      },
+      enumerable: false,
+      configurable: true
+    });
+    return card;
+  }
+
   _syncCardImages(card) {
     if (!card || typeof card !== 'object') return card;
     const imgs = getCardImages(card, { allowBlob: false });
     card.images = imgs;
-    card.image = imgs[0] || '';
+    this._attachCardImageGetter(card);
     if (Array.isArray(card.rawOptions)) {
       card.rawOptions.forEach((opt) => {
         if (opt && typeof opt === 'object' && opt.image !== undefined) {
@@ -905,6 +1082,7 @@ class QuizDatabase {
       if (Array.isArray(this._memCache.cards)) {
         const idx = this._memCache.cards.findIndex(c => c.id === card.id);
         const snapshot = { ...card };
+        this._attachCardImageGetter(snapshot);
         if (idx !== -1) {
           this._memCache.cards[idx] = snapshot;
         } else {
@@ -978,45 +1156,61 @@ class QuizDatabase {
     }
 
     const tx = this._tx('cards', 'readwrite');
-    const store = tx.objectStore('cards');
-    for (const card of cards) {
-      store.put(card);
-    }
-
-    const prevRev = this.revision || 1;
-    const nextRev = prevRev + 1;
-    this.revision = nextRev;
-    this._subjectCache = null;
-
-    if (this._memCache && this._memCache.revision === prevRev && Array.isArray(this._memCache.cards)) {
-      const idxMap = new Map();
-      for (let i = 0; i < this._memCache.cards.length; i++) {
-        idxMap.set(this._memCache.cards[i].id, i);
-      }
-      for (let i = 0; i < cards.length; i++) {
-        const c = cards[i];
-        const snapshot = { ...c };
-        const existingIdx = idxMap.get(c.id);
-        if (existingIdx !== undefined) {
-          this._memCache.cards[existingIdx] = snapshot;
-        } else {
-          idxMap.set(c.id, this._memCache.cards.length);
-          this._memCache.cards.push(snapshot);
-        }
-      }
-      this._memCache.revision = nextRev;
-    } else {
-      this._memCache = {
-        revision: nextRev,
-        cards: null,
-        decks: null,
-        subjects: null
-      };
-    }
-
     return new Promise((resolve, reject) => {
-      tx.oncomplete = () => resolve(cards);
-      tx.onerror = () => reject(tx.error);
+      let settled = false;
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err || tx.error || new Error('saveCardsBatch transaction failed'));
+      };
+
+      tx.oncomplete = () => {
+        if (settled) return;
+        settled = true;
+        const prevRev = this.revision || 1;
+        const nextRev = prevRev + 1;
+        this.revision = nextRev;
+        this._subjectCache = null;
+
+        if (this._memCache && this._memCache.revision === prevRev && Array.isArray(this._memCache.cards)) {
+          const idxMap = new Map();
+          for (let i = 0; i < this._memCache.cards.length; i++) {
+            idxMap.set(this._memCache.cards[i].id, i);
+          }
+          for (let i = 0; i < cards.length; i++) {
+            const c = cards[i];
+            const snapshot = this._attachCardImageGetter({ ...c });
+            const existingIdx = idxMap.get(c.id);
+            if (existingIdx !== undefined) {
+              this._memCache.cards[existingIdx] = snapshot;
+            } else {
+              idxMap.set(c.id, this._memCache.cards.length);
+              this._memCache.cards.push(snapshot);
+            }
+          }
+          this._memCache.revision = nextRev;
+        } else {
+          this._memCache = {
+            revision: nextRev,
+            cards: null,
+            decks: null,
+            subjects: null
+          };
+        }
+        resolve(cards);
+      };
+      tx.onerror = (e) => fail(tx.error || e?.target?.error);
+      tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('saveCardsBatch transaction aborted'));
+
+      try {
+        const store = tx.objectStore('cards');
+        for (const card of cards) {
+          store.put(card);
+        }
+      } catch (err) {
+        try { if (typeof tx.abort === 'function') tx.abort(); } catch (_) {}
+        fail(err);
+      }
     });
   }
 
@@ -1276,11 +1470,11 @@ class QuizDatabase {
         ? updated.images.map((s) => sanitizeImageUrl(s, { allowBlob: false })).filter(Boolean)
         : [];
       card.images = imgs;
-      card.image = imgs[0] || '';
+      this._attachCardImageGetter(card);
     } else if (updated.image !== undefined) {
       const single = sanitizeImageUrl(updated.image, { allowBlob: false });
       card.images = single ? [single] : [];
-      card.image = single;
+      this._attachCardImageGetter(card);
     } else {
       this._syncCardImages(card);
     }
@@ -1579,16 +1773,21 @@ class QuizDatabase {
   async createSnapshot(label = 'auto') {
     try {
       await this.init();
-      const decks = await this.getAllDecks();
-      const cards = await this.getAllCards();
+      const [subjects, decks, cards] = await Promise.all([
+        this.getAllSubjects(),
+        this.getAllDecks(),
+        this.getAllCards()
+      ]);
       const existingSnapshots = await this.getMeta('db_snapshots', []);
       
       const newSnapshot = {
         id: 'snap_' + Date.now(),
         timestamp: Date.now(),
         label,
+        subjectsCount: subjects.length,
         decksCount: decks.length,
         cardsCount: cards.length,
+        subjects,
         decks,
         cards
       };
@@ -1597,6 +1796,7 @@ class QuizDatabase {
       await this.setMeta('db_snapshots', updated);
       return newSnapshot;
     } catch (e) {
+      if (this._isQuotaExceededError(e)) throw e;
       console.warn('Could not create DB snapshot:', e);
       return null;
     }
@@ -1607,12 +1807,34 @@ class QuizDatabase {
   }
 
   async restoreSnapshot(index = 0) {
+    await this.init();
     const snapshots = await this.getSnapshots();
-    if (!snapshots || snapshots.length <= index) {
+    if (!snapshots || index < 0 || snapshots.length <= index || !snapshots[index]) {
       throw new Error('Không tìm thấy bản sao lưu snapshot phù hợp.');
     }
     const snap = snapshots[index];
-    return this.importAll({ decks: snap.decks, cards: snap.cards }, 'replace');
+    const currentSubjects = await this.getAllSubjects();
+    let subjectsToRestore = Array.isArray(snap.subjects) && snap.subjects.length > 0
+      ? snap.subjects.slice()
+      : currentSubjects.slice();
+
+    // Preserve any existing custom subject still referenced by snapshot decks/cards
+    const subjIds = new Set(subjectsToRestore.filter(Boolean).map(s => s.id));
+    const currentById = new Map(currentSubjects.filter(Boolean).map(s => [s.id, s]));
+    const checkReferenced = (sid) => {
+      if (sid && !subjIds.has(sid) && currentById.has(sid)) {
+        subjIds.add(sid);
+        subjectsToRestore.push(currentById.get(sid));
+      }
+    };
+    (snap.decks || []).forEach(d => checkReferenced(d?.subjectId));
+    (snap.cards || []).forEach(c => checkReferenced(c?.subjectId));
+
+    return this.importAll({
+      subjects: subjectsToRestore,
+      decks: snap.decks || [],
+      cards: snap.cards || []
+    }, 'replace');
   }
 
   async recoverOrphanedCards() {
@@ -1957,7 +2179,9 @@ class QuizDatabase {
         await this.saveCardsBatch(cardsToFix, { forceNew: false });
       }
     } catch (citeCleanErr) {
+      if (this._isQuotaExceededError(citeCleanErr)) throw citeCleanErr;
       console.warn('[DB] Bỏ qua bước làm sạch citation tự động:', citeCleanErr);
+      throw citeCleanErr;
     }
 
     // 3. If decks exist but total cards is 0 (or default deck is empty), auto heal
@@ -1980,6 +2204,7 @@ class QuizDatabase {
         }
       } catch (err) {
         console.error('[DB] Lỗi khi tự phục hồi dữ liệu rỗng:', err);
+        throw err;
       }
     }
 
@@ -2085,23 +2310,9 @@ class QuizDatabase {
       throw new Error('File JSON không đúng cấu trúc backup của TinhMinhLaKey.');
     }
 
-    if (mode === 'replace') {
-      // Clear current data
-      const stores = ['decks', 'cards', 'logs'];
-      if (this.db.objectStoreNames.contains('subjects')) stores.push('subjects');
-      const tx = this._tx(stores, 'readwrite');
-      tx.objectStore('decks').clear();
-      tx.objectStore('cards').clear();
-      tx.objectStore('logs').clear();
-      if (tx.objectStoreNames.contains('subjects')) {
-        tx.objectStore('subjects').clear();
-      }
-      await new Promise((res, rej) => {
-        tx.oncomplete = () => res();
-        tx.onerror = () => rej(tx.error);
-      });
-    }
+    await this.init();
 
+    const now = Date.now();
     const subjectIdMap = new Map();
     const deckIdMap = new Map();
     const resolvedDeckSubjectMap = new Map();
@@ -2125,22 +2336,42 @@ class QuizDatabase {
       return deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
     };
 
-    // Save subjects (validating & deterministically remapping unsafe IDs)
-    const subjectsToImport = Array.isArray(data.subjects) ? data.subjects : [];
-    if (subjectsToImport.length > 0) {
-      for (let i = 0; i < subjectsToImport.length; i++) {
-        const rawSubj = subjectsToImport[i];
-        if (!rawSubj || typeof rawSubj !== 'object') continue;
-        const safeSubjId = remapEntityId(subjectIdMap, usedSubjIds, 'subj', rawSubj.id, `subj_idx_${i}`);
-        await this.saveSubject({ ...rawSubj, id: safeSubjId });
+    // Prepare subjects (validating & deterministically remapping unsafe IDs)
+    const rawSubjects = Array.isArray(data.subjects) ? data.subjects : [];
+    const subjectsToWrite = [];
+    const validSubjectIds = new Set();
+
+    if (mode !== 'replace') {
+      const existingSubjects = await this.getAllSubjects();
+      for (const s of existingSubjects) {
+        if (s && s.id) validSubjectIds.add(s.id);
       }
-    } else {
-      await this.ensureDefaultSubject();
     }
 
-    // Save decks (validating deck.id and rewriting deck.subjectId foreign keys)
+    for (let i = 0; i < rawSubjects.length; i++) {
+      const rawSubj = rawSubjects[i];
+      if (!rawSubj || typeof rawSubj !== 'object') continue;
+      const safeSubjId = remapEntityId(subjectIdMap, usedSubjIds, 'subj', rawSubj.id, `subj_idx_${i}`);
+      const subjRecord = {
+        ...rawSubj,
+        id: safeSubjId,
+        createdAt: rawSubj.createdAt || now,
+        order: rawSubj.order !== undefined ? rawSubj.order : 100,
+        color: rawSubj.color || '#8b5cf6',
+        icon: rawSubj.icon || '📚',
+        updatedAt: now
+      };
+      subjectsToWrite.push(subjRecord);
+      validSubjectIds.add(safeSubjId);
+    }
+
+    // Prepare decks (validating deck.id and rewriting deck.subjectId foreign keys)
     const decksToImport = [];
-    let needsDefaultSubject = false;
+    let needsDefaultSubject = subjectsToWrite.length === 0 && mode === 'replace';
+    if (subjectsToWrite.length === 0 && mode !== 'replace' && validSubjectIds.size === 0) {
+      needsDefaultSubject = true;
+    }
+
     for (let i = 0; i < data.decks.length; i++) {
       const rawDeck = data.decks[i];
       if (!rawDeck || typeof rawDeck !== 'object') continue;
@@ -2150,7 +2381,7 @@ class QuizDatabase {
         const rawSubjKey = String(rawDeck.subjectId);
         if (subjectIdMap.has(rawSubjKey)) {
           safeSubjectId = subjectIdMap.get(rawSubjKey);
-        } else if (isValidEntityId(rawDeck.subjectId)) {
+        } else if (isValidEntityId(rawDeck.subjectId) && validSubjectIds.has(rawDeck.subjectId)) {
           safeSubjectId = rawDeck.subjectId;
         } else {
           needsDefaultSubject = true;
@@ -2159,17 +2390,17 @@ class QuizDatabase {
         needsDefaultSubject = true;
       }
       resolvedDeckSubjectMap.set(safeDeckId, safeSubjectId);
-      const deckCopy = { ...rawDeck, id: safeDeckId, subjectId: safeSubjectId };
+      const deckCopy = {
+        ...rawDeck,
+        id: safeDeckId,
+        subjectId: safeSubjectId,
+        createdAt: rawDeck.createdAt || now,
+        updatedAt: now
+      };
       decksToImport.push(deckCopy);
     }
-    if (needsDefaultSubject && subjectsToImport.length > 0 && !subjectsToImport.some(s => s && s.id === 'subj_unassigned')) {
-      await this.ensureDefaultSubject();
-    }
-    for (const deck of decksToImport) {
-      await this.saveDeck(deck, { skipCardSync: true });
-    }
 
-    // Save cards (validating card.id, rewriting deckId/subjectId foreign keys, and sanitizing image URLs)
+    // Prepare cards (validating card.id, rewriting deckId/subjectId foreign keys, and sanitizing image URLs)
     const cardsToImport = [];
     for (let i = 0; i < data.cards.length; i++) {
       const rawCard = data.cards[i];
@@ -2202,20 +2433,29 @@ class QuizDatabase {
         const rawSubjKey = String(rawCard.subjectId);
         if (subjectIdMap.has(rawSubjKey)) {
           safeSubjectId = subjectIdMap.get(rawSubjKey);
-        } else if (isValidEntityId(rawCard.subjectId)) {
+        } else if (isValidEntityId(rawCard.subjectId) && validSubjectIds.has(rawCard.subjectId)) {
           safeSubjectId = rawCard.subjectId;
         }
       }
       if (!safeSubjectId) {
         safeSubjectId = (safeDeckId && resolvedDeckSubjectMap.get(safeDeckId)) || 'subj_unassigned';
+        if (safeSubjectId === 'subj_unassigned') needsDefaultSubject = true;
       }
 
       const cardCopy = {
         ...rawCard,
         id: safeCardId,
         deckId: safeDeckId,
-        subjectId: safeSubjectId
+        subjectId: safeSubjectId,
+        createdAt: rawCard.createdAt || now,
+        updatedAt: now
       };
+      if (!cardCopy.srs) {
+        cardCopy.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' };
+      }
+      if (!cardCopy.stats) {
+        cardCopy.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
+      }
       if (Array.isArray(rawCard.rawOptions)) {
         cardCopy.rawOptions = rawCard.rawOptions.map(o => (o && typeof o === 'object' ? { ...o } : o));
       }
@@ -2225,15 +2465,101 @@ class QuizDatabase {
       this._syncCardImages(cardCopy);
       cardsToImport.push(cardCopy);
     }
-    await this.saveCardsBatch(cardsToImport);
 
-    if (data.streak) {
-      await this.setMeta('streak', data.streak);
+    if (needsDefaultSubject && !validSubjectIds.has('subj_unassigned')) {
+      subjectsToWrite.push({
+        id: 'subj_unassigned',
+        name: 'Chưa phân loại',
+        color: '#8b5cf6',
+        icon: '📁',
+        order: 9999,
+        createdAt: now
+      });
+      validSubjectIds.add('subj_unassigned');
     }
-    if (data.settings) {
-      if (data.settings.theme) await this.setMeta('theme', data.settings.theme);
-      if (data.settings.soundEnabled !== undefined) await this.setMeta('soundEnabled', data.settings.soundEnabled);
-      if (data.settings.dailyGoal) await this.setMeta('dailyGoal', data.settings.dailyGoal);
+
+    if (mode === 'replace') {
+      const hasStore = (name) => !this.db?.objectStoreNames || typeof this.db.objectStoreNames.contains !== 'function' || this.db.objectStoreNames.contains(name);
+      const stores = ['decks', 'cards'];
+      if (hasStore('logs')) stores.push('logs');
+      if (hasStore('subjects')) stores.push('subjects');
+      const hasMetaWrite = Boolean(data.streak || data.settings) && hasStore('meta');
+      if (hasMetaWrite) stores.push('meta');
+
+      const tx = this._tx(stores, 'readwrite');
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const fail = (err) => {
+          if (settled) return;
+          settled = true;
+          reject(err || tx.error || new Error('IndexedDB replace import transaction failed'));
+        };
+
+        tx.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        tx.onerror = (e) => fail(tx.error || e?.target?.error);
+        tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('IndexedDB replace import transaction aborted'));
+
+        try {
+          const deckStore = tx.objectStore('decks');
+          const cardStore = tx.objectStore('cards');
+          deckStore.clear();
+          cardStore.clear();
+          if (stores.includes('logs')) {
+            tx.objectStore('logs').clear();
+          }
+          if (stores.includes('subjects')) {
+            const subjStore = tx.objectStore('subjects');
+            subjStore.clear();
+            for (const subj of subjectsToWrite) {
+              const req = subjStore.put(subj);
+              if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
+            }
+          }
+          for (const deck of decksToImport) {
+            const req = deckStore.put(deck);
+            if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
+          }
+          for (const card of cardsToImport) {
+            const req = cardStore.put(card);
+            if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
+          }
+          if (hasMetaWrite) {
+            const metaStore = tx.objectStore('meta');
+            if (data.streak) metaStore.put({ key: 'streak', value: data.streak });
+            if (data.settings) {
+              if (data.settings.theme) metaStore.put({ key: 'theme', value: data.settings.theme });
+              if (data.settings.soundEnabled !== undefined) metaStore.put({ key: 'soundEnabled', value: data.settings.soundEnabled });
+              if (data.settings.dailyGoal) metaStore.put({ key: 'dailyGoal', value: data.settings.dailyGoal });
+            }
+          }
+        } catch (syncErr) {
+          try { if (typeof tx.abort === 'function') tx.abort(); } catch (_) {}
+          fail(syncErr);
+        }
+      });
+
+      this.invalidateSubjectCache();
+    } else {
+      for (const subj of subjectsToWrite) {
+        await this.saveSubject(subj);
+      }
+      for (const deck of decksToImport) {
+        await this.saveDeck(deck, { skipCardSync: true });
+      }
+      await this.saveCardsBatch(cardsToImport);
+
+      if (data.streak) {
+        await this.setMeta('streak', data.streak);
+      }
+      if (data.settings) {
+        if (data.settings.theme) await this.setMeta('theme', data.settings.theme);
+        if (data.settings.soundEnabled !== undefined) await this.setMeta('soundEnabled', data.settings.soundEnabled);
+        if (data.settings.dailyGoal) await this.setMeta('dailyGoal', data.settings.dailyGoal);
+      }
     }
 
     await this.ensureDataIntegrity({ force: true });
