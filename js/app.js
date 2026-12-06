@@ -712,7 +712,7 @@ const App = {
       console.warn('[App.init] Lỗi setup PWA:', pwaErr);
     }
 
-    // Setup Performance Engine (Part B)
+    // Setup Performance Engine (Part B & Wave B5 Adaptive Tier)
     try {
       if (typeof PERF_CONFIG !== 'undefined') {
         if (PERF_CONFIG.COMPOSITOR_ONLY_ANIM) {
@@ -722,6 +722,8 @@ const App = {
           document.body.classList.add('no-content-visibility');
         }
       }
+      this.applyPerfTier();
+      this.setupPerfTierListeners();
       this.initWorker();
       this.setupIdleAndVisibilityListeners();
     } catch (perfErr) {
@@ -746,9 +748,60 @@ const App = {
   },
 
   // --- PERFORMANCE ENGINE & WEB WORKER HELPERS (Part B) ---
+  _perfTierListenersBound: false,
   _worker: null,
   _workerReqId: 0,
   _workerCallbacks: new Map(),
+
+  applyPerfTier(modeOverride) {
+    if (typeof document === 'undefined' || !document.body || !document.body.classList) return 'full';
+    const resolved = (typeof PERF_CONFIG !== 'undefined' && typeof PERF_CONFIG.detectPerfTier === 'function')
+      ? PERF_CONFIG.detectPerfTier(modeOverride)
+      : 'full';
+    if (resolved === 'lite') {
+      document.body.classList.add('perf-lite');
+      document.body.classList.add('disable-backdrop-blur');
+    } else {
+      document.body.classList.remove('perf-lite');
+      document.body.classList.remove('disable-backdrop-blur');
+    }
+    if (document.body.dataset) {
+      document.body.dataset.perfTier = resolved;
+    }
+    return resolved;
+  },
+
+  setPerfTier(mode = 'auto') {
+    const normalized = (mode === 'lite' || mode === 'full') ? mode : 'auto';
+    if (typeof PERF_CONFIG !== 'undefined' && typeof PERF_CONFIG.setPerfTierPreference === 'function') {
+      PERF_CONFIG.setPerfTierPreference(normalized);
+    } else {
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage) {
+          localStorage.setItem('tinhminh_perf_tier', normalized);
+        }
+      } catch (_) {}
+    }
+    return this.applyPerfTier();
+  },
+
+  setupPerfTierListeners() {
+    if (this._perfTierListenersBound || typeof window === 'undefined') return;
+    this._perfTierListenersBound = true;
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', (e) => {
+        if (!e || !e.key || e.key === 'tinhminh_perf_tier') {
+          this.applyPerfTier();
+        }
+      });
+    }
+    const mm = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    if (mm && typeof mm.addEventListener === 'function') {
+      mm.addEventListener('change', () => this.applyPerfTier());
+    }
+  },
 
   yieldToMain() {
     if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') {
@@ -10462,7 +10515,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
   // --- SETTINGS & BACKUP ---
   renderSettingsView() {
-    //
+    this.applyPerfTier();
   },
 
   async exportBackup() {

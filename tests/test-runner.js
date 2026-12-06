@@ -1266,8 +1266,8 @@ console.log('\n=== TEST SUITE 18: Phase 1l Unified Liquid Glass, 3D Meniscus Bev
   // 3. Unified High Specificity Selectors (Mục 2)
   assert(themeCss.includes('#view-dashboard .study-mode-card') && themeCss.includes('#dashboard-decks-grid .deck-card'), 'theme.css unifies dashboard modes and deck cards');
   assert(themeCss.includes('#view-decks .deck-card') && themeCss.includes('.subject-group .deck-card'), 'theme.css unifies deck library cards and subject group cards');
-  assert(themeCss.includes('backdrop-filter: blur(20px) saturate(180%) !important;'), 'Resting cards have frosted 20px blur');
-  assert(themeCss.includes('backdrop-filter: blur(5px) saturate(135%) !important;'), 'Hovered cards turn crystal clear with 5px blur');
+  assert(themeCss.includes('background: var(--lg-card-rest-bg') && !/#view-decks \.deck-card[\s\S]{0,240}backdrop-filter:\s*blur/i.test(themeCss), 'Resting cards preserve Liquid Glass tonal surface with zero scroll-jank backdrop-filter');
+  assert(themeCss.includes('border-color: var(--lg-card-hover-border') && !/\.deck-card:hover[\s\S]{0,200}backdrop-filter/i.test(themeCss), 'Hovered cards use compositor-friendly border-color + transform without hover backdrop-filter');
   assert(themeCss.includes('#view-decks .subject-group'), 'theme.css restores subject group container frame');
 
   // 4. Rimless 3D Meniscus Bevel (Mục 3)
@@ -1276,7 +1276,7 @@ console.log('\n=== TEST SUITE 18: Phase 1l Unified Liquid Glass, 3D Meniscus Bev
 
   // 5. 144+ FPS Locked Scrolling Performance (Mục 4)
   assert(!themeCss.includes('backdrop-filter: url(#liquid-convex-lens)'), 'Modal box removed CPU-GPU texture readback lens from backdrop-filter');
-  assert(themeCss.includes('backdrop-filter: blur(26px) saturate(195%) brightness(1.06) !important;'), 'Modal box uses pure GPU compositor backdrop filter');
+  assert(themeCss.includes('backdrop-filter: blur(16px) saturate(195%) brightness(1.06) !important;'), 'Modal box uses pure GPU compositor backdrop filter capped at 16px');
   assert(themeCss.includes('transform: translateZ(0) !important;') && themeCss.includes('contain: layout paint !important;'), 'theme.css isolates compositor layers on scroll containers');
   assert(themeCss.includes('body.is-scrolling'), 'theme.css defines body.is-scrolling pointer freeze');
   assert(appJs.includes("document.body.classList.contains('is-scrolling')"), 'app.js implements passive scroll pointer freeze');
@@ -1296,8 +1296,8 @@ console.log('\n=== TEST SUITE 19: Phase 1m 14 UI/UX Refinements, Liquid Glass, F
   assert(themeCss.includes('data-color-mode="bw-dark"') && themeCss.includes('rgba(46, 46, 52, 0.76)'), 'Monochrome subject group header uses silver-slate glass');
   assert(themeCss.includes('data-color-mode="white-orange"') && themeCss.includes('rgba(255, 255, 254, 0.74)'), 'White-orange subject group header uses milky glass');
 
-  // 2. Light Neon Purple Quote Hover Glow (Mục 2)
-  assert(themeCss.includes('rgba(232, 121, 249, 0.68)') && themeCss.includes('rgba(192, 132, 252, 0.52)'), 'Purple-pink quote hover casts light neon purple glow');
+  // 2. Light Neon Purple Quote Hover Border Accent (Mục 2 — compositor-friendly, zero hover shadow repaint)
+  assert(themeCss.includes('rgba(232, 121, 249, 0.68)'), 'Purple-pink quote hover highlights border with light neon purple');
 
   // 3. Purple-pink Refractive Liquid Glass Popup Frame (Mục 3)
   assert(themeCss.includes('rgba(216, 180, 254, 0.42)') && themeCss.includes('rgba(168, 85, 247, 0.24)'), 'Purple-pink modal-box has 3D refractive liquid glass frame');
@@ -1365,10 +1365,10 @@ console.log('\n=== TEST SUITE 20: Phase 1n 15 UI/UX Refinements, 135deg Directio
   assert(themeCss.includes('--lg-directional-border-top: rgba(255, 255, 255, 0.95);'), 'White-orange defines luminous top border');
   assert(themeCss.includes('border-top: 1px solid var(--lg-directional-border-top) !important;'), 'Directional borders applied to cards and modal');
 
-  // Item 3: Quote hover glow tightened
-  assert(themeCss.includes('0 14px 22px -12px rgba(192, 132, 252, 0.32)'), 'Quote hover glow tightened to bottom edge in purple-pink');
-  assert(themeCss.includes('0 14px 22px -12px rgba(255, 255, 255, 0.22)'), 'Quote hover glow tightened to bottom edge in monochrome');
-  assert(themeCss.includes('0 14px 22px -12px rgba(255, 126, 54, 0.26)'), 'Quote hover glow tightened to bottom edge in white-orange');
+  // Item 3: Quote hover uses compositor-friendly border-color per theme (zero hover box-shadow repaint)
+  assert(themeCss.includes('border-color: rgba(192, 132, 252, 0.55) !important;'), 'Quote hover border accent styled in purple-pink');
+  assert(themeCss.includes('border-color: rgba(255, 255, 255, 0.60) !important;'), 'Quote hover border accent styled in monochrome');
+  assert(themeCss.includes('border-color: rgba(var(--light-accent-rgb, 255, 107, 43), 0.65) !important;'), 'Quote hover border accent styled in white-orange');
 
   // Items 4, 5, 6: 4 Stat Boxes (border-radius: 4px and solid hover colors)
   assert(themeCss.includes('border-radius: 4px !important;'), 'Stat boxes enforce sharp 4px rectangular radius');
@@ -1379,7 +1379,7 @@ console.log('\n=== TEST SUITE 20: Phase 1n 15 UI/UX Refinements, 135deg Directio
   assert(styleCss.includes('.quiz-option-btn::before') && styleCss.includes('display: none !important;'), 'Quiz option center spotlight disabled');
 
   // Item 8: Mobile Bottom Nav
-  assert(styleCss.includes('.bottom-nav,') && styleCss.includes('border-radius: 20px !important;') && styleCss.includes('backdrop-filter: blur(26px) saturate(190%) !important;'), 'Mobile bottom nav is squircle floating liquid glass');
+  assert(styleCss.includes('.bottom-nav,') && styleCss.includes('border-radius: 20px !important;') && styleCss.includes('backdrop-filter: blur(16px) saturate(190%) !important;'), 'Mobile bottom nav is squircle floating liquid glass capped at 16px blur');
   assert(styleCss.includes('html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active') && styleCss.includes('color: #ea580c !important;'), 'White-orange mobile bottom nav active item has vivid deep orange text & icon');
 
   // Item 9: Mobile centering & 2-column action buttons
@@ -1555,7 +1555,7 @@ console.log('\n--- Test Suite 24: Phase 1s Float-Up Bank Cards, 0% Purple Wave, 
   // 1. Question Bank Float-Up & Lazy Scroll Reveal with Skeleton
   assert(appJs.includes('INITIAL_BATCH = 8') && appJs.includes('SCROLL_BATCH = 8'), 'renderQuestionBank implements INITIAL_BATCH = 8 and SCROLL_BATCH = 8');
   assert(appJs.includes('bank-lazy-sentinel') && appJs.includes('bank-skeleton-card'), 'renderQuestionBank creates skeleton shimmer sentinel on pending batches');
-  assert(styleCss.includes('#view-bank .bank-card-item') && styleCss.includes('content-visibility: visible !important;') && styleCss.includes('contain: none !important;'), 'style.css removes content-visibility: auto and contain: paint from #view-bank .bank-card-item');
+  assert(styleCss.includes('body:not(.no-content-visibility) #view-bank .bank-card-item') && styleCss.includes('content-visibility: auto !important;'), 'style.css enables content-visibility: auto off-screen skipping on #view-bank .bank-card-item');
   assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('.bank-card-float-item.is-visible'), 'style.css defines float-up and visible transition for bank cards');
   assert(styleCss.includes('.bank-skeleton-card') && styleCss.includes('skeletonShimmer'), 'style.css defines skeleton shimmer placeholder animation');
 
@@ -1600,7 +1600,7 @@ console.log('\n--- Test Suite 25: Phase 1t Standard Slider Track Fill (0% -> val
   // 2. Sidebar Frosted Translucent Liquid Glass & 135deg Bevel
   assert(themeCss.includes('--sidebar-glass-bg:') && themeCss.includes('--sidebar-glass-bevel:'), 'theme.css defines --sidebar-glass-bg and --sidebar-glass-bevel tokens');
   assert(themeCss.includes('--sidebar-glass-border-top:') && themeCss.includes('--sidebar-glass-border-left:'), 'theme.css defines 135deg asymmetric sidebar glass borders');
-  assert(styleCss.includes('#app-sidebar.app-sidebar') && styleCss.includes('backdrop-filter: blur(20px) saturate(185%) !important;'), 'style.css applies 20px blur and 185% saturation to app-sidebar');
+  assert(styleCss.includes('#app-sidebar.app-sidebar') && styleCss.includes('backdrop-filter: blur(16px) saturate(185%) !important;'), 'style.css applies capped 16px blur and 185% saturation to app-sidebar');
   assert(styleCss.includes('#app-sidebar.app-sidebar') && styleCss.includes('box-shadow: var(--sidebar-glass-bevel) !important;'), 'style.css applies --sidebar-glass-bevel box-shadow to app-sidebar');
   assert(styleCss.includes('#app-sidebar.app-sidebar::after'), 'style.css defines specular sheen pseudo-element on app-sidebar');
 }
@@ -7779,6 +7779,283 @@ console.log('\n=== TEST SUITE: Audit Wave B4 — CSS Hotfixes, PWA Icons & Hygie
   assert(!fs.existsSync(path.join(rootDir, 'js/quotes.js')), 'Dead duplicate js/quotes.js no longer exists');
   assert(!fs.existsSync(path.join(rootDir, 'docs/ARCHITECTURE_GRAPH.md')), 'Duplicate docs/ARCHITECTURE_GRAPH.md no longer exists');
   assert(fs.existsSync(path.join(rootDir, 'README.md')), 'Root README.md exists');
+}
+
+console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Perf ===');
+{
+  const rootDir = path.resolve(__dirname, '..');
+  const vm = require('vm');
+  const { execFileSync } = require('child_process');
+  const styleCssRaw = fs.readFileSync(path.join(rootDir, 'css/style.css'), 'utf8');
+  const themeCssRaw = fs.readFileSync(path.join(rootDir, 'css/theme.css'), 'utf8');
+  const stripCssComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+  const styleCss = stripCssComments(styleCssRaw);
+  const themeCss = stripCssComments(themeCssRaw);
+
+  function parseLeafRules(css) {
+    const out = [];
+    const stack = [];
+    let selStart = 0;
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i];
+      if (ch === '{') {
+        stack.push({ sel: css.slice(selStart, i).trim(), bodyStart: i + 1 });
+        selStart = i + 1;
+      } else if (ch === '}') {
+        const top = stack.pop();
+        if (top) {
+          const body = css.slice(top.bodyStart, i);
+          if (!body.includes('{')) {
+            out.push({ sel: top.sel, body });
+          }
+        }
+        selStart = i + 1;
+      }
+    }
+    return out;
+  }
+
+  const allRules = [...parseLeafRules(styleCss), ...parseLeafRules(themeCss)];
+
+  // (a) No blur(42px) or > 20px (strictly <= 16px) backdrop-filter remains in css/style.css / css/theme.css
+  assert(
+    !styleCss.includes('blur(42px)') && !themeCss.includes('blur(42px)'),
+    '[Wave B5-a] Zero blur(42px) declarations remain in css/style.css or css/theme.css'
+  );
+  const blurValues = [];
+  const backdropDeclRe = /(?:(?:-webkit-)?backdrop-filter|--[\w-]*blur[\w-]*)\s*:\s*([^;{}]+)/gi;
+  for (const src of [styleCss, themeCss]) {
+    let m;
+    while ((m = backdropDeclRe.exec(src)) !== null) {
+      const val = m[1];
+      const bmRe = /blur\((\d+(?:\.\d+)?)px\)/gi;
+      let bm;
+      while ((bm = bmRe.exec(val)) !== null) {
+        blurValues.push(Number(bm[1]));
+      }
+    }
+  }
+  assert(
+    blurValues.length > 0 && blurValues.every(px => px <= 16),
+    `[Wave B5-a] Every static backdrop-filter blur radius is capped <= 16px (max found: ${Math.max(...blurValues)}px, zero > 20px)`
+  );
+
+  // (b) Scrollable card selectors (.bank-card, .deck-card, .subject-card) use content-visibility: auto and zero backdrop-filter / hover backdrop-filter
+  const hasActiveBackdropBlur = (body) => {
+    const re = /(?:^|[;\s])(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/gi;
+    let m;
+    while ((m = re.exec(body)) !== null) {
+      const val = m[1].replace(/!important/gi, '').trim().toLowerCase();
+      if (val && val !== 'none') return true;
+    }
+    return false;
+  };
+
+  const hasContentVisAuto = (targetRe) => allRules.some(r =>
+    targetRe.test(r.sel) &&
+    !/body\.no-content-visibility/.test(r.sel) &&
+    /content-visibility\s*:\s*auto\b/i.test(r.body) &&
+    /contain-intrinsic-size\s*:/i.test(r.body) &&
+    /contain\s*:\s*[^;]*layout/i.test(r.body)
+  );
+  assert(
+    hasContentVisAuto(/(^|[,\s])\.bank-card\b/) &&
+    hasContentVisAuto(/\.bank-card-item\b/) &&
+    hasContentVisAuto(/\.deck-card\b/) &&
+    hasContentVisAuto(/\.subject-card\b/) &&
+    hasContentVisAuto(/\.subject-group\b/),
+    '[Wave B5-b] .bank-card/.bank-card-item, .deck-card, and .subject-card/.subject-group apply content-visibility: auto + contain-intrinsic-size + contain'
+  );
+  const bankVisibleOverride = allRules.some(r =>
+    /#view-bank\s+\.bank-card-item/.test(r.sel) &&
+    !/body\.no-content-visibility/.test(r.sel) &&
+    /content-visibility\s*:\s*visible/i.test(r.body)
+  );
+  assert(!bankVisibleOverride, '[Wave B5-b] #view-bank .bank-card-item no longer overrides content-visibility back to visible');
+
+  const scrollableItemRe = /\.(bank-card|bank-card-item|deck-card|subject-card|subject-group|subject-group-header|stat-card|topic-card|topic-chip|topic-filter-chip|lms-preview-card|exam-lms-item|cyber-dropdown-trigger|cyber-dropdown-item|cyber-dropdown-option)\b/;
+  const scrollableWithBlur = allRules.filter(r => {
+    const sels = r.sel.split(',').map(s => s.trim());
+    if (!sels.some(s => scrollableItemRe.test(s))) return false;
+    return hasActiveBackdropBlur(r.body);
+  });
+  assert(
+    scrollableWithBlur.length === 0,
+    `[Wave B5-b] Zero scrollable card/chip/dropdown rules apply backdrop-filter (found ${scrollableWithBlur.length})`
+  );
+
+  const hoverBlurOrShadow = allRules.filter(r => {
+    const sels = r.sel.split(',').map(s => s.trim());
+    if (!sels.some(s => /:hover\b/.test(s))) return false;
+    return /(?:^|[;\s])(?:(?:-webkit-)?backdrop-filter|box-shadow)\s*:/i.test(r.body);
+  });
+  assert(
+    hoverBlurOrShadow.length === 0 &&
+    !/transition\s*:[^;]*\ball\b/i.test(styleCss) &&
+    !/transition\s*:[^;]*\ball\b/i.test(themeCss),
+    `[Wave B5-b] Zero :hover rules mutate backdrop-filter or box-shadow and zero transition: all remain (found ${hoverBlurOrShadow.length})`
+  );
+
+  // (c) [data-theme="ascii"] disables backdrop-filter and body.perf-lite disables blur/heavy shadows/filters
+  const asciiWithBlur = allRules.filter(r =>
+    /data-theme="ascii"/.test(r.sel) &&
+    hasActiveBackdropBlur(r.body)
+  );
+  const asciiGlobalDisable = allRules.some(r =>
+    /\[data-theme="ascii"\]\s*\*/.test(r.sel) &&
+    /backdrop-filter\s*:\s*none\s*!important/i.test(r.body) &&
+    /-webkit-backdrop-filter\s*:\s*none\s*!important/i.test(r.body)
+  );
+  assert(
+    asciiWithBlur.length === 0 && asciiGlobalDisable,
+    '[Wave B5-c] [data-theme="ascii"] disables backdrop-filter: none !important across all surfaces with zero blur overrides'
+  );
+
+  const perfLiteNoBlur = allRules.some(r =>
+    /body\.perf-lite\s*\*/.test(r.sel) &&
+    /backdrop-filter\s*:\s*none\s*!important/i.test(r.body)
+  );
+  const perfLiteCardFlat = allRules.some(r =>
+    /body\.perf-lite\s+\.deck-card/.test(r.sel) &&
+    /box-shadow\s*:\s*none\s*!important/i.test(r.body) &&
+    /filter\s*:\s*none\s*!important/i.test(r.body)
+  );
+  const hasFiveStageEmojiFilter = /sepia\([^)]+\)\s+hue-rotate\([^)]+\)\s+saturate\(/i.test(styleCss);
+  assert(
+    perfLiteNoBlur && perfLiteCardFlat && !hasFiveStageEmojiFilter,
+    '[Wave B5-c] body.perf-lite disables backdrop-filter, heavy card shadows & decorative filters, and 5-stage icon filter chains are removed'
+  );
+
+  // (d) lofiEqPulse1/2/3 uses transform: scaleY instead of height; skeletonShimmer deduplicated & compositor-only
+  for (const idx of [1, 2, 3]) {
+    const kfMatch = themeCss.match(new RegExp(`@keyframes\\s+lofiEqPulse${idx}\\s*\\{([\\s\\S]*?)\\}\\s*\\}`));
+    assert(
+      Boolean(kfMatch) &&
+      /transform\s*:\s*scaleY\(/i.test(kfMatch[1]) &&
+      !/\bheight\s*:/i.test(kfMatch[1]),
+      `[Wave B5-d] @keyframes lofiEqPulse${idx} animates transform: scaleY(...) instead of height`
+    );
+  }
+  const eqBarSpanRule = allRules.find(r => r.sel === '.lofi-eq-bars span');
+  assert(
+    Boolean(eqBarSpanRule) &&
+    /transform-origin\s*:\s*bottom/i.test(eqBarSpanRule.body) &&
+    !/transition\s*:[^;]*height/i.test(eqBarSpanRule.body),
+    '[Wave B5-d] .lofi-eq-bars span sets transform-origin: bottom without height transition'
+  );
+
+  const shimmerKeyframes = styleCss.match(/@keyframes\s+skeletonShimmer\b/g) || [];
+  const shimmerBlock = styleCss.match(/@keyframes\s+skeletonShimmer\s*\{([\s\S]*?)\}\s*\}/);
+  assert(
+    shimmerKeyframes.length === 1 &&
+    Boolean(shimmerBlock) &&
+    /\bopacity\s*:/i.test(shimmerBlock[1]) &&
+    !/background-position/i.test(shimmerBlock[1]),
+    `[Wave B5-d] @keyframes skeletonShimmer is deduplicated (count=${shimmerKeyframes.length}) and uses compositor opacity instead of background-position`
+  );
+
+  // (e) PERF_CONFIG.detectPerfTier & App.applyPerfTier / App.setPerfTier hardware + override verification
+  delete require.cache[require.resolve('../js/perf-config.js')];
+  const perfCfg = require('../js/perf-config.js');
+  assert(typeof perfCfg.detectPerfTier === 'function', '[Wave B5-e] PERF_CONFIG exports detectPerfTier()');
+
+  const memStore = (() => {
+    const map = new Map();
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+      clear: () => map.clear()
+    };
+  })();
+
+  const noReducedMm = () => ({ matches: false });
+  const yesReducedMm = () => ({ matches: true });
+
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 2, deviceMemory: 8 }, matchMedia: noReducedMm }) === 'lite',
+    "[Wave B5-e] detectPerfTier returns 'lite' when hardwareConcurrency <= 4 (e.g. 2 cores) in 'auto' mode"
+  );
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 8, deviceMemory: 4 }, matchMedia: noReducedMm }) === 'lite',
+    "[Wave B5-e] detectPerfTier returns 'lite' when deviceMemory <= 4 (e.g. 4 GB RAM) in 'auto' mode"
+  );
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 8, deviceMemory: 16 }, matchMedia: yesReducedMm }) === 'lite',
+    "[Wave B5-e] detectPerfTier returns 'lite' when prefers-reduced-motion: reduce matches in 'auto' mode"
+  );
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 8, deviceMemory: 16, connection: { saveData: true } }, matchMedia: noReducedMm }) === 'lite',
+    "[Wave B5-e] detectPerfTier returns 'lite' when navigator.connection.saveData is true in 'auto' mode"
+  );
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 8, deviceMemory: 16, connection: { saveData: false } }, matchMedia: noReducedMm }) === 'full',
+    "[Wave B5-e] detectPerfTier returns 'full' on high-spec hardware (8 cores, 16 GB RAM) in 'auto' mode"
+  );
+
+  memStore.setItem('tinhminh_perf_tier', 'full');
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 2, deviceMemory: 2 }, matchMedia: yesReducedMm }) === 'full',
+    "[Wave B5-e] Explicit localStorage tinhminh_perf_tier='full' overrides weak hardware signals"
+  );
+
+  memStore.setItem('tinhminh_perf_tier', 'lite');
+  assert(
+    perfCfg.detectPerfTier({ localStorage: memStore, navigator: { hardwareConcurrency: 16, deviceMemory: 32 }, matchMedia: noReducedMm }) === 'lite',
+    "[Wave B5-e] Explicit localStorage tinhminh_perf_tier='lite' overrides high-spec hardware"
+  );
+
+  // Runtime probe: App.applyPerfTier & App.setPerfTier toggle body.perf-lite and body.disable-backdrop-blur cleanly
+  const tierProbe = `
+    const fs = require('fs');
+    const vm = require('vm');
+    const assert = require('assert');
+    const store = new Map();
+    const localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k)
+    };
+    const classes = new Set();
+    const document = {
+      body: {
+        dataset: {},
+        classList: {
+          add: (...cs) => cs.forEach(c => classes.add(c)),
+          remove: (...cs) => cs.forEach(c => classes.delete(c)),
+          contains: (c) => classes.has(c)
+        }
+      },
+      documentElement: { getAttribute: () => 'violet-rose', setAttribute: () => {}, classList: { add: () => {}, remove: () => {} } },
+      addEventListener: () => {},
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => []
+    };
+    const navigator = { hardwareConcurrency: 2, deviceMemory: 4 };
+    const matchMedia = () => ({ matches: false, addEventListener: () => {} });
+    const ctx = vm.createContext({
+      console, setTimeout, clearTimeout, Map, Set, URL,
+      localStorage, navigator, matchMedia, document,
+      window: { localStorage, navigator, matchMedia, document, addEventListener: () => {} }
+    });
+    vm.runInContext(fs.readFileSync('js/perf-config.js', 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync('js/app.js', 'utf8') + '\\n;globalThis.__App = App;', ctx);
+    const App = ctx.__App;
+    assert.strictEqual(App.applyPerfTier(), 'lite');
+    assert(classes.has('perf-lite') && classes.has('disable-backdrop-blur'));
+    assert.strictEqual(App.setPerfTier('full'), 'full');
+    assert.strictEqual(localStorage.getItem('tinhminh_perf_tier'), 'full');
+    assert(!classes.has('perf-lite') && !classes.has('disable-backdrop-blur'));
+    assert.strictEqual(App.setPerfTier('lite'), 'lite');
+    assert(classes.has('perf-lite') && classes.has('disable-backdrop-blur'));
+    console.log('WAVE_B5_APP_TIER_OK');
+  `;
+  const probeOut = execFileSync(process.execPath, ['-e', tierProbe], { cwd: rootDir, encoding: 'utf8' });
+  assert(
+    probeOut.includes('WAVE_B5_APP_TIER_OK'),
+    '[Wave B5-e] App.applyPerfTier() and App.setPerfTier() toggle body.perf-lite & body.disable-backdrop-blur cleanly in sync with tinhminh_perf_tier'
+  );
 }
 
 console.log(`\n========================================`);

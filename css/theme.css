@@ -334,7 +334,7 @@ body[data-theme="purple-pink"] {
 
   /* Master Frosted Milky Liquid Glass Tokens (Phase 1h & 1i) */
   --glass-slab-bg: linear-gradient(145deg, rgba(38, 30, 62, 0.86) 0%, rgba(22, 17, 38, 0.80) 100%);
-  --glass-slab-blur: blur(42px) saturate(180%);
+  --glass-slab-blur: blur(16px) saturate(180%);
   --glass-slab-border: rgba(255, 255, 255, 0.22);
   --glass-slab-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.28), inset 1px 0 1px rgba(255, 255, 255, 0.14), 0 24px 60px -12px rgba(0, 0, 0, 0.70);
 
@@ -594,7 +594,7 @@ html[data-theme="monochrome"] {
 
   /* Master Frosted Milky Liquid Glass Tokens (Phase 1h & 1i) */
   --glass-slab-bg: linear-gradient(145deg, rgba(36, 36, 42, 0.86) 0%, rgba(20, 20, 24, 0.80) 100%);
-  --glass-slab-blur: blur(42px) saturate(150%);
+  --glass-slab-blur: blur(16px) saturate(150%);
   --glass-slab-border: rgba(255, 255, 255, 0.26);
   --glass-slab-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.32), inset 1px 0 1px rgba(255, 255, 255, 0.16), 0 24px 60px -12px rgba(0, 0, 0, 0.80);
 
@@ -952,8 +952,10 @@ html[data-theme="white-orange"] {
   box-shadow: var(--card-shadow) !important;
 }
 
-.cyber-dropdown.open .cyber-dropdown-trigger,
 .cyber-dropdown-trigger:hover {
+  border-color: var(--accent) !important;
+}
+.cyber-dropdown.open .cyber-dropdown-trigger {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 3px var(--accent-soft) !important;
 }
@@ -1056,8 +1058,8 @@ html[data-theme="white-orange"] .modal-overlay {
 
 .modal-box {
   background: var(--bg-glass-liquid) !important;
-  backdrop-filter: blur(28px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border: 1px solid var(--card-border) !important;
   box-shadow: var(--card-shadow),
               inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
@@ -1075,8 +1077,8 @@ html[data-theme="white-orange"] .modal-overlay {
   border-radius: 9999px !important;
   box-sizing: border-box !important;
   background: var(--bg-glass-hud) !important;
-  backdrop-filter: blur(20px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border: 1px solid var(--card-border) !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14),
               inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
@@ -1111,8 +1113,8 @@ html[data-theme="white-orange"] .modal-overlay {
   background: var(--status-glass-bg) !important;
   color: var(--status-glass-text) !important;
   border: 1px solid var(--status-glass-border) !important;
-  backdrop-filter: blur(24px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   box-shadow: var(--card-glass-shadow), var(--card-inner-specular) !important;
   border-radius: 999px !important;
 }
@@ -1120,8 +1122,8 @@ html[data-theme="white-orange"] .modal-overlay {
 /* 1.3 Mobile Bottom Nav & SVG Rendering */
 .bottom-nav {
   background: var(--bottom-nav-bg) !important;
-  backdrop-filter: blur(24px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border: 1px solid var(--bottom-nav-border) !important;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), var(--card-inner-specular) !important;
 }
@@ -1157,8 +1159,6 @@ html[data-theme="white-orange"] .bottom-nav-item.active {
   background: var(--dropdown-bg) !important;
   color: var(--dropdown-text) !important;
   border: 1px solid var(--dropdown-border) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
 }
 
@@ -1174,7 +1174,9 @@ html[data-theme="white-orange"] .bottom-nav-item.active {
   opacity: 0.75 !important;
 }
 
-.cyber-dropdown-trigger:hover,
+.cyber-dropdown-trigger:hover {
+  border-color: var(--accent) !important;
+}
 .cyber-dropdown.open .cyber-dropdown-trigger {
   border-color: var(--accent) !important;
   box-shadow: 0 0 0 3px var(--accent-soft) !important;
@@ -1216,8 +1218,8 @@ html[data-theme="white-orange"] .bottom-nav-item.active {
 
 .modal-box {
   background: var(--modal-glass-bg) !important;
-  backdrop-filter: blur(28px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
   border: 1px solid var(--modal-glass-border) !important;
   box-shadow: var(--modal-glass-shadow) !important;
   border-radius: 28px !important;
@@ -1323,8 +1325,6 @@ html[data-theme] body.disable-backdrop-blur .app-sidebar {
 .mode-card,
 .deck-card {
   background: var(--card-frosted-bg) !important;
-  backdrop-filter: blur(40px) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(170%) !important;
   border: 1.5px solid var(--card-frosted-border) !important;
   box-shadow: var(--card-frosted-shadow) !important;
   color: var(--text-primary) !important;
@@ -1392,8 +1392,8 @@ html[data-theme="white-orange"] .deck-card .deck-meta {
 .modal-box {
   position: relative !important;
   background: var(--modal-convex-bg) !important;
-  backdrop-filter: blur(26px) saturate(195%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.06) !important;
+  backdrop-filter: blur(16px) saturate(195%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(195%) brightness(1.06) !important;
   border-radius: 36px !important;
   border: 1.5px solid var(--modal-convex-border) !important;
   box-shadow:
@@ -1428,8 +1428,8 @@ html[data-theme="white-orange"] .deck-card .deck-meta {
 /* Mục 1.12: Biến Sidebar (.app-sidebar) thành Kính Mờ Đục Trong Suốt (Frosted Liquid Glass), KHÔNG PHẢI MÀU TRƠN */
 .app-sidebar {
   background: var(--sidebar-glass-bg) !important;
-  backdrop-filter: blur(38px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(38px) saturate(190%) !important;
+  backdrop-filter: blur(16px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(190%) !important;
   border: 1.5px solid var(--sidebar-glass-border) !important;
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 0.60),
@@ -1447,7 +1447,6 @@ html[data-theme="white-orange"] .study-mode-card:hover .study-mode-pill-btn {
   background: #c2410c !important;
   color: #ffffff !important;
   border-color: #c2410c !important;
-  box-shadow: 0 4px 14px rgba(194, 65, 12, 0.35) !important;
 }
 
 /* MỤC 2.5: BẮT BUỘC ĐỔI CHỮ ĐEN TO BẢN CỦA QUOTE Ở MODE TRẮNG CAM SANG FONT CÓ CHÂN THẲNG */
@@ -1633,8 +1632,6 @@ html[data-theme="white-orange"] .stat-card,
 html[data-theme="white-orange"] .hero-stat-bento-card,
 html[data-theme="white-orange"] .hero-stat-card {
   background: rgba(255, 255, 255, 0.20) !important; /* baseline: rgba(255, 255, 255, 0.24) */
-  backdrop-filter: blur(16px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border: none !important;
   box-shadow:
     inset 0 1px 2px rgba(255, 255, 255, 0.45),
@@ -1656,10 +1653,6 @@ html[data-theme="white-orange"] .hero-stat-card:hover {
     rgba(255, 255, 255, 0.22) 100%
   ) !important;
   border: none !important;
-  box-shadow:
-    inset 0 1.5px 3px rgba(255, 255, 255, 0.72),
-    inset 0 -12px 28px -8px rgba(255, 120, 48, 0.35),
-    0 14px 34px -8px rgba(255, 120, 48, 0.28) !important;
   transform: translateY(-2px) !important;
   color: #1c1917 !important;
 }
@@ -1680,8 +1673,6 @@ html[data-theme="purple-pink"] .hero-stat-bento-card:hover {
   background: rgba(192, 132, 252, 0.28) !important;
   border: none !important;
   color: #ffffff !important;
-  box-shadow: 0 14px 32px -8px rgba(192, 132, 252, 0.28),
-              inset 0 1.5px 2px rgba(255, 255, 255, 0.45) !important;
 }
 html[data-theme="purple-pink"] .editorial-stage-footer .stat-card:hover *,
 html[data-theme="purple-pink"] .editorial-stats-grid .stat-card:hover *,
@@ -1701,8 +1692,6 @@ html[data-theme="monochrome"] .hero-stat-bento-card:hover {
   background: rgba(255, 255, 255, 0.22) !important;
   border: none !important;
   color: #ffffff !important;
-  box-shadow: 0 14px 32px -8px rgba(255, 255, 255, 0.18),
-              inset 0 1.5px 2px rgba(255, 255, 255, 0.45) !important;
 }
 html[data-theme="monochrome"] .editorial-stage-footer .stat-card:hover *,
 html[data-theme="monochrome"] .editorial-stats-grid .stat-card:hover *,
@@ -1717,22 +1706,16 @@ html[data-theme="monochrome"] .hero-stat-bento-card:hover * {
 html[data-theme="purple-pink"] .hero-card:hover,
 html[data-theme="purple-pink"] .hero-inspiration-stage:hover {
   border-color: rgba(192, 132, 252, 0.55) !important;
-  box-shadow: 0 20px 52px -10px rgba(192, 132, 252, 0.35),
-              inset 0 1.5px 2px rgba(255, 255, 255, 0.25) !important;
 }
 
 html[data-theme="monochrome"] .hero-card:hover,
 html[data-theme="monochrome"] .hero-inspiration-stage:hover {
   border-color: rgba(255, 255, 255, 0.60) !important;
-  box-shadow: 0 20px 52px -10px rgba(255, 255, 255, 0.22),
-              inset 0 1.5px 2px rgba(255, 255, 255, 0.35) !important;
 }
 
 html[data-theme="white-orange"] .hero-card:hover,
 html[data-theme="white-orange"] .hero-inspiration-stage:hover {
   border-color: rgba(var(--light-accent-rgb, 255, 107, 43), 0.65) !important;
-  box-shadow: 0 20px 52px -10px rgba(var(--light-accent-rgb, 255, 107, 43), 0.38),
-              inset 0 2px 4px rgba(255, 255, 255, 0.90) !important;
 }
 
 /* ==========================================================================
@@ -1752,9 +1735,8 @@ body[data-theme="purple-pink"] {
   --lg-card-rest-bg: linear-gradient(145deg, rgba(38, 28, 66, 0.76) 0%, rgba(22, 16, 40, 0.68) 100%);
   --lg-card-rest-border: rgba(255, 255, 255, 0.14);
   --lg-card-rest-shadow:
-    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.24),
-    inset 0 -1.5px 3px rgba(192, 132, 252, 0.10),
-    0 14px 34px -8px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 20px -6px rgba(0, 0, 0, 0.45);
 
   /* Khi trỏ vào: Trong suốt hẳn ra + Gờ khúc xạ kính lồi 3D (KHÔNG dùng viền kẻ chỉ 2D cứng!) */
   --lg-card-hover-bg: rgba(38, 28, 66, 0.14);
@@ -1781,9 +1763,8 @@ body[data-theme="monochrome"] {
   --lg-card-rest-bg: linear-gradient(145deg, rgba(38, 38, 44, 0.76) 0%, rgba(22, 22, 26, 0.68) 100%);
   --lg-card-rest-border: rgba(255, 255, 255, 0.16);
   --lg-card-rest-shadow:
-    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.28),
-    inset 0 -1.5px 3px rgba(255, 255, 255, 0.06),
-    0 14px 34px -8px rgba(0, 0, 0, 0.75);
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 8px 20px -6px rgba(0, 0, 0, 0.60);
 
   /* Khi trỏ vào: Trong suốt nhìn xuyên thấu nền + Gờ kính lồi 3D mềm mại (như tối ưu cho Ảnh 5) */
   --lg-card-hover-bg: rgba(255, 255, 255, 0.03);
@@ -1812,9 +1793,8 @@ body[data-theme="white-orange"] {
   --lg-card-rest-bg: linear-gradient(145deg, rgba(255, 253, 250, 0.66) 0%, rgba(255, 242, 228, 0.54) 100%);
   --lg-card-rest-border: rgba(255, 255, 255, 0.78);
   --lg-card-rest-shadow:
-    inset 0 2px 4px rgba(255, 255, 255, 0.96),
-    inset 0 -2px 4px rgba(255, 107, 43, 0.08),
-    0 12px 32px -8px rgba(154, 52, 18, 0.10);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 8px 20px -6px rgba(154, 52, 18, 0.08);
 
   /* Khi trỏ vào: Trong suốt hẳn ra + Gờ kính lồi 3D khúc xạ ánh sáng trắng/cam (Xóa bỏ viền kẻ chỉ cam 2D ở Ảnh 4!) */
   --lg-card-hover-bg: rgba(255, 252, 248, 0.14);
@@ -1847,8 +1827,6 @@ body[data-theme="white-orange"] {
 .deck-card,
 .study-mode-card {
   background: var(--lg-card-rest-bg, rgba(38, 28, 66, 0.76)) !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
   border: 1px solid var(--lg-card-rest-border, rgba(255, 255, 255, 0.16)) !important;
   box-shadow: var(--lg-card-rest-shadow) !important;
   border-radius: 24px !important;
@@ -1871,11 +1849,7 @@ body[data-theme="white-orange"] {
 .subject-group .deck-card:hover,
 .deck-card:hover,
 .study-mode-card:hover {
-  background: var(--lg-card-hover-bg, rgba(38, 28, 66, 0.14)) !important;
-  backdrop-filter: blur(5px) saturate(135%) !important;
-  -webkit-backdrop-filter: blur(5px) saturate(135%) !important;
   border-color: var(--lg-card-hover-border, rgba(255, 255, 255, 0.24)) !important;
-  box-shadow: var(--lg-card-hover-shadow) !important;
   transform: translateY(-3px) !important;
 }
 
@@ -2000,8 +1974,8 @@ html[data-theme="white-orange"] .hero-title .hero-title-accent {
   position: relative !important;
   border-radius: 36px !important;
   background: var(--popup-glass-volume-bg) !important;
-  backdrop-filter: blur(28px) saturate(210%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.06) !important;
+  backdrop-filter: blur(16px) saturate(210%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.06) !important;
   border: 1.5px solid var(--popup-glass-rim-border) !important;
   box-shadow: var(--popup-glass-volume-shadow) !important;
   overflow: hidden !important;
@@ -2141,8 +2115,11 @@ html[data-theme="white-orange"] {
   width: 3px;
   background: var(--accent);
   border-radius: 1px;
-  height: 3px;
-  transition: height 0.2s ease;
+  height: 14px;
+  transform-origin: bottom;
+  transform: scaleY(0.22);
+  transition: transform 0.2s ease;
+  will-change: transform;
 }
 
 .hero-lofi-bar.playing .lofi-eq-bars span:nth-child(1) {
@@ -2156,16 +2133,16 @@ html[data-theme="white-orange"] {
 }
 
 @keyframes lofiEqPulse1 {
-  0% { height: 3px; }
-  100% { height: 13px; }
+  0% { transform: scaleY(0.22); }
+  100% { transform: scaleY(0.93); }
 }
 @keyframes lofiEqPulse2 {
-  0% { height: 5px; }
-  100% { height: 14px; }
+  0% { transform: scaleY(0.36); }
+  100% { transform: scaleY(1); }
 }
 @keyframes lofiEqPulse3 {
-  0% { height: 2px; }
-  100% { height: 11px; }
+  0% { transform: scaleY(0.15); }
+  100% { transform: scaleY(0.79); }
 }
 
 @media (max-width: 640px) {
@@ -2238,8 +2215,6 @@ html[data-theme="purple-pink"] .subject-group .subject-group-header,
 html[data-theme="violet-rose"] .subject-group-block .subject-group-header,
 html[data-theme="violet-rose"] .subject-group .subject-group-header {
   background: linear-gradient(135deg, rgba(64, 32, 108, 0.72) 0%, rgba(42, 20, 74, 0.62) 100%) !important;
-  backdrop-filter: blur(24px) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(170%) !important;
   border: 1px solid rgba(216, 180, 254, 0.28) !important;
   border-radius: 18px !important;
   box-shadow:
@@ -2255,8 +2230,6 @@ html[data-theme="monochrome"] .subject-group .subject-group-header,
 html[data-theme="bw-dark"] .subject-group-block .subject-group-header,
 html[data-theme="bw-dark"] .subject-group .subject-group-header {
   background: linear-gradient(135deg, rgba(46, 46, 52, 0.76) 0%, rgba(30, 30, 35, 0.66) 100%) !important;
-  backdrop-filter: blur(24px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
   border: 1px solid rgba(255, 255, 255, 0.22) !important;
   border-radius: 18px !important;
   box-shadow:
@@ -2270,8 +2243,6 @@ html[data-color-mode="white-orange"] .subject-group .subject-group-header,
 html[data-theme="white-orange"] .subject-group-block .subject-group-header,
 html[data-theme="white-orange"] .subject-group .subject-group-header {
   background: linear-gradient(135deg, rgba(255, 255, 254, 0.74) 0%, rgba(255, 244, 232, 0.64) 100%) !important;
-  backdrop-filter: blur(24px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.92) !important;
   border-radius: 18px !important;
   box-shadow:
@@ -2293,12 +2264,6 @@ html[data-color-mode="purple-pink"] .hero-inspiration-stage:hover,
 html[data-theme="purple-pink"] .hero-inspiration-stage:hover,
 html[data-theme="violet-rose"] .hero-inspiration-stage:hover {
   border-color: rgba(232, 121, 249, 0.68) !important;
-  box-shadow:
-    0 22px 58px -8px rgba(192, 132, 252, 0.52),
-    0 10px 32px rgba(236, 72, 153, 0.34),
-    0 0 28px rgba(216, 180, 254, 0.32),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 2px rgba(192, 132, 252, 0.28) !important;
 }
 
 /* 3. KHÔI PHỤC KHUNG VIỀN KHÚC XẠ LIQUID GLASS CHO POPUP BLUR Ở THEME TÍM HỒNG (Refractive tokens: rgba(216, 180, 254, 0.42), rgba(168, 85, 247, 0.24)) */
@@ -2315,8 +2280,8 @@ html[data-color-mode="purple-pink"] .confirm-dialog-box,
 html[data-theme="purple-pink"] .confirm-dialog-box,
 html[data-theme="violet-rose"] .confirm-dialog-box {
   background: linear-gradient(145deg, rgba(64, 48, 98, 0.56) 0%, rgba(32, 22, 54, 0.46) 55%, rgba(44, 30, 74, 0.52) 100%) !important;
-  backdrop-filter: blur(28px) saturate(210%) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.08) !important;
+  backdrop-filter: blur(16px) saturate(210%) brightness(1.08) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.08) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.44) !important;
   border-left: 1px solid rgba(233, 213, 255, 0.32) !important;
   border-right: 1px solid rgba(233, 213, 255, 0.10) !important;
@@ -2432,8 +2397,8 @@ html[data-theme="white-orange"] #btn-focus-exit,
 html[data-theme="white-orange"] #btn-exit-focus,
 html[data-theme="white-orange"] [class*="focus-exit"] {
   background: rgba(255, 250, 244, 0.88) !important;
-  backdrop-filter: blur(20px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   color: #1c1917 !important;
   border: 1.5px solid rgba(251, 146, 60, 0.55) !important;
   box-shadow:
@@ -2656,36 +2621,8 @@ html[data-color-mode="white-orange"] {
 }
 
 /* 3. THU GỌN QUẦNG SÁNG KHI HOVER KHUNG QUOTE (CHỈ CHIẾU NHẸ DƯỚI ĐÁY KHUNG) */
-:root .hero-card:hover,
-html[data-theme="dark"] .hero-card:hover,
-html[data-theme="purple-pink"] .hero-card:hover,
-body[data-theme="purple-pink"] .hero-card:hover,
-html[data-color-mode="purple-pink"] .hero-card:hover,
-html[data-theme="violet-rose"] .hero-card:hover {
-  box-shadow:
-    var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(192, 132, 252, 0.32),
-    0 18px 36px -14px rgba(0, 0, 0, 0.65) !important;
-}
 
-html[data-theme="monochrome"] .hero-card:hover,
-body[data-theme="monochrome"] .hero-card:hover,
-html[data-color-mode="bw-dark"] .hero-card:hover,
-html[data-theme="bw-dark"] .hero-card:hover {
-  box-shadow:
-    var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(255, 255, 255, 0.22),
-    0 18px 36px -14px rgba(0, 0, 0, 0.80) !important;
-}
 
-html[data-theme="white-orange"] .hero-card:hover,
-body[data-theme="white-orange"] .hero-card:hover,
-html[data-color-mode="white-orange"] .hero-card:hover {
-  box-shadow:
-    var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(255, 126, 54, 0.26),
-    0 18px 36px -14px rgba(154, 52, 18, 0.14) !important;
-}
 
 /* 4, 5 & 6. 4 Ô TRẠNG THÁI KHUNG QUOTE (border-radius: 4px !important; HOVER ĐƠN SẮC LIGHT NEON) */
 #view-dashboard .stats-grid > div,
@@ -2715,8 +2652,6 @@ html[data-theme="violet-rose"] #view-dashboard .stat-card,
 html[data-theme="dark"] .stats-grid > div,
 html[data-theme="purple-pink"] .stats-grid > div {
   background: rgba(255, 255, 255, 0.05) !important;
-  backdrop-filter: blur(16px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.24) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.18) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
@@ -2739,9 +2674,6 @@ html[data-theme="purple-pink"] .stats-grid > div:hover {
   border-left-color: rgba(232, 121, 249, 0.55) !important;
   border-right-color: rgba(192, 132, 252, 0.25) !important;
   border-bottom-color: rgba(232, 121, 249, 0.45) !important;
-  box-shadow:
-    inset 1px 1px 1.5px rgba(255, 255, 255, 0.55),
-    0 10px 22px -8px rgba(192, 132, 252, 0.32) !important;
   transform: translateY(-2px) !important;
   color: #ffffff !important;
 }
@@ -2753,8 +2685,6 @@ html[data-color-mode="bw-dark"] #view-dashboard .stat-card,
 html[data-theme="bw-dark"] #view-dashboard .stat-card,
 html[data-theme="monochrome"] .stats-grid > div {
   background: rgba(255, 255, 255, 0.05) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.28) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.20) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
@@ -2773,9 +2703,6 @@ html[data-theme="monochrome"] .stats-grid > div:hover {
   border-left-color: rgba(255, 255, 255, 0.60) !important;
   border-right-color: rgba(255, 255, 255, 0.22) !important;
   border-bottom-color: rgba(255, 255, 255, 0.42) !important;
-  box-shadow:
-    inset 1px 1px 1.5px rgba(255, 255, 255, 0.68),
-    0 10px 22px -8px rgba(255, 255, 255, 0.20) !important;
   transform: translateY(-2px) !important;
   color: #ffffff !important;
 }
@@ -2786,8 +2713,6 @@ body[data-theme="white-orange"] #view-dashboard .stat-card,
 html[data-color-mode="white-orange"] #view-dashboard .stat-card,
 html[data-theme="white-orange"] .stats-grid > div {
   background: rgba(255, 255, 255, 0.30) !important;
-  backdrop-filter: blur(16px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.88) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.72) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.28) !important;
@@ -2807,9 +2732,6 @@ html[data-theme="white-orange"] .stats-grid > div:hover {
   border-left-color: rgba(255, 168, 104, 0.75) !important;
   border-right-color: rgba(255, 148, 77, 0.30) !important;
   border-bottom-color: rgba(255, 148, 77, 0.50) !important;
-  box-shadow:
-    inset 1px 1px 2px rgba(255, 255, 255, 0.92),
-    0 10px 22px -8px rgba(255, 132, 56, 0.22) !important;
   transform: translateY(-2px) !important;
   color: #1c1917 !important;
 }
@@ -3118,8 +3040,8 @@ input[type="range"].lofi-volume-slider::-webkit-slider-thumb:hover,
 .confirm-dialog-box {
   position: relative !important;
   border-radius: 32px !important;
-  backdrop-filter: blur(28px) saturate(210%) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.08) !important;
+  backdrop-filter: blur(16px) saturate(210%) brightness(1.08) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.08) !important;
   overflow: hidden !important;
 }
 
@@ -3174,8 +3096,8 @@ body[data-theme="white-orange"] .modal-box {
     rgba(255, 242, 228, 0.52) 55%,
     rgba(255, 248, 240, 0.58) 100%
   ) !important;
-  backdrop-filter: blur(28px) saturate(200%) brightness(1.04) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.04) !important;
+  backdrop-filter: blur(16px) saturate(200%) brightness(1.04) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(200%) brightness(1.04) !important;
   border-top: 1.5px solid rgba(255, 255, 255, 0.96) !important;
   border-left: 1.5px solid rgba(255, 255, 255, 0.85) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.38) !important;
@@ -3283,8 +3205,8 @@ html[data-theme="white-orange"] #lms-raw-input::placeholder  { color: rgba(87, 8
    ========================================================================== */
 #exam-palette-bar,
 .exam-palette-bar {
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
   border-radius: 18px !important;
   padding: 10px 14px !important;
   transition: background 0.2s ease, border-color 0.2s ease !important;
@@ -3560,8 +3482,8 @@ html[data-color-mode="ascii"] {
   --battery-badge-color: #fbbf24;
 
   /* SMOKED SLAB / CONVEX / FROSTED TOKENS (OVERWRITING :root DEFAULTS) */
-  --glass-slab-bg: linear-gradient(135deg, rgba(22, 26, 33, 0.76) 0%, rgba(12, 14, 19, 0.68) 55%, rgba(18, 21, 27, 0.74) 100%);
-  --glass-slab-blur: blur(24px) saturate(180%);
+  --glass-slab-bg: linear-gradient(135deg, rgba(22, 26, 33, 0.86) 0%, rgba(12, 14, 19, 0.80) 55%, rgba(18, 21, 27, 0.84) 100%);
+  --glass-slab-blur: none;
   --glass-slab-border: rgba(255, 255, 255, 0.22);
   --glass-slab-shadow:
     inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.38),
@@ -3595,9 +3517,8 @@ html[data-color-mode="ascii"] {
   --lg-card-rest-bg: linear-gradient(145deg, rgba(22, 25, 32, 0.76) 0%, rgba(12, 14, 19, 0.68) 100%);
   --lg-card-rest-border: rgba(255, 255, 255, 0.18);
   --lg-card-rest-shadow:
-    inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.32),
-    inset -1px -1.5px 2.5px rgba(255, 255, 255, 0.06),
-    0 14px 34px -8px rgba(0, 0, 0, 0.70);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 8px 20px -6px rgba(0, 0, 0, 0.62);
   --lg-card-hover-bg: rgba(24, 28, 36, 0.58);
   --lg-card-hover-border: rgba(255, 255, 255, 0.34);
   --lg-card-hover-shadow:
@@ -3721,9 +3642,9 @@ html[data-color-mode="ascii"] {
 /* Theme 4 LMS & Exam Palette Sync (Neutral Smoked Glass, Zero Purple) */
 html[data-theme="ascii"] .lms-format-guide-card,
 body[data-theme="ascii"] .lms-format-guide-card {
-  background: rgba(18, 21, 28, 0.74) !important;
-  backdrop-filter: blur(20px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
+  background: rgba(18, 21, 28, 0.82) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px dashed rgba(255, 255, 255, 0.24) !important;
 }
 html[data-theme="ascii"] .lms-format-guide-card .tech-tag,
@@ -3783,6 +3704,50 @@ html[data-theme="white-orange"] .flashcard-answer-text .katex *,
 body[data-theme="white-orange"] #flashcard-answer-text .katex,
 body[data-theme="white-orange"] #flashcard-answer-text .katex * {
   color: #047857 !important;
+}
+
+/* Wave B5: Zero backdrop-filter on [data-theme="ascii"] & Adaptive Low-End Perf Tier (body.perf-lite) */
+[data-theme="ascii"] *,
+[data-theme="ascii"] *::before,
+[data-theme="ascii"] *::after,
+html[data-theme="ascii"] .modal-box,
+html[data-theme="ascii"] .app-sidebar,
+html[data-theme="ascii"] .bottom-nav,
+html[data-theme="ascii"] .topbar-hud-capsule {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.perf-lite,
+html body.perf-lite {
+  --glass-slab-blur: none;
+  --lg-card-rest-shadow: none;
+  --card-frosted-shadow: none;
+}
+
+body.perf-lite *,
+body.perf-lite *::before,
+body.perf-lite *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.perf-lite .bank-card,
+body.perf-lite .bank-card-item,
+body.perf-lite .deck-card,
+body.perf-lite .subject-card,
+body.perf-lite .subject-group,
+body.perf-lite .stat-card,
+body.perf-lite .study-mode-card {
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+body.perf-lite .modal-box,
+body.perf-lite .app-sidebar,
+body.perf-lite .bottom-nav,
+body.perf-lite .topbar-hud-capsule {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.20) !important;
 }
 
 

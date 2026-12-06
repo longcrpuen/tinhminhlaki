@@ -159,7 +159,6 @@ body.tab-hidden *::after {
 .glass-card:hover,
 .card-base:hover {
   border-color: var(--accent-border);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 
 /* Light refraction sweep */
@@ -351,21 +350,16 @@ body.tab-hidden *::after {
 
 /* ========== 5. SKELETON LOADERS (GPU-FRIENDLY, ZERO LAYOUT SHIFT) ========== */
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(28, 29, 38, 0.6) 25%,
-    rgba(46, 43, 64, 0.75) 50%,
-    rgba(28, 29, 38, 0.6) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeletonShimmer 1.8s ease-in-out infinite;
+  background: rgba(40, 38, 56, 0.68);
+  animation: skeletonShimmer 1.6s ease-in-out infinite;
   border-radius: var(--radius-sm);
   pointer-events: none;
   display: block;
+  will-change: opacity;
 }
 @keyframes skeletonShimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.95; }
 }
 .skeleton-text {
   height: 1em;
@@ -909,7 +903,6 @@ body.tab-hidden *::after {
 .hero-card:hover {
   transform: translateY(-2px) translateZ(0);
   border-color: var(--hero-border-hover, var(--accent-border)) !important;
-  box-shadow: var(--card-hover-glow, 0 18px 44px rgba(0, 0, 0, 0.5)), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
 }
 .hero-card::before {
   content: '';
@@ -1075,7 +1068,6 @@ body.tab-hidden *::after {
 }
 .daily-radial-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 24px var(--accent-glow);
   transform: translateY(-2px);
 }
 .daily-radial-wrap {
@@ -1174,7 +1166,6 @@ body.tab-hidden *::after {
 }
 .sm2-retention-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), 0 0 20px var(--accent-glow);
   transform: translateY(-2px);
 }
 
@@ -1334,7 +1325,6 @@ body.tab-hidden *::after {
 .btn-primary:hover {
   background: var(--btn-primary-hover) !important;
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px var(--accent-glow) !important;
   border-color: transparent !important;
 }
 
@@ -1376,7 +1366,6 @@ body.tab-hidden *::after {
   background: #be123c;
   border-color: #be123c;
   color: #ffffff;
-  box-shadow: 0 0 14px rgba(190, 18, 60, 0.35);
 }
 
 .btn-icon {
@@ -1412,7 +1401,6 @@ body.tab-hidden *::after {
 }
 .pixel-battery-wrapper:hover {
   border-color: var(--accent-glow);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px var(--accent-glow);
 }
 
 .pixel-battery-header {
@@ -1785,7 +1773,6 @@ box-shadow: 0 0 35px rgba(217, 70, 239, 0.7), 0 0 70px rgba(168, 85, 247, 0.4)
 .stat-card:hover {
   transform: translateY(-4px) scale(1.01);
   border-color: var(--accent);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 
 .stat-card.col-span-2 {
@@ -2113,7 +2100,6 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
 .deck-card:hover {
   transform: translateY(-4px) scale(1.01);
   border-color: var(--accent);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 .deck-card::after {
   content: '';
@@ -2201,7 +2187,6 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
 }
 .quiz-card:hover {
   border-color: var(--accent);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 .quiz-card::after {
   content: '';
@@ -2377,7 +2362,6 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
 .quiz-option-btn:hover:not([disabled]) {
   background: var(--bg-surface-elevated);
   border-color: var(--accent);
-  box-shadow: 0 0 16px var(--accent-glow);
   transform: translateX(4px) scale(1.01);
 }
 .quiz-option-btn:active:not([disabled]) {
@@ -2520,7 +2504,6 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
 }
 .btn-quiz-card-next:hover {
   filter: brightness(1.1);
-  box-shadow: 0 4px 16px var(--accent-glow);
 }
 .btn-quiz-card-next:active {
   transform: scale(0.95);
@@ -4982,7 +4965,6 @@ body.disable-backdrop-blur .app-topbar {
   transform: translateY(-4px);
   border-color: rgba(139, 92, 246, 0.4);
   background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.2);
 }
 .study-mode-card::before {
   display: none !important;
@@ -5009,7 +4991,6 @@ body.disable-backdrop-blur .app-topbar {
 }
 .study-mode-card:hover .study-mode-icon {
   transform: scale(1.1) rotate(-3deg);
-  box-shadow: 0 0 12px var(--accent-glow);
 }
 .study-mode-title {
   font-family: var(--font-pixel);
@@ -5044,7 +5025,6 @@ body.disable-backdrop-blur .app-topbar {
   background: var(--btn-primary-bg) !important;
   color: var(--btn-primary-text) !important;
   border-color: transparent !important;
-  box-shadow: none !important;
   font-weight: 700 !important;
   transform: translateX(3px);
 }
@@ -5087,7 +5067,6 @@ body.disable-backdrop-blur .app-topbar {
 }
 .btn-reveal-options:hover {
   transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 8px 24px var(--accent-glow);
 }
 .btn-reveal-options:active { transform: scale(0.96, 1.03); }
 
@@ -5254,7 +5233,7 @@ body.focus-mode-active #btn-exit-focus {
   padding: 10px 18px !important;
   border-radius: 999px !important;
   background: var(--glass-slab-bg) !important;
-  backdrop-filter: blur(24px) !important;
+  backdrop-filter: blur(16px) !important;
   border: 1.5px solid var(--accent-border) !important;
   color: var(--text-primary) !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
@@ -5279,7 +5258,6 @@ body.focus-mode-active #btn-exit-focus {
 }
 .heatmap-card:hover {
   border-color: var(--accent);
-  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 .heatmap-grid {
   display: grid;
@@ -5416,9 +5394,12 @@ body.focus-mode-active #btn-exit-focus {
   user-select: none;
   text-align: left;
 }
-.cyber-dropdown-trigger:hover,
+.cyber-dropdown-trigger:hover {
+  border-color: var(--accent) !important;
+}
 .cyber-dropdown.open .cyber-dropdown-trigger {
-  border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft) !important;
 }
 .cyber-dropdown-icon {
   font-size: 1rem;
@@ -5694,7 +5675,6 @@ select.form-control,
 select:hover,
 select.form-control:hover {
   border-color: rgba(139, 92, 246, 0.45) !important;
-  box-shadow: 0 0 14px rgba(139, 92, 246, 0.20) !important;
 }
 
 select:focus,
@@ -5745,7 +5725,9 @@ select optgroup {
   color: var(--dropdown-text) !important;
   gap: 6px !important;
 }
-.lms-type-cyber-dropdown .cyber-dropdown-trigger:hover,
+.lms-type-cyber-dropdown .cyber-dropdown-trigger:hover {
+  border-color: var(--accent-glow) !important;
+}
 .lms-type-cyber-dropdown.open .cyber-dropdown-trigger {
   border-color: var(--accent-glow) !important;
   box-shadow: 0 0 0 3px var(--accent-soft) !important;
@@ -5771,7 +5753,9 @@ select optgroup {
   color: var(--dropdown-text) !important;
   gap: 6px !important;
 }
-.lms-diff-cyber-dropdown .cyber-dropdown-trigger:hover,
+.lms-diff-cyber-dropdown .cyber-dropdown-trigger:hover {
+  border-color: var(--accent-glow) !important;
+}
 .lms-diff-cyber-dropdown.open .cyber-dropdown-trigger {
   border-color: var(--accent-glow) !important;
   box-shadow: 0 0 0 3px var(--accent-soft) !important;
@@ -5918,7 +5902,6 @@ select optgroup {
 }
 .bank-card-item:hover {
   border-color: var(--accent);
-  box-shadow: var(--card-hover-glow);
   transform: translateY(-2px);
 }
 .bank-card-header {
@@ -7183,8 +7166,12 @@ body.perf-compositor-anim .sm2-retention-fill {
 }
 
 /* Fallback toggle for content-visibility */
+body.no-content-visibility .bank-card,
 body.no-content-visibility .bank-card-item,
+body.no-content-visibility #view-bank .bank-card-item,
 body.no-content-visibility .deck-card,
+body.no-content-visibility .subject-card,
+body.no-content-visibility .subject-group,
 body.no-content-visibility .lms-preview-card {
   content-visibility: visible !important;
   contain: none !important;
@@ -7270,12 +7257,10 @@ body.app-hidden * {
   .study-mode-card:hover {
     transform: translateY(-3px) translateZ(0);
     border-color: var(--card-hover-border) !important;
-    box-shadow: var(--card-hover-shadow) !important;
   }
 
   .subject-group:hover {
     border-color: var(--card-hover-border) !important;
-    box-shadow: var(--card-hover-shadow) !important;
   }
 
   /* 2. Interactive Buttons & Options Spotlight */
@@ -7310,26 +7295,22 @@ body.app-hidden * {
   .btn-primary:hover {
     transform: translateY(-1.5px) translateZ(0);
     border-color: rgba(255, 255, 255, 0.4) !important;
-    box-shadow: 0 4px 20px var(--accent-glow), 0 0 16px var(--accent-soft) !important;
   }
 
   .btn-secondary:hover {
     transform: translateY(-1.5px) translateZ(0);
     border-color: var(--accent) !important;
     background: var(--btn-secondary-hover-bg) !important;
-    box-shadow: 0 0 16px var(--accent-glow) !important;
   }
 
   .quiz-option-btn:hover:not([disabled]) {
     transform: translateX(4px) translateZ(0);
     border-color: var(--accent) !important;
-    box-shadow: inset 0 0 12px var(--accent-glow), 0 2px 12px rgba(0, 0, 0, 0.35) !important;
   }
 
   .sidebar-nav-item:hover {
     border-color: var(--accent-glow);
     background: var(--accent-glow);
-    box-shadow: inset 0 0 10px var(--accent-glow);
   }
 }
 
@@ -7546,7 +7527,6 @@ body.app-hidden * {
 .color-swatch-btn:hover {
   transform: scale(1.15);
   border-color: rgba(255, 255, 255, 0.7);
-  box-shadow: 0 0 12px var(--swatch-color);
 }
 .color-swatch-btn.active {
   transform: scale(1.20);
@@ -7773,8 +7753,8 @@ body.app-hidden * {
     border-radius: 28px !important;
     padding: 18px 14px !important;
     background: var(--sidebar-bg) !important;
-    backdrop-filter: blur(20px) !important;
-    -webkit-backdrop-filter: blur(20px) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
     border: 1px solid var(--border-color) !important;
     box-shadow: var(--shadow-md) !important;
     transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), min-width 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.3s ease, transform var(--dur-norm) var(--ease-out-soft) !important;
@@ -7853,7 +7833,6 @@ body.app-hidden * {
 .theme-mode-card:hover {
   transform: translateY(-2px);
   border-color: var(--accent);
-  box-shadow: var(--shadow-sm);
 }
 .theme-mode-card.active {
   border-color: var(--accent) !important;
@@ -8007,8 +7986,8 @@ body.app-hidden * {
   border-radius: 9999px !important;
   box-sizing: border-box !important;
   background: var(--surface-hud);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-specular), var(--shadow-xs);
   display: inline-flex !important;
@@ -8114,7 +8093,7 @@ body.app-hidden * {
 [data-theme="monochrome"] .stat-icon-wrap,
 [data-theme="monochrome"] .flame-icon,
 [data-theme="monochrome"] .emoji-preset-btn {
-  filter: grayscale(100%) contrast(1.25) brightness(1.1) !important;
+  filter: grayscale(100%);
 }
 [data-theme="white-orange"] .mono-emoji,
 [data-theme="white-orange"] .cyber-dropdown-icon,
@@ -8122,9 +8101,7 @@ body.app-hidden * {
 [data-theme="white-orange"] .deck-subject-icon,
 [data-theme="white-orange"] .stat-icon-wrap,
 [data-theme="white-orange"] .flame-icon,
-[data-theme="white-orange"] .emoji-preset-btn {
-  filter: grayscale(100%) sepia(85%) hue-rotate(345deg) saturate(320%) contrast(1.05) !important;
-}
+[data-theme="white-orange"] .emoji-preset-btn,
 [data-theme="violet-rose"] .mono-emoji,
 [data-theme="violet-rose"] .cyber-dropdown-icon,
 [data-theme="violet-rose"] .subject-icon,
@@ -8132,7 +8109,8 @@ body.app-hidden * {
 [data-theme="violet-rose"] .stat-icon-wrap,
 [data-theme="violet-rose"] .flame-icon,
 [data-theme="violet-rose"] .emoji-preset-btn {
-  filter: grayscale(100%) sepia(60%) hue-rotate(245deg) saturate(260%) brightness(1.08) !important;
+  color: var(--accent);
+  filter: none;
 }
 
 /* 1.7 - 1.9: SIDEBAR CAT MASCOT TOGGLE & IMAGE 3 FROSTED GLASS REFINEMENTS */
@@ -8157,7 +8135,6 @@ body.app-hidden * {
 }
 .brand-header:hover .brand-mascot-wrap {
   transform: scale(1.06);
-  box-shadow: 0 4px 14px var(--accent-glow, var(--accent-glow));
 }
 
 @media (min-width: 769px) {
@@ -8169,8 +8146,8 @@ body.app-hidden * {
     width: 248px !important;
     border-radius: 28px !important;
     background: var(--sidebar-glass-bg, rgba(18, 14, 32, 0.55)) !important;
-    backdrop-filter: blur(24px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(150%) !important;
+    backdrop-filter: blur(16px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
     border: 1px solid var(--sidebar-glass-border, var(--accent-soft)) !important;
     box-shadow: var(--sidebar-glass-shadow, 0 12px 32px rgba(0, 0, 0, 0.35)) !important;
     transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), min-width 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1), padding 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
@@ -8182,8 +8159,8 @@ body.app-hidden * {
     width: 240px !important;
     min-width: 240px !important;
     background: var(--surface-sidebar) !important;
-    backdrop-filter: blur(24px) saturate(160%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+    backdrop-filter: blur(16px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
     border: 1px solid var(--glass-border) !important;
     box-shadow: var(--glass-specular), 0 16px 40px rgba(0, 0, 0, 0.22) !important;
     overflow: hidden !important;
@@ -8430,8 +8407,8 @@ body.quiz-active .quiz-footer-actions.show {
 }
 [data-theme="monochrome"] .app-sidebar {
   background: rgba(12, 12, 12, 0.40) !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
 }
 [data-theme="monochrome"] .hero-card {
@@ -8465,7 +8442,6 @@ body.quiz-active .quiz-footer-actions.show {
 [data-theme="monochrome"] .bank-card-item:hover,
 [data-theme="monochrome"] .study-mode-card:hover {
   border-color: rgba(255, 255, 255, 0.55) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 28px rgba(0, 0, 0, 0.65) !important;
 }
 [data-theme="monochrome"] .deck-subject-badge,
 [data-theme="monochrome"] .subject-badge,
@@ -8517,8 +8493,8 @@ body.quiz-active .quiz-footer-actions.show {
 [data-theme="white-orange"] .hero-card,
 [data-theme="white-orange"] .app-sidebar {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 248, 240, 0.28) 100%) !important;
-  backdrop-filter: blur(22px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
   border: 1px solid rgba(255, 255, 255, 0.75) !important;
   box-shadow:
     0 12px 32px rgba(124, 45, 18, 0.07),
@@ -8672,8 +8648,8 @@ body.quiz-active .quiz-footer-actions.show {
   }
   .bottom-nav {
     background: var(--surface-hud) !important;
-    backdrop-filter: blur(20px) !important;
-    -webkit-backdrop-filter: blur(20px) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
     border: 1px solid var(--glass-border) !important;
     box-shadow: var(--glass-specular), 0 10px 28px rgba(0, 0, 0, 0.25) !important;
   }
@@ -8844,9 +8820,12 @@ textarea::placeholder,
 }
 
 /* 5. Modal Dropdown blowout fix */
-.modal-box .cyber-dropdown.open .cyber-dropdown-trigger,
-.modal-box .cyber-dropdown-trigger:focus,
 .modal-box .cyber-dropdown-trigger:hover {
+  outline: none !important;
+  border-color: var(--accent) !important;
+}
+.modal-box .cyber-dropdown.open .cyber-dropdown-trigger,
+.modal-box .cyber-dropdown-trigger:focus {
   outline: none !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
 }
@@ -8952,8 +8931,6 @@ textarea::placeholder,
 }
 .exam-lms-item {
   background: var(--card-frosted-bg) !important;
-  backdrop-filter: blur(28px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
   border: 1px solid var(--card-frosted-border) !important;
   border-radius: 20px;
   padding: 20px 24px;
@@ -9036,8 +9013,8 @@ textarea::placeholder,
     height: 62px !important;
     padding: 6px 8px !important;
     border-radius: 20px !important;
-    backdrop-filter: blur(26px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+    backdrop-filter: blur(16px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(190%) !important;
     border-top: 1px solid var(--lg-directional-border-top, rgba(255, 255, 255, 0.38)) !important;
     border-left: 1px solid var(--lg-directional-border-left, rgba(255, 255, 255, 0.28)) !important;
     border-right: 1px solid var(--lg-directional-border-right, rgba(255, 255, 255, 0.08)) !important;
@@ -9481,8 +9458,8 @@ body,
   border-radius: 20px;
   overflow: hidden;
   background: var(--card-frosted-bg, rgba(255, 255, 255, 0.05));
-  backdrop-filter: blur(24px) saturate(170%);
-  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
   border-top: 1px solid var(--lg-directional-border-top, rgba(255, 255, 255, 0.38));
   border-left: 1px solid var(--lg-directional-border-left, rgba(255, 255, 255, 0.28));
   border-right: 1px solid var(--lg-directional-border-right, rgba(255, 255, 255, 0.08));
@@ -9767,8 +9744,8 @@ html[data-theme="white-orange"] .energy-slider-control-wrap::after {
     height: 64px !important;
     padding: 6px 8px !important;
     border-radius: 999px !important; /* Bo cong viên thuốc Liquid Glass giống hệt Sidebar Desktop */
-    backdrop-filter: blur(28px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    backdrop-filter: blur(16px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(190%) !important;
     z-index: 1000 !important;
   }
 
@@ -10157,8 +10134,8 @@ html[data-theme="white-orange"] .energy-slider-control-wrap::after {
   flex-wrap: wrap !important;
   align-items: center !important;
   gap: 8px !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
   border-radius: 18px !important;
   padding: 10px 14px !important;
   margin-bottom: 20px !important;
@@ -10320,8 +10297,6 @@ html.theme-switching *::after {
 .subject-group .decks-grid .deck-card,
 .deck-card,
 .study-mode-card {
-  backdrop-filter: blur(12px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(165%) !important;
   contain: layout paint style !important;
 }
 
@@ -10699,10 +10674,12 @@ html body #view-study .btn-card-action.btn-card-nav:active {
    PHASE 1S - ITEM 1: HIỆU ỨNG FLOAT-UP MƯỢT MÀ & SKELETON LAZY REVEAL CHO NGÂN HÀNG CÂU HỎI
    ========================================================================== */
 
-/* Gỡ bỏ content-visibility: auto & contain: paint gây nháy và cắt bóng đổ trên .bank-card-item */
-html body #view-bank .bank-card-item {
-  content-visibility: visible !important;
-  contain: none !important;
+/* Off-screen skipping for Question Bank, Deck, and Subject cards (Wave B5) */
+body:not(.no-content-visibility) #view-bank .bank-card-item,
+body:not(.no-content-visibility) .bank-card {
+  content-visibility: auto !important;
+  contain-intrinsic-size: auto 190px !important;
+  contain: layout style paint !important;
 }
 
 /* Trạng thái khởi đầu trước khi float lên */
@@ -10744,28 +10721,17 @@ html body #view-bank .bank-card-item.bank-card-float-item.is-visible:hover {
 
 .bank-skeleton-row,
 .bank-skeleton-pill {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.05) 25%,
-    rgba(255, 255, 255, 0.14) 50%,
-    rgba(255, 255, 255, 0.05) 75%
-  );
-  background-size: 200% 100%;
+  background: rgba(255, 255, 255, 0.10);
   animation: skeletonShimmer 1.4s ease-in-out infinite;
   border-radius: 8px;
+  will-change: opacity;
 }
 
 html[data-theme="orange"] .bank-skeleton-row,
 html[data-theme="orange"] .bank-skeleton-pill,
 html[data-theme="white-orange"] .bank-skeleton-row,
 html[data-theme="white-orange"] .bank-skeleton-pill {
-  background: linear-gradient(
-    90deg,
-    rgba(234, 88, 12, 0.06) 25%,
-    rgba(234, 88, 12, 0.15) 50%,
-    rgba(234, 88, 12, 0.06) 75%
-  );
-  background-size: 200% 100%;
+  background: rgba(234, 88, 12, 0.12);
 }
 
 .bank-skeleton-row.short {
@@ -10789,11 +10755,6 @@ html[data-theme="white-orange"] .bank-skeleton-pill {
 .bank-skeleton-pill {
   height: 40px;
   border-radius: 10px;
-}
-
-@keyframes skeletonShimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
 }
 
 /* ==========================================================================
@@ -11117,8 +11078,8 @@ html[data-theme="white-orange"] .app-sidebar {
 html body #app-sidebar.app-sidebar,
 html body #app-sidebar.app-sidebar.collapsed {
   background: var(--sidebar-glass-bg) !important;
-  backdrop-filter: blur(20px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(185%) !important;
+  backdrop-filter: blur(16px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(185%) !important;
   border-top: 1px solid var(--sidebar-glass-border-top) !important;
   border-left: 1px solid var(--sidebar-glass-border-left) !important;
   border-right: 1px solid var(--sidebar-glass-border-right) !important;
@@ -11148,7 +11109,6 @@ html body #app-sidebar.app-sidebar::after {
 html[data-theme="orange"] #app-sidebar .nav-item:not(.active) button:hover,
 html[data-theme="white-orange"] #app-sidebar .nav-item:not(.active) button:hover {
   background: rgba(255, 255, 255, 0.42) !important;
-  box-shadow: inset 1px 1px 1.5px rgba(255, 255, 255, 0.85), 0 4px 12px rgba(234, 88, 12, 0.08) !important;
 }
 
 /* ==========================================================================
@@ -11265,8 +11225,8 @@ html body #btn-focus-exit {
   padding: 0 16px !important;
   border-radius: 999px !important;
   background: var(--lg-ctrl-bg) !important;
-  backdrop-filter: blur(18px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
   border-top: 1px solid var(--lg-ctrl-border-top) !important;
   border-left: 1px solid var(--lg-ctrl-border-left) !important;
   border-right: 1px solid var(--lg-ctrl-border-right) !important;
@@ -11310,8 +11270,6 @@ html body .btn-card-action {
   min-height: 34px !important;
   border-radius: 11px !important;
   background: var(--lg-ctrl-bg) !important;
-  backdrop-filter: blur(16px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
   border-top: 1px solid var(--lg-ctrl-border-top) !important;
   border-left: 1px solid var(--lg-ctrl-border-left) !important;
   border-right: 1px solid var(--lg-ctrl-border-right) !important;
@@ -11334,8 +11292,8 @@ html body .theme-energy-wave-chamber {
   overflow: hidden !important;
   padding: 16px 20px 20px 20px !important;
   background: var(--card-frosted-bg, rgba(255, 255, 255, 0.05)) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  backdrop-filter: blur(16px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
 }
 
 /* Mặt nạ mềm mại ở 2 đầu trái/phải để quầng blur sóng không bao giờ lem ra mép khung */
@@ -11547,7 +11505,6 @@ html body #theme-energy-slider::-webkit-slider-thumb {
 
 .card-media-wrap img:hover {
   transform: scale(1.015);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   border-color: var(--primary, #8b5cf6);
 }
 
@@ -12826,8 +12783,8 @@ body[data-theme="ascii"] #app-sidebar.app-sidebar.collapsed {
     inset 0 12px 24px rgba(255, 255, 255, 0.05),
     0 16px 38px rgba(0, 0, 0, 0.56);
   background: var(--sidebar-glass-bg) !important;
-  backdrop-filter: blur(22px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid var(--sidebar-glass-border-top) !important;
   border-left: 1px solid var(--sidebar-glass-border-left) !important;
   border-right: 1px solid var(--sidebar-glass-border-right) !important;
@@ -12838,7 +12795,6 @@ body[data-theme="ascii"] #app-sidebar.app-sidebar.collapsed {
 html[data-theme="ascii"] #app-sidebar .nav-item:not(.active) button:hover {
   background: rgba(255, 255, 255, 0.09) !important;
   color: #f8fafc !important;
-  box-shadow: inset 1px 1px 1.5px rgba(255, 255, 255, 0.26) !important;
 }
 
 html[data-theme="ascii"] #app-sidebar .nav-item.active button {
@@ -12883,11 +12839,6 @@ html[data-theme="ascii"] .hero-card:hover,
 html[data-theme="ascii"] .editorial-hero-stage:hover {
   border-top-color: rgba(255, 255, 255, 0.48) !important;
   border-left-color: rgba(255, 255, 255, 0.34) !important;
-  box-shadow:
-    inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.44),
-    inset -1px -1.5px 3px rgba(255, 255, 255, 0.12),
-    0 14px 26px -12px rgba(52, 211, 153, 0.22),
-    0 22px 54px -14px rgba(0, 0, 0, 0.78) !important;
 }
 
 /* 3. 4 Stat Cards (overrides backdrop-filter: none at line 10181) */
@@ -12897,8 +12848,6 @@ html[data-theme="ascii"] #view-dashboard .stats-grid > div,
 html[data-theme="ascii"] .stats-grid > div,
 body[data-theme="ascii"] #view-dashboard .stat-card {
   background: linear-gradient(135deg, rgba(22, 25, 32, 0.76) 0%, rgba(12, 14, 19, 0.68) 100%) !important;
-  backdrop-filter: blur(16px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.32) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.22) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -12917,9 +12866,6 @@ html[data-theme="ascii"] .stats-grid > div:hover {
   border-top-color: rgba(255, 255, 255, 0.52) !important;
   border-left-color: rgba(255, 255, 255, 0.36) !important;
   border-bottom-color: rgba(52, 211, 153, 0.36) !important;
-  box-shadow:
-    inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.48),
-    0 12px 26px -8px rgba(0, 0, 0, 0.68) !important;
   transform: translateY(-2px) !important;
   color: #ffffff !important;
 }
@@ -12927,9 +12873,9 @@ html[data-theme="ascii"] .stats-grid > div:hover {
 /* 4. Lofi Music Bar */
 html[data-theme="ascii"] .hero-lofi-bar,
 body[data-theme="ascii"] .hero-lofi-bar {
-  background: linear-gradient(135deg, rgba(22, 26, 33, 0.76) 0%, rgba(12, 14, 19, 0.68) 100%) !important;
-  backdrop-filter: blur(18px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  background: linear-gradient(135deg, rgba(22, 26, 33, 0.84) 0%, rgba(12, 14, 19, 0.78) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid rgba(255, 255, 255, 0.34) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.24) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -12943,8 +12889,8 @@ body[data-theme="ascii"] .hero-lofi-bar {
 html[data-theme="ascii"] .btn-primary,
 html[data-theme="ascii"] .btn-deck-study {
   background: linear-gradient(135deg, rgba(52, 211, 153, 0.94) 0%, rgba(16, 185, 129, 0.90) 100%) !important;
-  backdrop-filter: blur(14px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(165%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid rgba(255, 255, 255, 0.52) !important;
   border-left: 1px solid rgba(167, 243, 208, 0.38) !important;
   border-right: 1px solid rgba(16, 185, 129, 0.24) !important;
@@ -12959,17 +12905,14 @@ html[data-theme="ascii"] .btn-deck-study {
 html[data-theme="ascii"] .btn-primary:hover,
 html[data-theme="ascii"] .btn-deck-study:hover {
   background: linear-gradient(135deg, rgba(110, 231, 183, 0.96) 0%, rgba(52, 211, 153, 0.92) 100%) !important;
-  box-shadow:
-    inset 1px 1.5px 2px rgba(255, 255, 255, 0.58),
-    0 10px 26px rgba(52, 211, 153, 0.36) !important;
   color: #04130d !important;
 }
 
 html[data-theme="ascii"] .btn-secondary,
 html[data-theme="ascii"] .btn-outline {
-  background: linear-gradient(135deg, rgba(22, 26, 33, 0.74) 0%, rgba(12, 14, 19, 0.68) 100%) !important;
-  backdrop-filter: blur(16px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
+  background: linear-gradient(135deg, rgba(22, 26, 33, 0.84) 0%, rgba(12, 14, 19, 0.78) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid rgba(255, 255, 255, 0.34) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.24) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -12985,9 +12928,6 @@ html[data-theme="ascii"] .btn-outline:hover {
   background: linear-gradient(135deg, rgba(32, 37, 48, 0.78) 0%, rgba(18, 21, 28, 0.70) 100%) !important;
   border-top-color: rgba(255, 255, 255, 0.48) !important;
   border-left-color: rgba(255, 255, 255, 0.34) !important;
-  box-shadow:
-    inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.44),
-    0 8px 22px rgba(0, 0, 0, 0.56) !important;
   color: #ffffff !important;
 }
 
@@ -12995,9 +12935,9 @@ html[data-theme="ascii"] .btn-outline:hover {
 html[data-theme="ascii"] .topbar-hud-capsule,
 html[data-theme="ascii"] .floating-top-right-hud,
 body[data-theme="ascii"] .topbar-hud-capsule {
-  background: linear-gradient(135deg, rgba(22, 26, 33, 0.74) 0%, rgba(12, 14, 19, 0.68) 100%) !important;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  background: linear-gradient(135deg, rgba(22, 26, 33, 0.84) 0%, rgba(12, 14, 19, 0.78) 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid rgba(255, 255, 255, 0.36) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.26) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -13045,7 +12985,6 @@ body[data-theme="ascii"] .ascii-scene-quick-ctrl {
   border-color: rgba(52, 211, 153, 0.55) !important;
   color: #ffffff !important;
   transform: translateY(-1px) scale(1.05) !important;
-  box-shadow: 0 0 12px rgba(52, 211, 153, 0.35) !important;
 }
 
 .ascii-scene-cycle-btn.active,
@@ -13070,9 +13009,9 @@ body[data-theme="ascii"] .ascii-scene-quick-ctrl {
   right: 0 !important;
   min-width: 230px !important;
   padding: 8px !important;
-  background: rgba(16, 20, 26, 0.92) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
+  background: rgba(16, 20, 26, 0.94) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.16) !important;
   border-top: 1px solid rgba(255, 255, 255, 0.28) !important;
   border-radius: 14px !important;
@@ -13296,12 +13235,12 @@ body[data-theme="ascii"] .modal-box,
 html[data-theme="ascii"] .confirm-dialog-box {
   background: linear-gradient(
     145deg,
-    rgba(24, 28, 36, 0.78) 0%,
-    rgba(12, 14, 19, 0.70) 55%,
-    rgba(18, 21, 28, 0.75) 100%
+    rgba(24, 28, 36, 0.88) 0%,
+    rgba(12, 14, 19, 0.84) 55%,
+    rgba(18, 21, 28, 0.86) 100%
   ) !important;
-  backdrop-filter: blur(28px) saturate(195%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(195%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-top: 1px solid rgba(255, 255, 255, 0.42) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.28) !important;
   border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -13316,8 +13255,6 @@ html[data-theme="ascii"] .confirm-dialog-box {
 html[data-theme="ascii"] .subject-group-block .subject-group-header,
 html[data-theme="ascii"] .subject-group .subject-group-header {
   background: linear-gradient(135deg, rgba(22, 26, 33, 0.74) 0%, rgba(12, 14, 19, 0.68) 100%) !important;
-  backdrop-filter: blur(20px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(175%) !important;
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
   border-radius: 18px !important;
   box-shadow:
@@ -15431,4 +15368,119 @@ html body #view-settings input[type="range"]:focus-visible {
     min-height: 48px;
     font-size: 16px;
   }
+}
+
+/* ==========================================================================
+   AUDIT WAVE B5: GPU 90-120 FPS COMPOSITOR & ADAPTIVE LOW-END PERF TIER
+   ========================================================================== */
+
+/* 1. Zero backdrop-filter on ALL repeating scrollable cards, chips, and dropdown items */
+.bank-card,
+.bank-card-item,
+.deck-card,
+.subject-card,
+.subject-group,
+.subject-group-header,
+.stat-card,
+.topic-card,
+.topic-chip,
+.topic-filter-chip,
+.lms-preview-card,
+.exam-lms-item,
+.cyber-dropdown-trigger,
+.cyber-dropdown-menu,
+.cyber-dropdown-item,
+.cyber-dropdown-option {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 2. Off-screen layout/paint/rasterization skipping on repeating Bank, Deck & Subject cards */
+body:not(.no-content-visibility) .bank-card,
+body:not(.no-content-visibility) .bank-card-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+  contain: layout style paint;
+}
+
+body:not(.no-content-visibility) .deck-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+  contain: layout style paint;
+}
+
+body:not(.no-content-visibility) .subject-card,
+body:not(.no-content-visibility) .subject-group {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+  contain: layout style paint;
+}
+
+.bank-card:has(.cyber-dropdown.open),
+.deck-card:has(.cyber-dropdown.open),
+.subject-card:has(.cyber-dropdown.open),
+.subject-group:has(.cyber-dropdown.open) {
+  overflow: visible !important;
+  contain: none !important;
+}
+
+/* 3. ASCII 30 FPS animated canvas: disable backdrop-filter globally to prevent per-frame GPU re-blur */
+html[data-theme="ascii"] *,
+html[data-theme="ascii"] *::before,
+html[data-theme="ascii"] *::after,
+body[data-theme="ascii"] *,
+[data-theme="ascii"] .app-sidebar,
+[data-theme="ascii"] .topbar-hud-capsule,
+[data-theme="ascii"] .bottom-nav,
+[data-theme="ascii"] .modal-overlay,
+[data-theme="ascii"] .modal-box {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 4. Adaptive Low-End Device Tier (body.perf-lite & body.disable-backdrop-blur) */
+body.disable-backdrop-blur *,
+body.disable-backdrop-blur *::before,
+body.disable-backdrop-blur *::after,
+body.perf-lite *,
+body.perf-lite *::before,
+body.perf-lite *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.perf-lite .bank-card,
+body.perf-lite .bank-card-item,
+body.perf-lite .deck-card,
+body.perf-lite .subject-card,
+body.perf-lite .subject-group,
+body.perf-lite .subject-group-header,
+body.perf-lite .stat-card,
+body.perf-lite .study-mode-card,
+body.perf-lite .quiz-card,
+body.perf-lite .lms-preview-card,
+body.perf-lite .exam-lms-item {
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+body.perf-lite .app-sidebar,
+body.perf-lite .modal-box,
+body.perf-lite .bottom-nav,
+body.perf-lite .topbar-hud-capsule,
+body.perf-lite .hero-card,
+body.perf-lite .editorial-hero-stage {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.20) !important;
+  filter: none !important;
+}
+
+body.perf-lite .mono-emoji,
+body.perf-lite .cyber-dropdown-icon,
+body.perf-lite .subject-icon,
+body.perf-lite .deck-subject-icon,
+body.perf-lite .stat-icon-wrap,
+body.perf-lite .flame-icon,
+body.perf-lite .emoji-preset-btn,
+body.perf-lite .energy-wave-svg {
+  filter: none !important;
 }
