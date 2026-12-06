@@ -36,3 +36,14 @@ yarn-error.log*
 .tempmediaStorage/
 .cache/
 .gemini/
+
+# Internal AI agent configs & wave logs (local only)
+.agent/
+.agents/
+.claude/
+.gemini/
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+docs/promt/
+docs/progress/
