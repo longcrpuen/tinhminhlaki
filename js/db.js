@@ -5,112 +5,128 @@
 const DB_NAME = 'MindSparksQuizDB';
 const DB_VERSION = 2;
 
-const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+(function (root) {
+  const existing = (root && root.MindSparksSecurity) || {};
+  const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
-function isValidEntityId(id) {
-  return typeof id === 'string' && SAFE_ENTITY_ID_RE.test(id);
-}
+  const isValidEntityId = existing.isValidEntityId || function isValidEntityId(id) {
+    return typeof id === 'string' && SAFE_ENTITY_ID_RE.test(id);
+  };
 
-function deterministicSafeEntityId(prefix, rawKey, usedSet) {
-  const str = String(rawKey ?? '');
-  let h1 = 0x811c9dc5;
-  let h2 = 0xdeadbeef;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ ch, 2654435761) >>> 0;
+  const deterministicSafeEntityId = existing.deterministicSafeEntityId || function deterministicSafeEntityId(prefix, rawKey, usedSet) {
+    const str = String(rawKey ?? '');
+    let h1 = 0x811c9dc5;
+    let h2 = 0xdeadbeef;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ ch, 2654435761) >>> 0;
+    }
+    const base = `${prefix}_remap_${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+    let candidate = base;
+    let seq = 1;
+    while (usedSet && usedSet.has(candidate)) {
+      candidate = `${base}_${seq++}`;
+    }
+    if (usedSet) usedSet.add(candidate);
+    return candidate;
+  };
+
+  const sanitizeImageUrl = existing.sanitizeImageUrl || function sanitizeImageUrl(rawUrl, options = {}) {
+    if (typeof rawUrl !== 'string') return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '';
+    if (/[\x00-\x20\x7f]/.test(trimmed)) return '';
+
+    if (/^data:/i.test(trimmed)) {
+      return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed)
+        ? trimmed
+        : '';
+    }
+
+    const allowBlob = !options || options.allowBlob !== false;
+    if (/^blob:/i.test(trimmed)) {
+      if (!allowBlob) return '';
+      if (trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';
+      const blobRest = trimmed.slice(5);
+      if (!blobRest || /^(?:javascript|data|vbscript):/i.test(blobRest)) return '';
+      return /^blob:[A-Za-z0-9._:/-]+$/.test(trimmed) ? trimmed : '';
+    }
+
+    if (trimmed.includes(':') || trimmed.startsWith('/') || trimmed.includes('\\') || /["'<>()`;]/.test(trimmed)) {
+      return '';
+    }
+    if (!trimmed.startsWith('./') && trimmed.includes('/')) {
+      return '';
+    }
+
+    let decoded = trimmed;
+    try {
+      decoded = decodeURIComponent(trimmed);
+    } catch (_) {
+      return '';
+    }
+    if (
+      decoded.includes(':') ||
+      decoded.startsWith('/') ||
+      decoded.includes('\\') ||
+      /[\x00-\x1f\x7f"'<>()`;]/.test(decoded)
+    ) {
+      return '';
+    }
+    if (!decoded.startsWith('./') && decoded.includes('/')) {
+      return '';
+    }
+    const cleanPath = decoded.split(/[?#]/)[0];
+    if (!cleanPath) return '';
+    const segments = cleanPath.split('/');
+    const startIdx = segments[0] === '.' ? 1 : 0;
+    if (segments.length <= startIdx) return '';
+    for (let i = startIdx; i < segments.length; i++) {
+      const seg = segments[i];
+      if (!seg || seg === '.' || seg === '..') return '';
+    }
+    return trimmed;
+  };
+
+  const isAllowedImageUrl = existing.isAllowedImageUrl || function isAllowedImageUrl(rawUrl, options = {}) {
+    return Boolean(sanitizeImageUrl(rawUrl, options));
+  };
+
+  const getCardImages = existing.getCardImages || function getCardImages(card, options = {}) {
+    if (!card || typeof card !== 'object') return [];
+    const allowBlob = Boolean(options && options.allowBlob);
+    if (Array.isArray(card.images)) {
+      const valid = card.images
+        .map((src) => sanitizeImageUrl(src, { allowBlob }))
+        .filter(Boolean);
+      if (valid.length > 0) return valid;
+    }
+    const single = sanitizeImageUrl(card.image, { allowBlob });
+    return single ? [single] : [];
+  };
+
+  const securityApi = Object.assign(existing, {
+    isValidEntityId,
+    deterministicSafeEntityId,
+    sanitizeImageUrl,
+    isAllowedImageUrl,
+    getCardImages
+  });
+
+  if (root) {
+    root.MindSparksSecurity = securityApi;
+    root.sanitizeImageUrl = sanitizeImageUrl;
+    root.isAllowedImageUrl = isAllowedImageUrl;
+    root.isValidEntityId = isValidEntityId;
   }
-  const base = `${prefix}_remap_${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
-  let candidate = base;
-  let seq = 1;
-  while (usedSet && usedSet.has(candidate)) {
-    candidate = `${base}_${seq++}`;
+  if (typeof window !== 'undefined' && window !== root) {
+    window.MindSparksSecurity = securityApi;
+    window.sanitizeImageUrl = sanitizeImageUrl;
+    window.isAllowedImageUrl = isAllowedImageUrl;
+    window.isValidEntityId = isValidEntityId;
   }
-  if (usedSet) usedSet.add(candidate);
-  return candidate;
-}
-
-const sanitizeImageUrl = (typeof globalThis !== 'undefined' && typeof globalThis.sanitizeImageUrl === 'function')
-  ? globalThis.sanitizeImageUrl
-  : function sanitizeImageUrl(rawUrl, options = {}) {
-      if (typeof rawUrl !== 'string') return '';
-      const trimmed = rawUrl.trim();
-      if (!trimmed) return '';
-      if (/[\x00-\x20\x7f]/.test(trimmed)) return '';
-
-      if (/^data:/i.test(trimmed)) {
-        return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed)
-          ? trimmed
-          : '';
-      }
-
-      const allowBlob = !options || options.allowBlob !== false;
-      if (/^blob:/i.test(trimmed)) {
-        if (!allowBlob) return '';
-        if (trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';
-        const blobRest = trimmed.slice(5);
-        if (!blobRest || /^(?:javascript|data|vbscript):/i.test(blobRest)) return '';
-        return /^blob:[A-Za-z0-9._:/-]+$/.test(trimmed) ? trimmed : '';
-      }
-
-      if (trimmed.includes(':') || trimmed.startsWith('/') || trimmed.includes('\\') || /["'<>()`;]/.test(trimmed)) {
-        return '';
-      }
-      if (!trimmed.startsWith('./') && trimmed.includes('/')) {
-        return '';
-      }
-
-      let decoded = trimmed;
-      try {
-        decoded = decodeURIComponent(trimmed);
-      } catch (_) {
-        return '';
-      }
-      if (
-        decoded.includes(':') ||
-        decoded.startsWith('/') ||
-        decoded.includes('\\') ||
-        /[\x00-\x1f\x7f"'<>()`;]/.test(decoded)
-      ) {
-        return '';
-      }
-      if (!decoded.startsWith('./') && decoded.includes('/')) {
-        return '';
-      }
-      const cleanPath = decoded.split(/[?#]/)[0];
-      if (!cleanPath) return '';
-      const segments = cleanPath.split('/');
-      const startIdx = segments[0] === '.' ? 1 : 0;
-      if (segments.length <= startIdx) return '';
-      for (let i = startIdx; i < segments.length; i++) {
-        const seg = segments[i];
-        if (!seg || seg === '.' || seg === '..') return '';
-      }
-      return trimmed;
-    };
-
-function isAllowedImageUrl(rawUrl, options = {}) {
-  return Boolean(sanitizeImageUrl(rawUrl, options));
-}
-
-if (typeof globalThis !== 'undefined') {
-  globalThis.sanitizeImageUrl = sanitizeImageUrl;
-  globalThis.isAllowedImageUrl = isAllowedImageUrl;
-  globalThis.isValidEntityId = isValidEntityId;
-}
-
-function getCardImages(card, options = {}) {
-  if (!card || typeof card !== 'object') return [];
-  const allowBlob = Boolean(options && options.allowBlob);
-  if (Array.isArray(card.images)) {
-    const valid = card.images
-      .map((src) => sanitizeImageUrl(src, { allowBlob }))
-      .filter(Boolean);
-    if (valid.length > 0) return valid;
-  }
-  const single = sanitizeImageUrl(card.image, { allowBlob });
-  return single ? [single] : [];
-}
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : this)));
 
 class QuizDatabase {
   constructor() {
@@ -961,7 +977,7 @@ class QuizDatabase {
   _attachCardImageGetter(card) {
     if (!card || typeof card !== 'object') return card;
     if (!Array.isArray(card.images) && card.image) {
-      const single = sanitizeImageUrl(card.image, { allowBlob: false });
+      const single = globalThis.MindSparksSecurity.sanitizeImageUrl(card.image, { allowBlob: false });
       card.images = single ? [single] : [];
     }
     delete card.image;
@@ -970,7 +986,7 @@ class QuizDatabase {
         return (Array.isArray(this.images) && this.images.length > 0) ? (this.images[0] || '') : '';
       },
       set(val) {
-        const single = sanitizeImageUrl(val, { allowBlob: false });
+        const single = globalThis.MindSparksSecurity.sanitizeImageUrl(val, { allowBlob: false });
         if (single) {
           if (Array.isArray(this.images) && this.images.length > 0) {
             this.images[0] = single;
@@ -989,13 +1005,13 @@ class QuizDatabase {
 
   _syncCardImages(card) {
     if (!card || typeof card !== 'object') return card;
-    const imgs = getCardImages(card, { allowBlob: false });
+    const imgs = globalThis.MindSparksSecurity.getCardImages(card, { allowBlob: false });
     card.images = imgs;
     this._attachCardImageGetter(card);
     if (Array.isArray(card.rawOptions)) {
       card.rawOptions.forEach((opt) => {
         if (opt && typeof opt === 'object' && opt.image !== undefined) {
-          const safeOptImg = sanitizeImageUrl(opt.image, { allowBlob: false });
+          const safeOptImg = globalThis.MindSparksSecurity.sanitizeImageUrl(opt.image, { allowBlob: false });
           if (safeOptImg) opt.image = safeOptImg;
           else delete opt.image;
         }
@@ -1004,7 +1020,7 @@ class QuizDatabase {
     if (Array.isArray(card.options)) {
       card.options.forEach((opt) => {
         if (opt && typeof opt === 'object' && opt.image !== undefined) {
-          const safeOptImg = sanitizeImageUrl(opt.image, { allowBlob: false });
+          const safeOptImg = globalThis.MindSparksSecurity.sanitizeImageUrl(opt.image, { allowBlob: false });
           if (safeOptImg) opt.image = safeOptImg;
           else delete opt.image;
         }
@@ -1467,12 +1483,12 @@ class QuizDatabase {
     if (updated.question !== undefined) card.question = updated.question;
     if (updated.images !== undefined) {
       const imgs = Array.isArray(updated.images)
-        ? updated.images.map((s) => sanitizeImageUrl(s, { allowBlob: false })).filter(Boolean)
+        ? updated.images.map((s) => globalThis.MindSparksSecurity.sanitizeImageUrl(s, { allowBlob: false })).filter(Boolean)
         : [];
       card.images = imgs;
       this._attachCardImageGetter(card);
     } else if (updated.image !== undefined) {
-      const single = sanitizeImageUrl(updated.image, { allowBlob: false });
+      const single = globalThis.MindSparksSecurity.sanitizeImageUrl(updated.image, { allowBlob: false });
       card.images = single ? [single] : [];
       this._attachCardImageGetter(card);
     } else {
@@ -2282,7 +2298,7 @@ class QuizDatabase {
     const decks = await this.getAllDecks();
     const cards = await this.getAllCards();
     const normalizedCards = cards.map((c) => {
-      const imgs = getCardImages(c);
+      const imgs = globalThis.MindSparksSecurity.getCardImages(c, { allowBlob: false });
       return { ...c, images: imgs, image: imgs[0] || '' };
     });
     const streak = await this.getMeta('streak', { count: 0, lastDate: null, history: [] });
@@ -2321,7 +2337,7 @@ class QuizDatabase {
     const usedCardIds = new Set();
 
     const remapEntityId = (map, usedSet, prefix, rawId, fallbackSeed) => {
-      if (isValidEntityId(rawId)) {
+      if (globalThis.MindSparksSecurity.isValidEntityId(rawId)) {
         usedSet.add(rawId);
         return rawId;
       }
@@ -2329,11 +2345,11 @@ class QuizDatabase {
       if (hasRawKey) {
         const key = String(rawId);
         if (map.has(key)) return map.get(key);
-        const safe = deterministicSafeEntityId(prefix, key, usedSet);
+        const safe = globalThis.MindSparksSecurity.deterministicSafeEntityId(prefix, key, usedSet);
         map.set(key, safe);
         return safe;
       }
-      return deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
+      return globalThis.MindSparksSecurity.deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
     };
 
     // Prepare subjects (validating & deterministically remapping unsafe IDs)
@@ -2381,7 +2397,7 @@ class QuizDatabase {
         const rawSubjKey = String(rawDeck.subjectId);
         if (subjectIdMap.has(rawSubjKey)) {
           safeSubjectId = subjectIdMap.get(rawSubjKey);
-        } else if (isValidEntityId(rawDeck.subjectId) && validSubjectIds.has(rawDeck.subjectId)) {
+        } else if (globalThis.MindSparksSecurity.isValidEntityId(rawDeck.subjectId) && validSubjectIds.has(rawDeck.subjectId)) {
           safeSubjectId = rawDeck.subjectId;
         } else {
           needsDefaultSubject = true;
@@ -2406,14 +2422,14 @@ class QuizDatabase {
       const rawCard = data.cards[i];
       if (!rawCard || typeof rawCard !== 'object') continue;
       let safeCardId;
-      if (isValidEntityId(rawCard.id) && !usedCardIds.has(rawCard.id)) {
+      if (globalThis.MindSparksSecurity.isValidEntityId(rawCard.id) && !usedCardIds.has(rawCard.id)) {
         usedCardIds.add(rawCard.id);
         safeCardId = rawCard.id;
       } else {
         const seed = (rawCard.id !== null && rawCard.id !== undefined && String(rawCard.id) !== '')
           ? String(rawCard.id)
           : `card_idx_${i}`;
-        safeCardId = deterministicSafeEntityId('card', seed, usedCardIds);
+        safeCardId = globalThis.MindSparksSecurity.deterministicSafeEntityId('card', seed, usedCardIds);
       }
 
       let safeDeckId = '';
@@ -2421,7 +2437,7 @@ class QuizDatabase {
         const rawDeckKey = String(rawCard.deckId);
         if (deckIdMap.has(rawDeckKey)) {
           safeDeckId = deckIdMap.get(rawDeckKey);
-        } else if (isValidEntityId(rawCard.deckId)) {
+        } else if (globalThis.MindSparksSecurity.isValidEntityId(rawCard.deckId)) {
           safeDeckId = rawCard.deckId;
         } else {
           safeDeckId = remapEntityId(deckIdMap, usedDeckIds, 'deck', rawDeckKey, `card_deck_${i}`);
@@ -2433,7 +2449,7 @@ class QuizDatabase {
         const rawSubjKey = String(rawCard.subjectId);
         if (subjectIdMap.has(rawSubjKey)) {
           safeSubjectId = subjectIdMap.get(rawSubjKey);
-        } else if (isValidEntityId(rawCard.subjectId) && validSubjectIds.has(rawCard.subjectId)) {
+        } else if (globalThis.MindSparksSecurity.isValidEntityId(rawCard.subjectId) && validSubjectIds.has(rawCard.subjectId)) {
           safeSubjectId = rawCard.subjectId;
         }
       }
@@ -2576,18 +2592,26 @@ class QuizDatabase {
 // Global Singleton
 const db = new QuizDatabase();
 if (typeof window !== 'undefined') {
+  window.QuizDatabase = QuizDatabase;
   window.db = db;
-  window.getCardImages = getCardImages;
-  window.sanitizeImageUrl = sanitizeImageUrl;
-  window.isAllowedImageUrl = isAllowedImageUrl;
-  window.isValidEntityId = isValidEntityId;
+  window.getCardImages = globalThis.MindSparksSecurity.getCardImages;
+  window.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
+  window.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
+  window.isValidEntityId = globalThis.MindSparksSecurity.isValidEntityId;
 }
 if (typeof global !== 'undefined') {
-  global.getCardImages = getCardImages;
-  global.sanitizeImageUrl = sanitizeImageUrl;
-  global.isAllowedImageUrl = isAllowedImageUrl;
-  global.isValidEntityId = isValidEntityId;
+  global.getCardImages = globalThis.MindSparksSecurity.getCardImages;
+  global.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
+  global.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
+  global.isValidEntityId = globalThis.MindSparksSecurity.isValidEntityId;
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { QuizDatabase, db, getCardImages, sanitizeImageUrl, isAllowedImageUrl, isValidEntityId };
+  module.exports = {
+    QuizDatabase,
+    db,
+    getCardImages: globalThis.MindSparksSecurity.getCardImages,
+    sanitizeImageUrl: globalThis.MindSparksSecurity.sanitizeImageUrl,
+    isAllowedImageUrl: globalThis.MindSparksSecurity.isAllowedImageUrl,
+    isValidEntityId: globalThis.MindSparksSecurity.isValidEntityId
+  };
 }

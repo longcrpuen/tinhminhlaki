@@ -8058,6 +8058,235 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
   );
 }
 
+console.log('\n=== TEST SUITE: Shared Browser Global Scope — Classic <script> Load Order & Zero Redeclaration Collisions ===');
+{
+  const vm = require('vm');
+  const rootDir = path.resolve(__dirname, '..');
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+
+  // 1. Parse every classic <script src="./js/..."> tag from index.html in exact DOM order
+  const scriptTagRe = /<script\b([^>]*)>\s*<\/script>/gi;
+  const classicJsScripts = [];
+  let tagMatch;
+  while ((tagMatch = scriptTagRe.exec(indexHtml)) !== null) {
+    const attrs = tagMatch[1] || '';
+    if (/\btype\s*=\s*['"]module['"]/i.test(attrs)) continue;
+    const srcMatch = attrs.match(/\bsrc\s*=\s*['"](\.\/js\/[^'"]+)['"]/i);
+    if (srcMatch) {
+      classicJsScripts.push(srcMatch[1]);
+    }
+  }
+
+  assert(
+    classicJsScripts.length >= 10 &&
+      classicJsScripts.indexOf('./js/db.js') !== -1 &&
+      classicJsScripts.indexOf('./js/parser.js') > classicJsScripts.indexOf('./js/db.js') &&
+      classicJsScripts[classicJsScripts.length - 1] === './js/app.js',
+    `Parsed ${classicJsScripts.length} classic <script src="./js/..."> tags from index.html in exact DOM order (${classicJsScripts.join(' -> ')})`
+  );
+
+  const makeBrowserGlobal = () => {
+    const storageMap = new Map();
+    const mockLocalStorage = {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+      clear: () => storageMap.clear()
+    };
+    const makeClassList = () => {
+      const set = new Set();
+      return {
+        add: (...cs) => cs.forEach((c) => set.add(c)),
+        remove: (...cs) => cs.forEach((c) => set.delete(c)),
+        contains: (c) => set.has(c),
+        toggle: (c, force) => {
+          const shouldAdd = force !== undefined ? Boolean(force) : !set.has(c);
+          if (shouldAdd) set.add(c);
+          else set.delete(c);
+          return shouldAdd;
+        }
+      };
+    };
+    const mockDocument = {
+      compatMode: 'CSS1Compat',
+      hidden: false,
+      documentElement: {
+        setAttribute: () => {},
+        getAttribute: () => 'violet-rose',
+        classList: makeClassList()
+      },
+      body: {
+        dataset: {},
+        classList: makeClassList(),
+        appendChild: () => {}
+      },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({
+        style: {},
+        dataset: {},
+        classList: makeClassList(),
+        setAttribute: () => {},
+        appendChild: () => {},
+        getContext: () => ({
+          setTransform: () => {},
+          clearRect: () => {},
+          save: () => {},
+          restore: () => {},
+          translate: () => {},
+          rotate: () => {},
+          fillRect: () => {}
+        })
+      }),
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    };
+    const g = {
+      console: { log: () => {}, warn: () => {}, error: () => {} },
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+      setInterval: () => 1,
+      clearInterval: () => {},
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      localStorage: mockLocalStorage,
+      navigator: { hardwareConcurrency: 8, deviceMemory: 8 },
+      matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+      indexedDB: { open: () => ({}) },
+      location: { href: 'http://localhost:8080/' },
+      document: mockDocument,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    };
+    g.window = g;
+    g.self = g;
+    g.globalThis = g;
+    return g;
+  };
+
+  // 2. Scan every classic ./js/... script individually for colliding top-level const/let/class/function declarations
+  const lexicalOwners = new Map();
+  const functionOwners = new Map();
+  for (const relSrc of classicJsScripts) {
+    const absPath = path.join(rootDir, relSrc.replace(/^\.\//, ''));
+    const code = fs.readFileSync(absPath, 'utf8');
+    const singleGlobal = makeBrowserGlobal();
+    const beforeProps = new Set(Object.getOwnPropertyNames(singleGlobal));
+    const singleCtx = vm.createContext(singleGlobal);
+    vm.runInContext(code, singleCtx, { filename: relSrc });
+    const addedProps = new Set(Object.getOwnPropertyNames(singleGlobal).filter((k) => !beforeProps.has(k)));
+
+    const candidateNames = new Set();
+    const declScanRe = /(?:^|\n)\s*(?:const|let|var|class|async\s+function|function)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+    let dm;
+    while ((dm = declScanRe.exec(code)) !== null) {
+      candidateNames.add(dm[1]);
+    }
+    for (const ident of candidateNames) {
+      try {
+        vm.runInContext(`var ${ident};`, singleCtx);
+      } catch (err) {
+        if (err && err.name === 'SyntaxError') {
+          if (!lexicalOwners.has(ident)) lexicalOwners.set(ident, []);
+          lexicalOwners.get(ident).push(relSrc);
+        }
+      }
+    }
+    const topFuncRe = /(?:^|\n)function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
+    while ((dm = topFuncRe.exec(code)) !== null) {
+      if (addedProps.has(dm[1])) {
+        if (!functionOwners.has(dm[1])) functionOwners.set(dm[1], []);
+        functionOwners.get(dm[1]).push(relSrc);
+      }
+    }
+  }
+
+  const collidingDecls = [];
+  const allTopNames = new Set([...lexicalOwners.keys(), ...functionOwners.keys()]);
+  for (const ident of allTopNames) {
+    const lexFiles = lexicalOwners.get(ident) || [];
+    const fnFiles = functionOwners.get(ident) || [];
+    const distinctFiles = Array.from(new Set([...lexFiles, ...fnFiles]));
+    if (distinctFiles.length > 1) {
+      collidingDecls.push(`${ident} (${distinctFiles.join(', ')})`);
+    }
+  }
+  assert(
+    collidingDecls.length === 0,
+    `Zero cross-file top-level const/let/class/function identifier collisions across index.html scripts${collidingDecls.length ? ' [COLLISIONS: ' + collidingDecls.join('; ') + ']' : ''}`
+  );
+
+  // 3. Execute ALL classic <script src="./js/..."> sequentially inside ONE shared vm.createContext
+  const sharedGlobal = makeBrowserGlobal();
+  const sharedCtx = vm.createContext(sharedGlobal);
+  const loadErrors = [];
+  for (const relSrc of classicJsScripts) {
+    const absPath = path.join(rootDir, relSrc.replace(/^\.\//, ''));
+    const code = fs.readFileSync(absPath, 'utf8');
+    try {
+      vm.runInContext(code, sharedCtx, { filename: relSrc });
+    } catch (err) {
+      loadErrors.push(`${relSrc}: ${err && err.name ? err.name : 'Error'}: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+
+  assert(
+    loadErrors.length === 0,
+    `All ${classicJsScripts.length} classic <script> files execute sequentially in one shared window scope with zero SyntaxError/ReferenceError${loadErrors.length ? ' [' + loadErrors.join(' | ') + ']' : ''}`
+  );
+
+  // 4. Assert required browser globals are all defined and functional in shared global scope
+  const requiredGlobals = [
+    'AIParser',
+    'LMSParser',
+    'QuizDatabase',
+    'SRS',
+    'App',
+    'PERF_CONFIG',
+    'LofiPlayer',
+    'SoundEffects',
+    'Confetti',
+    'AsciiBg'
+  ];
+  for (const sym of requiredGlobals) {
+    let isDefined = false;
+    try {
+      isDefined = vm.runInContext(`typeof ${sym} !== 'undefined' && ${sym} !== null`, sharedCtx);
+    } catch (_) {
+      isDefined = false;
+    }
+    assert(isDefined, `Shared browser global '${sym}' is defined after loading all index.html scripts`);
+  }
+
+  // 5. Verify sample-deck seeding normalization & AI/LMS parsing work inside shared browser context
+  const sampleDeckRaw = fs.readFileSync(path.join(rootDir, 'data/sample-deck.json'), 'utf8');
+  sharedGlobal.__sampleDeckRaw = sampleDeckRaw;
+  let runtimeFlowOk = false;
+  try {
+    runtimeFlowOk = vm.runInContext(`
+      (function () {
+        const sampleParsed = AIParser._normalizeJsonData(JSON.parse(__sampleDeckRaw));
+        const lmsParsed = LMSParser.parse('Select one:\\n1 + 1 = ?\\na. 1\\nb. 2');
+        const safeImg = MindSparksSecurity.sanitizeImageUrl('./assets/cat-knight.jpg', { allowBlob: false });
+        const unsafeImg = MindSparksSecurity.sanitizeImageUrl('javascript:alert(1)', { allowBlob: true });
+        return Array.isArray(sampleParsed.cards) &&
+          sampleParsed.cards.length >= 7 &&
+          Array.isArray(lmsParsed) &&
+          lmsParsed.length === 1 &&
+          safeImg === './assets/cat-knight.jpg' &&
+          unsafeImg === '';
+      })()
+    `, sharedCtx);
+  } catch (_) {
+    runtimeFlowOk = false;
+  }
+  assert(
+    runtimeFlowOk,
+    'Shared browser global scope executes AIParser._normalizeJsonData(sampleDeck), LMSParser.parse(), and MindSparksSecurity.sanitizeImageUrl() without ReferenceError'
+  );
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);
