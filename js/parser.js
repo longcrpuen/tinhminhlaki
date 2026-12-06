@@ -30,6 +30,10 @@ function stripCitationArtifacts(text) {
         : '';
     }
 
+    if (/^media:/i.test(trimmed)) {
+      return /^media:[a-zA-Z0-9_-]{1,128}$/.test(trimmed) ? trimmed : '';
+    }
+
     const allowBlob = !options || options.allowBlob !== false;
     if (/^blob:/i.test(trimmed)) {
       if (!allowBlob) return '';

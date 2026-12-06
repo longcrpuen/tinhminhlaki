@@ -291,6 +291,9 @@ export const studyModule = {
       if (qImgs.length > 0) {
         qImgEl.innerHTML = this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false);
         qImgEl.style.display = 'block';
+        if (typeof this.hydrateMediaImages === 'function') {
+          this.hydrateMediaImages(qImgEl);
+        }
       } else {
         const badgeHtml = this.renderMissingImageBadgeHtml(card);
         if (badgeHtml) {
@@ -658,6 +661,9 @@ export const studyModule = {
       optionsContainer.appendChild(btn);
     });
 
+    if (typeof this.hydrateMediaImages === 'function') {
+      this.hydrateMediaImages(optionsContainer);
+    }
     this.adaptOptionsLayout(optionsContainer, card.options);
   },
 
@@ -1129,6 +1135,9 @@ export const studyModule = {
       if (qImgs.length > 0) {
         frontImgEl.innerHTML = this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', true);
         frontImgEl.style.display = 'block';
+        if (typeof this.hydrateMediaImages === 'function') {
+          this.hydrateMediaImages(frontImgEl);
+        }
       } else {
         const badgeHtml = this.renderMissingImageBadgeHtml(card);
         if (badgeHtml) {
@@ -1161,6 +1170,9 @@ export const studyModule = {
       if (correctOptImg) {
         backImgEl.innerHTML = this.renderCardImageHtml(correctOptImg, 'Hình đáp án đúng', true);
         backImgEl.style.display = 'block';
+        if (typeof this.hydrateMediaImages === 'function') {
+          this.hydrateMediaImages(backImgEl);
+        }
       } else {
         backImgEl.innerHTML = '';
         backImgEl.style.display = 'none';

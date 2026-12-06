@@ -79,6 +79,9 @@ export const richTextModule = {
     if (/^data:/i.test(trimmed)) {
       return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed) ? trimmed : '';
     }
+    if (/^media:/i.test(trimmed)) {
+      return /^media:[a-zA-Z0-9_-]{1,128}$/.test(trimmed) ? trimmed : '';
+    }
     const allowBlob = !options || options.allowBlob !== false;
     if (/^blob:/i.test(trimmed)) {
       if (!allowBlob || trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';

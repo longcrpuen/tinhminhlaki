@@ -1195,6 +1195,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           });
           const json = JSON.parse(text);
           const res = await db.importAll(json, mode);
+          if (typeof this.markDbDirty === 'function') this.markDbDirty();
           this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');
           this.updateGlobalStats();
           this.renderDashboard();

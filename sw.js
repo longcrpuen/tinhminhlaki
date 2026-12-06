@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'mindsparks-v4.17.0';
+const CACHE_VERSION_PREFIX = 'mindsparks-v4.18.0';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',

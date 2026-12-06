@@ -359,7 +359,9 @@ export const eventsModule = {
           this.triggerImportBackup(ds.mode || 'merge');
           break;
         case 'open-lightbox-self': {
-          const src = (typeof el.getAttribute === 'function' ? el.getAttribute('src') : '') || el.src || '';
+          const src = (typeof el.getAttribute === 'function'
+            ? (el.getAttribute('data-media-ref') || el.getAttribute('src'))
+            : '') || el.src || '';
           if (src) this.openImageLightbox(src);
           break;
         }
