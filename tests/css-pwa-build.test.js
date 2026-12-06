@@ -1741,3 +1741,41 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
     `[Wave C2-24] Medium-viewport #view-decks spacing guard exists in @layer views and total !important stays <= 67 (${totalImportant})`
   );
 });
+
+test("[SEO-HSTS-PWA] robots.txt, HSTS header, manifest id, early SW & non-blocking KaTeX CSS", async () => {
+  const robotsPath = path.join(ROOT_DIR, 'robots.txt');
+  const distDir = path.join(ROOT_DIR, 'dist');
+  const distRobotsPath = path.join(distDir, 'robots.txt');
+  assert(fs.existsSync(robotsPath), 'robots.txt exists at repo root');
+  const robotsTxt = fs.readFileSync(robotsPath, 'utf8');
+  assert(robotsTxt.includes('User-agent: *') && robotsTxt.includes('Allow: /'), 'robots.txt allows crawling');
+
+  const buildJs = readProjectFile('scripts/build.js');
+  assert(buildJs.includes("'robots.txt'"), 'scripts/build.js copies and verifies robots.txt');
+  if (fs.existsSync(distDir)) {
+    assert(fs.existsSync(distRobotsPath), 'dist/robots.txt exists when dist/ is built');
+  }
+
+  const headers = readProjectFile('_headers');
+  assert(
+    headers.includes('Strict-Transport-Security: max-age=31536000; includeSubDomains'),
+    '_headers includes Strict-Transport-Security under /*'
+  );
+
+  const manifest = JSON.parse(readProjectFile('manifest.json'));
+  assert(manifest.id === '/', 'manifest.json sets "id": "/"');
+
+  const indexHtml = readProjectFile('index.html');
+  assert(!/\bonload\s*=/i.test(indexHtml), 'index.html has zero inline onload= attributes');
+  assert(
+    indexHtml.includes('id="katex-css-preload"') &&
+    indexHtml.includes('rel="preload"') &&
+    indexHtml.includes('as="style"') &&
+    indexHtml.includes('./lib/katex/katex.min.css'),
+    'index.html preloads katex.min.css non-blockingly'
+  );
+
+  const bootJs = readProjectFile('js/boot.js');
+  assert(bootJs.includes("navigator.serviceWorker.register('./sw.js'"), 'js/boot.js registers ./sw.js early on non-localhost');
+  assert(bootJs.includes('katex-css-preload') && bootJs.includes("rel = 'stylesheet'"), 'js/boot.js activates katex-css-preload stylesheet');
+});

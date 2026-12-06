@@ -449,6 +449,7 @@ function copyRecursiveSync(src, dest) {
 const assetsToCopy = [
   { src: 'index.html', dest: 'index.html' },
   { src: 'manifest.json', dest: 'manifest.json' },
+  { src: 'robots.txt', dest: 'robots.txt' },
   { src: 'sw.js', dest: 'sw.js' },
   { src: '_headers', dest: '_headers' },
   { src: '_redirects', dest: '_redirects', optional: true },
@@ -597,6 +598,7 @@ console.log('\n🔍 Step 4: Verifying build outputs...');
 const criticalChecks = [
   'index.html',
   'manifest.json',
+  'robots.txt',
   'sw.js',
   '_headers',
   'quotes.js',
