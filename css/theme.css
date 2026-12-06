@@ -638,6 +638,7 @@ html[data-theme="monochrome"] {
    THEME 3: WHITE-ORANGE (WARM TRANSLUCENT GLASS — ZERO PURPLE/BLACK)
    ========================================================================== */
 [data-theme="white-orange"],
+[data-theme="white-orange"] body,
 body[data-theme="white-orange"],
 html[data-theme="white-orange"] {
   color-scheme: light;
@@ -1306,9 +1307,13 @@ html[data-theme="white-orange"] .hero-title-accent {
 }
 
 body.disable-backdrop-blur .modal-box,
-body.disable-backdrop-blur .app-sidebar {
-  backdrop-filter: var(--glass-slab-blur) !important;
-  -webkit-backdrop-filter: var(--glass-slab-blur) !important;
+body.disable-backdrop-blur .app-sidebar,
+html body.disable-backdrop-blur .modal-box,
+html body.disable-backdrop-blur .app-sidebar,
+html[data-theme] body.disable-backdrop-blur .modal-box,
+html[data-theme] body.disable-backdrop-blur .app-sidebar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* 2.3 Universal Frosted Liquid Glass Cards */
@@ -3372,8 +3377,8 @@ body[data-theme="white-orange"] .exam-palette-btn.answered {
 #ascii-bg-canvas {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   z-index: 0;
   pointer-events: none;
   display: none;

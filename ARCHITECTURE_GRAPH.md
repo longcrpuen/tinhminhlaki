@@ -1,12 +1,12 @@
 # TinhMinhLaKey — Bản Đồ Kiến Trúc Toàn Bộ Ứng Dụng (Architecture Graph)
 
-> **Tài liệu tham chiếu chuẩn hóa kiến trúc ứng dụng TinhMinhLaKey (Phiên bản Hợp nhất: Audit Hiệu Năng & Kiến Trúc Đợt 1–2 Phase 2i–2j + Theme ASCII 3D: Cây thông Noel, Hố đen Gargantua & Hiệp sĩ Mèo — `js/ascii-bg.js`, `assets/cat-knight.jpg`)**  
+> **Tài liệu tham chiếu chuẩn hóa kiến trúc ứng dụng TinhMinhLaKey (Đồng bộ Audit Wave A–B4: Bảo mật XSS/URL, Nguyên tử hóa IndexedDB, CSS P1/P2 Hotfixes, PWA Square/Maskable Icons, Theme ASCII 3D & Dọn dẹp Kho mã nguồn)**  
 > Dùng làm bản đồ điều phối gốc cho toàn bộ các phiên bản nâng cấp, sửa đổi tính năng, tái cấu trúc UI/UX và bảo trì hệ thống.
 >
-> * **Tổng số tệp cốt lõi:** 13 tệp chính (+ `assets/cat-knight.jpg`) + 43 bộ kiểm thử hồi quy (Test Suites 1–43).
-> * **Tổng số dòng code thực tế:** `index.html` (2,485 dòng), `js/app.js` (9,759 dòng), `js/ascii-bg.js` (3,183 dòng), `js/db.js` (1,981 dòng), `js/lofi-music.js` (754 dòng), `js/parser.js` (1,260 dòng), `js/srs.js` (123 dòng), `js/audio.js` (326 dòng), `js/worker.js` (255 dòng), `sw.js` (161 dòng), `css/style.css` (12,905 dòng), `css/theme.css` (3,650 dòng), `tests/test-runner.js` (3,371 dòng).
-> * **Tổng quy mô mã nguồn:** 40,213 dòng code Vanilla JS, CSS3 và HTML5 thuần (Zero Framework Dependency).
-> * **Kết quả kiểm thử tự động:** 100% PASS (1,468/1,468 kiểm thử trên 43 Test Suites).
+> * **Tổng số tệp hoạt động cốt lõi:** 19 tệp runtime & cấu hình chính + 2 kịch bản build/smoke (`scripts/build.js`, `scripts/smoke-test-prod.js`) + 1 trình chạy kiểm thử hợp nhất (`tests/test-runner.js` — 60 Test Suites). Đã loại bỏ bản sao thừa `js/quotes.js` (chỉ dùng `./quotes.js` ở thư mục gốc).
+> * **Tổng số dòng code thực tế:** `index.html` (2,577 dòng), `css/style.css` (15,434 dòng), `css/theme.css` (3,788 dòng), `css/fonts.css` (70 dòng), `js/app.js` (11,476 dòng), `js/ascii-bg.js` (3,273 dòng), `js/db.js` (2,593 dòng), `js/parser.js` (2,159 dòng), `js/lofi-music.js` (786 dòng), `js/audio.js` (325 dòng), `js/worker.js` (254 dòng), `js/confetti.js` (125 dòng), `js/srs.js` (122 dòng), `js/audio-config.js` (76 dòng), `js/perf-config.js` (19 dòng), `sw.js` (174 dòng), `server.js` (92 dòng), `quotes.js` (49 dòng), `manifest.json` (41 dòng), `wrangler.jsonc` (9 dòng), `_headers` (9 dòng), `scripts/build.js` (269 dòng), `scripts/smoke-test-prod.js` (347 dòng), `tests/test-runner.js` (7,788 dòng).
+> * **Tổng quy mô mã nguồn & Phụ thuộc:** 51,855 dòng code (43,451 dòng runtime/cấu hình + 616 dòng scripts + 7,788 dòng kiểm thử) trên nền Vanilla HTML5/CSS3/JS thuần UI (Zero UI Framework Dependency); duy nhất 1 phụ thuộc npm là `katex` (`^0.18.7`) trong `package.json`, được đóng gói offline hoàn toàn tại `./lib/katex/` (`katex.min.js`, `auto-render.min.js`, `katex.min.css`, WOFF2 fonts).
+> * **Kết quả kiểm thử tự động:** 100% PASS (1,868/1,868 kiểm thử trên 60 Test Suites).
 
 ---
 
@@ -14,7 +14,7 @@
 
 ```mermaid
 graph TD
-    Root["App Root<br/>(index.html: 2,485 dòng | js/app.js: 9,759 dòng | js/ascii-bg.js: 3,183 dòng | js/db.js: 1,981 dòng | css/theme.css: 3,650 dòng | css/style.css: 12,905 dòng | js/lofi-music.js: 754 dòng)"]
+    Root["App Root<br/>(index.html: 2,577 dòng | js/app.js: 11,476 dòng | js/ascii-bg.js: 3,273 dòng | js/db.js: 2,593 dòng | js/parser.js: 2,159 dòng | css/theme.css: 3,788 dòng | css/style.css: 15,434 dòng | js/lofi-music.js: 786 dòng)"]
 
     Root --> B1["Branch 1: Global Shell & Full-Width Responsive Architecture<br/>(Desktop Sidebar 244px/68px, Margin 264px/88px, Full Width 100% .content-wrapper, Zero 1240px Limit, Liquid Glass Controls --lg-ctrl-*, Mobile Bottom Nav 999px)"]
     Root --> B2["Branch 2: #view-dashboard<br/>(Single-Pass O(N) Dashboard Aggregation, Mini Heatmap 7 Days O(1) Lookup, Hero Quote Stage, 4 Status Metric Blocks Neon, Lofi Track Fill 0% -> val%)"]
@@ -24,7 +24,7 @@ graph TD
     Root --> B6["Branch 6: #view-exam<br/>(#exam-palette-bar 3 Theme Liquid Glass, .exam-option-selected Highlight, Single & All Questions LMS Scroll + Sticky Palette)"]
     Root --> B7["Branch 7: #view-import & #view-import-lms<br/>(Fast-Path stripCitationArtifacts, Cấm AI Sinh Dẫn Chứng Lộ Đáp Án, AI Paste Parser, Moodle LMS Parser)"]
     Root --> B8["Branch 8: #view-stats & #view-settings<br/>(Clean Wave Chamber Console, Precomputed _waveLUT 144Hz Float32Array, Phase Gates at 33.333% & 66.667%, Live Dot + Theme Subtitle + .energy-level-pill, 365-day Heatmap)"]
-    Root --> B9["Branch 9: Modal System (10 Modals) Independent Liquid Glass<br/>(#modal-confirm-delete-deck, #modal-suggest-merge-subjects, closeAllModals Bất Tử Qua Delegation, Purple-Pink / Monochrome / White-Orange Glass)"]
+    Root --> B9["Branch 9: Modal System (12 Accessible Dialogs) Independent Liquid Glass<br/>(#modal-confirm-dialog, #modal-confirm-delete-deck, #modal-suggest-merge-subjects, Focus Trap + closeAllModals Delegation, 4-Theme Glass)"]
 ```
 
 ### Danh Mục 9 Nhánh Kiến Trúc (9 Architectural Branches) & Tọa Độ Code Thực Tế (Phase 1v)
@@ -114,22 +114,33 @@ sequenceDiagram
 
 ## PHẦN 5: DANH MỤC CÁC ĐIỂM NÓNG HIỆU NĂNG & THÔNG SỐ TỆP CỐT LÕI
 
-### 1. Kích Thước & Độ Phức Tạp Của Toàn Bộ Các File Cốt Lõi (Phase 2j)
+### 1. Kích Thước & Độ Phức Tạp Của Toàn Bộ Các File Cốt Lõi (Đồng Bộ Audit Wave B4)
 
 | Tên File | Số Dòng Code Thực Tế | Kích Thước Tệp (KB) | Đánh Giá Tải & Trọng Tâm Tối Ưu |
 | :--- | :--- | :--- | :--- |
-| `css/style.css` | 12,347 dòng | ~378 KB | Bố cục trải rộng 100%, Liquid Glass controls `.lg-pill-btn`, Concentric Topbar Pill, khoảng cách `#hero-lofi-bar` tới `.hero-actions` (`margin-bottom: 18px`, mobile `16px`), và `.per-q-timer-fill` chuyển sang `transform: scaleX()` + `will-change: transform`. |
-| `css/theme.css` | 3,283 dòng | ~128 KB | Nguồn token thiết kế duy nhất cho 3 theme; đồng bộ specificity `.hero-heading-scrim #hero-lofi-bar.hero-lofi-bar` (`margin: 12px 0 18px 0`, mobile `10px 0 16px 0`) vượt qua global reset trên cả 3 theme. |
-| `js/app.js` | 9,577 dòng | ~405 KB | Bộ điều khiển giao diện chính. Thống nhất single-fire `[data-view]` / capture-phase `.modal-close` & `.modal-overlay` (`#4`); bỏ 8 `renderMath()` thừa sau `formatRichText()`, `adaptOptionsLayout()` đọc `data-has-wide-option`, gộp 1 passive `scroll` listener + debounce `resize` (`150ms`), 1 `rAF` Bank batch reveal, và `startPerQuestionTimer()` animate `scaleX(0)` (`#7`). |
-| `index.html` | 2,412 dòng | ~174 KB | Khung 8 view chính, 10 popup modal, Google Fonts gọn nhẹ không chặn render, 1 nguồn KaTeX CSS local `katex@0.18.7`; gỡ bỏ `onclick` trùng lặp trên 7 `<button>` con trong `.nav-list` và 4 nút `.modal-close` con (`#4`). |
-| `js/db.js` | 1,981 dòng | ~68 KB | Tầng IndexedDB `MindSparksQuizDB`. Hợp nhất `_cardsCache`/`_decksCache`/`_subjectsCache` thành alias trực tiếp tới `_memCache`, trả shallow copy (`.slice()`), và cập nhật in-place trong `saveCard()` / `saveCardsBatch()` / `deleteCard()` (`#9`). |
-| `tests/test-runner.js` | 2,943 dòng | ~193 KB | 41 Test Suites bảo vệ toàn diện 908 trường hợp kiểm thử tự động (100% PASS, bổ sung Test Suite 41 cho Wave 2j). |
-| `js/lofi-music.js` | 754 dòng | ~25 KB | Trình phát nhạc Lofi nền (WebAudio Procedural Rhodes + Vinyl noise, đồng bộ `currentIndex`/`currentTrackIndex`, dọn `masterGainNode`/`vinylFilter`/`vinylGain`, `revokeCustomTrackUrls()` & tái sử dụng kết nối `MindSparksLofiDB`). |
-| `js/parser.js` | 1,260 dòng | ~50 KB | Bộ phân tích AI JSON & Moodle LMS Quiz: giới hạn vòng lặp sửa cắt cụt (`MAX_REPAIR_ATTEMPTS = 30`), gộp multi-block `$O(N)$` qua `Map`, gán mặc định `source: 'ai'`, prompt template chuẩn sư phạm. |
-| `js/audio.js` | 326 dòng | ~10 KB | Hiệu ứng âm thanh UI (Click, Tab Whoosh, Success, Error). |
-| `js/worker.js` | 255 dòng | ~8 KB | **Web Worker** chạy nền tách biệt khỏi main thread, xử lý CPU-bound: `PARSE_LMS`, `PARSE_AI_JSON`, `CALCULATE_SRS`, và `COMPUTE_STATS` (nhận lightweight payload không kèm ảnh base64, tổng hợp thống kê & heatmap theo ngày local). |
-| `sw.js` | 159 dòng | ~5 KB | **Service Worker** phục vụ tính năng Offline-First PWA: Network-First (fallback Cache) cho HTML/JS/CSS/JSON, Cache-First + `event.waitUntil` SWR cho ảnh/font, `CACHE_NAME` được `scripts/build.js` tự động gắn SHA-256 + timestamp vào `dist/sw.js`. |
-| `js/srs.js` | 123 dòng | ~3.5 KB | Thuật toán lặp lại ngắt quãng SuperMemo SM-2 chuẩn hóa. |
+| `css/style.css` | 15,434 dòng | ~479.4 KB | Bố cục trải rộng 100%, Liquid Glass controls `.lg-pill-btn`, M3E Connected Pill Stepper, thanh tiến trình compositor `transform: scaleX(var(--study-progress-pct, 0%))`, đồng bộ `color-scheme: light` cho `white-orange`, `@keyframes slideReveal` / `fadeIn`, và khối hợp nhất `@media (prefers-reduced-motion: reduce)`. |
+| `js/app.js` | 11,476 dòng | ~492.2 KB | Bộ điều khiển giao diện chính: single-fire navigation & focus-trapped modals, khóa chống XSS nonce rich-text & allowlist URL ảnh, bộ đếm thời gian chống race-condition (`_perQTimerToken`), KaTeX LRU cache, lazy scroll Bank cards, và điều phối 4 theme. |
+| `tests/test-runner.js` | 7,788 dòng | ~447.5 KB | 60 Test Suites bảo vệ toàn diện 1,868 trường hợp kiểm thử tự động (100% PASS, bao gồm chuỗi kiểm toán bảo mật, IndexedDB, CSS, PWA & Hygiene từ Wave A đến Wave B4). |
+| `css/theme.css` | 3,788 dòng | ~150.3 KB | Nguồn token thiết kế cho 4 theme (`violet-rose`, `monochrome`, `white-orange` với `color-scheme: light`, `ascii` 3D với `#ascii-bg-canvas` kích thước `100% x 100%`) và cơ chế tắt kính mờ thực sự trên `body.disable-backdrop-blur`. |
+| `js/ascii-bg.js` | 3,273 dòng | ~123.2 KB | Engine đồ họa ASCII 3D thời gian thực (Cây thông Noel, Hố đen Gargantua, Hiệp sĩ Mèo từ `assets/cat-knight.jpg`) sử dụng bộ đệm `Uint32Array` + Glyph Atlas zero-GC và tự động nhường CPU khi cuộn cảm ứng trên di động. |
+| `js/db.js` | 2,593 dòng | ~91.9 KB | Tầng IndexedDB `MindSparksQuizDB`: giao dịch nguyên tử cho `deleteDeck()` (kể cả bộ 0 thẻ) và snapshot/restore `importAll()`, bộ nhớ đệm `_memCache` $O(1)$ gắn `db.revision` guard, và kiểm tra biên ID an toàn. |
+| `index.html` | 2,577 dòng | ~195.6 KB | Khung 8 view chính và 12 hộp thoại `role="dialog"` chuẩn ARIA, script chống FOUC khởi tạo theme & `<meta name="color-scheme">`, nạp ES module `./quotes.js` và KaTeX offline `./lib/katex/`. |
+| `js/parser.js` | 2,159 dòng | ~99.4 KB | Bộ phân tích AI JSON & Moodle LMS Quiz: khôi phục JSON cắt cụt (`MAX_REPAIR_ATTEMPTS = 30`), fast-path lọc citation, kiểm duyệt allowlist URL ảnh, và prompt sư phạm hỗ trợ đa ảnh / LaTeX `cases`. |
+| `js/lofi-music.js` | 786 dòng | ~26.8 KB | Trình phát nhạc Lofi nền (WebAudio Procedural Rhodes + Vinyl noise + quản lý bài nhạc tùy chỉnh qua `MindSparksLofiDB`). |
+| `scripts/smoke-test-prod.js` | 347 dòng | ~13.1 KB | Kịch bản kiểm thử khói (headless Chrome) xác minh bản dựng sản phẩm `dist/` trên HTTP cục bộ. |
+| `js/audio.js` & `js/audio-config.js` | 325 + 76 dòng | ~9.9 + 2.2 KB | Bộ tổng hợp hiệu ứng âm thanh UI bằng WebAudio và bảng cấu hình preset âm sắc. |
+| `scripts/build.js` | 269 dòng | ~8.8 KB | Trình đóng gói sản xuất ra `dist/`: kiểm tra cú pháp toàn bộ JS, đóng dấu `CACHE_NAME` bằng SHA-256 + UTC timestamp vào `dist/sw.js`, và đối chiếu 100% danh sách `STATIC_ASSETS`. |
+| `js/worker.js` | 254 dòng | ~8.2 KB | **Web Worker** chạy nền tách biệt khỏi main thread, xử lý CPU-bound: `PARSE_LMS`, `PARSE_AI_JSON`, `CALCULATE_SRS`, và `COMPUTE_STATS`. |
+| `sw.js` | 174 dòng | ~6.0 KB | **Service Worker** Offline-First PWA: Network-First (fallback Cache) cho HTML/JS/CSS/JSON, Cache-First + `event.waitUntil` SWR cho ảnh/font (46 tài nguyên `STATIC_ASSETS`). |
+| `js/confetti.js` | 125 dòng | ~3.7 KB | Hiệu ứng pháo giấy canvas nhẹ khi hoàn thành phiên ôn tập xuất sắc. |
+| `js/srs.js` | 122 dòng | ~3.5 KB | Thuật toán lặp lại ngắt quãng SuperMemo SM-2 chuẩn hóa. |
+| `server.js` | 92 dòng | ~2.9 KB | Máy chủ HTTP tĩnh cục bộ chống path traversal (`npm start` / `npm run preview`). |
+| `css/fonts.css` | 70 dòng | ~3.1 KB | Khai báo `@font-face` nội bộ cho các phông chữ offline trong `./lib/fonts/`. |
+| `quotes.js` | 49 dòng | ~2.6 KB | Module ES duy nhất xuất mảng `QUOTES` cho khung Hero trang chủ (đã xóa bản sao chết `js/quotes.js`). |
+| `manifest.json` & `icons/` | 41 dòng | ~1.0 KB | Cấu hình PWA chuẩn `orientation: "any"` kèm bộ icon PNG vuông thực `192x192` và `512x512` tách biệt rõ `"purpose": "any"` và `"purpose": "maskable"`. |
+| `js/perf-config.js` | 19 dòng | ~0.9 KB | Bảng công tắc điều phối hiệu năng (`USE_WEB_WORKER`, `KATEX_CACHE`, `CONTENT_VISIBILITY`, `COMPOSITOR_ONLY_ANIM`, `IDLE_PAUSE`). |
+| `wrangler.jsonc` & `_headers` | 9 + 9 dòng | ~0.2 + 0.7 KB | Cấu hình triển khai Cloudflare Workers Static Assets (`./dist`) và header bảo mật biên (CSP, `nosniff`, `DENY`, `no-cache` cho `/sw.js`). |
+| `package.json` & `lib/katex/` | 15 dòng | Vendor Offline | Khai báo phụ thuộc npm duy nhất `katex: "^0.18.7"` và đồng bộ bản phân phối tĩnh tại `./lib/katex/` để dựng công thức toán học 100% offline. |
 
 ---
 
@@ -144,4 +155,4 @@ Mọi thay đổi tiếp theo bắt buộc phải tuân thủ 5 quy tắc an to�
 
 ---
 
-*Tài liệu được cập nhật, đồng bộ và nghiệm thu hoàn tất trong Phase 2j (908/908 tests passed, 0 failures, 100% PASS).*
+*Tài liệu được cập nhật, đồng bộ và nghiệm thu hoàn tất trong Audit Wave B4 (1,868/1,868 tests passed trên 60 Test Suites, 0 failures, 100% PASS).*

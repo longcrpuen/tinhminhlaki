@@ -7670,6 +7670,117 @@ console.log('\n=== TEST SUITE: Audit Wave B2 — Core Flows, DB Atomicity & Asyn
   );
 }
 
+console.log('\n=== TEST SUITE: Audit Wave B4 — CSS Hotfixes, PWA Icons & Hygiene ===');
+{
+  const rootDir = path.resolve(__dirname, '..');
+  const styleCss = fs.readFileSync(path.join(rootDir, 'css/style.css'), 'utf8');
+  const themeCss = fs.readFileSync(path.join(rootDir, 'css/theme.css'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
+
+  // (a) CSS P1/P2 hotfixes: select color, white-orange light color-scheme, disable-backdrop-blur, compositor progress bar, reduced-motion & keyframes, ASCII canvas sizing
+  const selectRuleMatch = styleCss.match(/select,\s*select\.form-control,\s*\.form-control select\s*\{[\s\S]*?\}/);
+  assert(
+    Boolean(selectRuleMatch) &&
+    selectRuleMatch[0].includes('color: var(--text-primary) !important;') &&
+    !selectRuleMatch[0].includes('#f8f6fd'),
+    'css/style.css keeps color: var(--text-primary) !important on <select> without overwriting it with #f8f6fd !important'
+  );
+  const selectOptRuleMatch = styleCss.match(/select option,\s*select optgroup\s*\{[\s\S]*?\}/);
+  assert(
+    Boolean(selectOptRuleMatch) && !selectOptRuleMatch[0].includes('#f8f6fd'),
+    'css/style.css does not hardcode #f8f6fd !important on <select> option/optgroup'
+  );
+  assert(
+    !/^:root,\s*html,\s*body\s*\{\s*color-scheme:\s*dark;\s*\}/m.test(styleCss) &&
+    !/^html,\s*body,\s*:root\s*\{\s*color-scheme:\s*dark;\s*\}/m.test(styleCss) &&
+    styleCss.includes('html[data-theme="white-orange"]') &&
+    styleCss.includes('color-scheme: light;') &&
+    themeCss.includes('[data-theme="white-orange"] body'),
+    'white-orange theme preserves color-scheme: light across html and body without dark override in style.css'
+  );
+
+  const disableBlurBlocks = themeCss.match(/body\.disable-backdrop-blur[^{]*\{[\s\S]*?\}/g) || [];
+  assert(
+    disableBlurBlocks.length > 0 &&
+    disableBlurBlocks.every(b =>
+      b.includes('backdrop-filter: none !important;') &&
+      !b.includes('blur(42px)') &&
+      !b.includes('--glass-slab-blur')
+    ),
+    'css/theme.css disables backdrop-filter (none !important) on body.disable-backdrop-blur without applying blur(42px)'
+  );
+
+  assert(
+    !/body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[^}]*transition\s*:\s*width/i.test(styleCss) &&
+    /body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[\s\S]*?transform:\s*scaleX\(var\(--study-progress-pct,\s*0%\)\)\s*!important;[\s\S]*?transition:\s*transform\b/i.test(styleCss),
+    'css/style.css keeps body.perf-compositor-anim .quiz-progress-fill on compositor transform: scaleX() instead of overriding back to transition: width'
+  );
+
+  const btnSpinnerIdx = styleCss.indexOf('.btn-spinner {\n  width: 14px;') !== -1
+    ? styleCss.indexOf('.btn-spinner {\n  width: 14px;')
+    : styleCss.indexOf('.btn-spinner {\r\n  width: 14px;');
+  const reducedMotionIdx = styleCss.indexOf('@media (prefers-reduced-motion: reduce)');
+  assert(
+    btnSpinnerIdx !== -1 &&
+    reducedMotionIdx !== -1 &&
+    btnSpinnerIdx < reducedMotionIdx &&
+    /@keyframes\s+slideReveal\b/.test(styleCss) &&
+    /@keyframes\s+fadeIn\b/.test(styleCss),
+    'css/style.css places base .btn-spinner before @media (prefers-reduced-motion: reduce) and defines @keyframes slideReveal & fadeIn'
+  );
+
+  const asciiCanvasMatch = themeCss.match(/#ascii-bg-canvas\s*\{[\s\S]*?\}/);
+  assert(
+    Boolean(asciiCanvasMatch) &&
+    asciiCanvasMatch[0].includes('width: 100%;') &&
+    asciiCanvasMatch[0].includes('height: 100%;') &&
+    !asciiCanvasMatch[0].includes('100vw') &&
+    !asciiCanvasMatch[0].includes('100vh'),
+    'css/theme.css sizes #ascii-bg-canvas with width: 100%; height: 100% instead of 100vw/100vh'
+  );
+
+  // (b) Read PNG IHDR width/height bytes directly in Node for icons/icon-192.png & icons/icon-512.png
+  function readPngDimensions(filePath) {
+    const buf = fs.readFileSync(filePath);
+    const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert(buf.length >= 24 && buf.subarray(0, 8).equals(pngSig), `${path.basename(filePath)} has valid PNG signature`);
+    assert(buf.toString('ascii', 12, 16) === 'IHDR', `${path.basename(filePath)} begins with IHDR chunk`);
+    return {
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20)
+    };
+  }
+
+  const dim192 = readPngDimensions(path.join(rootDir, 'icons/icon-192.png'));
+  const dim512 = readPngDimensions(path.join(rootDir, 'icons/icon-512.png'));
+  assert(dim192.width === 192 && dim192.height === 192, `icons/icon-192.png IHDR is 192x192 (got ${dim192.width}x${dim192.height})`);
+  assert(dim512.width === 512 && dim512.height === 512, `icons/icon-512.png IHDR is 512x512 (got ${dim512.width}x${dim512.height})`);
+
+  // (c) manifest.json separates "any" and "maskable" purposes, points to ./icons/icon-192.png & ./icons/icon-512.png, and does not lock orientation to portrait
+  assert(manifest.orientation !== 'portrait', `manifest.json does not lock orientation to portrait (got "${manifest.orientation || 'omitted'}")`);
+  assert(
+    Array.isArray(manifest.icons) &&
+    manifest.icons.some(i => i.src === './icons/icon-192.png' && i.sizes === '192x192' && i.purpose === 'any') &&
+    manifest.icons.some(i => i.src === './icons/icon-512.png' && i.sizes === '512x512' && i.purpose === 'any') &&
+    manifest.icons.some(i => i.sizes === '192x192' && i.purpose === 'maskable') &&
+    manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable') &&
+    manifest.icons.every(i => i.purpose === 'any' || i.purpose === 'maskable'),
+    'manifest.json separates "any" and "maskable" icon entries for 192x192 and 512x512 without combined "any maskable"'
+  );
+  for (const icon of manifest.icons) {
+    const iconPath = path.join(rootDir, icon.src.replace(/^\.\//, ''));
+    assert(fs.existsSync(iconPath), `Manifest icon exists on disk: ${icon.src}`);
+    const [expW, expH] = icon.sizes.split('x').map(Number);
+    const actual = readPngDimensions(iconPath);
+    assert(actual.width === expW && actual.height === expH, `Manifest icon ${icon.src} matches declared ${icon.sizes}`);
+  }
+
+  // (d) Dead duplicate js/quotes.js and one-off scripts/tests/docs are removed; root README.md exists
+  assert(!fs.existsSync(path.join(rootDir, 'js/quotes.js')), 'Dead duplicate js/quotes.js no longer exists');
+  assert(!fs.existsSync(path.join(rootDir, 'docs/ARCHITECTURE_GRAPH.md')), 'Duplicate docs/ARCHITECTURE_GRAPH.md no longer exists');
+  assert(fs.existsSync(path.join(rootDir, 'README.md')), 'Root README.md exists');
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);

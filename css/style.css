@@ -5,10 +5,16 @@
 /* Stylesheets loaded via <link> in index.html (theme.css -> fonts.css -> katex.min.css -> style.css) */
 
 /* ========== THEME: Single Dark Mode (Imported from theme.css) ========== */
-:root,
-html,
-body {
+:root:not([data-theme="white-orange"]),
+html:not([data-theme="white-orange"]),
+html:not([data-theme="white-orange"]) body:not([data-theme="white-orange"]) {
   color-scheme: dark;
+}
+
+html[data-theme="white-orange"],
+html[data-theme="white-orange"] body,
+body[data-theme="white-orange"] {
+  color-scheme: light;
 }
 
 /* ========== BASE RESET ========== */
@@ -4917,6 +4923,17 @@ body.disable-backdrop-blur .app-topbar {
 }
 
 /* ========== VALIDATION ========== */
+@keyframes slideReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .validation-alert-box {
   background: var(--danger-bg);
   border: 1px solid var(--danger-border);
@@ -5645,10 +5662,10 @@ body.focus-mode-active #btn-exit-focus {
 }
 
 /* ========== CYBER VIOLET UNIVERSAL FORM CONTROL & SELECT THEME ========== */
-/* Ensure all form controls and modal dialogs inherit dark color scheme */
-html,
-body,
-:root {
+/* Ensure form controls and modal dialogs inherit active theme color-scheme */
+:root:not([data-theme="white-orange"]),
+html:not([data-theme="white-orange"]),
+html:not([data-theme="white-orange"]) body:not([data-theme="white-orange"]) {
   color-scheme: dark;
 }
 
@@ -5659,7 +5676,6 @@ select.form-control,
   -webkit-appearance: none !important;
   -moz-appearance: none !important;
   background-color: var(--surface-dropdown) !important; color: var(--text-primary) !important;
-  color: #f8f6fd !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: var(--radius-lg, 12px) !important;
   padding: 10px 38px 10px 14px !important;
@@ -5668,7 +5684,7 @@ select.form-control,
   background-position: right 14px center !important;
   background-size: 16px 16px !important;
   cursor: pointer !important;
-  color-scheme: dark !important;
+  color-scheme: inherit !important;
   font-family: inherit !important;
   font-size: 0.92rem !important;
   line-height: 1.4 !important;
@@ -5691,8 +5707,7 @@ select.form-control:focus {
 select option,
 select optgroup {
   background-color: var(--surface-dropdown-menu) !important; color: var(--text-primary) !important;
-  color: #f8f6fd !important;
-  color-scheme: dark !important;
+  color-scheme: inherit !important;
   padding: 8px 12px !important;
 }
 
@@ -6745,6 +6760,11 @@ select optgroup {
   font-weight: 600;
   white-space: nowrap;
 }
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .numeric-feedback {
   padding: 12px 16px;
   border-radius: var(--radius-md);
@@ -7136,9 +7156,18 @@ select optgroup {
 
 /* ========== PERFORMANCE OPTIMIZATION ENGINE (Part B) ========== */
 /* Compositor-only transitions on transform & opacity */
-body.perf-compositor-anim .quiz-progress-fill {
+body.perf-compositor-anim .quiz-progress-fill,
+html body.perf-compositor-anim #study-progress-fill.quiz-progress-fill {
+  display: block !important;
   width: 100% !important;
-  transform-origin: 0% 50%;
+  min-width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+  transform: scaleX(var(--study-progress-pct, 0%)) !important;
+  transform-origin: 0% 50% !important;
+  border-radius: 999px !important;
   transition: transform var(--dur-norm) var(--ease-out-soft) !important;
 }
 
@@ -10468,8 +10497,7 @@ html body .quiz-progress-track {
   position: relative !important;
 }
 
-html body #study-progress-fill.quiz-progress-fill,
-html body.perf-compositor-anim #study-progress-fill.quiz-progress-fill {
+html body:not(.perf-compositor-anim) #study-progress-fill.quiz-progress-fill {
   display: block !important;
   height: 100% !important;
   margin: 0 !important;
@@ -10890,10 +10918,8 @@ html body #view-settings input[type="range"]::-moz-range-thumb {
 /* ==========================================================================
    PHASE 1S - ITEM 4: SỬA DỨT ĐIỂM THANH TIẾN TRÌNH (#study-progress-fill) BỊ CỨNG Ở 100%
    ========================================================================== */
-html body .quiz-progress-fill,
-html body #study-progress-fill.quiz-progress-fill,
-html body.perf-compositor-anim .quiz-progress-fill,
-html body.perf-compositor-anim #study-progress-fill.quiz-progress-fill {
+html body:not(.perf-compositor-anim) .quiz-progress-fill,
+html body:not(.perf-compositor-anim) #study-progress-fill.quiz-progress-fill {
   display: block !important;
   width: var(--study-progress-pct, 0%) !important;
   height: 100% !important;
@@ -15039,6 +15065,31 @@ html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active {
   }
 }
 
+/* Loading guard & spinner for async import/export buttons (placed before reduced-motion so @media wins cleanly) [P2-5] */
+@keyframes btnSpin {
+  to { transform: rotate(360deg); }
+}
+.btn.is-loading,
+.btn[aria-busy="true"] {
+  opacity: 0.78;
+  cursor: wait;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: btnSpin 0.75s linear infinite;
+}
+
 /* 6. Single Consolidated Reduced Motion Rule (Exempts #per-q-timer-bar & .btn-spinner) [P1-8, Wave 2t] */
 @media (prefers-reduced-motion: reduce) {
   *:not(#per-q-timer-bar):not(.per-q-timer-fill):not(.btn-spinner),
@@ -15051,7 +15102,7 @@ html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active {
   }
 
   .btn-spinner {
-    animation-duration: 1.5s;
+    animation-duration: 1.5s !important;
   }
 
   .btn,
@@ -15136,31 +15187,6 @@ html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-/* 3. Loading guard & spinner for async import/export buttons [P2-5] */
-@keyframes btnSpin {
-  to { transform: rotate(360deg); }
-}
-.btn.is-loading,
-.btn[aria-busy="true"] {
-  opacity: 0.78;
-  cursor: wait;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.btn-spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid currentColor;
-  border-top-color: transparent;
-  border-radius: 50%;
-  display: inline-block;
-  flex-shrink: 0;
-  animation: btnSpin 0.75s linear infinite;
 }
 
 /* 4. Typography floor (>= 0.75rem / 12px) & restore banner close target size [P2-6] */
