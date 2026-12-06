@@ -135,6 +135,9 @@ export const modalsModule = {
     if (restoreTrigger && typeof restoreTrigger.focus === 'function' && restoreTrigger.isConnected !== false) {
       try { restoreTrigger.focus({ preventScroll: true }); } catch (_) { try { restoreTrigger.focus(); } catch (__) {} }
     }
+    if (el && el.id === 'modal-edit-card' && this._stagedEditMediaIds instanceof Set && this._stagedEditMediaIds.size > 0 && typeof this.cleanupStagedEditMedia === 'function') {
+      this.cleanupStagedEditMedia();
+    }
   },
 
   closeAllModals() {
@@ -156,6 +159,9 @@ export const modalsModule = {
       m.style.removeProperty('pointer-events');
     });
     document.body.classList.remove('modal-open');
+    if (this._stagedEditMediaIds instanceof Set && this._stagedEditMediaIds.size > 0 && typeof this.cleanupStagedEditMedia === 'function') {
+      this.cleanupStagedEditMedia();
+    }
     this._batteryAnimToken = (this._batteryAnimToken || 0) + 1;
     if (this._batteryCountTimer) {
       clearInterval(this._batteryCountTimer);
@@ -1480,6 +1486,9 @@ export const modalsModule = {
     `;
 
     previewBox.style.display = 'block';
+    if (typeof this.hydrateMediaImages === 'function') {
+      this.hydrateMediaImages(previewContent);
+    }
     this.renderMath(previewContent);
   },
 
@@ -1656,6 +1665,14 @@ export const modalsModule = {
       }
       await this.updateGlobalStats();
 
+      if (this._stagedEditMediaIds instanceof Set && this._stagedEditMediaIds.size > 0) {
+        const keptRefs = new Set([...questionImages, imgA, imgB, imgC, imgD].filter(Boolean));
+        const hasDiscarded = Array.from(this._stagedEditMediaIds).some((id) => !keptRefs.has(`media:${id}`));
+        this._stagedEditMediaIds.clear();
+        if (hasDiscarded && typeof db.gcOrphanedMedia === 'function') {
+          await db.gcOrphanedMedia();
+        }
+      }
       const modal = document.getElementById('modal-edit-card');
       if (modal) this._closeModal(modal);
     } catch (err) {

@@ -479,6 +479,9 @@ export const bankModule = {
       } else {
         listContainer.appendChild(fragment);
       }
+      if (typeof this.hydrateMediaImages === 'function') {
+        this.hydrateMediaImages(listContainer);
+      }
     };
 
     listContainer.innerHTML = '';

@@ -9,7 +9,217 @@ export const mediaModule = {
   _preloadedWallpapers: new Map(),
   _wallpapersPreloadScheduled: false,
   _lightboxState: { images: [], index: 0 },
+  _lightboxReqSeq: 0,
   _editCardImages: { question: [], a: null, b: null, c: null, d: null },
+  _mediaUrlCache: null,
+  _mediaInFlight: null,
+  _mediaUrlCacheMax: 120,
+  _mediaHydrationScheduled: false,
+  _stagedEditMediaIds: null,
+
+  _getMediaUrlCache() {
+    if (!(this._mediaUrlCache instanceof Map)) {
+      this._mediaUrlCache = new Map();
+    }
+    return this._mediaUrlCache;
+  },
+
+  _getMediaInFlightMap() {
+    if (!(this._mediaInFlight instanceof Map)) {
+      this._mediaInFlight = new Map();
+    }
+    return this._mediaInFlight;
+  },
+
+  _extractMediaIdFromRef(refOrId) {
+    if (typeof refOrId !== 'string') return '';
+    const trimmed = refOrId.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('media:')) {
+      const id = trimmed.slice(6);
+      return /^[a-zA-Z0-9_-]{1,128}$/.test(id) ? id : '';
+    }
+    return /^[a-zA-Z0-9_-]{1,128}$/.test(trimmed) ? trimmed : '';
+  },
+
+  _getCachedMediaObjectUrl(refOrId) {
+    const mediaId = this._extractMediaIdFromRef(refOrId);
+    if (!mediaId) return '';
+    const cache = this._getMediaUrlCache();
+    const url = cache.get(mediaId);
+    if (!url) return '';
+    // Touch LRU order
+    cache.delete(mediaId);
+    cache.set(mediaId, url);
+    return url;
+  },
+
+  _cacheMediaObjectUrl(mediaId, blob) {
+    if (!mediaId || !blob || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return '';
+    const cache = this._getMediaUrlCache();
+    const existing = cache.get(mediaId);
+    if (existing) {
+      cache.delete(mediaId);
+      cache.set(mediaId, existing);
+      return existing;
+    }
+    const maxEntries = this._mediaUrlCacheMax || 120;
+    while (cache.size >= maxEntries) {
+      const oldestKey = cache.keys().next().value;
+      const oldestUrl = cache.get(oldestKey);
+      cache.delete(oldestKey);
+      if (oldestUrl && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(oldestUrl); } catch (_) {}
+      }
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    cache.set(mediaId, objectUrl);
+    return objectUrl;
+  },
+
+  revokeMediaUrl(idOrRef) {
+    const mediaId = this._extractMediaIdFromRef(idOrRef);
+    if (!mediaId || !(this._mediaUrlCache instanceof Map)) return false;
+    const url = this._mediaUrlCache.get(mediaId);
+    this._mediaUrlCache.delete(mediaId);
+    if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try { URL.revokeObjectURL(url); } catch (_) {}
+    }
+    return Boolean(url);
+  },
+
+  revokeMediaUrls(ids) {
+    if (!ids) return 0;
+    const list = Array.isArray(ids) || ids instanceof Set ? Array.from(ids) : [ids];
+    let count = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (this.revokeMediaUrl(list[i])) count++;
+    }
+    return count;
+  },
+
+  revokeAllMediaUrls() {
+    if (this._mediaInFlight instanceof Map) {
+      this._mediaInFlight.clear();
+    }
+    if (!(this._mediaUrlCache instanceof Map)) return 0;
+    let count = 0;
+    for (const url of this._mediaUrlCache.values()) {
+      if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      }
+      count++;
+    }
+    this._mediaUrlCache.clear();
+    return count;
+  },
+
+  async resolveMediaUrl(refOrUrl) {
+    if (typeof refOrUrl !== 'string') return '';
+    const trimmed = refOrUrl.trim();
+    if (!trimmed) return '';
+    if (!trimmed.startsWith('media:')) {
+      return typeof this.sanitizeImageUrl === 'function'
+        ? this.sanitizeImageUrl(trimmed, { allowBlob: true })
+        : trimmed;
+    }
+    const mediaId = this._extractMediaIdFromRef(trimmed);
+    if (!mediaId) return '';
+
+    const cached = this._getCachedMediaObjectUrl(mediaId);
+    if (cached) return cached;
+
+    const inFlight = this._getMediaInFlightMap();
+    if (inFlight.has(mediaId)) {
+      return inFlight.get(mediaId);
+    }
+
+    const promise = (async () => {
+      try {
+        if (typeof db === 'undefined' || !db || typeof db.getMediaBlob !== 'function') return '';
+        const blob = await db.getMediaBlob(mediaId);
+        if (!blob) return '';
+        return this._cacheMediaObjectUrl(mediaId, blob);
+      } catch (err) {
+        console.warn('[Media] Failed to resolve media blob:', mediaId, err);
+        return '';
+      } finally {
+        inFlight.delete(mediaId);
+      }
+    })();
+
+    inFlight.set(mediaId, promise);
+    return promise;
+  },
+
+  _scheduleMediaHydration() {
+    if (this._mediaHydrationScheduled || typeof document === 'undefined') return;
+    this._mediaHydrationScheduled = true;
+    const run = () => {
+      this._mediaHydrationScheduled = false;
+      this.hydrateMediaImages(document);
+    };
+    if (typeof queueMicrotask === 'function') {
+      queueMicrotask(run);
+    } else {
+      Promise.resolve().then(run);
+    }
+  },
+
+  async hydrateMediaImages(root = (typeof document !== 'undefined' ? document : null)) {
+    if (!root || typeof root.querySelectorAll !== 'function') return 0;
+    const imgs = root.querySelectorAll('img[data-media-ref]');
+    if (!imgs || imgs.length === 0) return 0;
+
+    let hydrated = 0;
+    const tasks = [];
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i];
+      const ref = typeof img.getAttribute === 'function' ? img.getAttribute('data-media-ref') : '';
+      if (!ref || !ref.startsWith('media:')) continue;
+
+      const cached = this._getCachedMediaObjectUrl(ref);
+      const currentSrc = typeof img.getAttribute === 'function' ? img.getAttribute('src') : img.src;
+      if (cached) {
+        if (currentSrc !== cached) {
+          img.src = cached;
+        }
+        if (img.classList) img.classList.remove('card-media-pending');
+        hydrated++;
+        continue;
+      }
+
+      tasks.push(
+        this.resolveMediaUrl(ref).then((blobUrl) => {
+          if (!blobUrl) return;
+          const stillRef = typeof img.getAttribute === 'function' ? img.getAttribute('data-media-ref') : '';
+          if (stillRef === ref) {
+            img.src = blobUrl;
+            if (img.classList) img.classList.remove('card-media-pending');
+            hydrated++;
+          }
+        })
+      );
+    }
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
+    }
+    return hydrated;
+  },
+
+  async cleanupStagedEditMedia() {
+    if (!(this._stagedEditMediaIds instanceof Set) || this._stagedEditMediaIds.size === 0) return 0;
+    this._stagedEditMediaIds.clear();
+    if (typeof db !== 'undefined' && db && typeof db.gcOrphanedMedia === 'function') {
+      try {
+        const res = await db.gcOrphanedMedia();
+        return res?.deletedCount || 0;
+      } catch (_) {
+        return 0;
+      }
+    }
+    return 0;
+  },
 
   async _compressImageToBlob(file, maxDim = 1920, quality = 0.80) {
     return new Promise((resolve, reject) => {
@@ -74,12 +284,47 @@ export const mediaModule = {
   },
 
   async compressImageToWebP(fileOrBlob, maxWidth = 880, quality = 0.78) {
-    if (!fileOrBlob) return null;
+    if (!fileOrBlob || typeof document === 'undefined') return null;
 
-    if (typeof document === 'undefined') {
-      return null;
-    }
+    return this._renderImageOnCanvas(fileOrBlob, maxWidth, (canvas) => {
+      let dataUrl = canvas.toDataURL('image/webp', quality);
+      if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
+      return dataUrl;
+    });
+  },
 
+  async compressImageToWebPBlob(fileOrBlob, maxWidth = 880, quality = 0.78) {
+    if (!fileOrBlob || typeof document === 'undefined') return null;
+
+    return this._renderImageOnCanvas(fileOrBlob, maxWidth, (canvas) => {
+      if (typeof canvas.toBlob === 'function') {
+        return new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob && blob.size > 0) {
+              resolve(blob);
+            } else {
+              canvas.toBlob((jpegBlob) => {
+                if (jpegBlob && jpegBlob.size > 0) resolve(jpegBlob);
+                else reject(new Error('Không thể nén ảnh sang Blob'));
+              }, 'image/jpeg', quality);
+            }
+          }, 'image/webp', quality);
+        });
+      }
+      let dataUrl = canvas.toDataURL('image/webp', quality);
+      if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+      }
+      if (typeof db !== 'undefined' && db && typeof db._dataUrlToBlob === 'function') {
+        return db._dataUrlToBlob(dataUrl);
+      }
+      return fetch(dataUrl).then(res => res.blob());
+    });
+  },
+
+  async _renderImageOnCanvas(fileOrBlob, maxWidth, exportFn) {
     return new Promise((resolve, reject) => {
       const renderToCanvas = (sourceObj, origWidth, origHeight, cleanupFn) => {
         try {
@@ -103,12 +348,10 @@ export const mediaModule = {
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(sourceObj, 0, 0, w, h);
 
-          let dataUrl = canvas.toDataURL('image/webp', quality);
-          if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
-            dataUrl = canvas.toDataURL('image/jpeg', quality);
-          }
-          if (cleanupFn) cleanupFn();
-          resolve(dataUrl);
+          Promise.resolve(exportFn(canvas)).then(
+            (out) => { if (cleanupFn) cleanupFn(); resolve(out); },
+            (err) => { if (cleanupFn) cleanupFn(); reject(err); }
+          );
         } catch (err) {
           if (cleanupFn) cleanupFn();
           reject(err);
@@ -151,6 +394,29 @@ export const mediaModule = {
     });
   },
 
+  async persistCardImageFile(fileOrBlob, maxWidth = 880, quality = 0.78) {
+    const canUseMediaStore =
+      typeof db !== 'undefined' &&
+      db &&
+      typeof db.putMediaBlob === 'function' &&
+      typeof db._hasMediaStore === 'function' &&
+      db._hasMediaStore();
+
+    if (canUseMediaStore) {
+      const blob = await this.compressImageToWebPBlob(fileOrBlob, maxWidth, quality);
+      if (!blob) return null;
+      const mediaId = await db.putMediaBlob(blob);
+      this._cacheMediaObjectUrl(mediaId, blob);
+      if (!(this._stagedEditMediaIds instanceof Set)) {
+        this._stagedEditMediaIds = new Set();
+      }
+      this._stagedEditMediaIds.add(mediaId);
+      return `media:${mediaId}`;
+    }
+
+    return this.compressImageToWebP(fileOrBlob, maxWidth, quality);
+  },
+
   renderCardImageHtml(src, alt = 'Hình minh họa', compact = false) {
     if (!src || typeof src !== 'string' || !src.trim()) return '';
     const cleanSrc = typeof this.sanitizeImageUrl === 'function'
@@ -159,6 +425,18 @@ export const mediaModule = {
     if (!cleanSrc) return '';
     const cleanAlt = this._escapeHtml(alt || 'Hình minh họa');
     const compactClass = compact ? ' card-media-compact' : '';
+    if (cleanSrc.startsWith('media:')) {
+      const mediaId = cleanSrc.slice(6);
+      const cachedUrl = (this._mediaUrlCache instanceof Map) ? this._mediaUrlCache.get(mediaId) : '';
+      const escapedRef = this._escapeHtml(cleanSrc);
+      if (cachedUrl) {
+        return `<div class="card-media-wrap${compactClass}"><img src="${this._escapeHtml(cachedUrl)}" data-media-ref="${escapedRef}" alt="${cleanAlt}" role="button" tabindex="0" aria-label="Phóng to ảnh" loading="lazy" decoding="async" data-action="open-lightbox-self" data-stop-propagation="true" title="Bấm để phóng to"></div>`;
+      }
+      if (typeof this._scheduleMediaHydration === 'function') {
+        this._scheduleMediaHydration();
+      }
+      return `<div class="card-media-wrap${compactClass}"><img class="card-media-pending" data-media-ref="${escapedRef}" alt="${cleanAlt}" role="button" tabindex="0" aria-label="Phóng to ảnh" loading="lazy" decoding="async" data-action="open-lightbox-self" data-stop-propagation="true" title="Bấm để phóng to"></div>`;
+    }
     return `<div class="card-media-wrap${compactClass}"><img src="${this._escapeHtml(cleanSrc)}" alt="${cleanAlt}" role="button" tabindex="0" aria-label="Phóng to ảnh" loading="lazy" decoding="async" data-action="open-lightbox-self" data-stop-propagation="true" title="Bấm để phóng to"></div>`;
   },
 
@@ -191,6 +469,7 @@ export const mediaModule = {
       return;
     }
     this._lightboxState = { images: [], index: 0 };
+    this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
     const prevBtn = document.getElementById('lightbox-prev');
     const nextBtn = document.getElementById('lightbox-next');
     const counterEl = document.getElementById('lightbox-counter');
@@ -201,7 +480,15 @@ export const mediaModule = {
     if (modal) {
       this._closeModal(modal);
       const img = document.getElementById('lightbox-image');
-      if (img) img.removeAttribute('src');
+      if (img) {
+        if (typeof img.removeAttribute === 'function') {
+          img.removeAttribute('src');
+          img.removeAttribute('data-media-ref');
+        } else {
+          img.src = '';
+        }
+        if (img.classList) img.classList.remove('card-media-pending');
+      }
     }
   },
 
@@ -217,8 +504,35 @@ export const mediaModule = {
     const safeLightboxSrc = this.sanitizeImageUrl(images[idx], { allowBlob: true });
     if (!safeLightboxSrc) return;
     if (img) {
-      img.src = safeLightboxSrc;
       img.alt = total > 1 ? `Ảnh phóng to (${idx + 1}/${total})` : 'Ảnh phóng to';
+      if (safeLightboxSrc.startsWith('media:')) {
+        if (typeof img.setAttribute === 'function') img.setAttribute('data-media-ref', safeLightboxSrc);
+        const cached = this._getCachedMediaObjectUrl(safeLightboxSrc);
+        if (cached) {
+          this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
+          if (img.classList) img.classList.remove('card-media-pending');
+          img.src = cached;
+        } else {
+          const reqSeq = (this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1);
+          if (typeof img.removeAttribute === 'function') img.removeAttribute('src');
+          else img.src = '';
+          if (img.classList) img.classList.add('card-media-pending');
+          this.resolveMediaUrl(safeLightboxSrc).then((blobUrl) => {
+            if (reqSeq !== this._lightboxReqSeq) return;
+            const activeModal = typeof document !== 'undefined' ? document.getElementById('modal-lightbox') : null;
+            if (activeModal && !activeModal.classList.contains('show') && !activeModal.classList.contains('active')) return;
+            if (blobUrl) {
+              img.src = blobUrl;
+              if (img.classList) img.classList.remove('card-media-pending');
+            }
+          });
+        }
+      } else {
+        this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
+        if (typeof img.removeAttribute === 'function') img.removeAttribute('data-media-ref');
+        if (img.classList) img.classList.remove('card-media-pending');
+        img.src = safeLightboxSrc;
+      }
     }
     const showNav = total >= 2;
     const prevBtn = document.getElementById('lightbox-prev');
@@ -242,14 +556,18 @@ export const mediaModule = {
 
   openImageLightboxFromEl(imgEl) {
     if (!imgEl) return;
+    const readImgRef = (el) => (
+      (typeof el.getAttribute === 'function'
+        ? (el.getAttribute('data-media-ref') || el.getAttribute('data-src') || el.getAttribute('src'))
+        : '') || el.src || ''
+    );
     const container = typeof imgEl.closest === 'function'
       ? imgEl.closest('.card-media-gallery, .card-image-preview-list')
       : null;
     if (container && typeof container.querySelectorAll === 'function') {
       const imgs = Array.from(container.querySelectorAll('img'));
       const gallery = imgs
-        .map((el) => (typeof el.getAttribute === 'function' ? el.getAttribute('data-src') || el.getAttribute('src') : '') || el.src || '')
-        .map((s) => String(s).trim())
+        .map((el) => String(readImgRef(el)).trim())
         .filter(Boolean);
       const idx = imgs.indexOf(imgEl);
       if (gallery.length > 0) {
@@ -257,8 +575,20 @@ export const mediaModule = {
         return;
       }
     }
-    const src = (typeof imgEl.getAttribute === 'function' ? imgEl.getAttribute('src') : '') || imgEl.src || '';
+    const src = readImgRef(imgEl);
     if (src) this.openImageLightbox(src);
+  },
+
+  _buildImgSrcOrMediaAttrs(src) {
+    if (typeof src === 'string' && src.startsWith('media:')) {
+      const cachedUrl = this._getCachedMediaObjectUrl(src);
+      const escapedRef = this._escapeHtml(src);
+      if (cachedUrl) {
+        return { attrs: `src="${this._escapeHtml(cachedUrl)}" data-media-ref="${escapedRef}"`, needsHydration: false };
+      }
+      return { attrs: `data-media-ref="${escapedRef}"`, needsHydration: true };
+    }
+    return { attrs: `src="${this._escapeHtml(src)}"`, needsHydration: false };
   },
 
   renderCardImagesHtml(cardOrImages, alt = 'Hình minh họa', compact = false) {
@@ -271,11 +601,15 @@ export const mediaModule = {
     }
     const compactClass = compact ? ' card-media-compact' : '';
     const baseAlt = this._escapeHtml(alt || 'Hình minh họa');
+    let needsHydration = false;
     const itemsHtml = images.map((src, idx) => {
-      const safeSrc = this._escapeHtml(src);
+      const { attrs, needsHydration: itemNeeds } = this._buildImgSrcOrMediaAttrs(src);
+      if (itemNeeds) needsHydration = true;
+      const pendingClass = itemNeeds ? ' class="card-media-pending"' : '';
       const num = idx + 1;
-      return `<div class="card-media-wrap card-media-gallery-item${compactClass}"><img src="${safeSrc}" alt="${baseAlt} ${num}" role="button" tabindex="0" aria-label="Phóng to ảnh ${num} / ${images.length}" loading="lazy" decoding="async" data-action="open-lightbox-el" data-stop-propagation="true" title="Bấm để phóng to (${num}/${images.length})"><span class="card-media-index-badge" aria-hidden="true">${num}/${images.length}</span></div>`;
+      return `<div class="card-media-wrap card-media-gallery-item${compactClass}"><img${pendingClass} ${attrs} alt="${baseAlt} ${num}" role="button" tabindex="0" aria-label="Phóng to ảnh ${num} / ${images.length}" loading="lazy" decoding="async" data-action="open-lightbox-el" data-stop-propagation="true" title="Bấm để phóng to (${num}/${images.length})"><span class="card-media-index-badge" aria-hidden="true">${num}/${images.length}</span></div>`;
     }).join('');
+    if (needsHydration) this._scheduleMediaHydration();
     return `<div class="card-media-gallery${compactClass}" data-image-count="${images.length}">${itemsHtml}</div>`;
   },
 
@@ -342,14 +676,18 @@ export const mediaModule = {
 
     if (previewList) {
       if (images.length > 0) {
-        previewList.innerHTML = images.map((src, idx) => `
+        previewList.innerHTML = images.map((src, idx) => {
+          const { attrs } = this._buildImgSrcOrMediaAttrs(src);
+          return `
           <div class="card-image-preview-item" data-img-index="${idx}">
-            <img src="${this._escapeHtml(src)}" alt="Ảnh câu hỏi ${idx + 1}" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh ${idx + 1}" data-action="open-lightbox-el" title="Bấm để phóng to (${idx + 1}/${images.length})">
+            <img ${attrs} alt="Ảnh câu hỏi ${idx + 1}" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh ${idx + 1}" data-action="open-lightbox-el" title="Bấm để phóng to (${idx + 1}/${images.length})">
             <span class="card-image-preview-idx" aria-hidden="true">${idx + 1}</span>
             <button type="button" class="btn-remove-card-image-item" data-action="remove-edit-q-image" data-stop-propagation="true" data-idx="${idx}" title="Xóa ảnh ${idx + 1}" aria-label="Xóa ảnh ${idx + 1}">×</button>
           </div>
-        `).join('');
+        `;
+        }).join('');
         previewList.style.display = 'flex';
+        this.hydrateMediaImages(previewList);
       } else {
         previewList.innerHTML = '';
         previewList.style.display = 'none';
@@ -375,17 +713,64 @@ export const mediaModule = {
     const previewSlot = document.getElementById(`edit-card-img-preview-${key}`);
     const promptSlot = document.getElementById(`edit-card-img-prompt-${key}`);
     if (previewSlot && promptSlot) {
+      const thumb = previewSlot.querySelector('.card-image-preview-thumb');
       if (safeUrl) {
-        const thumb = previewSlot.querySelector('.card-image-preview-thumb');
-        if (thumb) thumb.src = safeUrl;
+        if (thumb) {
+          if (safeUrl.startsWith('media:')) {
+            thumb.setAttribute('data-media-ref', safeUrl);
+            const cached = this._getCachedMediaObjectUrl(safeUrl);
+            if (cached) {
+              thumb.src = cached;
+              thumb.classList.remove('card-media-pending');
+            } else {
+              thumb.removeAttribute('src');
+              thumb.classList.add('card-media-pending');
+              this.resolveMediaUrl(safeUrl).then((blobUrl) => {
+                if (blobUrl && thumb.getAttribute('data-media-ref') === safeUrl) {
+                  thumb.src = blobUrl;
+                  thumb.classList.remove('card-media-pending');
+                }
+              });
+            }
+          } else {
+            thumb.removeAttribute('data-media-ref');
+            thumb.classList.remove('card-media-pending');
+            thumb.src = safeUrl;
+          }
+        }
         previewSlot.style.display = 'flex';
         promptSlot.style.display = 'none';
       } else {
-        const thumb = previewSlot.querySelector('.card-image-preview-thumb');
-        if (thumb) thumb.removeAttribute('src');
+        if (thumb) {
+          thumb.removeAttribute('data-media-ref');
+          thumb.classList.remove('card-media-pending');
+          thumb.removeAttribute('src');
+        }
         previewSlot.style.display = 'none';
         promptSlot.style.display = 'flex';
       }
+    }
+  },
+
+  async _applySelectedCardImages(key, files, verbPast = 'thêm') {
+    if (!files || files.length === 0) return;
+    if (key === 'question') {
+      let added = 0;
+      for (const file of files) {
+        const ref = await this.persistCardImageFile(file, 880, 0.78);
+        if (ref) {
+          this.addEditCardQuestionImage(ref);
+          added++;
+        }
+      }
+      if (added > 0) {
+        const total = this._editCardImages?.question?.length || added;
+        this.showToast(`Đã ${verbPast} ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
+      }
+    } else {
+      const ref = await this.persistCardImageFile(files[0], 640, 0.78);
+      this.setEditCardImage(key, ref);
+      this.showToast(`Đã ${verbPast} ảnh cho đáp án ${key.toUpperCase()}!`, 'success');
     }
   },
 
@@ -393,24 +778,7 @@ export const mediaModule = {
     const files = Array.from(event?.target?.files || []).filter(Boolean);
     if (files.length === 0) return;
     try {
-      if (key === 'question') {
-        let added = 0;
-        for (const file of files) {
-          const dataUrl = await this.compressImageToWebP(file, 880, 0.78);
-          if (dataUrl) {
-            this.addEditCardQuestionImage(dataUrl);
-            added++;
-          }
-        }
-        if (added > 0) {
-          const total = this._editCardImages?.question?.length || added;
-          this.showToast(`Đã thêm ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
-        }
-      } else {
-        const dataUrl = await this.compressImageToWebP(files[0], 640, 0.78);
-        this.setEditCardImage(key, dataUrl);
-        this.showToast(`Đã thêm ảnh cho đáp án ${key.toUpperCase()}!`, 'success');
-      }
+      await this._applySelectedCardImages(key, files, 'thêm');
     } catch (err) {
       console.error('Lỗi khi nén ảnh:', err);
       this.showToast('Không thể xử lý file ảnh đã chọn.', 'error');
@@ -438,24 +806,7 @@ export const mediaModule = {
         if (imageFiles.length === 0) return;
         e.preventDefault();
         try {
-          if (k === 'question') {
-            let added = 0;
-            for (const file of imageFiles) {
-              const dataUrl = await this.compressImageToWebP(file, 880, 0.78);
-              if (dataUrl) {
-                this.addEditCardQuestionImage(dataUrl);
-                added++;
-              }
-            }
-            if (added > 0) {
-              const total = this._editCardImages?.question?.length || added;
-              this.showToast(`Đã dán ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
-            }
-          } else {
-            const dataUrl = await this.compressImageToWebP(imageFiles[0], 640, 0.78);
-            this.setEditCardImage(k, dataUrl);
-            this.showToast(`Đã dán ảnh cho đáp án ${k.toUpperCase()}!`, 'success');
-          }
+          await this._applySelectedCardImages(k, imageFiles, 'dán');
         } catch (err) {
           console.error('Lỗi dán ảnh:', err);
           this.showToast('Không thể dán ảnh từ clipboard.', 'error');
@@ -480,24 +831,7 @@ export const mediaModule = {
           const files = Array.from(e.dataTransfer?.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
           if (files.length === 0) return;
           try {
-            if (k === 'question') {
-              let added = 0;
-              for (const file of files) {
-                const dataUrl = await this.compressImageToWebP(file, 880, 0.78);
-                if (dataUrl) {
-                  this.addEditCardQuestionImage(dataUrl);
-                  added++;
-                }
-              }
-              if (added > 0) {
-                const total = this._editCardImages?.question?.length || added;
-                this.showToast(`Đã thêm ${added} ảnh cho câu hỏi (hiện có ${total} ảnh)!`, 'success');
-              }
-            } else {
-              const dataUrl = await this.compressImageToWebP(files[0], 640, 0.78);
-              this.setEditCardImage(k, dataUrl);
-              this.showToast(`Đã thêm ảnh cho đáp án ${k.toUpperCase()}!`, 'success');
-            }
+            await this._applySelectedCardImages(k, files, 'thêm');
           } catch (err) {
             console.error('Lỗi thả ảnh:', err);
             this.showToast('Không thể xử lý file ảnh thả vào.', 'error');

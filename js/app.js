@@ -73,6 +73,15 @@ const App = {
     }
 
     try {
+      if (typeof db !== 'undefined' && db) {
+        db.onMediaRevoke = (payload) => {
+          if (payload && payload.clearAll) {
+            this.revokeAllMediaUrls();
+          } else if (payload && Array.isArray(payload.ids)) {
+            this.revokeMediaUrls(payload.ids);
+          }
+        };
+      }
       await db.init();
     } catch (dbErr) {
       console.error('[App.init] Lỗi khi khởi tạo database:', dbErr);

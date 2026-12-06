@@ -177,6 +177,9 @@ export const examModule = {
       if (qImgs.length > 0) {
         examImgWrap.innerHTML = this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false);
         examImgWrap.style.display = 'block';
+        if (typeof this.hydrateMediaImages === 'function') {
+          this.hydrateMediaImages(examImgWrap);
+        }
       } else {
         const badgeHtml = this.renderMissingImageBadgeHtml(card);
         if (badgeHtml) {
@@ -252,6 +255,9 @@ export const examModule = {
         };
         if (optContainer) optContainer.appendChild(btn);
       });
+      if (optContainer && typeof this.hydrateMediaImages === 'function') {
+        this.hydrateMediaImages(optContainer);
+      }
     }
 
     if (optContainer) {
@@ -368,6 +374,9 @@ export const examModule = {
       });
 
       listEl.innerHTML = html;
+      if (typeof this.hydrateMediaImages === 'function') {
+        this.hydrateMediaImages(listEl);
+      }
 
       listEl.querySelectorAll('.exam-lms-opt-btn').forEach(btn => {
         btn.addEventListener('click', () => {
