@@ -46,7 +46,6 @@ console.log('📦 Step 1: Validating JavaScript syntax integrity...');
 const jsFilesToCheck = Array.from(new Set([
   'js/perf-config.js',
   'js/worker.js',
-  'js/quotes.js',
   'js/app.js',
   'js/db.js',
   'js/parser.js',
@@ -140,7 +139,6 @@ const hashInputs = [
   'css/theme.css',
   'css/fonts.css',
   'js/perf-config.js',
-  'js/quotes.js',
   'js/audio-config.js',
   'js/confetti.js',
   'js/app.js',
