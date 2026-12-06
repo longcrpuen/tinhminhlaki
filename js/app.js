@@ -997,6 +997,9 @@ const App = {
 
   // --- CENTRALIZED IMAGE URL ALLOWLIST & MISSING IMAGE DETECTOR ---
   sanitizeImageUrl(rawUrl, options = {}) {
+    if (typeof globalThis !== 'undefined' && globalThis.MindSparksSecurity && typeof globalThis.MindSparksSecurity._coreSanitizeImageUrl === 'function') {
+      return globalThis.MindSparksSecurity._coreSanitizeImageUrl(rawUrl, options);
+    }
     if (typeof rawUrl !== 'string') return '';
     const trimmed = rawUrl.trim();
     if (!trimmed || /[\x00-\x20\x7f]/.test(trimmed)) return '';
@@ -11466,6 +11469,18 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     return this._escapeHtml(jsEscaped);
   }
 };
+
+(function (root) {
+  if (!root) return;
+  const existing = root.MindSparksSecurity || {};
+  if (typeof existing.sanitizeImageUrl === 'function') {
+    existing._coreSanitizeImageUrl = existing._coreSanitizeImageUrl || existing.sanitizeImageUrl;
+  } else {
+    existing.sanitizeImageUrl = (u, opts) => App.sanitizeImageUrl(u, opts);
+    existing.isAllowedImageUrl = (u, opts) => App.isAllowedImageUrl(u, opts);
+  }
+  root.MindSparksSecurity = existing;
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 
 if (typeof window !== 'undefined') {
   window.App = App;

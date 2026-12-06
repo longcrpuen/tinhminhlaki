@@ -16,73 +16,81 @@ function stripCitationArtifacts(text) {
     .trim();
 }
 
-const sanitizeImageUrl = (typeof globalThis !== 'undefined' && typeof globalThis.sanitizeImageUrl === 'function')
-  ? globalThis.sanitizeImageUrl
-  : function sanitizeImageUrl(rawUrl, options = {}) {
-      if (typeof rawUrl !== 'string') return '';
-      const trimmed = rawUrl.trim();
-      if (!trimmed) return '';
-      if (/[\x00-\x20\x7f]/.test(trimmed)) return '';
+(function (root) {
+  const existing = (root && root.MindSparksSecurity) || {};
+  const sanitizeImageUrl = existing.sanitizeImageUrl || function sanitizeImageUrl(rawUrl, options = {}) {
+    if (typeof rawUrl !== 'string') return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '';
+    if (/[\x00-\x20\x7f]/.test(trimmed)) return '';
 
-      if (/^data:/i.test(trimmed)) {
-        return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed)
-          ? trimmed
-          : '';
-      }
+    if (/^data:/i.test(trimmed)) {
+      return /^data:image\/(?:webp|png|jpeg|jpg|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(trimmed)
+        ? trimmed
+        : '';
+    }
 
-      const allowBlob = !options || options.allowBlob !== false;
-      if (/^blob:/i.test(trimmed)) {
-        if (!allowBlob) return '';
-        if (trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';
-        const blobRest = trimmed.slice(5);
-        if (!blobRest || /^(?:javascript|data|vbscript):/i.test(blobRest)) return '';
-        return /^blob:[A-Za-z0-9._:/-]+$/.test(trimmed) ? trimmed : '';
-      }
+    const allowBlob = !options || options.allowBlob !== false;
+    if (/^blob:/i.test(trimmed)) {
+      if (!allowBlob) return '';
+      if (trimmed.includes('..') || /["'<>()\\`;]/.test(trimmed)) return '';
+      const blobRest = trimmed.slice(5);
+      if (!blobRest || /^(?:javascript|data|vbscript):/i.test(blobRest)) return '';
+      return /^blob:[A-Za-z0-9._:/-]+$/.test(trimmed) ? trimmed : '';
+    }
 
-      if (trimmed.includes(':') || trimmed.startsWith('/') || trimmed.includes('\\') || /["'<>()`;]/.test(trimmed)) {
-        return '';
-      }
-      if (!trimmed.startsWith('./') && trimmed.includes('/')) {
-        return '';
-      }
+    if (trimmed.includes(':') || trimmed.startsWith('/') || trimmed.includes('\\') || /["'<>()`;]/.test(trimmed)) {
+      return '';
+    }
+    if (!trimmed.startsWith('./') && trimmed.includes('/')) {
+      return '';
+    }
 
-      let decoded = trimmed;
-      try {
-        decoded = decodeURIComponent(trimmed);
-      } catch (_) {
-        return '';
-      }
-      if (
-        decoded.includes(':') ||
-        decoded.startsWith('/') ||
-        decoded.includes('\\') ||
-        /[\x00-\x1f\x7f"'<>()`;]/.test(decoded)
-      ) {
-        return '';
-      }
-      if (!decoded.startsWith('./') && decoded.includes('/')) {
-        return '';
-      }
-      const cleanPath = decoded.split(/[?#]/)[0];
-      if (!cleanPath) return '';
-      const segments = cleanPath.split('/');
-      const startIdx = segments[0] === '.' ? 1 : 0;
-      if (segments.length <= startIdx) return '';
-      for (let i = startIdx; i < segments.length; i++) {
-        const seg = segments[i];
-        if (!seg || seg === '.' || seg === '..') return '';
-      }
-      return trimmed;
-    };
+    let decoded = trimmed;
+    try {
+      decoded = decodeURIComponent(trimmed);
+    } catch (_) {
+      return '';
+    }
+    if (
+      decoded.includes(':') ||
+      decoded.startsWith('/') ||
+      decoded.includes('\\') ||
+      /[\x00-\x1f\x7f"'<>()`;]/.test(decoded)
+    ) {
+      return '';
+    }
+    if (!decoded.startsWith('./') && decoded.includes('/')) {
+      return '';
+    }
+    const cleanPath = decoded.split(/[?#]/)[0];
+    if (!cleanPath) return '';
+    const segments = cleanPath.split('/');
+    const startIdx = segments[0] === '.' ? 1 : 0;
+    if (segments.length <= startIdx) return '';
+    for (let i = startIdx; i < segments.length; i++) {
+      const seg = segments[i];
+      if (!seg || seg === '.' || seg === '..') return '';
+    }
+    return trimmed;
+  };
 
-function isAllowedImageUrl(rawUrl, options = {}) {
-  return Boolean(sanitizeImageUrl(rawUrl, options));
-}
+  const isAllowedImageUrl = existing.isAllowedImageUrl || function isAllowedImageUrl(rawUrl, options = {}) {
+    return Boolean(sanitizeImageUrl(rawUrl, options));
+  };
 
-if (typeof globalThis !== 'undefined') {
-  globalThis.sanitizeImageUrl = sanitizeImageUrl;
-  globalThis.isAllowedImageUrl = isAllowedImageUrl;
-}
+  const securityApi = Object.assign(existing, { sanitizeImageUrl, isAllowedImageUrl });
+  if (root) {
+    root.MindSparksSecurity = securityApi;
+    root.sanitizeImageUrl = sanitizeImageUrl;
+    root.isAllowedImageUrl = isAllowedImageUrl;
+  }
+  if (typeof window !== 'undefined' && window !== root) {
+    window.MindSparksSecurity = securityApi;
+    window.sanitizeImageUrl = sanitizeImageUrl;
+    window.isAllowedImageUrl = isAllowedImageUrl;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : this)));
 
 /**
  * Smart AI Parser for MindSparks
@@ -1200,9 +1208,9 @@ const AIParser = {
         ? q.images
         : (Array.isArray(q.question_images) ? q.question_images : []);
       let questionImages = rawQuestionImages
-        .map((s) => sanitizeImageUrl(s, { allowBlob: false }))
+        .map((s) => globalThis.MindSparksSecurity.sanitizeImageUrl(s, { allowBlob: false }))
         .filter(Boolean);
-      const singleQuestionImage = sanitizeImageUrl(
+      const singleQuestionImage = globalThis.MindSparksSecurity.sanitizeImageUrl(
         typeof q.image === 'string' ? q.image
         : (typeof q.question_image === 'string' ? q.question_image
           : (typeof q.img === 'string' ? q.img : '')),
@@ -1248,7 +1256,7 @@ const AIParser = {
           optId = opt.id !== undefined ? String(opt.id).trim().toLowerCase() : defaultLetters[i];
           optText = opt.text !== undefined ? String(opt.text).trim() : '';
           const rawOptImg = typeof opt.image === 'string' ? opt.image : (typeof opt.img === 'string' ? opt.img : '');
-          optImg = sanitizeImageUrl(rawOptImg, { allowBlob: false }) || null;
+          optImg = globalThis.MindSparksSecurity.sanitizeImageUrl(rawOptImg, { allowBlob: false }) || null;
         } else {
           optId = defaultLetters[i];
           optText = String(opt).trim();
@@ -2134,8 +2142,8 @@ if (typeof window !== 'undefined') {
   window.cleanRawText = cleanRawText;
   window.parseQuestions = parseQuestions;
   window.stripCitationArtifacts = stripCitationArtifacts;
-  window.sanitizeImageUrl = sanitizeImageUrl;
-  window.isAllowedImageUrl = isAllowedImageUrl;
+  window.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
+  window.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
 }
 if (typeof self !== 'undefined') {
   self.AIParser = AIParser;
@@ -2143,17 +2151,25 @@ if (typeof self !== 'undefined') {
   self.cleanRawText = cleanRawText;
   self.parseQuestions = parseQuestions;
   self.stripCitationArtifacts = stripCitationArtifacts;
-  self.sanitizeImageUrl = sanitizeImageUrl;
-  self.isAllowedImageUrl = isAllowedImageUrl;
+  self.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
+  self.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
 }
 if (typeof global !== 'undefined') {
   global.LMSParser = LMSParser;
   global.cleanRawText = cleanRawText;
   global.parseQuestions = parseQuestions;
   global.stripCitationArtifacts = stripCitationArtifacts;
-  global.sanitizeImageUrl = sanitizeImageUrl;
-  global.isAllowedImageUrl = isAllowedImageUrl;
+  global.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
+  global.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { AIParser, LMSParser, cleanRawText, parseQuestions, stripCitationArtifacts, sanitizeImageUrl, isAllowedImageUrl };
+  module.exports = {
+    AIParser,
+    LMSParser,
+    cleanRawText,
+    parseQuestions,
+    stripCitationArtifacts,
+    sanitizeImageUrl: globalThis.MindSparksSecurity.sanitizeImageUrl,
+    isAllowedImageUrl: globalThis.MindSparksSecurity.isAllowedImageUrl
+  };
 }
