@@ -77,6 +77,7 @@ hr {
   opacity: 0;
   transition: opacity 0.4s ease;
   transform: translateZ(0);
+  contain: strict;
 }
 
 /* Dreamy Purple Duotone Overlay (mix-blend-mode: multiply/overlay) */
@@ -107,6 +108,9 @@ hr {
 
 body.has-custom-bg {
   background-color: transparent !important;
+}
+body.has-custom-bg::before {
+  display: none !important;
 }
 
 /* Ambient single subtle glowing spot (radial-gradient tím dạ quang độ mờ 15% - Zero FPS drop) */
@@ -2091,15 +2095,13 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-sm);
   transition: transform var(--dur-norm) var(--ease-spring), opacity var(--dur-norm) var(--ease-spring), border-color var(--dur-norm) var(--ease-spring), background-color var(--dur-norm) var(--ease-spring);
   position: relative; overflow: hidden;
-  content-visibility: auto;
-  contain-intrinsic-size: 0 160px;
-  contain-intrinsic-block-size: auto 160px;
-  contain: layout style paint;
-  transform: translateZ(0);
+  content-visibility: visible;
+  contain: layout style;
 }
 .deck-card:hover {
   transform: translateY(-4px) scale(1.01);
   border-color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 .deck-card::after {
   content: '';
@@ -2187,6 +2189,7 @@ html[data-theme="white-orange"] .sm2-stage-review .sm2-stage-num { color: #4338c
 }
 .quiz-card:hover {
   border-color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--card-hover-glow);
 }
 .quiz-card::after {
   content: '';
@@ -5894,14 +5897,14 @@ select optgroup {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-card);
   padding: 22px; margin-bottom: 16px;
-  transition: border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
-  content-visibility: auto;
-  contain-intrinsic-size: 0 160px;
-  contain-intrinsic-block-size: auto 160px;
-  contain: layout style paint;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+  content-visibility: visible;
+  contain: layout style;
 }
 .bank-card-item:hover {
-  border-color: var(--accent);
+  background: var(--lg-card-hover-bg, rgba(38, 28, 66, 0.14));
+  border-color: var(--lg-card-hover-border, var(--accent));
+  box-shadow: var(--lg-card-hover-shadow, var(--card-hover-glow));
   transform: translateY(-2px);
 }
 .bank-card-header {
@@ -7257,6 +7260,7 @@ body.app-hidden * {
   .study-mode-card:hover {
     transform: translateY(-3px) translateZ(0);
     border-color: var(--card-hover-border) !important;
+    box-shadow: var(--card-hover-shadow) !important;
   }
 
   .subject-group:hover {
@@ -8484,10 +8488,9 @@ body.quiz-active .quiz-footer-actions.show {
   -webkit-backdrop-filter: none;
 }
 
-.subject-group,
-.bank-card-item {
+.subject-group {
   content-visibility: auto;
-  contain-intrinsic-size: 0 260px;
+  contain-intrinsic-size: auto 320px;
 }
 
 [data-theme="white-orange"] .hero-card,
@@ -9573,6 +9576,8 @@ html[data-theme="white-orange"] .energy-slider-control-wrap::after {
 
 /* Lớp sóng lan tỏa toàn màn hình khi vượt ngưỡng đổi Theme */
 #theme-wave-transition-overlay {
+  display: none;
+  visibility: hidden;
   position: fixed !important;
   inset: 0 !important;
   pointer-events: none !important;
@@ -9581,6 +9586,8 @@ html[data-theme="white-orange"] .energy-slider-control-wrap::after {
   background: radial-gradient(circle at 50% 50%, var(--wave-transition-color, rgba(192, 132, 252, 0.3)), transparent 75%);
 }
 #theme-wave-transition-overlay.active {
+  display: block;
+  visibility: visible;
   animation: themeWavePulse 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes themeWavePulse {
@@ -10316,9 +10323,8 @@ body.is-scrolling .stat-card {
 }
 
 /* ==========================================================================
-   PHASE 1P: OPT 3 (HẠNG MỤC 10) — ẢO HÓA DANH SÁCH LỚN (CONTENT-VISIBILITY: AUTO)
+   PHASE 1P: OPT 3 (HẠNG MỤC 10) — ẢO HÓA DANH SÁCH LỚN (CHỈ DÙNG CHO EXAM LIST, BANK ĐÃ LAZY-BATCH 8 CÂU)
    ========================================================================== */
-#bank-cards-list .bank-card-item,
 #exam-all-questions-list .exam-lms-item {
   content-visibility: auto !important;
   contain-intrinsic-size: auto 190px !important;
@@ -10674,12 +10680,12 @@ html body #view-study .btn-card-action.btn-card-nav:active {
    PHASE 1S - ITEM 1: HIỆU ỨNG FLOAT-UP MƯỢT MÀ & SKELETON LAZY REVEAL CHO NGÂN HÀNG CÂU HỎI
    ========================================================================== */
 
-/* Off-screen skipping for Question Bank, Deck, and Subject cards (Wave B5) */
+/* Gỡ bỏ content-visibility: auto trên .bank-card-item/.bank-card để triệt tiêu nháy trắng & giật layout KaTeX */
+html body #view-bank .bank-card-item,
 body:not(.no-content-visibility) #view-bank .bank-card-item,
 body:not(.no-content-visibility) .bank-card {
-  content-visibility: auto !important;
-  contain-intrinsic-size: auto 190px !important;
-  contain: layout style paint !important;
+  content-visibility: visible !important;
+  contain: layout style !important;
 }
 
 /* Trạng thái khởi đầu trước khi float lên */
@@ -10687,8 +10693,9 @@ html body #view-bank .bank-card-item.bank-card-float-item {
   opacity: 0;
   transform: translate3d(0, 22px, 0) scale(0.985);
   transition:
-    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1) var(--bank-float-delay, 0ms),
-    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1) var(--bank-float-delay, 0ms),
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1) var(--bank-float-delay, 0ms),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1) var(--bank-float-delay, 0ms),
+    background-color 0.22s ease,
     border-color 0.2s ease !important;
 }
 
@@ -10701,12 +10708,14 @@ html body #view-bank .bank-card-item.bank-card-float-item.is-visible {
 
 html body #view-bank .bank-card-item.bank-card-float-item.is-visible:hover {
   transform: translate3d(0, -3px, 0) scale(1) !important;
+  transition-delay: 0ms !important;
 }
 
 /* Khung Skeleton Shimmer hiển thị khi người dùng kéo nhanh xuống dưới mà câu hỏi đang sinh ra */
 .bank-lazy-sentinel {
   width: 100%;
   padding: 4px 0 20px 0;
+  overflow-anchor: none;
 }
 
 .bank-skeleton-card {
@@ -15395,18 +15404,12 @@ html body #view-settings input[type="range"]:focus-visible {
   -webkit-backdrop-filter: none !important;
 }
 
-/* 2. Off-screen layout/paint/rasterization skipping on repeating Bank, Deck & Subject cards */
+/* 2. Layout/style containment on Bank & Deck cards (visible to avoid KaTeX pop-in); off-screen skipping on Subject groups */
 body:not(.no-content-visibility) .bank-card,
-body:not(.no-content-visibility) .bank-card-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 190px;
-  contain: layout style paint;
-}
-
+body:not(.no-content-visibility) .bank-card-item,
 body:not(.no-content-visibility) .deck-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 220px;
-  contain: layout style paint;
+  content-visibility: visible;
+  contain: layout style;
 }
 
 body:not(.no-content-visibility) .subject-card,
@@ -15414,6 +15417,27 @@ body:not(.no-content-visibility) .subject-group {
   content-visibility: auto;
   contain-intrinsic-size: auto 320px;
   contain: layout style paint;
+}
+
+/* Signature Liquid Glass hover translucency/clarity across Study Mode, Deck, and Question Bank cards (all themes) */
+@media (hover: hover) and (pointer: fine) {
+  html body:not(.perf-lite) #view-dashboard .study-mode-card:hover,
+  html body:not(.perf-lite) #view-dashboard .mode-card:hover,
+  html body:not(.perf-lite) .study-modes-grid .study-mode-card:hover,
+  html body:not(.perf-lite) .study-mode-card:hover,
+  html body:not(.perf-lite) #dashboard-decks-grid .deck-card:hover,
+  html body:not(.perf-lite) #view-decks .deck-card:hover,
+  html body:not(.perf-lite) #decks-list-container .deck-card:hover,
+  html body:not(.perf-lite) .subject-group .decks-grid .deck-card:hover,
+  html body:not(.perf-lite) .subject-group .deck-card:hover,
+  html body:not(.perf-lite) .deck-card:hover,
+  html body:not(.perf-lite) #view-bank .bank-card-item:hover,
+  html body:not(.perf-lite) .bank-card-item:hover,
+  html body:not(.perf-lite) .bank-card:hover {
+    background: var(--lg-card-hover-bg, rgba(38, 28, 66, 0.14)) !important;
+    border-color: var(--lg-card-hover-border, rgba(255, 255, 255, 0.24)) !important;
+    box-shadow: var(--lg-card-hover-shadow) !important;
+  }
 }
 
 .bank-card:has(.cyber-dropdown.open),

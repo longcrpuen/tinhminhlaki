@@ -1555,7 +1555,7 @@ console.log('\n--- Test Suite 24: Phase 1s Float-Up Bank Cards, 0% Purple Wave, 
   // 1. Question Bank Float-Up & Lazy Scroll Reveal with Skeleton
   assert(appJs.includes('INITIAL_BATCH = 8') && appJs.includes('SCROLL_BATCH = 8'), 'renderQuestionBank implements INITIAL_BATCH = 8 and SCROLL_BATCH = 8');
   assert(appJs.includes('bank-lazy-sentinel') && appJs.includes('bank-skeleton-card'), 'renderQuestionBank creates skeleton shimmer sentinel on pending batches');
-  assert(styleCss.includes('body:not(.no-content-visibility) #view-bank .bank-card-item') && styleCss.includes('content-visibility: auto !important;'), 'style.css enables content-visibility: auto off-screen skipping on #view-bank .bank-card-item');
+  assert(styleCss.includes('body:not(.no-content-visibility) #view-bank .bank-card-item') && styleCss.includes('content-visibility: visible !important;'), 'style.css keeps #view-bank .bank-card-item content-visibility: visible to prevent KaTeX blank flashes');
   assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('.bank-card-float-item.is-visible'), 'style.css defines float-up and visible transition for bank cards');
   assert(styleCss.includes('.bank-skeleton-card') && styleCss.includes('skeletonShimmer'), 'style.css defines skeleton shimmer placeholder animation');
 
@@ -7645,6 +7645,15 @@ console.log('\n=== TEST SUITE: Audit Wave B2 — Core Flows, DB Atomicity & Asyn
         assert.strictEqual(scrollDisc, 1, 'navigateTo disconnects _bankScrollObserver when leaving bank');
         assert.strictEqual(revealDisc, 1, 'navigateTo disconnects _bankCardRevealObserver when leaving bank');
 
+        // Verify returning to bank re-invokes _resumeBankInfiniteScroll when view DOM is cached
+        let resumedCount = 0;
+        App._viewRendered.bank = true;
+        App._renderedViewRevision.bank = (typeof db !== 'undefined' && db.revision) ? db.revision : 1;
+        App._resumeBankInfiniteScroll = () => { resumedCount++; };
+        App.navigateTo('bank');
+        assert.strictEqual(resumedCount, 1, 'navigateTo(bank) resumes infinite-scroll sentinel observer when returning to cached bank view');
+        App._resumeBankInfiniteScroll = null;
+
         if (App._saveSessionTimer) {
           origClearTimeout(App._saveSessionTimer);
           App._saveSessionTimer = null;
@@ -7840,7 +7849,7 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
     `[Wave B5-a] Every static backdrop-filter blur radius is capped <= 16px (max found: ${Math.max(...blurValues)}px, zero > 20px)`
   );
 
-  // (b) Scrollable card selectors (.bank-card, .deck-card, .subject-card) use content-visibility: auto and zero backdrop-filter / hover backdrop-filter
+  // (b) Subject groups use content-visibility: auto; KaTeX-heavy .bank-card/.bank-card-item and .deck-card keep content-visibility: visible + contain: layout style to prevent blank pop-in flashes; zero backdrop-filter on scrollable items
   const hasActiveBackdropBlur = (body) => {
     const re = /(?:^|[;\s])(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/gi;
     let m;
@@ -7858,20 +7867,20 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
     /contain-intrinsic-size\s*:/i.test(r.body) &&
     /contain\s*:\s*[^;]*layout/i.test(r.body)
   );
+  const hasBankAndDeckVisibleContainment = (targetRe) => allRules.some(r =>
+    targetRe.test(r.sel) &&
+    !/body\.no-content-visibility/.test(r.sel) &&
+    /content-visibility\s*:\s*visible\b/i.test(r.body) &&
+    /contain\s*:\s*layout\s+style\b/i.test(r.body)
+  );
   assert(
-    hasContentVisAuto(/(^|[,\s])\.bank-card\b/) &&
-    hasContentVisAuto(/\.bank-card-item\b/) &&
-    hasContentVisAuto(/\.deck-card\b/) &&
+    hasBankAndDeckVisibleContainment(/(^|[,\s])\.bank-card\b/) &&
+    hasBankAndDeckVisibleContainment(/\.bank-card-item\b/) &&
+    hasBankAndDeckVisibleContainment(/\.deck-card\b/) &&
     hasContentVisAuto(/\.subject-card\b/) &&
     hasContentVisAuto(/\.subject-group\b/),
-    '[Wave B5-b] .bank-card/.bank-card-item, .deck-card, and .subject-card/.subject-group apply content-visibility: auto + contain-intrinsic-size + contain'
+    '[Wave B5-b] .bank-card/.bank-card-item and .deck-card keep content-visibility: visible + contain: layout style (no KaTeX blank flash), while .subject-card/.subject-group apply content-visibility: auto'
   );
-  const bankVisibleOverride = allRules.some(r =>
-    /#view-bank\s+\.bank-card-item/.test(r.sel) &&
-    !/body\.no-content-visibility/.test(r.sel) &&
-    /content-visibility\s*:\s*visible/i.test(r.body)
-  );
-  assert(!bankVisibleOverride, '[Wave B5-b] #view-bank .bank-card-item no longer overrides content-visibility back to visible');
 
   const scrollableItemRe = /\.(bank-card|bank-card-item|deck-card|subject-card|subject-group|subject-group-header|stat-card|topic-card|topic-chip|topic-filter-chip|lms-preview-card|exam-lms-item|cyber-dropdown-trigger|cyber-dropdown-item|cyber-dropdown-option)\b/;
   const scrollableWithBlur = allRules.filter(r => {
@@ -7884,16 +7893,25 @@ console.log('\n=== TEST SUITE: Audit Wave B5 — GPU 120 FPS & Low-End Device Pe
     `[Wave B5-b] Zero scrollable card/chip/dropdown rules apply backdrop-filter (found ${scrollableWithBlur.length})`
   );
 
-  const hoverBlurOrShadow = allRules.filter(r => {
+  const hoverWithBackdropBlur = allRules.filter(r => {
     const sels = r.sel.split(',').map(s => s.trim());
     if (!sels.some(s => /:hover\b/.test(s))) return false;
-    return /(?:^|[;\s])(?:(?:-webkit-)?backdrop-filter|box-shadow)\s*:/i.test(r.body);
+    return hasActiveBackdropBlur(r.body);
   });
+  const hasRestoredHoverClarity = (targetRe) => allRules.some(r =>
+    targetRe.test(r.sel) &&
+    /:hover\b/.test(r.sel) &&
+    /background\s*:\s*var\(--lg-card-hover-bg\b/i.test(r.body) &&
+    /box-shadow\s*:\s*var\(--lg-card-hover-shadow\b/i.test(r.body)
+  );
   assert(
-    hoverBlurOrShadow.length === 0 &&
+    hoverWithBackdropBlur.length === 0 &&
+    hasRestoredHoverClarity(/\.study-mode-card:hover\b/) &&
+    hasRestoredHoverClarity(/\.deck-card:hover\b/) &&
+    hasRestoredHoverClarity(/\.bank-card-item:hover\b/) &&
     !/transition\s*:[^;]*\ball\b/i.test(styleCss) &&
     !/transition\s*:[^;]*\ball\b/i.test(themeCss),
-    `[Wave B5-b] Zero :hover rules mutate backdrop-filter or box-shadow and zero transition: all remain (found ${hoverBlurOrShadow.length})`
+    `[Wave B5-b] Card :hover restores --lg-card-hover-bg translucency & --lg-card-hover-shadow with zero hover backdrop-filter and zero transition: all (hover blur found ${hoverWithBackdropBlur.length})`
   );
 
   // (c) [data-theme="ascii"] disables backdrop-filter and body.perf-lite disables blur/heavy shadows/filters

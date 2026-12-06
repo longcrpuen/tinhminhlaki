@@ -531,16 +531,13 @@ const App = {
           if (entry.isIntersecting) {
             const el = entry.target;
             el.classList.add('is-revealed');
-            setTimeout(() => {
-              el.style.willChange = 'auto';
-            }, 550);
             this._scrollObserver.unobserve(el);
           }
         });
       }, {
         root: null,
-        rootMargin: '0px 0px -30px 0px',
-        threshold: 0.08
+        rootMargin: '240px 0px 240px 0px',
+        threshold: 0.01
       });
     }
     this.observeUnrevealedItems();
@@ -557,12 +554,11 @@ const App = {
 
   observeUnrevealedItems() {
     if (!this._scrollObserver) return;
-    const selectors = '.study-mode-card, .deck-card, .subject-group, .bank-card-item, .stat-card, .lms-preview-card';
+    const selectors = '.study-mode-card, .deck-card, .subject-group, .stat-card, .lms-preview-card';
     document.querySelectorAll(selectors).forEach((el, idx) => {
       if (!el.classList.contains('scroll-reveal-bound')) {
         el.classList.add('scroll-reveal-bound', 'scroll-reveal-item');
-        // Tạo độ trễ lệch nhịp nhẹ (stagger 0ms -> 120ms) theo cột để các thẻ trôi lên cực mượt
-        const colDelay = (idx % 3) * 45;
+        const colDelay = (idx % 3) * 30;
         el.style.setProperty('--reveal-delay', `${colDelay}ms`);
         this._scrollObserver.observe(el);
       }
@@ -738,6 +734,13 @@ const App = {
       this.updateHeroQuote();
       await this.updateGlobalStats();
       await this.renderDashboard();
+      if (this.currentView === 'bank') {
+        await this.renderQuestionBank();
+      } else if (this.currentView === 'decks') {
+        await this.renderDecks();
+      } else if (this.currentView === 'stats') {
+        await this.renderStatsView();
+      }
     } catch (renderErr) {
       console.error('[App.init] Lỗi render Dashboard:', renderErr);
     }
@@ -887,15 +890,22 @@ const App = {
   setupIdleAndVisibilityListeners() {
     if (typeof window === 'undefined') return;
     let idleTimeout = null;
+    let lastIdleResetMs = 0;
     const syncAsciiVisibilityOnly = () => {
       if (typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.syncVisibility === 'function') {
         window.AsciiBg.syncVisibility();
       }
     };
     const resetIdle = () => {
-      if (document.body.classList.contains('app-idle')) {
+      const wasIdle = document.body.classList.contains('app-idle');
+      if (wasIdle) {
         document.body.classList.remove('app-idle');
       }
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (!wasIdle && idleTimeout !== null && (now - lastIdleResetMs) < 2000) {
+        return;
+      }
+      lastIdleResetMs = now;
       clearTimeout(idleTimeout);
       if (typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.IDLE_PAUSE) {
         idleTimeout = setTimeout(() => {
@@ -3476,6 +3486,8 @@ const App = {
         const needsRender = !this._viewRendered.bank || (this._renderedViewRevision && this._renderedViewRevision.bank !== curRev);
         if (needsRender) {
           this.renderQuestionBank();
+        } else if (typeof this._resumeBankInfiniteScroll === 'function') {
+          this._resumeBankInfiniteScroll();
         }
       } else if (viewName === 'import') {
         this.setupImportView(params);
@@ -3970,10 +3982,11 @@ const App = {
       }
     });
 
-    // Merged single passive scroll listener (cached topbar + scroll pointer-freeze)
+    // Merged single passive scroll listener (cached topbar + debounced scroll pointer-freeze)
     let cachedTopbar = document.getElementById('app-topbar') || document.querySelector('.app-topbar');
     let isTopbarScrolled = false;
     let scrollTimer = null;
+    let lastScrollTimerScheduleMs = 0;
     window.addEventListener('scroll', () => {
       if (!cachedTopbar || !cachedTopbar.isConnected) {
         cachedTopbar = document.getElementById('app-topbar') || document.querySelector('.app-topbar');
@@ -3988,10 +4001,15 @@ const App = {
       if (!document.body.classList.contains('is-scrolling')) {
         document.body.classList.add('is-scrolling');
       }
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(() => {
-        document.body.classList.remove('is-scrolling');
-      }, 90);
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (scrollTimer === null || (now - lastScrollTimerScheduleMs) >= 100) {
+        lastScrollTimerScheduleMs = now;
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          scrollTimer = null;
+          document.body.classList.remove('is-scrolling');
+        }, 280);
+      }
     }, { passive: true });
 
     // Debounced adaptive options layout on resize (150ms)
@@ -9474,6 +9492,8 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   },
   currentFilteredBankCards: [],
 
+  _resumeBankInfiniteScroll: null,
+
   _disconnectBankObservers() {
     if (this._bankScrollObserver) {
       this._bankScrollObserver.disconnect();
@@ -9488,10 +9508,10 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   async renderQuestionBank() {
     if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
     const seq = ++this._renderSeq.bank;
-    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
 
     const subjects = await db.getAllSubjects();
     if (seq !== this._renderSeq.bank) return;
+    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
     if (!this.currentBankSubjectId) {
       this.currentBankSubjectId = this.lastUsedSubjectId || subjects[0]?.id || '__all__';
     }
@@ -9834,6 +9854,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     // Hủy observer cũ nếu đang tồn tại từ lần lọc trước (kể cả khi kết quả lọc rỗng)
     this._disconnectBankObservers();
+    this._resumeBankInfiniteScroll = null;
 
     const listContainer = document.getElementById('bank-cards-list');
     if (!listContainer) return;
@@ -9859,19 +9880,6 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const SCROLL_BATCH = 8;
     let renderedCount = 0;
 
-    // Observer kích hoạt hiệu ứng float-up mượt mà khi từng thẻ lướt vào vùng nhìn
-    if (typeof IntersectionObserver !== 'undefined') {
-      this._bankCardRevealObserver = new IntersectionObserver((entries, obs) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            const el = entry.target;
-            el.classList.add('is-visible');
-            obs.unobserve(el);
-          }
-        });
-      }, { root: null, rootMargin: '60px 0px', threshold: 0.05 });
-    }
-
     const appendNextBankBatch = (batchSize, isInitial = false) => {
       if (renderedCount >= filtered.length) return;
       const slice = filtered.slice(renderedCount, renderedCount + batchSize);
@@ -9886,15 +9894,14 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       const newCards = Array.from(tempWrap.children);
       const initialRevealEls = [];
       newCards.forEach((cardEl, localIdx) => {
-        const delayMs = isInitial ? Math.min(localIdx * 42, 260) : Math.min(localIdx * 35, 160);
-        cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
-        cardEl.classList.add('bank-card-float-item');
         if (isInitial) {
+          const delayMs = Math.min(localIdx * 32, 180);
+          cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
+          cardEl.classList.add('bank-card-float-item');
           initialRevealEls.push(cardEl);
-        } else if (this._bankCardRevealObserver) {
-          this._bankCardRevealObserver.observe(cardEl);
         } else {
-          cardEl.classList.add('is-visible');
+          // Scroll-appended cards render immediately visible to prevent blank opacity=0 frames during fast scroll
+          cardEl.classList.add('bank-card-float-item', 'is-visible');
         }
         fragment.appendChild(cardEl);
       });
@@ -9944,30 +9951,77 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       listContainer.appendChild(sentinel);
 
       if (typeof IntersectionObserver !== 'undefined') {
-        this._bankScrollObserver = new IntersectionObserver((entries) => {
-          const entry = entries[0];
-          if (!entry || !entry.isIntersecting) return;
+        let pumping = false;
+        const isSentinelNearViewport = () => {
+          if (!sentinel.isConnected) return false;
+          if (typeof sentinel.getBoundingClientRect !== 'function') return false;
+          const rect = sentinel.getBoundingClientRect();
+          const vpH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 800;
+          return rect.top <= vpH + 360;
+        };
+
+        const pumpStep = () => {
+          pumping = false;
           if (this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+          if (renderedCount >= filtered.length) return;
 
-          // Hiệu ứng nạp mượt khi cuộn xuống
-          const runAppend = () => {
-            appendNextBankBatch(SCROLL_BATCH, false);
-            if (renderedCount >= filtered.length) {
-              if (this._bankScrollObserver) {
-                this._bankScrollObserver.disconnect();
-                this._bankScrollObserver = null;
-              }
-              sentinel.remove();
+          appendNextBankBatch(SCROLL_BATCH, false);
+          if (renderedCount >= filtered.length) {
+            if (this._bankScrollObserver) {
+              this._bankScrollObserver.disconnect();
+              this._bankScrollObserver = null;
             }
-          };
-          if (typeof requestAnimationFrame === 'function') {
-            requestAnimationFrame(runAppend);
-          } else {
-            runAppend();
+            this._resumeBankInfiniteScroll = null;
+            sentinel.remove();
+            return;
           }
-        }, { root: null, rootMargin: '320px 0px', threshold: 0.01 });
 
-        this._bankScrollObserver.observe(sentinel);
+          // IntersectionObserver is edge-triggered: keep pumping 1 batch/frame while sentinel stays within rootMargin
+          if (isSentinelNearViewport()) {
+            schedulePump();
+          }
+        };
+
+        const schedulePump = () => {
+          if (pumping || renderedCount >= filtered.length) return;
+          pumping = true;
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(pumpStep);
+          } else {
+            pumpStep();
+          }
+        };
+
+        const bindSentinelObserver = () => {
+          if (!sentinel.isConnected || renderedCount >= filtered.length) return;
+          if (this._bankScrollObserver) {
+            this._bankScrollObserver.disconnect();
+          }
+          this._bankScrollObserver = new IntersectionObserver((entries) => {
+            const entry = entries[0];
+            if (!entry || !entry.isIntersecting) return;
+            if (this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+            schedulePump();
+          }, { root: null, rootMargin: '360px 0px', threshold: 0 });
+          this._bankScrollObserver.observe(sentinel);
+          if (this.currentView === 'bank' && isSentinelNearViewport()) {
+            schedulePump();
+          }
+        };
+
+        this._resumeBankInfiniteScroll = () => {
+          if (this.currentFilteredBankCards !== filtered || renderedCount >= filtered.length || !sentinel.isConnected) {
+            this._resumeBankInfiniteScroll = null;
+            return;
+          }
+          if (!this._bankScrollObserver) {
+            bindSentinelObserver();
+          } else if (isSentinelNearViewport()) {
+            schedulePump();
+          }
+        };
+
+        bindSentinelObserver();
       } else {
         // Fallback nếu môi trường test không có IntersectionObserver
         appendNextBankBatch(filtered.length - renderedCount, false);

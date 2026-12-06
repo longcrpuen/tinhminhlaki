@@ -1848,8 +1848,13 @@ body[data-theme="white-orange"] {
 .subject-group .decks-grid .deck-card:hover,
 .subject-group .deck-card:hover,
 .deck-card:hover,
-.study-mode-card:hover {
+.study-mode-card:hover,
+#view-bank .bank-card-item:hover,
+.bank-card-item:hover,
+.bank-card:hover {
+  background: var(--lg-card-hover-bg, rgba(38, 28, 66, 0.14)) !important;
   border-color: var(--lg-card-hover-border, rgba(255, 255, 255, 0.24)) !important;
+  box-shadow: var(--lg-card-hover-shadow) !important;
   transform: translateY(-3px) !important;
 }
 
@@ -2621,6 +2626,36 @@ html[data-color-mode="white-orange"] {
 }
 
 /* 3. THU GỌN QUẦNG SÁNG KHI HOVER KHUNG QUOTE (CHỈ CHIẾU NHẸ DƯỚI ĐÁY KHUNG) */
+:root .hero-card:hover,
+html[data-theme="dark"] .hero-card:hover,
+html[data-theme="purple-pink"] .hero-card:hover,
+body[data-theme="purple-pink"] .hero-card:hover,
+html[data-color-mode="purple-pink"] .hero-card:hover,
+html[data-theme="violet-rose"] .hero-card:hover {
+  box-shadow:
+    var(--lg-directional-bevel),
+    0 14px 22px -12px rgba(192, 132, 252, 0.32),
+    0 18px 36px -14px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-theme="monochrome"] .hero-card:hover,
+body[data-theme="monochrome"] .hero-card:hover,
+html[data-color-mode="bw-dark"] .hero-card:hover,
+html[data-theme="bw-dark"] .hero-card:hover {
+  box-shadow:
+    var(--lg-directional-bevel),
+    0 14px 22px -12px rgba(255, 255, 255, 0.22),
+    0 18px 36px -14px rgba(0, 0, 0, 0.80) !important;
+}
+
+html[data-theme="white-orange"] .hero-card:hover,
+body[data-theme="white-orange"] .hero-card:hover,
+html[data-color-mode="white-orange"] .hero-card:hover {
+  box-shadow:
+    var(--lg-directional-bevel),
+    0 14px 22px -12px rgba(255, 126, 54, 0.26),
+    0 18px 36px -14px rgba(154, 52, 18, 0.14) !important;
+}
 
 
 
