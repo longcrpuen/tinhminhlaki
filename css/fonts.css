@@ -3,6 +3,8 @@
    100% Offline, hỗ trợ đầy đủ dấu tiếng Việt & Latin qua biến font hệ thống.
    ========================================================================== */
 
+@layer reset, tokens, base, layout, components, views, themes, perf, utilities;
+
 /* 1. KHAI BÁO FONT WOFF2 CỤC BỘ (Vietnamese + Latin Subsets) */
 
 /* Plus Jakarta Sans (Body & UI Sans, Variable 400..800) */

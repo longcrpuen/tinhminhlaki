@@ -8551,7 +8551,9 @@ console.log('\n=== TEST SUITE: Audit Wave C2 — CSS @layer Architecture, Offlin
     !fs.existsSync(path.join(rootDir, 'lib/fonts')) &&
     fontsCss.includes("format('woff2')") &&
     fontsCss.includes('font-display: swap;') &&
-    styleCss.includes('font-size-adjust: from-font;'),
+    !fontsCss.includes('font-size-adjust: from-font') &&
+    !styleCss.includes('font-size-adjust: from-font') &&
+    !themeCss.includes('font-size-adjust: from-font'),
     '[Wave C2-10] Dead lib/fonts/*.ttf deleted; fonts.css wires @font-face WOFF2 + font-display: swap'
   );
   const allAppSrc = [indexHtml, bootJs, themeCss, styleCss, fontsCss, swRaw, headersRaw].join('\n');
@@ -8587,6 +8589,54 @@ console.log('\n=== TEST SUITE: Audit Wave C2 — CSS @layer Architecture, Offlin
       '[Wave C2-16] dist/ minified CSS & JS pass node --check and are smaller than source'
     );
   }
+
+  // 5. Wave C2 Cascade & Performance Regression Guards (Focus Exit, Vietnamese Spacing, @layer perf & Responsive Order)
+  const sliceLayer = (css, layerName, nextLayerName) => {
+    const start = css.indexOf(`\n@layer ${layerName} {`);
+    if (start === -1) return '';
+    const end = nextLayerName ? css.indexOf(`\n@layer ${nextLayerName} {`, start + 1) : css.length;
+    return css.slice(start, end === -1 ? css.length : end);
+  };
+  const styleLayoutLayer = sliceLayer(styleCss, 'layout', 'components');
+  const styleComponentsLayer = sliceLayer(styleCss, 'components', 'views');
+  const styleViewsLayer = sliceLayer(styleCss, 'views', 'themes');
+  const stylePerfLayer = sliceLayer(styleCss, 'perf', 'utilities');
+  const themePerfLayer = sliceLayer(themeCss, 'perf', null);
+
+  const compFocusBtnMatch = styleComponentsLayer.match(/html body #btn-focus-exit\s*\{[^}]+\}/);
+  assert(
+    Boolean(compFocusBtnMatch) &&
+    compFocusBtnMatch[0].includes('display: none;') &&
+    !compFocusBtnMatch[0].includes('display: inline-flex;') &&
+    styleViewsLayer.includes('body:not(.focus-mode-active):not(.focus-mode) #btn-focus-exit') &&
+    styleViewsLayer.includes('body.focus-mode-active .app-sidebar') &&
+    styleViewsLayer.includes('html body.focus-mode-active #btn-focus-exit'),
+    '[Wave C2-17] #btn-focus-exit computes to display: none by default and Focus Mode rules reside in @layer views'
+  );
+
+  assert(
+    !/font-size-adjust\s*:\s*from-font/i.test(`${fontsCss}\n${styleCss}\n${themeCss}`),
+    '[Wave C2-18] Zero font-size-adjust: from-font across css/fonts.css, css/style.css, and css/theme.css'
+  );
+
+  const layoutAppMainIdx = styleLayoutLayer.indexOf('\n  .app-main {');
+  const layoutContentWrapIdx = styleLayoutLayer.indexOf('\n  .content-wrapper {');
+  const layoutTopbarIdx = styleLayoutLayer.indexOf('\n  .app-topbar {');
+  const layoutMedia768Idx = styleLayoutLayer.indexOf('@media (max-width: 768px)');
+  const layoutMedia840Idx = styleLayoutLayer.indexOf('@media (max-width: 840px)');
+  assert(
+    styleCss.indexOf('\n@layer perf {') > styleCss.indexOf('\n@layer themes {') &&
+    themeCss.indexOf('\n@layer perf {') > themeCss.indexOf('\n@layer themes {') &&
+    ['.bank-card-item', '.deck-card', '.study-mode-card', '.mode-card'].every(
+      sel => stylePerfLayer.includes(sel) && themePerfLayer.includes(sel)
+    ) &&
+    stylePerfLayer.includes('backdrop-filter: none;') &&
+    themePerfLayer.includes('backdrop-filter: none;') &&
+    layoutAppMainIdx !== -1 && layoutAppMainIdx < layoutMedia840Idx && layoutAppMainIdx < layoutMedia768Idx &&
+    layoutContentWrapIdx !== -1 && layoutContentWrapIdx < layoutMedia840Idx &&
+    layoutTopbarIdx !== -1 && layoutTopbarIdx < layoutMedia768Idx,
+    '[Wave C2-19] @layer perf zero-blur rules strictly follow @layer themes and @layer layout base rules precede mobile @media blocks'
+  );
 }
 
 console.log(`\n========================================`);

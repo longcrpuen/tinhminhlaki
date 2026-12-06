@@ -4510,11 +4510,11 @@
 }
 
 @layer perf {
-  body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .app-sidebar, html[data-theme] body.disable-backdrop-blur .modal-box, html[data-theme] body.disable-backdrop-blur .app-sidebar {
+  .bank-card-item, .deck-card, .study-mode-card, .mode-card, .subject-group, .subject-group-header, .stat-card, .lms-preview-card, .exam-lms-item, body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .app-sidebar, html[data-theme] body.disable-backdrop-blur .modal-box, html[data-theme] body.disable-backdrop-blur .app-sidebar {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  body.is-scrolling .mode-card, body.is-scrolling .topic-chip {
+  body.is-scrolling .mode-card, body.is-scrolling .study-mode-card, body.is-scrolling .deck-card, body.is-scrolling .bank-card-item, body.is-scrolling .topic-chip {
     pointer-events: none;
   }
   body.perf-lite, html body.perf-lite {
