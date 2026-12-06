@@ -1,11 +1,11 @@
-const CACHE_NAME = 'mindsparks-v4.15.1';
+const CACHE_VERSION_PREFIX = 'mindsparks-v4.15.1';
+const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
   './index.html',
   './meo.png',
   './assets/cat-knight.jpg',
   './quotes.js',
-  './js/quotes.js',
   './manifest.json',
   './css/theme.css',
   './css/fonts.css',
@@ -49,112 +49,126 @@ const STATIC_ASSETS = [
   './backgrounds/bg-white-orange.webp'
 ];
 
-// Install: Cache all static assets
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    }).then(() => self.skipWaiting())
-  );
-});
-
-// Activate: Delete old caches & take immediate control
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      );
-    }).then(() => self.clients.claim())
-  );
-});
-
-// Fetch: Network-First for core app shell/code (HTML/JS/CSS/JSON), Cache-First + waitUntil SWR for static media/fonts
-self.addEventListener('fetch', (event) => {
-  // Only handle GET requests and http/https schemes
-  if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
-    return;
-  }
-
-  let isSameOrigin = false;
-  let pathname = '';
-  try {
-    const reqUrl = new URL(event.request.url);
-    isSameOrigin = reqUrl.origin === self.location.origin;
-    pathname = reqUrl.pathname;
-  } catch (_) {}
-
-  const isCoreCodeAsset = isSameOrigin && (
-    event.request.mode === 'navigate' ||
-    pathname === '/' ||
-    pathname.endsWith('/') ||
-    /\.(?:html|js|css|json)$/i.test(pathname)
-  );
-
-  if (isCoreCodeAsset) {
-    event.respondWith(
-      fetch(event.request.mode === 'navigate' ? event.request.url : event.request, { cache: 'no-cache' })
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-            const responseToCache = networkResponse.clone();
-            event.waitUntil(
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
-            );
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          return caches.match(event.request).then((cachedResponse) => {
-            if (cachedResponse) return cachedResponse;
-            if (event.request.headers.get('accept')?.includes('text/html')) {
-              return caches.match('./index.html');
-            }
-          });
-        })
+if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
+  // Install: Cache all static assets
+  self.addEventListener('install', (event) => {
+    event.waitUntil(
+      caches.open(CACHE_NAME).then((cache) => {
+        return cache.addAll(STATIC_ASSETS);
+      }).then(() => self.skipWaiting())
     );
-    return;
-  }
+  });
 
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // Fetch update in background if online (stale-while-revalidate wrapped in waitUntil)
-        event.waitUntil(
-          fetch(event.request).then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-              return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+  // Activate: Delete old caches & take immediate control
+  self.addEventListener('activate', (event) => {
+    event.waitUntil(
+      caches.keys().then((cacheNames) => {
+        return Promise.all(
+          cacheNames
+            .filter((name) => name !== CACHE_NAME)
+            .map((name) => caches.delete(name))
+        );
+      }).then(() => self.clients.claim())
+    );
+  });
+
+  // Fetch: Network-First for core app shell/code (HTML/JS/CSS/JSON), Cache-First + waitUntil SWR for static media/fonts
+  self.addEventListener('fetch', (event) => {
+    // Only handle GET requests and http/https schemes
+    if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
+      return;
+    }
+
+    let isSameOrigin = false;
+    let pathname = '';
+    try {
+      const reqUrl = new URL(event.request.url);
+      isSameOrigin = reqUrl.origin === self.location.origin;
+      pathname = reqUrl.pathname;
+    } catch (_) {}
+
+    const isCoreCodeAsset = isSameOrigin && (
+      event.request.mode === 'navigate' ||
+      pathname === '/' ||
+      pathname.endsWith('/') ||
+      /\.(?:html|js|css|json)$/i.test(pathname)
+    );
+
+    if (isCoreCodeAsset) {
+      const fallbackToCache = (fallbackResponse) =>
+        caches.match(event.request).then((cachedResponse) => {
+          if (cachedResponse) return cachedResponse;
+          if (
+            event.request.mode === 'navigate' ||
+            event.request.headers?.get?.('accept')?.includes('text/html')
+          ) {
+            return caches.match('./index.html').then((indexRes) => indexRes || fallbackResponse);
+          }
+          return fallbackResponse;
+        });
+
+      event.respondWith(
+        fetch(event.request.mode === 'navigate' ? event.request.url : event.request, { cache: 'no-cache' })
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.ok) {
+              if (networkResponse.status === 200 && networkResponse.type === 'basic') {
+                const responseToCache = networkResponse.clone();
+                event.waitUntil(
+                  caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
+                );
+              }
+              return networkResponse;
             }
-          }).catch(() => {
-            // Offline, ignore background fetch error
+            return fallbackToCache(networkResponse || Response.error());
           })
-        );
-        return cachedResponse;
-      }
+          .catch(() => fallbackToCache(Response.error()))
+      );
+      return;
+    }
 
-      // Not in cache, fetch from network and cache
-      return fetch(event.request).then((networkResponse) => {
-        if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        if (cachedResponse) {
+          // Fetch update in background if online (stale-while-revalidate wrapped in waitUntil)
+          event.waitUntil(
+            fetch(event.request).then((networkResponse) => {
+              if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+              }
+            }).catch(() => {
+              // Offline, ignore background fetch error
+            })
+          );
+          return cachedResponse;
+        }
+
+        // Not in cache, fetch from network and cache
+        return fetch(event.request).then((networkResponse) => {
+          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
+            return networkResponse;
+          }
+          const responseToCache = networkResponse.clone();
+          event.waitUntil(
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
+          );
           return networkResponse;
-        }
-        const responseToCache = networkResponse.clone();
-        event.waitUntil(
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
-        );
-        return networkResponse;
-      }).catch(() => {
-        if (event.request.headers.get('accept')?.includes('text/html')) {
-          return caches.match('./index.html');
-        }
-      });
-    })
-  );
-});
+        }).catch(() => {
+          if (event.request.headers?.get?.('accept')?.includes('text/html')) {
+            return caches.match('./index.html');
+          }
+        });
+      })
+    );
+  });
 
-// Allow app to trigger skipWaiting
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
-});
+  // Allow app to trigger skipWaiting
+  self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+      self.skipWaiting();
+    }
+  });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { CACHE_VERSION_PREFIX, CACHE_NAME, STATIC_ASSETS };
+}

@@ -6266,6 +6266,202 @@ console.log('\n--- Test Suite 57: Multi-Image Question Support ---');
     'css/style.css adapts multi-image gallery across themes');
 }
 
+console.log('\n=== TEST SUITE: Audit Wave A — Service Worker, Server Containment, Build & Security Headers ===');
+{
+  const { execFileSync } = require('child_process');
+  const rootDir = path.resolve(__dirname, '..');
+  const swPath = path.join(rootDir, 'sw.js');
+  const swContent = fs.readFileSync(swPath, 'utf8');
+  const buildContent = fs.readFileSync(path.join(rootDir, 'scripts', 'build.js'), 'utf8');
+  const headersContent = fs.readFileSync(path.join(rootDir, '_headers'), 'utf8');
+  const wranglerConfig = JSON.parse(fs.readFileSync(path.join(rootDir, 'wrangler.jsonc'), 'utf8'));
+  const { CACHE_VERSION_PREFIX, STATIC_ASSETS } = require(swPath);
+
+  // (a) Every local path in sw.js STATIC_ASSETS exists on disk + precache hygiene + version single source of truth
+  assert(Array.isArray(STATIC_ASSETS) && STATIC_ASSETS.length > 0, 'sw.js exports non-empty STATIC_ASSETS array');
+  assert(STATIC_ASSETS.includes('./css/style.css') && !STATIC_ASSETS.includes('./css/styles.css'),
+    'sw.js precaches ./css/style.css (not broken ./css/styles.css)');
+  assert(STATIC_ASSETS.includes('./lib/katex/katex.min.css') && !STATIC_ASSETS.includes('./css/katex.min.css'),
+    'sw.js precaches ./lib/katex/katex.min.css (not broken ./css/katex.min.css)');
+  assert(STATIC_ASSETS.includes('./css/theme.css') && STATIC_ASSETS.includes('./css/fonts.css'),
+    'sw.js precaches core ./css/theme.css and ./css/fonts.css');
+  assert(STATIC_ASSETS.includes('./quotes.js') && !STATIC_ASSETS.includes('./js/quotes.js'),
+    'sw.js precaches ./quotes.js loaded by index.html and omits unused ./js/quotes.js');
+  assert(typeof CACHE_VERSION_PREFIX === 'string' && CACHE_VERSION_PREFIX.startsWith('mindsparks-v'),
+    'sw.js defines CACHE_VERSION_PREFIX single source of truth');
+  assert(buildContent.includes('CACHE_VERSION_PREFIX') && !buildContent.includes(CACHE_VERSION_PREFIX),
+    'scripts/build.js imports CACHE_VERSION_PREFIX from sw.js without duplicating hardcoded version string');
+
+  const missingAssets = [];
+  for (const asset of STATIC_ASSETS) {
+    const rel = asset === './' || asset === '/'
+      ? 'index.html'
+      : asset.replace(/^\.\//, '').replace(/^\//, '').split('?')[0];
+    const full = path.resolve(rootDir, rel);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      missingAssets.push(asset);
+    }
+  }
+  assert(missingAssets.length === 0,
+    `Every local path in sw.js STATIC_ASSETS (${STATIC_ASSETS.length} entries) exists on disk` +
+    (missingAssets.length ? ` (missing: ${missingAssets.join(', ')})` : ''));
+
+  // Security headers & Cloudflare static assets config checks
+  assert(
+    headersContent.includes('/sw.js') &&
+    headersContent.includes('Cache-Control: no-cache') &&
+    headersContent.includes('X-Content-Type-Options: nosniff') &&
+    headersContent.includes('X-Frame-Options: DENY') &&
+    headersContent.includes('Referrer-Policy: strict-origin-when-cross-origin') &&
+    headersContent.includes('Permissions-Policy: camera=(), microphone=(), geolocation=()') &&
+    headersContent.includes('Content-Security-Policy:'),
+    '_headers preserves /sw.js no-cache and defines required global security headers + CSP'
+  );
+  assert(
+    wranglerConfig.name === 'tinhminhlakey' &&
+    wranglerConfig.assets?.directory === './dist' &&
+    Boolean(wranglerConfig.assets?.html_handling) &&
+    Boolean(wranglerConfig.assets?.not_found_handling),
+    'wrangler.jsonc configures tinhminhlakey ./dist with html_handling and not_found_handling'
+  );
+
+  // (b) sw.js fetch handler checks networkResponse.ok before returning core assets (static + runtime VM check)
+  assert(swContent.includes('networkResponse && networkResponse.ok'),
+    'sw.js fetch handler checks networkResponse && networkResponse.ok before caching/returning core assets');
+
+  // (b + c) Runtime verification of sw.js fetch fallback AND server.js path traversal & bind scope
+  const infraProbe = `
+    const assert = require('assert');
+    const fs = require('fs');
+    const path = require('path');
+    const http = require('http');
+    const vm = require('vm');
+
+    const rootDir = ${JSON.stringify(rootDir)};
+    const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+
+    (async () => {
+      // 1. Runtime test sw.js fetch handler (200 OK vs 404/500 vs offline)
+      const listeners = {};
+      const cacheStore = new Map([
+        ['http://127.0.0.1/js/app.js', { status: 200, ok: true, body: 'CACHED_APP_JS' }],
+        ['./index.html', { status: 200, ok: true, body: 'CACHED_INDEX_HTML' }]
+      ]);
+      let nextNetworkBehavior = null;
+
+      const sandbox = {
+        URL,
+        Promise,
+        Response: { error: () => ({ status: 0, ok: false, type: 'error' }) },
+        self: {
+          location: { origin: 'http://127.0.0.1' },
+          addEventListener: (type, fn) => { listeners[type] = fn; },
+          skipWaiting: () => {},
+          clients: { claim: () => Promise.resolve() }
+        },
+        caches: {
+          open: async () => ({
+            addAll: async () => {},
+            put: async (req, res) => { cacheStore.set(typeof req === 'string' ? req : req.url, res); }
+          }),
+          match: async (req) => cacheStore.get(typeof req === 'string' ? req : req.url),
+          keys: async () => [],
+          delete: async () => true
+        },
+        fetch: async () => nextNetworkBehavior()
+      };
+      vm.runInNewContext(swCode, sandbox, { filename: 'sw.js' });
+      assert(typeof listeners.fetch === 'function', 'sw.js registered fetch listener');
+
+      const dispatchFetch = async (url, mode = 'cors', accept = '*/*') => {
+        let responded = null;
+        const pending = [];
+        listeners.fetch({
+          request: {
+            method: 'GET',
+            url,
+            mode,
+            headers: { get: (h) => (h.toLowerCase() === 'accept' ? accept : null) }
+          },
+          respondWith: (p) => { responded = p; },
+          waitUntil: (p) => { pending.push(p); }
+        });
+        const res = await responded;
+        await Promise.all(pending);
+        return res;
+      };
+
+      // HTTP 500 on core JS asset -> must fall back to cached 200 response and NOT overwrite cache
+      nextNetworkBehavior = async () => ({ status: 500, ok: false, type: 'basic', body: 'ERR_500', clone() { return this; } });
+      const res500 = await dispatchFetch('http://127.0.0.1/js/app.js');
+      assert.strictEqual(res500.body, 'CACHED_APP_JS', '500 response fell back to cached core asset');
+
+      // HTTP 404 on core JS asset -> must fall back to cached 200 response
+      nextNetworkBehavior = async () => ({ status: 404, ok: false, type: 'basic', body: 'ERR_404', clone() { return this; } });
+      const res404 = await dispatchFetch('http://127.0.0.1/js/app.js');
+      assert.strictEqual(res404.body, 'CACHED_APP_JS', '404 response fell back to cached core asset');
+
+      // Network offline failure -> must fall back to cached 200 response
+      nextNetworkBehavior = async () => { throw new Error('Network down'); };
+      const resOffline = await dispatchFetch('http://127.0.0.1/js/app.js');
+      assert.strictEqual(resOffline.body, 'CACHED_APP_JS', 'Offline error fell back to cached core asset');
+
+      // HTTP 200 OK -> returns fresh response and updates cache
+      nextNetworkBehavior = async () => ({ status: 200, ok: true, type: 'basic', body: 'FRESH_APP_JS', clone() { return { ...this }; } });
+      const res200 = await dispatchFetch('http://127.0.0.1/js/app.js');
+      assert.strictEqual(res200.body, 'FRESH_APP_JS', '200 OK returns fresh core asset');
+      assert.strictEqual(cacheStore.get('http://127.0.0.1/js/app.js').body, 'FRESH_APP_JS', '200 OK updated cache');
+
+      // 2. Runtime test server.js serving subdir css/ (so ../package.json physically exists above ROOT_DIR)
+      process.argv = [process.execPath, path.join(rootDir, 'server.js'), 'css'];
+      delete process.env.HOST;
+      const srvMod = require(path.join(rootDir, 'server.js'));
+      assert.strictEqual(srvMod.HOST, '127.0.0.1', 'Default HOST is 127.0.0.1');
+
+      await new Promise((resolve, reject) => {
+        srvMod.server.listen(0, srvMod.HOST, (err) => (err ? reject(err) : resolve()));
+      });
+      const addr = srvMod.server.address();
+      assert.strictEqual(addr.address, '127.0.0.1', 'Server bound to 127.0.0.1');
+
+      const rawGet = (rawPath) => new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port: addr.port, method: 'GET', path: rawPath }, (res) => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => { body += chunk; });
+          res.on('end', () => resolve({ status: res.statusCode, body }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+
+      try {
+        const t1 = await rawGet('/../package.json');
+        assert(t1.status === 403 || t1.status === 400, 'Expected 403/400 for /../package.json, got ' + t1.status);
+        const t2 = await rawGet('/%2e%2e/package.json');
+        assert(t2.status === 403 || t2.status === 400, 'Expected 403/400 for /%2e%2e/package.json, got ' + t2.status);
+        const t3 = await rawGet('/..%2Fpackage.json');
+        assert(t3.status === 403 || t3.status === 400, 'Expected 403/400 for /..%2Fpackage.json, got ' + t3.status);
+        const tBadUri = await rawGet('/%E0%A4%A');
+        assert.strictEqual(tBadUri.status, 400, 'Expected 400 for malformed URI');
+        const tOk = await rawGet('/style.css');
+        assert.strictEqual(tOk.status, 200, 'Expected 200 for valid /style.css');
+        assert(tOk.body.length > 100, 'Served non-empty valid CSS content');
+      } finally {
+        await new Promise((resolve) => srvMod.server.close(resolve));
+      }
+
+      console.log('AUDIT_WAVE_A_PROBE_OK');
+    })().catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+  `;
+  const probeOut = execFileSync(process.execPath, ['-e', infraProbe], { cwd: rootDir, encoding: 'utf8' });
+  assert(probeOut.includes('AUDIT_WAVE_A_PROBE_OK'),
+    'Runtime check: sw.js falls back cleanly on 404/500/offline and server.js blocks traversal with 403/400 while serving valid files with 200');
+}
+
 console.log(`\n========================================`);
 console.log(`SUMMARY: ${passed} passed, ${failed} failed.`);
 console.log(`========================================`);
