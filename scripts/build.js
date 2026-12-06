@@ -6,18 +6,47 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execSync } = require('child_process');
+const vm = require('vm');
+const { execFileSync } = require('child_process');
 
 console.log('🚀 Starting MindSparks Production Build...\n');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 
+function collectJsFiles(dir, relPrefix = 'js') {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = `${relPrefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      out.push(...collectJsFiles(path.join(dir, entry.name), rel));
+    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      out.push(rel);
+    }
+  }
+  return out.sort();
+}
+
+function listRelFilesSorted(baseDir, relPrefix = '') {
+  const results = [];
+  for (const entry of fs.readdirSync(baseDir, { withFileTypes: true })) {
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    const full = path.join(baseDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listRelFilesSorted(full, rel));
+    } else if (entry.isFile()) {
+      results.push(rel);
+    }
+  }
+  return results.sort();
+}
+
 // 1. Static Syntax & Integrity Verification
 console.log('📦 Step 1: Validating JavaScript syntax integrity...');
-const jsFilesToCheck = [
+const jsFilesToCheck = Array.from(new Set([
   'js/perf-config.js',
   'js/worker.js',
+  'js/quotes.js',
   'js/app.js',
   'js/db.js',
   'js/parser.js',
@@ -27,10 +56,11 @@ const jsFilesToCheck = [
   'js/confetti.js',
   'js/lofi-music.js',
   'js/ascii-bg.js',
+  ...collectJsFiles(path.join(ROOT, 'js')),
   'quotes.js',
   'sw.js',
   'server.js'
-];
+]));
 
 for (const relPath of jsFilesToCheck) {
   const fullPath = path.join(ROOT, relPath);
@@ -39,7 +69,7 @@ for (const relPath of jsFilesToCheck) {
     process.exit(1);
   }
   try {
-    execSync(`node --check "${fullPath}"`);
+    execFileSync(process.execPath, ['--check', fullPath]);
   } catch (err) {
     console.error(`❌ Syntax error in ${relPath}:`, err.message);
     process.exit(1);
@@ -109,6 +139,10 @@ const hashInputs = [
   'css/style.css',
   'css/theme.css',
   'css/fonts.css',
+  'js/perf-config.js',
+  'js/quotes.js',
+  'js/audio-config.js',
+  'js/confetti.js',
   'js/app.js',
   'js/ascii-bg.js',
   'js/db.js',
@@ -117,27 +151,40 @@ const hashInputs = [
   'js/audio.js',
   'js/lofi-music.js',
   'js/worker.js',
+  'data/sample-deck.json',
   'assets/cat-knight.jpg'
 ];
+const allFilesToHash = Array.from(new Set([...hashInputs, ...listRelFilesSorted(DIST)])).sort();
 const hasher = crypto.createHash('sha256');
-for (const rel of hashInputs) {
-  const p = path.join(ROOT, rel);
-  if (fs.existsSync(p)) {
+for (const rel of allFilesToHash) {
+  const distFile = path.join(DIST, rel);
+  const srcFile = path.join(ROOT, rel);
+  const target = fs.existsSync(distFile) ? distFile : srcFile;
+  if (fs.existsSync(target) && fs.statSync(target).isFile()) {
     hasher.update(rel);
-    hasher.update(fs.readFileSync(p));
+    hasher.update(fs.readFileSync(target));
   }
 }
 const buildHash = hasher.digest('hex').slice(0, 8);
 const now = new Date();
 const pad2 = (n) => String(n).padStart(2, '0');
 const buildStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}`;
+const { CACHE_VERSION_PREFIX } = require(path.join(ROOT, 'sw.js'));
+if (!CACHE_VERSION_PREFIX || typeof CACHE_VERSION_PREFIX !== 'string') {
+  console.error('❌ Build failed: CACHE_VERSION_PREFIX missing in sw.js');
+  process.exit(1);
+}
 const distSwPath = path.join(DIST, 'sw.js');
 if (fs.existsSync(distSwPath)) {
   const swRaw = fs.readFileSync(distSwPath, 'utf8');
-  const stampedCacheName = `mindsparks-v4.15.1-${buildHash}-${buildStamp}`;
-  const swStamped = swRaw.replace(/const CACHE_NAME = '[^']+';/, `const CACHE_NAME = '${stampedCacheName}';`);
+  const stampedCacheName = `${CACHE_VERSION_PREFIX}-${buildHash}-${buildStamp}`;
+  const swStamped = swRaw.replace(/const CACHE_NAME = [^;]+;/, `const CACHE_NAME = '${stampedCacheName}';`);
+  if (swStamped === swRaw) {
+    console.error('❌ Build failed: Failed to stamp CACHE_NAME in dist/sw.js');
+    process.exit(1);
+  }
   fs.writeFileSync(distSwPath, swStamped, 'utf8');
-  execSync(`node --check "${distSwPath}"`);
+  execFileSync(process.execPath, ['--check', distSwPath]);
   console.log(`   + Stamped dist/sw.js CACHE_NAME -> ${stampedCacheName}`);
 }
 
@@ -185,6 +232,34 @@ for (const chk of criticalChecks) {
     process.exit(1);
   }
 }
+
+// 6. Verify every precached asset in built dist/sw.js STATIC_ASSETS exists in dist/
+const builtSwCode = fs.readFileSync(distSwPath, 'utf8');
+const swSandbox = { module: { exports: {} } };
+swSandbox.exports = swSandbox.module.exports;
+vm.runInNewContext(builtSwCode, swSandbox, { filename: distSwPath });
+const builtStaticAssets = swSandbox.module.exports.STATIC_ASSETS;
+if (!Array.isArray(builtStaticAssets) || builtStaticAssets.length === 0) {
+  console.error('❌ Build verification failed: Could not parse STATIC_ASSETS from dist/sw.js');
+  process.exit(1);
+}
+for (const assetUrl of builtStaticAssets) {
+  const cleanRel = assetUrl === './' || assetUrl === '/'
+    ? 'index.html'
+    : assetUrl.replace(/^\.\//, '').replace(/^\//, '').split('?')[0];
+  const targetPath = path.resolve(DIST, cleanRel);
+  const relCheck = path.relative(DIST, targetPath);
+  if (
+    relCheck.startsWith('..') ||
+    path.isAbsolute(relCheck) ||
+    !fs.existsSync(targetPath) ||
+    !fs.statSync(targetPath).isFile()
+  ) {
+    console.error(`❌ Build verification failed: Precached STATIC_ASSETS entry "${assetUrl}" does not exist in dist/`);
+    process.exit(1);
+  }
+}
+console.log(`   ✅ Verified all ${builtStaticAssets.length} precached STATIC_ASSETS paths exist in dist/`);
 
 console.log('   ✅ All critical production assets confirmed in dist/\n');
 console.log('==================================================');
