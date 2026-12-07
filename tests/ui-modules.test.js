@@ -2338,11 +2338,11 @@ test("[L4816] Wave 2u M3E Connected Pill Stepper", async () => {
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
 
-  // 1. HTML structure & preserved attributes on all 3 number inputs
+  // 1. HTML structure & preserved attributes on all numeric steppers (3 original + 2 modal custom count steppers)
   const stepperBlocks = indexHtml.match(/<div class="m3e-stepper">[\s\S]*?<\/div>/g) || [];
   assert(
-    stepperBlocks.length === 3,
-    `[Wave 2u-1] index.html wraps all 3 numeric inputs in .m3e-stepper (${stepperBlocks.length} found)`
+    stepperBlocks.length === 5,
+    `[Wave 2u-1] index.html wraps all 5 numeric inputs in .m3e-stepper (${stepperBlocks.length} found)`
   );
 
   const requiredIds = [
@@ -2789,10 +2789,10 @@ test('[Hotfix] #modal-edit-card answer dropdown opens without scroll jump and pe
     styleCss.includes('.modal-box .cyber-dropdown.modal-fixed-dd.open .cyber-dropdown-menu') &&
     styleCss.includes('.cyber-dropdown-menu.cyber-dropdown-menu-portal.open') &&
     styleCss.includes('position: fixed;') &&
-    styleCss.includes('z-index: 99999;') &&
+    styleCss.includes('z-index: var(--z-popover);') &&
     styleCss.includes('display: block;') &&
     styleCss.includes('pointer-events: auto;'),
-    '[EditCard-DD-3] Open modal cyber-dropdown menu uses body-portal fixed positioning (z-index: 99999) to escape modal clipping'
+    '[EditCard-DD-3] Open modal cyber-dropdown menu uses body-portal fixed positioning (z-index: var(--z-popover)) to escape modal clipping'
   );
 
   // 2. HTML markup guard for #modal-edit-card dropdowns and footer buttons
@@ -3415,6 +3415,184 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
+  }
+});
+
+test('[Feature] Mode 6 & Mode 7 Subject Filtering, Timed Exam & Sprint Custom Count (1..N) and Zero Inline Handlers', async () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const { App } = require('../js/app.js');
+
+  assert(!/\son[a-z]+\s*=/i.test(indexHtml), '[CSP-1] index.html has zero inline on*= event attributes');
+
+  const blindModalRe = /<div\s+id="modal-blind-setup"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="modal-blind-setup-title"/i;
+  assert(
+    blindModalRe.test(indexHtml) &&
+    indexHtml.includes('id="modal-blind-setup-title"') &&
+    indexHtml.includes('id="btn-mode-blind" data-action="open-blind-modal"') &&
+    indexHtml.includes('id="sprint-subject-dropdown-wrap"') &&
+    indexHtml.includes('id="exam-custom-count-input"') &&
+    indexHtml.includes('id="sprint-custom-count-input"'),
+    '[Feature-DOM-1] Blind setup modal ARIA, Mode 6 trigger, Mode 7 subject dropdown, and Exam/Sprint custom count steppers exist'
+  );
+
+  const prevDoc = global.document;
+  const prevDb = global.db;
+
+  const subjects = [
+    { id: 'subj_a', name: 'Toán học', icon: 'math' },
+    { id: 'subj_b', name: 'Vật lý', icon: 'zap' }
+  ];
+  const decks = [
+    { id: 'deck_a', name: '100 Câu Toán', subjectId: 'subj_a' },
+    { id: 'deck_b', name: '25 Câu Lý', subjectId: 'subj_b' }
+  ];
+  const cardsA = Array.from({ length: 100 }, (_, i) => ({
+    id: `ca_${i + 1}`,
+    deckId: 'deck_a',
+    subjectId: 'subj_a',
+    question: `Math Q${i + 1}`,
+    options: ['A', 'B', 'C', 'D'],
+    correct: 0,
+    topic: 'Đại số'
+  }));
+  const cardsB = Array.from({ length: 25 }, (_, i) => ({
+    id: `cb_${i + 1}`,
+    deckId: 'deck_b',
+    subjectId: 'subj_b',
+    question: `Physics Q${i + 1}`,
+    options: ['A', 'B', 'C', 'D'],
+    correct: 0,
+    topic: 'Cơ học'
+  }));
+  const allCards = [...cardsA, ...cardsB];
+
+  const makeEl = (id) => {
+    const cls = new Set();
+    return {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      hidden: false,
+      checked: true,
+      min: '',
+      max: '',
+      dataset: {},
+      style: { removeProperty() {} },
+      classList: {
+        add: (...c) => c.forEach((x) => cls.add(x)),
+        remove: (...c) => c.forEach((x) => cls.delete(x)),
+        toggle: (c, f) => (f === undefined ? (cls.has(c) ? (cls.delete(c), false) : (cls.add(c), true)) : (f ? cls.add(c) : cls.delete(c), Boolean(f))),
+        contains: (c) => cls.has(c)
+      },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getAttribute: () => 'dialog',
+      setAttribute: () => {},
+      closest: () => null,
+      focus: () => {}
+    };
+  };
+
+  const els = new Map();
+  [
+    'modal-exam-setup', 'exam-all-count-num', 'exam-count-option-all', 'exam-custom-count-input',
+    'exam-custom-count-max-hint', 'exam-question-count', 'exam-count-dropdown-label',
+    'exam-count-dropdown-menu', 'exam-custom-count-row', 'exam-time-limit', 'exam-timer-enabled',
+    'modal-sprint-setup', 'sprint-subject-dropdown-menu', 'sprint-subject-select',
+    'sprint-subject-dropdown-icon', 'sprint-subject-dropdown-label', 'sprint-available-count',
+    'sprint-all-count-num', 'sprint-count-option-all', 'sprint-custom-count-input',
+    'sprint-custom-count-max-hint', 'sprint-card-count', 'sprint-count-dropdown-label',
+    'sprint-count-dropdown-menu', 'sprint-custom-count-row',
+    'modal-blind-setup', 'blind-subject-dropdown-menu', 'blind-subject-select',
+    'blind-subject-dropdown-icon', 'blind-subject-dropdown-label', 'blind-available-count',
+    'quiz-options-container', 'quiz-explanation-box', 'btn-quiz-fast-next',
+    'btn-quiz-card-next', 'btn-quiz-next', 'exam-all-questions-list', 'exam-palette-bar'
+  ].forEach((id) => els.set(id, makeEl(id)));
+
+  try {
+    global.document = {
+      activeElement: null,
+      body: { classList: makeEl('body').classList },
+      getElementById: (id) => els.get(id) || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {}
+    };
+    global.db = {
+      getAllSubjects: async () => subjects,
+      getAllDecks: async () => decks,
+      getAllCards: async () => allCards,
+      getCardsByDeck: async (deckId) => allCards.filter((c) => c.deckId === deckId),
+      getCardsBySubject: async (subjId) => allCards.filter((c) => c.subjectId === subjId),
+      getSprintCards: async (count, deckId, subjId) => {
+        const pool = deckId
+          ? allCards.filter((c) => c.deckId === deckId)
+          : (subjId ? allCards.filter((c) => c.subjectId === subjId) : allCards);
+        return pool.slice(0, count);
+      }
+    };
+
+    const Harness = Object.assign(Object.create(null), App, {
+      _modalFocusStack: [],
+      _modalTrapBound: true,
+      _navigatedViews: [],
+      navigateTo(v) { this._navigatedViews.push(v); },
+      initExamSession() {},
+      clearPerQuestionTimer() {},
+      clearActiveSessionState() {},
+      closeAllCyberDropdowns() {},
+      initNumberSteppers() {},
+      syncNumberStepper() {},
+      showToast() {}
+    });
+
+    // 1. Timed Exam on 100-card deck: custom count 75 and 'all' (100)
+    await Harness.openExamModal('deck_a');
+    assert.strictEqual(els.get('exam-all-count-num').textContent, '100', '[Exam-1] openExamModal computes exact 100 available cards');
+    Harness.selectExamQuestionCount('custom', 'Tùy chỉnh số câu...');
+    assert.strictEqual(els.get('exam-custom-count-row').hidden, false, '[Exam-2] Custom count stepper reveals on custom selection');
+    els.get('exam-custom-count-input').value = '75';
+    await Harness.startExamFromModal();
+    assert.strictEqual(Harness.activeSession.cards.length, 75, '[Exam-3] Timed Exam honors custom count 75 without artificial 40/50 cap');
+
+    await Harness.openExamModal('deck_a');
+    Harness.selectExamQuestionCount('all', 'Tất cả');
+    await Harness.startExamFromModal();
+    assert.strictEqual(Harness.activeSession.cards.length, 100, '[Exam-4] Timed Exam "Tất cả" starts with all 100 cards');
+
+    // 2. Mode 7 Sprint: subject filtering + custom 75 + 'all' (100)
+    await Harness.openSprintModal();
+    Harness.selectSprintSubject('subj_b', 'Vật lý');
+    assert(els.get('sprint-available-count').textContent.includes('25'), '[Sprint-1] Available count updates dynamically to 25 for subj_b');
+    Harness.selectSprintCardCount('all', 'Tất cả');
+    await Harness.startSprintReview();
+    assert.strictEqual(Harness.activeSession.cards.length, 25, '[Sprint-2] Sprint subj_b "all" returns 25 cards');
+    assert(Harness.activeSession.cards.every((c) => c.subjectId === 'subj_b'), '[Sprint-3] Every Sprint card matches selected subject subj_b');
+
+    await Harness.openSprintModal();
+    Harness.selectSprintSubject('subj_a', 'Toán học');
+    Harness.selectSprintCardCount('custom', 'Tùy chỉnh số câu...');
+    els.get('sprint-custom-count-input').value = '75';
+    await Harness.startSprintReview();
+    assert.strictEqual(Harness.activeSession.cards.length, 75, '[Sprint-4] Sprint custom count 75 starts with 75 cards (zero cap at 40)');
+    assert(Harness.activeSession.cards.every((c) => c.subjectId === 'subj_a'), '[Sprint-5] Every Sprint custom card matches selected subject subj_a');
+
+    // 3. Mode 6 Blind Mode: subject filtering + direct deckId preservation
+    await Harness.openBlindModal();
+    Harness.selectBlindSubject('subj_b', 'Vật lý');
+    assert(els.get('blind-available-count').textContent.includes('25'), '[Blind-1] Blind modal updates available count to 25 for subj_b');
+    await Harness.startBlindMode();
+    assert.strictEqual(Harness.activeSession.blindMode, true, '[Blind-2] Blind session activates blindMode: true');
+    assert.strictEqual(Harness.activeSession.cards.length, 25, '[Blind-3] Blind session filters to 25 cards in subj_b');
+    assert(Harness.activeSession.cards.every((c) => c.subjectId === 'subj_b'), '[Blind-4] Every Blind card belongs to subj_b');
+
+    await Harness.openBlindModal('deck_a');
+    assert.strictEqual(Harness.activeSession.blindMode, true, '[Blind-5] Direct deckId openBlindModal launches single-deck Blind Mode immediately');
+    assert.strictEqual(Harness.activeSession.cards.length, 100, '[Blind-6] Direct deckId Blind session uses all 100 cards of deck_a');
+  } finally {
+    global.document = prevDoc;
+    global.db = prevDb;
   }
 });
 

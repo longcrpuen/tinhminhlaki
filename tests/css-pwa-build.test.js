@@ -1866,3 +1866,59 @@ test("[Polish] Mobile Audit & Quiz Button Regression Guards", async () => {
     'style.css preserves mobile <= 840px bottom-nav flex layout and hides desktop sidebar'
   );
 });
+
+test("[Feature] Centralized Z-Index Token Scale, Zero Magic >=999 & Modal Background Scroll Lock", () => {
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+  const modalsJs = readProjectFile('js/modules/modals.js');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `[ZIndex-1] Total !important stays <= 67 (${totalImportant})`);
+
+  assert(
+    styleCss.includes('@layer reset, tokens, base, layout, components, views, themes, perf, utilities;') &&
+    themeCss.includes('@layer reset, tokens, base, layout, components, views, themes, perf, utilities;'),
+    '[ZIndex-2] Exact 9-layer @layer order preserved in style.css and theme.css'
+  );
+
+  const tokensSection = styleCss.slice(styleCss.indexOf('@layer tokens'), styleCss.indexOf('@layer base'));
+  const expectedTokens = [
+    '--z-base: 0;',
+    '--z-sticky: 100;',
+    '--z-nav: 200;',
+    '--z-drawer: 300;',
+    '--z-modal: 400;',
+    '--z-popover: 500;',
+    '--z-toast: 600;',
+    '--z-tooltip: 700;'
+  ];
+  assert(
+    expectedTokens.every((t) => tokensSection.includes(t)),
+    '[ZIndex-3] css/style.css @layer tokens :root defines Single Source of Truth --z-base..--z-tooltip scale'
+  );
+
+  assert(
+    !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) &&
+    !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss) &&
+    !/--z-[a-z-]+\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) &&
+    !/--z-[a-z-]+\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss) &&
+    !/var\(--z-[a-z-]+,\s*(?:999|[1-9]\d{3,})\)/.test(styleCss),
+    '[ZIndex-4] Zero magic z-index or fallback >= 999 anywhere in style.css or theme.css'
+  );
+
+  assert(
+    !/\bzIndex\b|\bz-index\b/i.test(modalsJs),
+    '[ZIndex-5] Zero inline JS zIndex values in js/modules/modals.js'
+  );
+
+  const utilitiesLayer = styleCss.slice(styleCss.indexOf('@layer utilities'));
+  assert(
+    utilitiesLayer.includes('html:has(body.modal-open)') &&
+    utilitiesLayer.includes('body.modal-open .app-main') &&
+    utilitiesLayer.includes('overflow: hidden;') &&
+    utilitiesLayer.includes('overscroll-behavior: none;') &&
+    utilitiesLayer.includes('body.modal-open .modal-body') &&
+    utilitiesLayer.includes('overflow-y: auto;'),
+    '[ScrollLock-1] @layer utilities locks html, body, and .app-main scroll on body.modal-open while keeping .modal-body scrollable'
+  );
+});

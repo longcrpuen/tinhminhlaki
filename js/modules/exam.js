@@ -1,8 +1,60 @@
 export const examModule = {
   async openExamModal(deckId = null) {
     this.currentDeckIdForExam = deckId;
+    this.selectedExamCountMode = '10';
+
+    let available = 0;
+    if (typeof db !== 'undefined' && db) {
+      const list = deckId
+        ? (typeof db.getCardsByDeck === 'function' ? await db.getCardsByDeck(deckId) : [])
+        : (typeof db.getAllCards === 'function' ? await db.getAllCards() : []);
+      available = Array.isArray(list) ? list.length : 0;
+    }
+    this.currentExamAvailableCount = available;
+
+    const allNumEl = document.getElementById('exam-all-count-num');
+    if (allNumEl) allNumEl.textContent = String(available);
+
+    const optAll = document.getElementById('exam-count-option-all');
+    if (optAll && optAll.dataset) {
+      optAll.dataset.label = 'Tất cả (' + available + ' câu)';
+    }
+
+    const maxAllowed = Math.max(1, available);
+    const customInput = document.getElementById('exam-custom-count-input');
+    if (customInput) {
+      customInput.min = '1';
+      customInput.max = String(maxAllowed);
+      const parsed = parseInt(customInput.value, 10);
+      const clamped = Number.isFinite(parsed)
+        ? Math.max(1, Math.min(maxAllowed, parsed))
+        : Math.min(maxAllowed, 10);
+      customInput.value = String(clamped);
+    }
+
+    const maxHint = document.getElementById('exam-custom-count-max-hint');
+    if (maxHint) maxHint.textContent = `Tối đa ${available} câu`;
+
+    const select = document.getElementById('exam-question-count');
+    if (select) select.value = '10';
+
+    const labelEl = document.getElementById('exam-count-dropdown-label');
+    if (labelEl) labelEl.textContent = '10 câu (Tiêu chuẩn)';
+
+    const menu = document.getElementById('exam-count-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', String(item.dataset.val) === '10');
+      });
+    }
+
+    const customRow = document.getElementById('exam-custom-count-row');
+    if (customRow) customRow.hidden = true;
+
     const modal = document.getElementById('modal-exam-setup');
     if (modal) this._showModal(modal);
+    if (typeof this.initNumberSteppers === 'function') this.initNumberSteppers(modal);
+    if (typeof this.syncNumberStepper === 'function' && customInput) this.syncNumberStepper(customInput);
   },
 
   toggleExamCountDropdown(e) {
@@ -10,16 +62,50 @@ export const examModule = {
   },
 
   selectExamQuestionCount(val, label) {
+    const modeVal = String(val);
+    this.selectedExamCountMode = modeVal;
+
     const select = document.getElementById('exam-question-count');
-    if (select) select.value = String(val);
+    if (select) select.value = modeVal;
+
+    const available = this.currentExamAvailableCount || 0;
     const labelEl = document.getElementById('exam-count-dropdown-label');
-    if (labelEl) labelEl.textContent = label;
+    if (labelEl) {
+      if (modeVal === 'all') {
+        labelEl.textContent = `Tất cả (${available} câu)`;
+      } else if (modeVal === 'custom') {
+        labelEl.textContent = 'Tùy chỉnh số câu...';
+      } else {
+        labelEl.textContent = label || `${modeVal} câu`;
+      }
+    }
+
     const menu = document.getElementById('exam-count-dropdown-menu');
     if (menu) {
       menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
-        item.classList.toggle('active', Number(item.dataset.val) === Number(val));
+        item.classList.toggle('active', String(item.dataset.val) === modeVal);
       });
     }
+
+    const customRow = document.getElementById('exam-custom-count-row');
+    if (customRow) customRow.hidden = (modeVal !== 'custom');
+
+    if (modeVal === 'custom') {
+      const customInput = document.getElementById('exam-custom-count-input');
+      if (customInput) {
+        const maxAllowed = Math.max(1, available || 1);
+        const parsed = parseInt(customInput.value, 10);
+        const clamped = Number.isFinite(parsed)
+          ? Math.max(1, Math.min(maxAllowed, parsed))
+          : Math.min(maxAllowed, 10);
+        customInput.min = '1';
+        customInput.max = String(maxAllowed);
+        customInput.value = String(clamped);
+        this.syncNumberStepper?.(customInput);
+        customInput.focus?.();
+      }
+    }
+
     this.closeAllCyberDropdowns();
   },
 
@@ -42,8 +128,8 @@ export const examModule = {
   },
 
   async startExamFromModal() {
-    const count = parseInt(document.getElementById('exam-question-count')?.value || '10');
-    const minutes = parseInt(document.getElementById('exam-time-limit')?.value || '10');
+    const rawMode = document.getElementById('exam-question-count')?.value || this.selectedExamCountMode || '10';
+    const minutes = parseInt(document.getElementById('exam-time-limit')?.value || '10', 10) || 10;
     const timerEnabled = document.getElementById('exam-timer-enabled')?.checked ?? true;
     const modal = document.getElementById('modal-exam-setup');
     if (modal) this._closeModal(modal);
@@ -52,9 +138,24 @@ export const examModule = {
       ? await db.getCardsByDeck(this.currentDeckIdForExam)
       : await db.getAllCards();
 
-    if (all.length === 0) {
+    if (!all || all.length === 0) {
       this.showToast('Không có câu hỏi để bắt đầu bài thi!', 'warning');
       return;
+    }
+
+    let count;
+    if (rawMode === 'all') {
+      count = all.length;
+    } else if (rawMode === 'custom') {
+      const parsed = parseInt(document.getElementById('exam-custom-count-input')?.value || '', 10);
+      count = Number.isFinite(parsed)
+        ? Math.max(1, Math.min(all.length, parsed))
+        : Math.min(all.length, 10);
+    } else {
+      const parsed = parseInt(rawMode, 10);
+      count = Number.isFinite(parsed) && parsed > 0
+        ? Math.min(all.length, parsed)
+        : Math.min(all.length, 10);
     }
 
     this._shuffleArray(all);
@@ -105,6 +206,10 @@ export const examModule = {
 
     this.navigateTo('exam');
     this.initExamSession();
+  },
+
+  startExam(...args) {
+    return this.startExamFromModal(...args);
   },
 
   initExamSession() {
