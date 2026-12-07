@@ -2,14 +2,53 @@ export const modalsModule = {
   _modalFocusStack: [],
   _modalTrapBound: false,
   _resolveConfirmDialog: null,
+  _portaledDropdownMenus: null,
 
-  _resetModalCyberDropdownMenu(wrap) {
-    if (!wrap) return;
-    if (wrap.classList && typeof wrap.classList.remove === 'function') {
-      wrap.classList.remove('modal-fixed-dd');
+  _getModalCyberDropdownMenu(wrap) {
+    if (!wrap) return null;
+    if (wrap._portaledCyberMenu) return wrap._portaledCyberMenu;
+    return typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-menu') : null;
+  },
+
+  _resetModalCyberDropdownMenu(target) {
+    if (!target) return;
+    const isMenu = Boolean(
+      target._portalOriginWrap ||
+      (target.classList && typeof target.classList.contains === 'function' && target.classList.contains('cyber-dropdown-menu'))
+    );
+    const wrap = isMenu ? (target._portalOriginWrap || null) : target;
+    const menu = isMenu ? target : this._getModalCyberDropdownMenu(wrap);
+
+    if (wrap) {
+      if (wrap.classList && typeof wrap.classList.remove === 'function') {
+        wrap.classList.remove('modal-fixed-dd', 'dropup');
+      }
+      delete wrap._portaledCyberMenu;
     }
-    const menu = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-menu') : null;
-    if (!menu || !menu.style) return;
+
+    if (!menu) return;
+
+    if (menu.classList && typeof menu.classList.remove === 'function') {
+      menu.classList.remove('cyber-dropdown-menu-portal', 'open', 'dropup');
+    }
+
+    const originParent = menu._portalOriginParent || wrap;
+    const nextSibling = menu._portalNextSibling || null;
+    if (originParent && menu.parentNode !== originParent && menu.parentElement !== originParent) {
+      if (nextSibling && (nextSibling.parentNode === originParent || nextSibling.parentElement === originParent) && typeof originParent.insertBefore === 'function') {
+        originParent.insertBefore(menu, nextSibling);
+      } else if (typeof originParent.appendChild === 'function') {
+        originParent.appendChild(menu);
+      }
+    }
+    delete menu._portalOriginWrap;
+    delete menu._portalOriginParent;
+    delete menu._portalNextSibling;
+    if (this._portaledDropdownMenus instanceof Set) {
+      this._portaledDropdownMenus.delete(menu);
+    }
+
+    if (!menu.style) return;
     if (typeof menu.style.removeProperty === 'function') {
       menu.style.removeProperty('top');
       menu.style.removeProperty('bottom');
@@ -32,7 +71,19 @@ export const modalsModule = {
   },
 
   _resetAllModalCyberDropdownMenus() {
+    if (this._portaledDropdownMenus instanceof Set && this._portaledDropdownMenus.size > 0) {
+      Array.from(this._portaledDropdownMenus).forEach((menu) => {
+        this._resetModalCyberDropdownMenu(menu);
+      });
+    }
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('body > .cyber-dropdown-menu, .cyber-dropdown-menu.cyber-dropdown-menu-portal').forEach((menu) => {
+      if (menu._portalOriginWrap || menu._portalOriginParent) {
+        this._resetModalCyberDropdownMenu(menu);
+      } else if (typeof menu.remove === 'function') {
+        menu.remove();
+      }
+    });
     document.querySelectorAll('.modal-box .cyber-dropdown.modal-fixed-dd').forEach((wrap) => {
       this._resetModalCyberDropdownMenu(wrap);
     });
@@ -42,7 +93,7 @@ export const modalsModule = {
     if (!wrap || !wrap.classList || !wrap.classList.contains('open')) return;
     if (typeof wrap.closest !== 'function' || !wrap.closest('.modal-box')) return;
     const trigger = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-trigger') : null;
-    const menu = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-menu') : null;
+    const menu = this._getModalCyberDropdownMenu(wrap);
     if (!trigger || !menu || !menu.style || typeof trigger.getBoundingClientRect !== 'function' || typeof menu.getBoundingClientRect !== 'function') {
       return;
     }
@@ -50,11 +101,29 @@ export const modalsModule = {
     const trigRect = trigger.getBoundingClientRect();
     if (!trigRect || (trigRect.width <= 0 && trigRect.height <= 0)) return;
 
+    const bodyEl = typeof document !== 'undefined' ? document.body : null;
+    if (bodyEl && typeof bodyEl.appendChild === 'function' && menu.parentNode !== bodyEl && menu.parentElement !== bodyEl) {
+      menu._portalOriginWrap = wrap;
+      menu._portalOriginParent = menu.parentNode || menu.parentElement || wrap;
+      menu._portalNextSibling = menu.nextSibling || null;
+      bodyEl.appendChild(menu);
+    } else if (!menu._portalOriginWrap) {
+      menu._portalOriginWrap = wrap;
+      menu._portalOriginParent = menu.parentNode || menu.parentElement || wrap;
+    }
+    wrap._portaledCyberMenu = menu;
+    if (!(this._portaledDropdownMenus instanceof Set)) {
+      this._portaledDropdownMenus = new Set();
+    }
+    this._portaledDropdownMenus.add(menu);
+
     const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1024;
     const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 768;
-    const wasAlreadyFixed = wrap.classList.contains('modal-fixed-dd');
 
     wrap.classList.add('modal-fixed-dd');
+    if (menu.classList && typeof menu.classList.add === 'function') {
+      menu.classList.add('cyber-dropdown-menu-portal', 'open');
+    }
     menu.style.animation = 'none';
     menu.style.maxHeight = '280px';
     menu.style.width = `${trigRect.width}px`;
@@ -65,9 +134,9 @@ export const modalsModule = {
     menu.style.left = '0px';
     menu.style.right = 'auto';
 
-    // Probe actual fixed containing-block origin in viewport coordinates (immune to transform/backdrop-filter differences across themes)
+    const isPortaledToBody = Boolean(bodyEl && (menu.parentNode === bodyEl || menu.parentElement === bodyEl));
     const cbRect = menu.getBoundingClientRect();
-    const naturalHeight = cbRect.height || 180;
+    const naturalHeight = cbRect.height || menu.scrollHeight || 180;
     const menuWidth = cbRect.width || trigRect.width;
 
     const spaceBelow = vh - trigRect.bottom - 12;
@@ -77,12 +146,14 @@ export const modalsModule = {
     let targetTop;
     if (shouldDropUp) {
       wrap.classList.add('dropup');
+      if (menu.classList && typeof menu.classList.add === 'function') menu.classList.add('dropup');
       const maxH = Math.min(280, Math.max(96, spaceAbove - 6));
       menu.style.maxHeight = `${maxH}px`;
       const finalH = Math.min(naturalHeight, maxH);
       targetTop = Math.max(8, trigRect.top - 6 - finalH);
     } else {
       wrap.classList.remove('dropup');
+      if (menu.classList && typeof menu.classList.remove === 'function') menu.classList.remove('dropup');
       const maxH = Math.min(280, Math.max(96, spaceBelow - 6));
       menu.style.maxHeight = `${maxH}px`;
       targetTop = trigRect.bottom + 6;
@@ -93,15 +164,10 @@ export const modalsModule = {
       : trigRect.left;
     targetLeft = Math.max(8, Math.min(vw - menuWidth - 8, targetLeft));
 
-    menu.style.left = `${targetLeft - cbRect.left}px`;
-    menu.style.top = `${targetTop - cbRect.top}px`;
-    if (!wasAlreadyFixed) {
-      if (typeof menu.style.removeProperty === 'function') {
-        menu.style.removeProperty('animation');
-      } else {
-        menu.style.animation = '';
-      }
-    }
+    const originLeft = isPortaledToBody ? 0 : (cbRect.left || 0);
+    const originTop = isPortaledToBody ? 0 : (cbRect.top || 0);
+    menu.style.left = `${targetLeft - originLeft}px`;
+    menu.style.top = `${targetTop - originTop}px`;
   },
 
   _toggleModalCyberDropdownById(wrapId, e) {
@@ -175,7 +241,12 @@ export const modalsModule = {
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
-    const isInside = activeEl && (typeof activeModal.contains === 'function' ? activeModal.contains(activeEl) : focusables.includes(activeEl));
+    const openModalDd = typeof activeModal.querySelector === 'function' ? activeModal.querySelector('.cyber-dropdown.open') : null;
+    const openPortaledMenu = openModalDd ? openModalDd._portaledCyberMenu : null;
+    const isInside = activeEl && (
+      (typeof activeModal.contains === 'function' ? activeModal.contains(activeEl) : focusables.includes(activeEl)) ||
+      Boolean(openPortaledMenu && typeof openPortaledMenu.contains === 'function' && openPortaledMenu.contains(activeEl))
+    );
 
     if (e.shiftKey) {
       if (!isInside || activeEl === first) {
