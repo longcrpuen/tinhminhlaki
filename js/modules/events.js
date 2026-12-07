@@ -478,7 +478,48 @@ export const eventsModule = {
         e.stopPropagation();
       }
       dispatchClickAction(actionEl.dataset.action, actionEl, e);
+      if (typeof document.querySelector === 'function') {
+        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open');
+        if (openModalDd) {
+          if (typeof this._positionModalCyberDropdown === 'function') {
+            this._positionModalCyberDropdown(openModalDd);
+          }
+        } else if (typeof this._resetAllModalCyberDropdownMenus === 'function') {
+          this._resetAllModalCyberDropdownMenus();
+        }
+      }
     });
+
+    // Keep fixed-tethered modal dropdowns aligned on .modal-body scroll or viewport resize
+    document.addEventListener('scroll', (e) => {
+      const target = e.target;
+      if (!target || !target.classList || !target.classList.contains('modal-body')) return;
+      const openWrap = typeof target.querySelector === 'function' ? target.querySelector('.cyber-dropdown.open') : null;
+      if (!openWrap) return;
+      const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
+      if (trigger && typeof trigger.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
+        const tr = trigger.getBoundingClientRect();
+        const br = target.getBoundingClientRect();
+        if (tr.bottom <= br.top + 4 || tr.top >= br.bottom - 4) {
+          if (typeof this.closeAllCyberDropdowns === 'function') this.closeAllCyberDropdowns();
+          if (typeof this._resetModalCyberDropdownMenu === 'function') this._resetModalCyberDropdownMenu(openWrap);
+          return;
+        }
+      }
+      if (typeof this._positionModalCyberDropdown === 'function') {
+        this._positionModalCyberDropdown(openWrap);
+      }
+    }, { capture: true, passive: true });
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', () => {
+        if (typeof document.querySelector !== 'function') return;
+        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open');
+        if (openModalDd && typeof this._positionModalCyberDropdown === 'function') {
+          this._positionModalCyberDropdown(openModalDd);
+        }
+      }, { passive: true });
+    }
 
     document.addEventListener('change', (e) => {
       const el = e.target;
@@ -729,6 +770,9 @@ export const eventsModule = {
       document.querySelectorAll('.cyber-dropdown.open').forEach(wrap => {
         if (!wrap.contains(e.target)) {
           wrap.classList.remove('open', 'dropup', 'align-right');
+          if (typeof this._resetModalCyberDropdownMenu === 'function') {
+            this._resetModalCyberDropdownMenu(wrap);
+          }
           const trigger = wrap.querySelector('.cyber-dropdown-trigger');
           if (trigger) trigger.setAttribute('aria-expanded', 'false');
           anyClosed = true;
@@ -769,6 +813,9 @@ export const eventsModule = {
         e.preventDefault();
         e.stopPropagation();
         this.closeAllCyberDropdowns();
+        if (typeof this._resetAllModalCyberDropdownMenus === 'function') {
+          this._resetAllModalCyberDropdownMenus();
+        }
         const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
         if (trigger) trigger.focus();
         return;
@@ -811,6 +858,9 @@ export const eventsModule = {
           e.preventDefault();
           e.stopPropagation();
           this.closeAllCyberDropdowns();
+          if (typeof this._resetAllModalCyberDropdownMenus === 'function') {
+            this._resetAllModalCyberDropdownMenus();
+          }
           const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
           if (trigger) trigger.focus();
           return;

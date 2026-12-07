@@ -3,6 +3,120 @@ export const modalsModule = {
   _modalTrapBound: false,
   _resolveConfirmDialog: null,
 
+  _resetModalCyberDropdownMenu(wrap) {
+    if (!wrap) return;
+    if (wrap.classList && typeof wrap.classList.remove === 'function') {
+      wrap.classList.remove('modal-fixed-dd');
+    }
+    const menu = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-menu') : null;
+    if (!menu || !menu.style) return;
+    if (typeof menu.style.removeProperty === 'function') {
+      menu.style.removeProperty('top');
+      menu.style.removeProperty('bottom');
+      menu.style.removeProperty('left');
+      menu.style.removeProperty('right');
+      menu.style.removeProperty('max-height');
+      menu.style.removeProperty('max-width');
+      menu.style.removeProperty('animation');
+    } else {
+      menu.style.top = '';
+      menu.style.bottom = '';
+      menu.style.left = '';
+      menu.style.right = '';
+      menu.style.maxHeight = '';
+      menu.style.maxWidth = '';
+      menu.style.animation = '';
+    }
+    menu.style.width = '100%';
+    menu.style.minWidth = '100%';
+  },
+
+  _resetAllModalCyberDropdownMenus() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    document.querySelectorAll('.modal-box .cyber-dropdown.modal-fixed-dd').forEach((wrap) => {
+      this._resetModalCyberDropdownMenu(wrap);
+    });
+  },
+
+  _positionModalCyberDropdown(wrap) {
+    if (!wrap || !wrap.classList || !wrap.classList.contains('open')) return;
+    if (typeof wrap.closest !== 'function' || !wrap.closest('.modal-box')) return;
+    const trigger = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-trigger') : null;
+    const menu = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-menu') : null;
+    if (!trigger || !menu || !menu.style || typeof trigger.getBoundingClientRect !== 'function' || typeof menu.getBoundingClientRect !== 'function') {
+      return;
+    }
+
+    const trigRect = trigger.getBoundingClientRect();
+    if (!trigRect || (trigRect.width <= 0 && trigRect.height <= 0)) return;
+
+    const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1024;
+    const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 768;
+    const wasAlreadyFixed = wrap.classList.contains('modal-fixed-dd');
+
+    wrap.classList.add('modal-fixed-dd');
+    menu.style.animation = 'none';
+    menu.style.maxHeight = '280px';
+    menu.style.width = `${trigRect.width}px`;
+    menu.style.minWidth = `${trigRect.width}px`;
+    menu.style.maxWidth = `${Math.max(trigRect.width, Math.min(340, vw - 16))}px`;
+    menu.style.top = '0px';
+    menu.style.bottom = 'auto';
+    menu.style.left = '0px';
+    menu.style.right = 'auto';
+
+    // Probe actual fixed containing-block origin in viewport coordinates (immune to transform/backdrop-filter differences across themes)
+    const cbRect = menu.getBoundingClientRect();
+    const naturalHeight = cbRect.height || 180;
+    const menuWidth = cbRect.width || trigRect.width;
+
+    const spaceBelow = vh - trigRect.bottom - 12;
+    const spaceAbove = trigRect.top - 12;
+    const shouldDropUp = spaceBelow < naturalHeight && spaceAbove > spaceBelow;
+
+    let targetTop;
+    if (shouldDropUp) {
+      wrap.classList.add('dropup');
+      const maxH = Math.min(280, Math.max(96, spaceAbove - 6));
+      menu.style.maxHeight = `${maxH}px`;
+      const finalH = Math.min(naturalHeight, maxH);
+      targetTop = Math.max(8, trigRect.top - 6 - finalH);
+    } else {
+      wrap.classList.remove('dropup');
+      const maxH = Math.min(280, Math.max(96, spaceBelow - 6));
+      menu.style.maxHeight = `${maxH}px`;
+      targetTop = trigRect.bottom + 6;
+    }
+
+    let targetLeft = wrap.classList.contains('align-right')
+      ? (trigRect.right - menuWidth)
+      : trigRect.left;
+    targetLeft = Math.max(8, Math.min(vw - menuWidth - 8, targetLeft));
+
+    menu.style.left = `${targetLeft - cbRect.left}px`;
+    menu.style.top = `${targetTop - cbRect.top}px`;
+    if (!wasAlreadyFixed) {
+      if (typeof menu.style.removeProperty === 'function') {
+        menu.style.removeProperty('animation');
+      } else {
+        menu.style.animation = '';
+      }
+    }
+  },
+
+  _toggleModalCyberDropdownById(wrapId, e) {
+    const wrap = typeof wrapId === 'string'
+      ? (typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(wrapId) : null)
+      : wrapId;
+    this._resetAllModalCyberDropdownMenus();
+    this._toggleCyberDropdownById(wrapId, e);
+    if (wrap && wrap.classList && wrap.classList.contains('open')) {
+      this._positionModalCyberDropdown(wrap);
+    } else if (wrap) {
+      this._resetModalCyberDropdownMenu(wrap);
+    }
+  },
+
   _getModalFocusableElements(modalEl) {
     if (!modalEl || typeof modalEl.querySelectorAll !== 'function') return [];
     const selector = 'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -116,6 +230,10 @@ export const modalsModule = {
     const el = typeof modal === 'string' ? document.getElementById(modal) : modal;
     let restoreTrigger = null;
     if (el) {
+      if (typeof el.querySelectorAll === 'function' && el.querySelectorAll('.cyber-dropdown.open').length > 0 && typeof this.closeAllCyberDropdowns === 'function') {
+        this.closeAllCyberDropdowns();
+      }
+      this._resetAllModalCyberDropdownMenus();
       el.classList.remove('show', 'active');
       el.style.removeProperty('display');
       el.style.removeProperty('opacity');
@@ -151,6 +269,10 @@ export const modalsModule = {
     this._modalFocusStack = [];
 
     const wasCompletionOpen = document.getElementById('modal-session-complete')?.classList.contains('show');
+    if (typeof this.closeAllCyberDropdowns === 'function') {
+      this.closeAllCyberDropdowns();
+    }
+    this._resetAllModalCyberDropdownMenus();
     document.querySelectorAll('.modal-overlay').forEach(m => {
       m.classList.remove('show', 'active');
       m.style.removeProperty('display');
@@ -840,7 +962,7 @@ export const modalsModule = {
   },
 
   toggleManageSubjectMergeDropdown(e) {
-    this._toggleCyberDropdownById('manage-subject-merge-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('manage-subject-merge-dropdown-wrap', e);
   },
 
   selectManageSubjectMergeTarget(subjectId, labelText, iconText) {
@@ -860,10 +982,11 @@ export const modalsModule = {
       });
     }
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
   },
 
   toggleManageSubjectDeleteDropdown(e) {
-    this._toggleCyberDropdownById('manage-subject-delete-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('manage-subject-delete-dropdown-wrap', e);
   },
 
   selectManageSubjectDeleteTarget(subjectId, labelText, iconText) {
@@ -883,6 +1006,7 @@ export const modalsModule = {
       });
     }
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
   },
 
   async saveManageSubject() {
@@ -1087,7 +1211,7 @@ export const modalsModule = {
   },
 
   toggleBulkReassignSubjectDropdown(e) {
-    this._toggleCyberDropdownById('bulk-reassign-subject-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('bulk-reassign-subject-dropdown-wrap', e);
   },
 
   selectBulkReassignSubject(subjectId, labelText, iconText) {
@@ -1107,6 +1231,7 @@ export const modalsModule = {
       });
     }
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
   },
 
   onBulkDeckCheckboxChange(inputEl) {
@@ -1258,7 +1383,11 @@ export const modalsModule = {
     if (previewBox) previewBox.style.display = 'none';
 
     const modal = document.getElementById('modal-edit-card');
-    if (modal) this._showModal(modal);
+    if (modal) {
+      this._showModal(modal);
+      const modalBody = typeof modal.querySelector === 'function' ? modal.querySelector('.modal-body') : null;
+      if (modalBody) modalBody.scrollTop = 0;
+    }
   },
 
   openEditCardModal(card) {
@@ -1302,11 +1431,15 @@ export const modalsModule = {
     if (previewBox) previewBox.style.display = 'none';
 
     const modal = document.getElementById('modal-edit-card');
-    if (modal) this._showModal(modal);
+    if (modal) {
+      this._showModal(modal);
+      const modalBody = typeof modal.querySelector === 'function' ? modal.querySelector('.modal-body') : null;
+      if (modalBody) modalBody.scrollTop = 0;
+    }
   },
 
   toggleEditCardSubjectDropdown(e) {
-    this._toggleCyberDropdownById('edit-card-subject-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('edit-card-subject-dropdown-wrap', e);
   },
 
   onEditCardSubjectChange(event) {
@@ -1336,6 +1469,7 @@ export const modalsModule = {
     }
     this.setLastUsedSubject(subjectId);
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
     await this._refreshEditCardDecksDropdown(subjectId);
   },
 
@@ -1385,7 +1519,7 @@ export const modalsModule = {
   },
 
   toggleEditCardDeckDropdown(e) {
-    this._toggleCyberDropdownById('edit-card-deck-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('edit-card-deck-dropdown-wrap', e);
   },
 
   selectEditCardDeck(deckId, deckName) {
@@ -1400,10 +1534,11 @@ export const modalsModule = {
       });
     }
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
   },
 
   toggleEditCardDiffDropdown(e) {
-    this._toggleCyberDropdownById('edit-card-diff-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('edit-card-diff-dropdown-wrap', e);
   },
 
   selectEditCardDifficulty(diff) {
@@ -1423,10 +1558,11 @@ export const modalsModule = {
       });
     }
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
   },
 
   toggleEditCardCorrectDropdown(e) {
-    this._toggleCyberDropdownById('edit-card-correct-dropdown-wrap', e);
+    this._toggleModalCyberDropdownById('edit-card-correct-dropdown-wrap', e);
   },
 
   selectEditCardCorrect(ans) {
@@ -1442,6 +1578,7 @@ export const modalsModule = {
       });
     }
     this.closeAllCyberDropdowns();
+    this._resetAllModalCyberDropdownMenus();
   },
 
   toggleEditCardPreview() {
@@ -1581,12 +1718,50 @@ export const modalsModule = {
 
         const savedCard = await db.updateCardContent(cardId, updates);
 
-        if (this.activeSession) {
+        if (this.activeSession && Array.isArray(this.activeSession.cards)) {
           const idx = this.activeSession.cards.findIndex(c => c.id === cardId);
           if (idx !== -1) {
-            Object.assign(this.activeSession.cards[idx], savedCard || updates);
+            const sessionCard = this.activeSession.cards[idx];
+            Object.assign(sessionCard, savedCard || updates);
             if (typeof db._attachCardImageGetter === 'function') {
-              db._attachCardImageGetter(this.activeSession.cards[idx]);
+              db._attachCardImageGetter(sessionCard);
+            }
+            const existingShuffled = this.activeSession.cardShuffledOptions?.[idx];
+            if (Array.isArray(existingShuffled)) {
+              if (existingShuffled.length === formattedOpts.length) {
+                existingShuffled.forEach((optObj) => {
+                  const origIdx = optObj.originalIdx;
+                  if (origIdx >= 0 && origIdx < formattedOpts.length) {
+                    optObj.id = defaultLetters[origIdx];
+                    optObj.text = formattedOpts[origIdx];
+                    optObj.image = rawOpts[origIdx]?.image || null;
+                    optObj.isCorrect = origIdx === answerIndex;
+                  }
+                });
+              } else {
+                delete this.activeSession.cardShuffledOptions[idx];
+              }
+            }
+            const answeredState = this.activeSession.userAnswers?.[idx];
+            if (answeredState) {
+              const updatedShuffled = this.activeSession.cardShuffledOptions?.[idx];
+              const newCorrectDisplayIdx = Array.isArray(updatedShuffled)
+                ? updatedShuffled.findIndex(o => o.isCorrect)
+                : answerIndex;
+              const resolvedCorrectIdx = newCorrectDisplayIdx >= 0 ? newCorrectDisplayIdx : 0;
+              const wasCorrect = Boolean(answeredState.isCorrect);
+              const nowCorrect = answeredState.selectedIdx === resolvedCorrectIdx;
+              answeredState.correctIdx = resolvedCorrectIdx;
+              answeredState.isCorrect = nowCorrect;
+              if (wasCorrect !== nowCorrect) {
+                if (nowCorrect) {
+                  this.activeSession.correctCount = (this.activeSession.correctCount || 0) + 1;
+                  this.activeSession.incorrectCount = Math.max(0, (this.activeSession.incorrectCount || 0) - 1);
+                } else {
+                  this.activeSession.correctCount = Math.max(0, (this.activeSession.correctCount || 0) - 1);
+                  this.activeSession.incorrectCount = (this.activeSession.incorrectCount || 0) + 1;
+                }
+              }
             }
             if (this.currentView === 'study') {
               this.renderActiveStudyCard();
