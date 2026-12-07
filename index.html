@@ -478,7 +478,7 @@
               </div>
 
               <!-- Mode 6: Đoán trước khi xem đáp án -->
-              <div class="study-mode-card mode-card" data-mode="blind" role="button" tabindex="0" data-action="start-session">
+              <div class="study-mode-card mode-card" data-mode="blind" role="button" tabindex="0" id="btn-mode-blind" data-action="open-blind-modal">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -1887,6 +1887,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <button type="button" class="cyber-dropdown-item" data-action="select-exam-count" data-val="50" data-label="50 câu (Thử thách)">
                 <span>50 câu (Thử thách)</span>
               </button>
+              <button type="button" class="cyber-dropdown-item" id="exam-count-option-all" data-action="select-exam-count" data-val="all" data-label="Tất cả"><span>Tất cả (<span id="exam-all-count-num">0</span> câu)</span></button>
+              <button type="button" class="cyber-dropdown-item" id="exam-count-option-custom" data-action="select-exam-count" data-val="custom" data-label="Tùy chỉnh số câu..."><span>Tùy chỉnh số câu...</span></button>
             </div>
           </div>
           <select id="exam-question-count" class="form-control" style="display: none;">
@@ -1894,7 +1896,21 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <option value="10" selected>10 câu (Tiêu chuẩn)</option>
             <option value="20">20 câu (Toàn diện)</option>
             <option value="50">50 câu (Thử thách)</option>
+            <option value="all">Tất cả</option>
+            <option value="custom">Tùy chỉnh số câu...</option>
           </select>
+          <div class="modal-custom-count-row" id="exam-custom-count-row" hidden>
+            <div class="m3e-stepper">
+              <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <input type="number" inputmode="numeric" id="exam-custom-count-input" class="m3e-stepper-input" min="1" max="100" step="1" value="10" aria-label="Số lượng câu hỏi tùy chỉnh">
+              <button type="button" class="m3e-stepper-btn m3e-stepper-inc" aria-label="Tăng">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+            </div>
+            <span class="modal-custom-count-hint" id="exam-custom-count-max-hint">Tối đa 0 câu</span>
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label" id="exam-time-label">Thời gian làm bài:</label>
@@ -1955,8 +1971,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" data-action="start-exam-modal">Bắt đầu làm bài</button>
+        <button type="button" class="btn btn-secondary modal-close">Hủy</button>
+        <button type="button" class="btn btn-primary" data-action="start-exam-modal">Bắt đầu làm bài</button>
       </div>
     </div>
   </div>
@@ -2007,6 +2023,23 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           Hệ thống tự động phân tích lịch sử trả lời của bạn, gom các câu hỏi từ các <b>chủ đề có tỉ lệ đúng thấp nhất</b> để ôn luyện cấp tốc trước giờ thi.
         </p>
         <div class="form-group">
+          <label class="form-label" id="sprint-subject-label">Chọn môn học:</label>
+          <div class="cyber-dropdown" id="sprint-subject-dropdown-wrap" style="width: 100%;">
+            <button type="button" class="cyber-dropdown-trigger" id="sprint-subject-dropdown-trigger" data-action="toggle-sprint-subject-dd">
+              <span class="cyber-dropdown-icon" id="sprint-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+              <span class="cyber-dropdown-label" id="sprint-subject-dropdown-label">Tất cả môn học</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu" id="sprint-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+          </div>
+          <select id="sprint-subject-select" class="form-control" style="display: none;">
+            <option value="all" selected>Tất cả môn học</option>
+          </select>
+          <div id="sprint-available-count" class="modal-subject-meta">Khả dụng: 0 câu hỏi</div>
+        </div>
+        <div class="form-group">
           <label class="form-label" id="sprint-count-label">Số lượng câu cần gom:</label>
           <div class="cyber-dropdown" id="sprint-count-dropdown-wrap" style="width: 100%;">
             <button type="button" class="cyber-dropdown-trigger" id="sprint-count-dropdown-trigger" data-action="toggle-sprint-count-dd">
@@ -2029,6 +2062,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <button type="button" class="cyber-dropdown-item" data-action="select-sprint-count" data-val="40" data-label="40 câu (Tổng lực)">
                 <span>40 câu (Tổng lực)</span>
               </button>
+              <button type="button" class="cyber-dropdown-item" id="sprint-count-option-all" data-action="select-sprint-count" data-val="all" data-label="Tất cả"><span>Tất cả (<span id="sprint-all-count-num">0</span> câu)</span></button>
+              <button type="button" class="cyber-dropdown-item" id="sprint-count-option-custom" data-action="select-sprint-count" data-val="custom" data-label="Tùy chỉnh số câu..."><span>Tùy chỉnh số câu...</span></button>
             </div>
           </div>
           <select id="sprint-card-count" class="form-control" style="display: none;">
@@ -2036,12 +2071,26 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <option value="15" selected>15 câu (Tiêu chuẩn)</option>
             <option value="25">25 câu (Toàn diện)</option>
             <option value="40">40 câu (Tổng lực)</option>
+            <option value="all">Tất cả</option>
+            <option value="custom">Tùy chỉnh số câu...</option>
           </select>
+          <div class="modal-custom-count-row" id="sprint-custom-count-row" hidden>
+            <div class="m3e-stepper">
+              <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <input type="number" inputmode="numeric" id="sprint-custom-count-input" class="m3e-stepper-input" min="1" max="100" step="1" value="15" aria-label="Số lượng câu hỏi tùy chỉnh">
+              <button type="button" class="m3e-stepper-btn m3e-stepper-inc" aria-label="Tăng">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+            </div>
+            <span class="modal-custom-count-hint" id="sprint-custom-count-max-hint">Tối đa 0 câu</span>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" data-action="start-sprint-review">Bắt đầu ôn nước rút</button>
+        <button type="button" class="btn btn-secondary modal-close">Hủy</button>
+        <button type="button" class="btn btn-primary" data-action="start-sprint-review">Bắt đầu ôn nước rút</button>
       </div>
     </div>
   </div>
@@ -2098,6 +2147,41 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     </div>
   </div>
 
+  <!-- MODAL: Blind Active Recall Setup for Mode 6 -->
+  <div id="modal-blind-setup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-blind-setup-title">
+    <div class="modal-box" tabindex="-1" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3 id="modal-blind-setup-title" class="modal-title">Cấu Hình Đoán Trước Đáp Án (Mode 6)</h3>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình đoán trước đáp án">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5;">
+          Ẩn toàn bộ các lựa chọn A/B/C/D để rèn luyện <b>Active Recall</b> (tự nhớ và nhẩm đáp án trong đầu) trước khi bấm xem đáp án đối chiếu.
+        </p>
+        <div class="form-group">
+          <label class="form-label" id="blind-subject-label">Chọn môn học:</label>
+          <div class="cyber-dropdown" id="blind-subject-dropdown-wrap" style="width: 100%;">
+            <button type="button" class="cyber-dropdown-trigger" id="blind-subject-dropdown-trigger" data-action="toggle-blind-subject-dd">
+              <span class="cyber-dropdown-icon" id="blind-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+              <span class="cyber-dropdown-label" id="blind-subject-dropdown-label">Tất cả môn học</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu" id="blind-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+          </div>
+          <select id="blind-subject-select" class="form-control" style="display: none;">
+            <option value="all" selected>Tất cả môn học</option>
+          </select>
+          <div id="blind-available-count" class="modal-subject-meta">Khả dụng: 0 câu hỏi</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btn-blind-start" data-action="start-blind-review">Bắt đầu luyện phản xạ</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL: Quick Edit Card (Section 5) -->
   <div id="modal-edit-card" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-card-title">

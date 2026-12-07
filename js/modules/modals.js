@@ -1945,5 +1945,69 @@ export const modalsModule = {
         this.showToast('Không thể lưu câu hỏi: ' + (err?.message || 'Lỗi không xác định'), 'danger');
       }
     }
+  },
+
+  _renderModalSubjectDropdown({
+    menuId,
+    selectId,
+    iconId,
+    labelId,
+    action,
+    subjects = [],
+    selectedSubjectId = 'all',
+    countsBySubject = null,
+    totalCount = null
+  } = {}) {
+    const menuEl = menuId ? document.getElementById(menuId) : null;
+    const selectEl = selectId ? document.getElementById(selectId) : null;
+    const iconEl = iconId ? document.getElementById(iconId) : null;
+    const labelEl = labelId ? document.getElementById(labelId) : null;
+
+    const list = Array.isArray(subjects) ? subjects : [];
+    const selectedId = selectedSubjectId || 'all';
+    const matchedSubj = selectedId === 'all' ? null : list.find(s => s.id === selectedId);
+    const escapedAction = this._escapeHtml(action || '');
+
+    if (menuEl) {
+      const isAllActive = selectedId === 'all';
+      const allCountHtml = totalCount !== null && totalCount !== undefined
+        ? `<span style="opacity:0.75;font-size:0.78rem;">(${totalCount})</span>`
+        : '';
+      const allBtn = `
+        <button type="button" class="cyber-dropdown-item${isAllActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="all" data-label="Tất cả môn học">
+          <span>${this.getMonoSvg('globe')} Tất cả môn học</span>${allCountHtml}
+        </button>
+      `;
+      const subjBtns = list.map((s) => {
+        const isActive = s.id === selectedId;
+        const countHtml = countsBySubject
+          ? `<span style="opacity:0.75;font-size:0.78rem;">(${(typeof countsBySubject.get === 'function' ? countsBySubject.get(s.id) : countsBySubject[s.id]) ?? 0})</span>`
+          : '';
+        return `
+          <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}">
+            <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>${countHtml}
+          </button>
+        `;
+      }).join('');
+      menuEl.innerHTML = allBtn + subjBtns;
+    }
+
+    if (selectEl) {
+      selectEl.innerHTML = `<option value="all">Tất cả môn học</option>` +
+        list.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
+      selectEl.value = selectedId;
+    }
+
+    if (iconEl) {
+      iconEl.innerHTML = selectedId === 'all'
+        ? this.getMonoSvg('globe')
+        : this.renderSubjectIcon(matchedSubj?.icon);
+    }
+
+    if (labelEl) {
+      labelEl.textContent = selectedId === 'all'
+        ? 'Tất cả môn học'
+        : (matchedSubj?.name || 'Tất cả môn học');
+    }
   }
 };

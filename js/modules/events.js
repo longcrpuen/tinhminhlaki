@@ -85,6 +85,9 @@ export const eventsModule = {
         case 'open-sprint-modal':
           this.openSprintModal();
           break;
+        case 'open-blind-modal':
+          this.openBlindModal(ds.deckId || null);
+          break;
         case 'open-create-subject':
           this.openCreateSubjectModal(ds.context || '');
           break;
@@ -232,7 +235,10 @@ export const eventsModule = {
           this.toggleExamCountDropdown(e);
           break;
         case 'select-exam-count':
-          if (ds.val !== undefined) this.selectExamQuestionCount(parseInt(ds.val, 10), ds.label || '');
+          if (ds.val !== undefined) {
+            const val = (ds.val === 'all' || ds.val === 'custom') ? ds.val : parseInt(ds.val, 10);
+            this.selectExamQuestionCount(val, ds.label || '');
+          }
           break;
         case 'toggle-exam-time-dd':
           this.toggleExamTimeDropdown(e);
@@ -243,14 +249,32 @@ export const eventsModule = {
         case 'start-exam-modal':
           this.startExamFromModal();
           break;
+        case 'toggle-sprint-subject-dd':
+          this.toggleSprintSubjectDropdown(e);
+          break;
+        case 'select-sprint-subject':
+          this.selectSprintSubject(ds.subjectId ?? 'all', ds.label || '');
+          break;
         case 'toggle-sprint-count-dd':
           this.toggleSprintCountDropdown(e);
           break;
         case 'select-sprint-count':
-          if (ds.val !== undefined) this.selectSprintCardCount(parseInt(ds.val, 10), ds.label || '');
+          if (ds.val !== undefined) {
+            const val = (ds.val === 'all' || ds.val === 'custom') ? ds.val : parseInt(ds.val, 10);
+            this.selectSprintCardCount(val, ds.label || '');
+          }
           break;
         case 'start-sprint-review':
           this.startSprintReview();
+          break;
+        case 'toggle-blind-subject-dd':
+          this.toggleBlindSubjectDropdown(e);
+          break;
+        case 'select-blind-subject':
+          this.selectBlindSubject(ds.subjectId ?? 'all', ds.label || '');
+          break;
+        case 'start-blind-review':
+          this.startBlindMode();
           break;
         case 'resume-saved-session':
           this.resumeSavedSession();
