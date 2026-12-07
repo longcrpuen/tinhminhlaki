@@ -105,15 +105,21 @@ export const modalsModule = {
   },
 
   _toggleModalCyberDropdownById(wrapId, e) {
-    const wrap = typeof wrapId === 'string'
-      ? (typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(wrapId) : null)
-      : wrapId;
-    this._resetAllModalCyberDropdownMenus();
-    this._toggleCyberDropdownById(wrapId, e);
-    if (wrap && wrap.classList && wrap.classList.contains('open')) {
-      this._positionModalCyberDropdown(wrap);
-    } else if (wrap) {
-      this._resetModalCyberDropdownMenu(wrap);
+    if (this._inModalDropdownToggle) return;
+    this._inModalDropdownToggle = true;
+    try {
+      const wrap = typeof wrapId === 'string'
+        ? (typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(wrapId) : null)
+        : wrapId;
+      this._resetAllModalCyberDropdownMenus();
+      this._toggleCyberDropdownById(wrapId, e);
+      if (wrap && wrap.classList && wrap.classList.contains('open')) {
+        this._positionModalCyberDropdown(wrap);
+      } else if (wrap) {
+        this._resetModalCyberDropdownMenu(wrap);
+      }
+    } finally {
+      this._inModalDropdownToggle = false;
     }
   },
 
