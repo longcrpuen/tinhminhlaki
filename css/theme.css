@@ -4608,6 +4608,79 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+  /* Unified glass-pill primary accent for #btn-quiz-next across all themes */
+  html[data-theme="violet-rose"] #view-study #btn-quiz-next,
+  body[data-theme="violet-rose"] #view-study #btn-quiz-next,
+  html[data-theme="dark"] #view-study #btn-quiz-next,
+  html[data-color-mode="purple-pink"] #view-study #btn-quiz-next,
+  html[data-theme="purple-pink"] #view-study #btn-quiz-next {
+    background: linear-gradient(135deg, rgba(192, 132, 252, 0.34), rgba(244, 114, 182, 0.28));
+    border: 1px solid rgba(232, 121, 249, 0.55);
+    color: #ffffff;
+    box-shadow: var(--lg-ctrl-bevel), 0 4px 16px rgba(192, 132, 252, 0.22);
+  }
+  html[data-theme="violet-rose"] #view-study #btn-quiz-next:hover,
+  body[data-theme="violet-rose"] #view-study #btn-quiz-next:hover,
+  html[data-theme="dark"] #view-study #btn-quiz-next:hover,
+  html[data-color-mode="purple-pink"] #view-study #btn-quiz-next:hover,
+  html[data-theme="purple-pink"] #view-study #btn-quiz-next:hover {
+    background: linear-gradient(135deg, rgba(192, 132, 252, 0.44), rgba(244, 114, 182, 0.38));
+    border-color: rgba(240, 171, 252, 0.78);
+    color: #ffffff;
+    box-shadow: var(--lg-ctrl-bevel), 0 6px 22px rgba(232, 121, 249, 0.36);
+  }
+  html[data-theme="monochrome"] #view-study #btn-quiz-next,
+  body[data-theme="monochrome"] #view-study #btn-quiz-next,
+  html[data-theme="bw"] #view-study #btn-quiz-next,
+  html[data-theme="bw-dark"] #view-study #btn-quiz-next,
+  html[data-color-mode="bw-dark"] #view-study #btn-quiz-next {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.24), rgba(203, 213, 225, 0.16));
+    border: 1px solid rgba(255, 255, 255, 0.48);
+    color: #ffffff;
+    box-shadow: var(--lg-ctrl-bevel), 0 4px 16px rgba(255, 255, 255, 0.12);
+  }
+  html[data-theme="monochrome"] #view-study #btn-quiz-next:hover,
+  body[data-theme="monochrome"] #view-study #btn-quiz-next:hover,
+  html[data-theme="bw"] #view-study #btn-quiz-next:hover,
+  html[data-theme="bw-dark"] #view-study #btn-quiz-next:hover,
+  html[data-color-mode="bw-dark"] #view-study #btn-quiz-next:hover {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(226, 232, 240, 0.24));
+    border-color: rgba(255, 255, 255, 0.72);
+    color: #ffffff;
+    box-shadow: var(--lg-ctrl-bevel), 0 6px 22px rgba(255, 255, 255, 0.22);
+  }
+  html[data-theme="white-orange"] #view-study #btn-quiz-next,
+  body[data-theme="white-orange"] #view-study #btn-quiz-next,
+  html[data-color-mode="white-orange"] #view-study #btn-quiz-next {
+    background: linear-gradient(135deg, rgba(249, 115, 22, 0.90), rgba(234, 88, 12, 0.86));
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    color: #ffffff;
+    box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.55), 0 6px 18px rgba(249, 115, 22, 0.28);
+  }
+  html[data-theme="white-orange"] #view-study #btn-quiz-next:hover,
+  body[data-theme="white-orange"] #view-study #btn-quiz-next:hover,
+  html[data-color-mode="white-orange"] #view-study #btn-quiz-next:hover {
+    background: linear-gradient(135deg, rgba(251, 146, 60, 0.96), rgba(249, 115, 22, 0.92));
+    border-color: #ffffff;
+    color: #ffffff;
+    box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.65), 0 8px 22px rgba(249, 115, 22, 0.38);
+  }
+  html[data-theme="ascii"] #view-study #btn-quiz-next,
+  body[data-theme="ascii"] #view-study #btn-quiz-next {
+    background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(16, 185, 129, 0.20));
+    border: 1px solid rgba(52, 211, 153, 0.60);
+    color: #ecfdf5;
+    box-shadow: inset 1px 1px 1.5px rgba(255, 255, 255, 0.25), 0 4px 16px rgba(16, 185, 129, 0.24);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  html[data-theme="ascii"] #view-study #btn-quiz-next:hover,
+  body[data-theme="ascii"] #view-study #btn-quiz-next:hover {
+    background: linear-gradient(135deg, rgba(52, 211, 153, 0.38), rgba(16, 185, 129, 0.30));
+    border-color: rgba(110, 231, 183, 0.85);
+    color: #ffffff;
+    box-shadow: inset 1px 1px 1.5px rgba(255, 255, 255, 0.32), 0 6px 20px rgba(52, 211, 153, 0.34);
+  }
 }
 
 @layer perf {
