@@ -404,9 +404,9 @@ test("[L1581] Phase 1s Float-Up Bank Cards, 0% Purple Wave, Active Range Sliders
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
-  // 1. Question Bank Float-Up & Lazy Scroll Reveal with 16-item batches and 900px prefetch
-  assert(appJs.includes('INITIAL_BATCH = 16') && appJs.includes('BATCH_SIZE = 16'), 'renderQuestionBank implements INITIAL_BATCH = 16 and BATCH_SIZE = 16');
-  assert(appJs.includes("rootMargin: '900px 0px'") && appJs.includes('vpH + 900'), 'renderQuestionBank prefetches 900px ahead of viewport');
+  // 1. Question Bank Float-Up & Lazy Scroll Reveal with 8-item batches and 1200px prefetch
+  assert(appJs.includes('INITIAL_BATCH = 8') && appJs.includes('BATCH_SIZE = 8'), 'renderQuestionBank implements INITIAL_BATCH = 8 and BATCH_SIZE = 8');
+  assert(appJs.includes("rootMargin: '1200px 0px'") && appJs.includes('vpH + PREFETCH_MARGIN'), 'renderQuestionBank prefetches 1200px ahead of viewport');
   assert(appJs.includes('bank-lazy-sentinel') && appJs.includes('bank-skeleton-card'), 'renderQuestionBank creates skeleton shimmer sentinel on pending batches');
   const styleClean24 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(styleClean24.includes('#view-bank .bank-card-item') && styleClean24.includes('content-visibility: visible;'), 'style.css keeps #view-bank .bank-card-item content-visibility: visible to prevent KaTeX blank flashes');
@@ -1551,8 +1551,8 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
     bankModSrcC2.includes('_getBankRenderSignature(') &&
     bankModSrcC2.includes('FIRST_PAINT_CHUNK = 4') &&
     bankModSrcC2.includes('PROGRESSIVE_CHUNK = 4') &&
-    bankModSrcC2.includes('INITIAL_BATCH = 16') &&
-    bankModSrcC2.includes('BATCH_SIZE = 16') &&
+    bankModSrcC2.includes('INITIAL_BATCH = 8') &&
+    bankModSrcC2.includes('BATCH_SIZE = 8') &&
     bankModSrcC2.includes('cancelAnimationFrame(this._bankChunkRafId)'),
     '[Wave C2-20] js/modules/bank.js implements _bankLastRenderSig re-entry cache and 4-card progressive rAF chunking with stale-chunk cancellation'
   );
@@ -1668,15 +1668,13 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
       if (cardCount0 !== 4) throw new Error('Expected 4 cards on first paint, got ' + cardCount0);
       if (rafQueue.size !== 1) throw new Error('Expected 1 queued rAF chunk, got ' + rafQueue.size);
 
-      // Step 3 rAF chunks (4 -> 8 -> 12 -> 16)
-      for (let step = 0; step < 3; step++) {
-        const [[id, cb]] = Array.from(rafQueue.entries());
-        rafQueue.delete(id);
-        cb();
-      }
-      const cardCount16 = list.children.filter(c => c.className !== 'bank-lazy-sentinel').length;
-      if (cardCount16 !== 16 || !App._bankInitialBatchDone || !App._bankLastRenderSig) {
-        throw new Error('Expected 16 cards and stamped _bankLastRenderSig after 3 rAF chunks, got ' + cardCount16);
+      // Step 1 rAF chunk (4 -> 8)
+      const [[id, cb]] = Array.from(rafQueue.entries());
+      rafQueue.delete(id);
+      cb();
+      const cardCount8 = list.children.filter(c => c.className !== 'bank-lazy-sentinel').length;
+      if (cardCount8 !== 8 || !App._bankInitialBatchDone || !App._bankLastRenderSig) {
+        throw new Error('Expected 8 cards and stamped _bankLastRenderSig after 1 rAF chunk, got ' + cardCount8);
       }
 
       // 2. Re-entry with identical signature skips DB & DOM rebuild completely
@@ -1920,5 +1918,130 @@ test("[Feature] Centralized Z-Index Token Scale, Zero Magic >=999 & Modal Backgr
     utilitiesLayer.includes('body.modal-open .modal-body') &&
     utilitiesLayer.includes('overflow-y: auto;'),
     '[ScrollLock-1] @layer utilities locks html, body, and .app-main scroll on body.modal-open while keeping .modal-body scrollable'
+  );
+});
+
+test("[Wave D1] Zero-FOUC Boot Hydration, Purple Purge, Progressive Scroll & CSS Governance", () => {
+  const vm = require('node:vm');
+  const bootJs = readProjectFile('js/boot.js');
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+  const bankJs = readProjectFile('js/modules/bank.js');
+  const decksJs = readProjectFile('js/modules/decks.js');
+  const studyJs = readProjectFile('js/modules/study.js');
+
+  const runBoot = ({ theme = null, bg = null, throwStorage = false } = {}) => {
+    const attrs = {};
+    const props = {};
+    const removedProps = [];
+    const metas = {
+      'color-scheme': { content: 'dark', setAttribute(k, v) { if (k === 'content') this.content = v; } },
+      'theme-color': { content: '#a78bfa', setAttribute(k, v) { if (k === 'content') this.content = v; } }
+    };
+    const bgLayerEl = {
+      style: { backgroundImage: '' },
+      classList: {
+        _set: new Set(),
+        add(...a) { a.forEach(x => this._set.add(x)); },
+        contains(x) { return this._set.has(x); }
+      }
+    };
+    const docEl = {
+      attributes: attrs,
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] || null; },
+      style: {
+        setProperty(k, v) { props[k] = String(v); },
+        removeProperty(k) { delete props[k]; removedProps.push(k); }
+      }
+    };
+    const sandbox = {
+      location: { hostname: 'localhost' },
+      navigator: {},
+      localStorage: throwStorage
+        ? { getItem() { throw new Error('SecurityError'); } }
+        : {
+            getItem(k) {
+              if (k === 'mindsparks_theme') return theme;
+              if (k === 'mindsparks_bg_src') return bg;
+              return null;
+            }
+          },
+      document: {
+        readyState: 'complete',
+        documentElement: docEl,
+        body: { classList: { _set: new Set(), add(...a) { a.forEach(x => this._set.add(x)); }, contains(x) { return this._set.has(x); } } },
+        querySelector(sel) {
+          if (sel === 'meta[name="color-scheme"]') return metas['color-scheme'];
+          if (sel === 'meta[name="theme-color"]') return metas['theme-color'];
+          return null;
+        },
+        getElementById(id) { return id === 'bg-layer' ? bgLayerEl : null; },
+        addEventListener() {}
+      }
+    };
+    vm.runInNewContext(bootJs, sandbox);
+    return { attrs, props, removedProps, metas, bgLayerEl, bodyClassList: sandbox.document.body.classList };
+  };
+
+  // 1A: Monochrome boot with no bg override -> noir mono wallpaper, dark color-scheme, 0 purple
+  const monoBoot = runBoot({ theme: 'monochrome', bg: null });
+  assert.strictEqual(monoBoot.attrs['data-theme'], 'monochrome', '[D1-Boot-1] boot.js sets data-theme="monochrome"');
+  assert.strictEqual(monoBoot.attrs['data-color-mode'], 'bw-dark', '[D1-Boot-2] boot.js sets data-color-mode="bw-dark"');
+  assert.strictEqual(monoBoot.attrs['data-boot-bg'], 'active', '[D1-Boot-3] boot.js sets data-boot-bg="active"');
+  assert.strictEqual(monoBoot.props['--boot-bg-image'], 'url("./backgrounds/bg-noir-mono.webp")', '[D1-Boot-4] Monochrome boot selects bg-noir-mono.webp');
+  assert.strictEqual(monoBoot.metas['theme-color'].content, '#050505', '[D1-Boot-5] Monochrome boot updates theme-color meta');
+
+  // 1A: White-orange light color-scheme + none bg
+  const orangeNone = runBoot({ theme: 'white-orange', bg: 'none' });
+  assert.strictEqual(orangeNone.metas['color-scheme'].content, 'light', '[D1-Boot-6] White-orange sets light color-scheme');
+  assert.strictEqual(orangeNone.attrs['data-boot-bg'], 'none', '[D1-Boot-7] "none" background sets data-boot-bg="none"');
+
+  // 1A: custom_blob prevents flashing default bg-2.webp before IDB blob loads
+  const customBoot = runBoot({ theme: 'violet-rose', bg: 'custom_blob' });
+  assert.strictEqual(customBoot.attrs['data-boot-bg'], 'custom', '[D1-Boot-8] custom_blob sets data-boot-bg="custom" without bg-2.webp flash');
+
+  // 1A: Malicious bg URL rejected & falls back safely + restricted localStorage falls back to violet-rose + bg-2.webp
+  const xssBoot = runBoot({ theme: 'violet-rose', bg: 'javascript:alert(1)' });
+  assert.strictEqual(xssBoot.props['--boot-bg-image'], 'url("./backgrounds/bg-2.webp")', '[D1-Boot-9] Unsafe backgroundSrc falls back to ./backgrounds/bg-2.webp');
+  const errBoot = runBoot({ throwStorage: true });
+  assert.strictEqual(errBoot.attrs['data-theme'], 'violet-rose', '[D1-Boot-10] Restricted localStorage safely falls back to violet-rose');
+  assert.strictEqual(errBoot.props['--boot-bg-image'], 'url("./backgrounds/bg-2.webp")', '[D1-Boot-11] Restricted localStorage falls back to bg-2.webp');
+
+  // 1B: Hardcoded purple purge in theme-sensitive/unscoped CSS & JS
+  const purpleLiteralRe = /(139,\s*92,\s*246|168,\s*85,\s*247|192,\s*132,\s*252|124,\s*58,\s*237|147,\s*51,\s*234|167,\s*139,\s*250|232,\s*121,\s*249|217,\s*70,\s*239|216,\s*180,\s*254|233,\s*213,\s*255|#(8b5cf6|a855f7|c084fc|7c3aed|9333ea|a78bfa|e879f9|d946ef|d8b4fe|e9d5ff|818cf8))/i;
+  const uploadZoneRule = styleCss.match(/\.card-image-upload-zone:hover[\s\S]*?\}/);
+  assert(uploadZoneRule && !purpleLiteralRe.test(uploadZoneRule[0]) && uploadZoneRule[0].includes('var(--accent-subtle-bg)'),
+    '[D1-Purple-1] .card-image-upload-zone hover/focus/drag-over uses semantic accent variables without purple');
+  const styleScopedCheck = styleCss.split(/\r?\n/).filter((line, idx, arr) => {
+    if (!purpleLiteralRe.test(line)) return false;
+    const context = arr.slice(Math.max(0, idx - 18), idx + 1).join(' ');
+    return !/purple-pink|violet-rose|data-theme="violet"|data-theme="purple"|data-theme="dark"|dot-purple|bnav-active-bg|sidebar-glass|--lg-directional-border/i.test(context);
+  });
+  assert.strictEqual(styleScopedCheck.length, 0, `[D1-Purple-2] Zero unscoped hardcoded purple literals in css/style.css (found: ${styleScopedCheck.join(' | ')})`);
+  assert(!purpleLiteralRe.test(bankJs) && !purpleLiteralRe.test(studyJs),
+    '[D1-Purple-3] Zero hardcoded purple inline styles in bank.js and study.js');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `[D1-Gov-1] Total !important stays <= 67 (${totalImportant})`);
+  assert(!/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) && !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss),
+    '[D1-Gov-2] Zero z-index >= 999');
+
+  // 2: Smooth Bank & Decks Progressive Scroll (6-8 chunks, 1200px prefetch, GPU-only 180ms reveal, reduced motion)
+  assert(
+    bankJs.includes('INITIAL_BATCH = 8') &&
+    bankJs.includes('BATCH_SIZE = 8') &&
+    bankJs.includes("rootMargin: '1200px 0px'") &&
+    decksJs.includes('DECK_BATCH_SIZE = 8') &&
+    decksJs.includes("rootMargin: '1200px 0px'"),
+    '[D1-Scroll-1] Bank and Decks both batch 8 cards per chunk with 1200px prefetch margin'
+  );
+  const revealKeyframes = styleCss.slice(styleCss.indexOf('@keyframes bankCardReveal'));
+  assert(
+    styleCss.includes('animation: bankCardReveal 180ms ease-out') &&
+    revealKeyframes.includes('translate3d(0, 10px, 0)') &&
+    styleCss.includes('#view-decks .deck-card.deck-card-reveal') &&
+    styleCss.includes('animation: none !important;'),
+    '[D1-Scroll-2] GPU-only 180ms bankCardReveal animation + reduced-motion disable rule present'
   );
 });

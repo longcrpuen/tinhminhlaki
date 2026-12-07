@@ -1,6 +1,9 @@
 (function () {
   try {
-    var saved = localStorage.getItem('mindsparks_theme');
+    var saved = null;
+    try {
+      saved = localStorage.getItem('mindsparks_theme');
+    } catch (e) {}
     var valid = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
     var theme = valid.indexOf(saved) !== -1 ? saved : 'violet-rose';
     var modeMap = {
@@ -9,10 +12,90 @@
       'white-orange': 'white-orange',
       'ascii': 'ascii'
     };
-    document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.setAttribute('data-color-mode', modeMap[theme] || theme);
+    var themeColorMap = {
+      'violet-rose': '#a78bfa',
+      'monochrome': '#050505',
+      'white-orange': '#fff7ed',
+      'ascii': '#04130d'
+    };
+    var defaultBgMap = {
+      'violet-rose': './backgrounds/bg-2.webp',
+      'monochrome': './backgrounds/bg-noir-mono.webp',
+      'white-orange': './backgrounds/bg-white-orange.webp',
+      'ascii': 'none'
+    };
+    var rootEl = document.documentElement;
+    rootEl.setAttribute('data-theme', theme);
+    rootEl.setAttribute('data-color-mode', modeMap[theme] || theme);
+
     var csMeta = document.querySelector('meta[name="color-scheme"]');
     if (csMeta) csMeta.setAttribute('content', theme === 'white-orange' ? 'light' : 'dark');
+    var tcMeta = document.querySelector('meta[name="theme-color"]');
+    if (tcMeta) tcMeta.setAttribute('content', themeColorMap[theme] || '#a78bfa');
+
+    var rawBg = null;
+    try {
+      rawBg = localStorage.getItem('mindsparks_bg_src');
+    } catch (e) {}
+    if (typeof rawBg === 'string') {
+      rawBg = rawBg.trim();
+      if (/^\.\/backgrounds\/.+\.(jpg|jpeg|png)$/i.test(rawBg)) {
+        rawBg = rawBg.replace(/\.(jpg|jpeg|png)$/i, '.webp');
+      }
+    }
+
+    var safeBg = '';
+    if (rawBg === 'none' || rawBg === 'custom_blob') {
+      safeBg = rawBg;
+    } else if (typeof rawBg === 'string' && /^\.\/backgrounds\/[A-Za-z0-9._-]+$/.test(rawBg) && rawBg.indexOf('..') === -1) {
+      safeBg = rawBg;
+    }
+
+    var resolvedBg = theme === 'ascii'
+      ? 'none'
+      : (safeBg || defaultBgMap[theme] || './backgrounds/bg-2.webp');
+
+    if (resolvedBg === 'none') {
+      rootEl.setAttribute('data-boot-bg', 'none');
+      if (rootEl.style && typeof rootEl.style.removeProperty === 'function') {
+        rootEl.style.removeProperty('--boot-bg-image');
+      }
+    } else if (resolvedBg === 'custom_blob') {
+      rootEl.setAttribute('data-boot-bg', 'custom');
+      if (rootEl.style && typeof rootEl.style.removeProperty === 'function') {
+        rootEl.style.removeProperty('--boot-bg-image');
+      }
+    } else {
+      var cssBgUrl = resolvedBg;
+      try {
+        if (typeof URL === 'function' && typeof location !== 'undefined' && location.href) {
+          cssBgUrl = new URL(resolvedBg, location.href).href;
+        }
+      } catch (_) {}
+      rootEl.setAttribute('data-boot-bg', 'active');
+      if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
+        rootEl.style.setProperty('--boot-bg-image', 'url("' + cssBgUrl + '")');
+      }
+    }
+
+    var syncBootBgDom = function () {
+      var layer = document.getElementById('bg-layer');
+      var state = rootEl.getAttribute('data-boot-bg');
+      if (state === 'active' && resolvedBg && resolvedBg !== 'none' && resolvedBg !== 'custom_blob') {
+        if (layer && !layer.style.backgroundImage) {
+          layer.style.backgroundImage = 'url("' + resolvedBg + '")';
+          layer.classList.add('active');
+        }
+        if (document.body) {
+          document.body.classList.add('has-custom-bg');
+        }
+      }
+    };
+    if (document.getElementById('bg-layer')) {
+      syncBootBgDom();
+    } else if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', syncBootBgDom, { once: true });
+    }
   } catch (e) {}
 
   try {

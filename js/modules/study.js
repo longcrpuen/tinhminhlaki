@@ -1174,7 +1174,7 @@ export const studyModule = {
     const diff = this.normalizeDifficulty(card.difficulty);
     const diffLabel = diff === 'easy' ? 'Dễ' : diff === 'hard' ? 'Khó' : 'Trung bình';
     if (tagFront) {
-      const typeBadge = card.type === 'numeric' ? '<span class="topic-badge" style="background: rgba(168, 85, 247, 0.2); color: #c084fc;">Điền số</span>' : '';
+      const typeBadge = card.type === 'numeric' ? '<span class="topic-badge" style="background: var(--accent-subtle-bg); color: var(--accent);">Điền số</span>' : '';
       tagFront.innerHTML = `
         <span class="topic-badge"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(card.topic || card.tag || 'Chung')}</span>
         <span class="difficulty-badge difficulty-${diff}">● ${diffLabel}</span>

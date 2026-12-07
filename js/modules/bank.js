@@ -446,10 +446,11 @@ export const bankModule = {
       return;
     }
 
-    const INITIAL_BATCH = 16;
+    const INITIAL_BATCH = 8;
     const FIRST_PAINT_CHUNK = 4;
     const PROGRESSIVE_CHUNK = 4;
-    const BATCH_SIZE = 16;
+    const BATCH_SIZE = 8;
+    const PREFETCH_MARGIN = 1200;
     const initialTarget = Math.min(INITIAL_BATCH, filtered.length);
     let renderedCount = 0;
 
@@ -466,7 +467,7 @@ export const bankModule = {
 
       const newCards = Array.from(tempWrap.children);
       newCards.forEach((cardEl, localIdx) => {
-        const delayMs = isInitial ? Math.min(localIdx * 24, 120) : 0;
+        const delayMs = isInitial ? Math.min(localIdx * 18, 90) : 0;
         cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
         // Never hold cards at opacity: 0; mark visible immediately and let CSS animation reveal smoothly
         cardEl.classList.add('bank-card-float-item', 'is-visible');
@@ -526,7 +527,7 @@ export const bankModule = {
             if (typeof sentinel.getBoundingClientRect !== 'function') return false;
             const rect = sentinel.getBoundingClientRect();
             const vpH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 800;
-            return rect.top <= vpH + 900;
+            return rect.top <= vpH + PREFETCH_MARGIN;
           };
 
           const pumpStep = () => {
@@ -585,7 +586,7 @@ export const bankModule = {
               if (!entry || !entry.isIntersecting) return;
               if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
               schedulePump();
-            }, { root: null, rootMargin: '900px 0px', threshold: 0 });
+            }, { root: null, rootMargin: '1200px 0px', threshold: 0 });
             this._bankScrollObserver.observe(sentinel);
             if (this.currentView === 'bank') {
               checkSentinelNearAsync();
@@ -724,6 +725,9 @@ export const bankModule = {
             <button type="button" class="btn-card-action" title="Sửa nhanh nội dung" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-card" data-card-id="${safeCardIdAttr}">
               ${this.getMonoSvg('edit', 'mono-icon')}
             </button>
+            <button type="button" class="btn-card-action btn-card-action-danger" title="Xóa câu hỏi" aria-label="Xóa câu hỏi này" data-action="confirm-delete-card" data-card-id="${safeCardIdAttr}">
+              ${this.getMonoSvg('trash', 'mono-icon')}
+            </button>
           </div>
         </div>
 
@@ -733,7 +737,7 @@ export const bankModule = {
         ${this.renderCardImagesHtml(card, 'Hình câu hỏi', true)}${this.renderMissingImageBadgeHtml(card)}
 
         ${card.type === 'numeric' ? `
-          <div style="padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.9rem; background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.3); color: var(--accent); font-weight: 600; margin-bottom: 12px;">
+          <div style="padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.9rem; background: var(--accent-subtle-bg); border: 1px solid var(--accent-border); color: var(--accent); font-weight: 600; margin-bottom: 12px;">
             <b>Đáp án số chính xác:</b> ${this._escapeHtml(card.correct_answer !== null && card.correct_answer !== undefined ? String(card.correct_answer) : '')}
           </div>
         ` : (() => {
@@ -1146,6 +1150,100 @@ export const bankModule = {
     }).catch(err => {
       this.showToast('Không thể sao chép: ' + err.message, 'error');
     });
+  },
+
+  async confirmDeleteCard(cardId, { fromModal = false } = {}) {
+    if (!cardId) return false;
+    const card = await db.getCard(cardId);
+    if (!card) {
+      this.showToast('Không tìm thấy câu hỏi cần xóa.', 'warning');
+      return false;
+    }
+
+    const rawText = String(card.question || '').replace(/\s+/g, ' ').trim();
+    const snippet = rawText.length > 90 ? `${rawText.slice(0, 87)}...` : (rawText || 'câu hỏi này');
+    const confirmed = await this.openConfirmDialog({
+      title: 'Xác nhận xóa câu hỏi',
+      message: `Bạn có chắc chắn muốn xóa câu hỏi "${snippet}"? Hành động này không thể hoàn tác.`,
+      confirmText: 'Xóa câu hỏi',
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!confirmed) return false;
+
+    await this.executeDeleteCard(cardId, { closeEditModal: fromModal });
+    return true;
+  },
+
+  async executeDeleteCard(cardId, { closeEditModal = false } = {}) {
+    const res = await db.deleteCard(cardId);
+
+    const editModal = typeof document !== 'undefined' ? document.getElementById('modal-edit-card') : null;
+    const editIdVal = typeof document !== 'undefined' ? document.getElementById('edit-card-id')?.value : '';
+    if (closeEditModal || (editModal && editModal.classList?.contains('show') && editIdVal === cardId)) {
+      if (this._stagedEditMediaIds instanceof Set) {
+        this._stagedEditMediaIds.clear();
+      }
+      if (editModal) this._closeModal(editModal);
+    }
+
+    if (this.activeSession && Array.isArray(this.activeSession.cards)) {
+      const removedIdx = this.activeSession.cards.findIndex(c => c.id === cardId);
+      if (removedIdx !== -1) {
+        this.activeSession.cards.splice(removedIdx, 1);
+
+        const nextUserAnswers = {};
+        if (this.activeSession.userAnswers) {
+          Object.keys(this.activeSession.userAnswers).forEach((k) => {
+            const idxNum = parseInt(k, 10);
+            if (Number.isNaN(idxNum) || idxNum === removedIdx) return;
+            nextUserAnswers[idxNum > removedIdx ? idxNum - 1 : idxNum] = this.activeSession.userAnswers[k];
+          });
+          this.activeSession.userAnswers = nextUserAnswers;
+        }
+
+        if (this.activeSession.cardShuffledOptions) {
+          const nextShuffled = {};
+          Object.keys(this.activeSession.cardShuffledOptions).forEach((k) => {
+            const idxNum = parseInt(k, 10);
+            if (Number.isNaN(idxNum) || idxNum === removedIdx) return;
+            nextShuffled[idxNum > removedIdx ? idxNum - 1 : idxNum] = this.activeSession.cardShuffledOptions[k];
+          });
+          this.activeSession.cardShuffledOptions = nextShuffled;
+        }
+
+        if (this.activeSession.cards.length === 0) {
+          this.activeSession = null;
+          if (this.currentView === 'study' && typeof this.navigateTo === 'function') {
+            this.navigateTo('decks');
+          }
+        } else {
+          if ((this.activeSession.currentIndex || 0) >= this.activeSession.cards.length) {
+            this.activeSession.currentIndex = this.activeSession.cards.length - 1;
+          } else if (removedIdx < (this.activeSession.currentIndex || 0)) {
+            this.activeSession.currentIndex = Math.max(0, this.activeSession.currentIndex - 1);
+          }
+          if (this.currentView === 'study' && typeof this.renderActiveStudyCard === 'function') {
+            this.renderActiveStudyCard();
+          }
+        }
+      }
+    }
+
+    if (typeof this.markDbDirty === 'function') this.markDbDirty();
+    this._bankLastRenderSig = null;
+
+    await this.updateGlobalStats();
+    if (this.currentView === 'bank') {
+      await this.renderQuestionBank();
+    } else if (this.currentView === 'decks') {
+      await this.renderDecks();
+    } else if (this.currentView === 'dashboard') {
+      await this.renderDashboard();
+    }
+
+    this.showToast('Đã xóa câu hỏi thành công.', 'info');
+    return res;
   },
 
   startSessionFromBank() {

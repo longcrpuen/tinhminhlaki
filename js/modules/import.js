@@ -1146,22 +1146,73 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   },
 
   // --- BACKUP & RESTORE ---
+  slugifyFilenamePart(str) {
+    const raw = String(str || '').trim();
+    if (!raw) return 'export';
+    const noDiacritics = raw
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'd')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const slug = noDiacritics
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48)
+      .replace(/-+$/g, '');
+    return slug || 'export';
+  },
+
+  buildBackupFilename({ scope = 'all', label = '', date = new Date() } = {}) {
+    const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const dateStamp = `${yyyy}${mm}${dd}`;
+    if (scope === 'subject') {
+      return `tinhminhlakey-subject-${this.slugifyFilenamePart(label)}-${dateStamp}.json`;
+    }
+    if (scope === 'deck') {
+      return `tinhminhlakey-deck-${this.slugifyFilenamePart(label)}-${dateStamp}.json`;
+    }
+    return `tinhminhlakey-backup-all-${dateStamp}.json`;
+  },
+
   async exportBackup() {
     const exportBtn = document.getElementById('btn-backup-export');
     return this.withButtonLoading(exportBtn, async () => {
       try {
-        const data = await db.exportAll();
+        const scope = this._exportScope || document.getElementById('setting-export-scope')?.value || 'all';
+        const subjectId = this._exportSubjectId || document.getElementById('setting-export-subject')?.value || '';
+        const deckId = this._exportDeckId || document.getElementById('setting-export-deck')?.value || '';
+
+        if (scope === 'subject' && (!subjectId || subjectId === 'all')) {
+          this.showToast('Vui lòng chọn môn học cần xuất JSON.', 'warning');
+          return;
+        }
+        if (scope === 'deck' && !deckId) {
+          this.showToast('Vui lòng chọn bộ thẻ cần xuất JSON.', 'warning');
+          return;
+        }
+
+        const data = typeof db.exportSelective === 'function'
+          ? await db.exportSelective({ scope, subjectId, deckId })
+          : await db.exportAll();
+        const label = scope === 'subject'
+          ? (data.exportSubjectName || data.subjects?.[0]?.name || 'subject')
+          : scope === 'deck'
+          ? (data.exportDeckName || data.decks?.[0]?.name || 'deck')
+          : 'all';
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        const dateStr = new Date().toISOString().slice(0, 10);
         a.href = url;
-        a.download = `tinhminhlakey-backup-${dateStr}.json`;
+        a.download = this.buildBackupFilename({ scope, label, date: new Date() });
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        this.showToast('Đã tải xuống file backup JSON thành công!', 'success');
+        this.showToast(`Đã xuất JSON (${data.decks.length} bộ thẻ, ${data.cards.length} câu hỏi) thành công!`, 'success');
       } catch (err) {
         this.showToast('Lỗi xuất dữ liệu: ' + err.message, 'error');
       }
@@ -1199,6 +1250,9 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
           this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');
           this.updateGlobalStats();
           this.renderDashboard();
+          if (typeof this.refreshSelectiveExportControls === 'function') {
+            this.refreshSelectiveExportControls();
+          }
 
           const dupGroups = await db.findDuplicateSubjectGroups();
           if (dupGroups && dupGroups.length > 0) {

@@ -1959,7 +1959,7 @@ test("[L4221] Wave 2r Audit P0 & P1 Core Remediation", async () => {
   );
   assert(
     styleCss.includes('.ascii-popover-header') && styleCss.replace(/\s*!important/g, '').includes('color: #94a3b8;') &&
-    styleCss.replace(/\s+/g, ' ').includes('.sm2-stage-review .sm2-stage-num { color: #818cf8; }') &&
+    styleCss.replace(/\s+/g, ' ').includes('.sm2-stage-review .sm2-stage-num { color: var(--accent); }') &&
     styleCss.includes('background: #be123c;'),
     '[P1-2] .ascii-popover-header, .sm2-stage-review, and .btn-danger:hover achieve WCAG AA contrast'
   );
@@ -2568,18 +2568,18 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
   assert(appShellLines <= 500 && typeof ModApp.init === 'function' && typeof ModApp.renderQuestionBank === 'function',
     `[Wave C1-4] js/app.js ES Module shell is ${appShellLines} lines (<= 500) and exposes full App API`);
 
-  // 4. Question Bank batch size >= 16, 900px prefetch, and zero-blank-flash reveal animation
+  // 4. Question Bank batch size 8, 1200px prefetch, and GPU-only reveal animation
   assert(
-    bankModSrc.includes('INITIAL_BATCH = 16') &&
-      bankModSrc.includes("rootMargin: '900px 0px'") &&
-      bankModSrc.includes('vpH + 900'),
-    '[Wave C1-5] js/modules/bank.js uses INITIAL_BATCH = 16 and 900px prefetch buffer'
+    bankModSrc.includes('INITIAL_BATCH = 8') &&
+      bankModSrc.includes("rootMargin: '1200px 0px'") &&
+      bankModSrc.includes('vpH + PREFETCH_MARGIN'),
+    '[Wave C1-5] js/modules/bank.js uses INITIAL_BATCH = 8 and 1200px prefetch buffer'
   );
   assert(
     styleCss.includes('@keyframes bankCardReveal') &&
-      styleCss.includes('opacity: 0.25;') &&
+      styleCss.includes('translate3d(0, 10px, 0)') &&
       !styleCss.includes('html body #view-bank .bank-card-item.bank-card-float-item {\n  opacity: 0;'),
-    '[Wave C1-6] css/style.css uses zero-blank-flash @keyframes bankCardReveal without holding cards at opacity: 0'
+    '[Wave C1-6] css/style.css uses compositor-only @keyframes bankCardReveal without holding cards at opacity: 0'
   );
 
   // 5. Settings Performance Tier UI wired to App.setPerfTier
@@ -3593,6 +3593,221 @@ test('[Feature] Mode 6 & Mode 7 Subject Filtering, Timed Exam & Sprint Custom Co
   } finally {
     global.document = prevDoc;
     global.db = prevDb;
+  }
+});
+
+test('[Wave D1] Single-card delete UI flow & Settings Selective JSON Export portal dropdowns', async () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const { App } = require('../js/app.js');
+
+  assert(
+    indexHtml.includes('id="btn-edit-card-delete"') &&
+    indexHtml.includes('data-action="confirm-delete-card-from-modal"') &&
+    indexHtml.includes('id="export-scope-dropdown-wrap"') &&
+    indexHtml.includes('id="export-subject-dropdown-wrap"') &&
+    indexHtml.includes('id="export-deck-dropdown-wrap"'),
+    '[D1-UI-1] index.html defines edit modal delete button and Settings selective export dropdowns'
+  );
+
+  // Check bank card HTML includes delete button without window.confirm
+  const cardHtml = App._generateBankCardHtml(
+    { id: 'c_del_1', deckId: 'd1', question: 'Câu hỏi test xóa?', options: ['A. 1', 'B. 2'], answerIndex: 0, topic: 'Chung', difficulty: 'easy' },
+    { d1: 'Deck 1' },
+    () => false,
+    () => false
+  );
+  assert(
+    cardHtml.includes('data-action="confirm-delete-card"') && cardHtml.includes('data-card-id="c_del_1"'),
+    '[D1-UI-2] Question Bank card item renders single-card delete button'
+  );
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevDb = global.db;
+  const prevUrl = global.URL;
+  const prevBlob = global.Blob;
+
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, f) => {
+        if (f === undefined) { if (set.has(c)) { set.delete(c); return false; } set.add(c); return true; }
+        if (f) set.add(c); else set.delete(c);
+        return Boolean(f);
+      },
+      contains: (c) => set.has(c)
+    };
+  };
+
+  try {
+    const bodyChildren = [];
+    const makeNode = (id = '', extra = {}) => ({
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      style: {
+        setProperty() {},
+        removeProperty(k) { delete this[k]; }
+      },
+      dataset: {},
+      classList: makeClassList(extra.classes || []),
+      children: [],
+      parentNode: null,
+      parentElement: null,
+      nextSibling: null,
+      setAttribute(k, v) { this['attr_' + k] = String(v); },
+      getAttribute(k) { return this['attr_' + k] || ''; },
+      querySelectorAll(sel) {
+        if (sel === '.cyber-dropdown-item') return extra.items || [];
+        return [];
+      },
+      querySelector(sel) {
+        if (sel === '.cyber-dropdown-trigger') return extra.trigger || null;
+        if (sel === '.cyber-dropdown-menu') return extra.menu || null;
+        return null;
+      },
+      closest() { return null; },
+      appendChild(c) { this.children.push(c); c.parentNode = this; c.parentElement = this; },
+      removeChild(c) { const idx = this.children.indexOf(c); if (idx !== -1) this.children.splice(idx, 1); },
+      insertBefore(c) { this.appendChild(c); },
+      click() { this._clicked = true; },
+      getBoundingClientRect: extra.rect || (() => ({ top: 120, bottom: 160, left: 40, right: 260, width: 220, height: 40 }))
+    });
+
+    const scopeMenu = makeNode('export-scope-dropdown-menu', { rect: () => ({ top: 0, bottom: 120, left: 0, right: 220, width: 220, height: 120 }) });
+    const scopeTrigger = makeNode('export-scope-dropdown-trigger', { rect: () => ({ top: 120, bottom: 160, left: 40, right: 260, width: 220, height: 40 }) });
+    const scopeWrap = makeNode('export-scope-dropdown-wrap', { classes: ['cyber-dropdown', 'portal-dropdown'], trigger: scopeTrigger, menu: scopeMenu });
+    scopeWrap.dataset.portalDropdown = 'true';
+    scopeMenu.parentNode = scopeWrap;
+    scopeMenu.parentElement = scopeWrap;
+
+    const elMap = {
+      'modal-edit-card': makeNode('modal-edit-card', { classes: ['modal-overlay', 'show'] }),
+      'edit-card-id': makeNode('edit-card-id'),
+      'btn-edit-card-delete': makeNode('btn-edit-card-delete'),
+      'export-scope-dropdown-wrap': scopeWrap,
+      'export-scope-dropdown-trigger': scopeTrigger,
+      'export-scope-dropdown-menu': scopeMenu,
+      'export-scope-dropdown-label': makeNode('export-scope-dropdown-label'),
+      'setting-export-scope': makeNode('setting-export-scope'),
+      'export-subject-group': makeNode('export-subject-group'),
+      'export-deck-group': makeNode('export-deck-group'),
+      'setting-export-subject': makeNode('setting-export-subject'),
+      'export-subject-dropdown-label': makeNode('export-subject-dropdown-label'),
+      'export-subject-dropdown-menu': makeNode('export-subject-dropdown-menu'),
+      'export-subject-dropdown-icon': makeNode('export-subject-dropdown-icon'),
+      'setting-export-deck': makeNode('setting-export-deck'),
+      'export-deck-dropdown-label': makeNode('export-deck-dropdown-label'),
+      'export-deck-dropdown-menu': makeNode('export-deck-dropdown-menu'),
+      'export-scope-summary': makeNode('export-scope-summary'),
+      'btn-backup-export': makeNode('btn-backup-export')
+    };
+    elMap['edit-card-id'].value = 'c1';
+
+    global.document = {
+      body: {
+        classList: makeClassList(),
+        appendChild(c) { bodyChildren.push(c); c.parentNode = this; c.parentElement = this; },
+        removeChild(c) { const idx = bodyChildren.indexOf(c); if (idx !== -1) bodyChildren.splice(idx, 1); }
+      },
+      getElementById: (id) => elMap[id] || null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      createElement: () => makeNode('anchor')
+    };
+    global.window = { innerWidth: 1280, innerHeight: 800 };
+    global.URL = { createObjectURL: () => 'blob:mock-url', revokeObjectURL() {} };
+    global.Blob = class MockBlob { constructor(parts) { this.parts = parts; } };
+
+    let deletedId = null;
+    let exportArg = null;
+    let closedModalId = null;
+    const confirmCalls = [];
+    const toasts = [];
+    global.db = {
+      getCard: async (id) => (id === 'c1' ? { id: 'c1', deckId: 'd1', question: 'Câu hỏi mẫu cần xóa' } : null),
+      deleteCard: async (id) => { deletedId = id; return { deleted: true, id, deletedMediaIds: ['m1'] }; },
+      getAllSubjects: async () => [
+        { id: 's1', name: 'Giải Tích', icon: 'math' },
+        { id: 's2', name: 'Triết Học', icon: 'book' }
+      ],
+      getAllDecks: async () => [
+        { id: 'd1', name: 'Đạo Hàm', subjectId: 's1' },
+        { id: 'd2', name: 'Kinh Tế Chính Trị', subjectId: 's2' }
+      ],
+      getAllCards: async () => [
+        { id: 'c2', deckId: 'd1', subjectId: 's1' },
+        { id: 'c3', deckId: 'd2', subjectId: 's2' }
+      ],
+      exportSelective: async (opts) => {
+        exportArg = opts;
+        return {
+          version: '2.0',
+          schemaVersion: 2,
+          exportScope: opts.scope,
+          exportDeckName: 'Kinh Tế Chính Trị',
+          subjects: [{ id: 's2', name: 'Triết Học' }],
+          decks: [{ id: 'd2', name: 'Kinh Tế Chính Trị', subjectId: 's2' }],
+          cards: [{ id: 'c3', deckId: 'd2', subjectId: 's2' }]
+        };
+      }
+    };
+
+    const Harness = Object.assign(Object.create(null), App, {
+      _portaledDropdownMenus: null,
+      _modalFocusStack: [],
+      activeSession: { cards: [{ id: 'c1' }, { id: 'c2' }], currentIndex: 0, userAnswers: { 1: { isCorrect: true } } },
+      currentView: 'bank',
+      async openConfirmDialog(cfg) { confirmCalls.push(cfg); return true; },
+      _closeModal(m) { closedModalId = typeof m === 'string' ? m : m?.id; },
+      markDbDirty() {},
+      async updateGlobalStats() {},
+      async renderQuestionBank() {},
+      async renderDecks() {},
+      async renderDashboard() {},
+      showToast(msg, type) { toasts.push({ msg, type }); }
+    });
+
+    // 1. Delete from inside #modal-edit-card via confirm modal
+    const ok = await Harness.confirmDeleteCard('c1', { fromModal: true });
+    assert.strictEqual(ok, true, '[D1-UI-3] confirmDeleteCard resolves true on confirmation');
+    assert.strictEqual(confirmCalls.length, 1, '[D1-UI-4] Deletion routes through openConfirmDialog (no window.confirm)');
+    assert.strictEqual(deletedId, 'c1', '[D1-UI-5] db.deleteCard invoked for target card');
+    assert.strictEqual(closedModalId, 'modal-edit-card', '[D1-UI-6] #modal-edit-card closes when deleted from inside modal');
+    assert.strictEqual(Harness.activeSession.cards.length, 1, '[D1-UI-7] activeSession synchronized after card delete');
+    assert(Harness.activeSession.userAnswers[0] && Harness.activeSession.userAnswers[0].isCorrect, '[D1-UI-8] activeSession userAnswers indices shifted cleanly');
+    assert(toasts.some((t) => t.msg.includes('Đã xóa câu hỏi')), '[D1-UI-9] Status toast shown after deletion');
+
+    // 2. Portal dropdown & selective export scope transitions
+    await Harness.refreshSelectiveExportControls();
+    Harness.toggleExportScopeDropdown({ stopPropagation() {} });
+    assert(scopeWrap.classList.contains('open') && scopeMenu.classList.contains('cyber-dropdown-menu-portal'),
+      '[D1-UI-10] Settings export scope dropdown portals to document.body');
+    assert(bodyChildren.includes(scopeMenu), '[D1-UI-11] Portaled export menu attached directly to document.body');
+
+    await Harness.selectExportScope('deck');
+    assert.strictEqual(elMap['export-subject-group'].style.display, 'block', '[D1-UI-12] Deck scope shows subject filter group');
+    assert.strictEqual(elMap['export-deck-group'].style.display, 'block', '[D1-UI-13] Deck scope shows deck selector group');
+
+    await Harness.selectExportSubject('s2');
+    assert.strictEqual(elMap['setting-export-deck'].value, 'd2', '[D1-UI-14] Selecting subject s2 narrows deck selector to d2');
+
+    await Harness.exportBackup();
+    assert(exportArg && exportArg.scope === 'deck' && exportArg.deckId === 'd2',
+      '[D1-UI-15] exportBackup passes selected deck scope and deckId to db.exportSelective');
+
+    const fn = Harness.buildBackupFilename({ scope: 'deck', label: 'Kinh Tế Chính Trị (Phần 1)', date: new Date(2026, 11, 8) });
+    assert.strictEqual(fn, 'tinhminhlakey-deck-kinh-te-chinh-tri-phan-1-20261208.json',
+      '[D1-UI-16] buildBackupFilename produces clean sanitized slug with YYYYMMDD date stamp');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.db = prevDb;
+    global.URL = prevUrl;
+    global.Blob = prevBlob;
   }
 });
 

@@ -1,6 +1,26 @@
 export const decksModule = {
   _selectedDecksSubjectId: 'all',
   _decksSearchQuery: '',
+  _decksScrollObserver: null,
+  _decksChunkRafId: null,
+  _decksSentinelCheckRafId: null,
+  _resumeDecksInfiniteScroll: null,
+  _pendingCollapsedSubjectDecks: null,
+
+  _disconnectDecksObservers() {
+    if (this._decksChunkRafId !== null && this._decksChunkRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._decksChunkRafId);
+      this._decksChunkRafId = null;
+    }
+    if (this._decksSentinelCheckRafId !== null && this._decksSentinelCheckRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._decksSentinelCheckRafId);
+      this._decksSentinelCheckRafId = null;
+    }
+    if (this._decksScrollObserver) {
+      this._decksScrollObserver.disconnect();
+      this._decksScrollObserver = null;
+    }
+  },
 
   filterDecksBySubject(subjId) {
     if (this._selectedDecksSubjectId === subjId) {
@@ -150,6 +170,9 @@ export const decksModule = {
     }
 
     let html = '';
+    const expandedDeckQueue = [];
+    this._pendingCollapsedSubjectDecks = new Map();
+
     for (const rawSubj of summaries) {
       if (rawSubj.id === 'subj_unassigned' && rawSubj.decks.length === 0 && summaries.length > 1) {
         continue;
@@ -195,11 +218,20 @@ export const decksModule = {
           compact: true
         });
       } else {
-        html += '<div class="decks-grid">';
-        for (const item of s.decks) {
-          html += this._createDeckCardHtml(item.deck, item.count, item.due, rawSubj, { showDelete: true });
+        html += `<div class="decks-grid" data-subject-grid="${s.id}"></div>`;
+        if (isCollapsed) {
+          this._pendingCollapsedSubjectDecks.set(rawSubj.id, {
+            rawSubj,
+            items: s.decks.slice()
+          });
+        } else {
+          for (const item of s.decks) {
+            expandedDeckQueue.push({
+              subjectId: rawSubj.id,
+              html: this._createDeckCardHtml(item.deck, item.count, item.due, rawSubj, { showDelete: true })
+            });
+          }
         }
-        html += '</div>';
       }
 
       html += `
@@ -208,7 +240,156 @@ export const decksModule = {
       `;
     }
 
+    this._disconnectDecksObservers();
+    this._resumeDecksInfiniteScroll = null;
     container.innerHTML = html;
+
+    const DECK_BATCH_SIZE = 8;
+    const DECK_PREFETCH_MARGIN = 1200;
+    let renderedDeckIdx = 0;
+
+    const gridMap = new Map();
+    container.querySelectorAll('.decks-grid[data-subject-grid]').forEach((grid) => {
+      const sid = grid.getAttribute('data-subject-grid');
+      if (sid) gridMap.set(sid, grid);
+    });
+
+    const appendNextDeckBatch = (batchSize, isInitial = false) => {
+      if (renderedDeckIdx >= expandedDeckQueue.length) return;
+      const slice = expandedDeckQueue.slice(renderedDeckIdx, renderedDeckIdx + batchSize);
+      renderedDeckIdx += slice.length;
+
+      const bySubject = new Map();
+      for (let i = 0; i < slice.length; i++) {
+        const entry = slice[i];
+        let bucket = bySubject.get(entry.subjectId);
+        if (!bucket) {
+          bucket = [];
+          bySubject.set(entry.subjectId, bucket);
+        }
+        bucket.push(entry.html);
+      }
+
+      let globalLocalIdx = 0;
+      bySubject.forEach((cardsHtml, sid) => {
+        const grid = gridMap.get(sid) || container.querySelector(`.decks-grid[data-subject-grid="${sid}"]`);
+        if (!grid) return;
+        const tempWrap = document.createElement('div');
+        tempWrap.innerHTML = cardsHtml.join('');
+        const frag = document.createDocumentFragment();
+        Array.from(tempWrap.children).forEach((cardEl) => {
+          const delayMs = isInitial ? Math.min(globalLocalIdx * 18, 90) : 0;
+          globalLocalIdx++;
+          cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
+          cardEl.classList.add('deck-card-reveal');
+          frag.appendChild(cardEl);
+        });
+        grid.appendChild(frag);
+      });
+    };
+
+    appendNextDeckBatch(DECK_BATCH_SIZE, true);
+
+    let sentinel = null;
+    if (expandedDeckQueue.length > renderedDeckIdx) {
+      sentinel = document.createElement('div');
+      sentinel.className = 'decks-lazy-sentinel';
+      sentinel.innerHTML = `
+        <div class="bank-skeleton-card" style="margin-top: 12px;">
+          <div class="bank-skeleton-row short"></div>
+          <div class="bank-skeleton-row long"></div>
+        </div>
+      `;
+      container.appendChild(sentinel);
+    }
+
+    const removeSentinel = () => {
+      if (sentinel && typeof sentinel.remove === 'function') {
+        sentinel.remove();
+      }
+      sentinel = null;
+    };
+
+    if (sentinel) {
+      if (typeof IntersectionObserver !== 'undefined') {
+        let pumping = false;
+        const isSentinelNearViewport = () => {
+          if (!sentinel || !sentinel.isConnected || typeof sentinel.getBoundingClientRect !== 'function') return false;
+          const rect = sentinel.getBoundingClientRect();
+          const vpH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 800;
+          return rect.top <= vpH + DECK_PREFETCH_MARGIN;
+        };
+
+        const pumpStep = () => {
+          this._decksChunkRafId = null;
+          pumping = false;
+          if (seq !== this._renderSeq.decks || this.currentView !== 'decks') return;
+          if (renderedDeckIdx >= expandedDeckQueue.length) return;
+
+          appendNextDeckBatch(DECK_BATCH_SIZE, false);
+          if (renderedDeckIdx >= expandedDeckQueue.length) {
+            this._disconnectDecksObservers();
+            this._resumeDecksInfiniteScroll = null;
+            removeSentinel();
+            return;
+          }
+          if (isSentinelNearViewport()) schedulePump();
+        };
+
+        const schedulePump = () => {
+          if (pumping || renderedDeckIdx >= expandedDeckQueue.length) return;
+          pumping = true;
+          if (typeof requestAnimationFrame === 'function') {
+            this._decksChunkRafId = requestAnimationFrame(pumpStep);
+          } else {
+            pumpStep();
+          }
+        };
+
+        const checkSentinelNearAsync = () => {
+          if (typeof requestAnimationFrame === 'function') {
+            if (this._decksSentinelCheckRafId !== null && this._decksSentinelCheckRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+              cancelAnimationFrame(this._decksSentinelCheckRafId);
+            }
+            this._decksSentinelCheckRafId = requestAnimationFrame(() => {
+              this._decksSentinelCheckRafId = null;
+              if (seq !== this._renderSeq.decks || this.currentView !== 'decks') return;
+              if (isSentinelNearViewport()) schedulePump();
+            });
+          } else if (isSentinelNearViewport()) {
+            schedulePump();
+          }
+        };
+
+        const bindSentinelObserver = () => {
+          if (!sentinel || !sentinel.isConnected || renderedDeckIdx >= expandedDeckQueue.length) return;
+          if (this._decksScrollObserver) this._decksScrollObserver.disconnect();
+          this._decksScrollObserver = new IntersectionObserver((entries) => {
+            const entry = entries[0];
+            if (!entry || !entry.isIntersecting) return;
+            if (seq !== this._renderSeq.decks || this.currentView !== 'decks') return;
+            schedulePump();
+          }, { root: null, rootMargin: '1200px 0px', threshold: 0 });
+          this._decksScrollObserver.observe(sentinel);
+          if (this.currentView === 'decks') checkSentinelNearAsync();
+        };
+
+        this._resumeDecksInfiniteScroll = () => {
+          if (renderedDeckIdx >= expandedDeckQueue.length || !sentinel || !sentinel.isConnected) {
+            this._resumeDecksInfiniteScroll = null;
+            return;
+          }
+          if (!this._decksScrollObserver) bindSentinelObserver();
+          else checkSentinelNearAsync();
+        };
+
+        bindSentinelObserver();
+      } else {
+        appendNextDeckBatch(expandedDeckQueue.length - renderedDeckIdx, false);
+        removeSentinel();
+      }
+    }
+
     this.observeUnrevealedItems();
 
     if (isSearchFocused) {
@@ -312,6 +493,24 @@ export const decksModule = {
       const isCollapsed = this.collapsedSubjectIds.has(subjectId);
       body.style.display = isCollapsed ? 'none' : 'block';
       body.classList.toggle('collapsed', isCollapsed);
+      if (!isCollapsed && this._pendingCollapsedSubjectDecks instanceof Map && this._pendingCollapsedSubjectDecks.has(subjectId)) {
+        const pending = this._pendingCollapsedSubjectDecks.get(subjectId);
+        this._pendingCollapsedSubjectDecks.delete(subjectId);
+        const grid = body.querySelector('.decks-grid');
+        if (grid && pending && Array.isArray(pending.items)) {
+          const tempWrap = document.createElement('div');
+          tempWrap.innerHTML = pending.items.map((item) =>
+            this._createDeckCardHtml(item.deck, item.count, item.due, pending.rawSubj, { showDelete: true })
+          ).join('');
+          const frag = document.createDocumentFragment();
+          Array.from(tempWrap.children).forEach((cardEl, idx) => {
+            cardEl.style.setProperty('--bank-float-delay', `${Math.min(idx * 18, 90)}ms`);
+            cardEl.classList.add('deck-card-reveal');
+            frag.appendChild(cardEl);
+          });
+          grid.appendChild(frag);
+        }
+      }
       const header = body.parentElement?.querySelector('.subject-group-header');
       if (header) header.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
       const btn = body.parentElement?.querySelector('.subject-collapse-btn');
