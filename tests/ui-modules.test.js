@@ -3093,3 +3093,197 @@ test('[Hotfix] #modal-edit-card answer dropdown opens without scroll jump and pe
   }
 });
 
+test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam-setup) unify through fixed viewport positioning', () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const { App } = require('../js/app.js');
+
+  const sprintStart = indexHtml.indexOf('id="modal-sprint-setup"');
+  const sprintEnd = indexHtml.indexOf('id="modal-session-complete"', sprintStart);
+  const sprintMarkup = indexHtml.slice(sprintStart, sprintEnd);
+  assert(
+    sprintMarkup.includes('id="sprint-count-dropdown-wrap"') &&
+    sprintMarkup.includes('id="sprint-count-dropdown-trigger"') &&
+    sprintMarkup.includes('data-action="toggle-sprint-count-dd"') &&
+    ['10', '15', '25', '40'].every((v) => sprintMarkup.includes(`data-action="select-sprint-count" data-val="${v}"`)),
+    '[Modal-DD-1] #modal-sprint-setup wires sprint-count dropdown trigger and 10/15/25/40 options'
+  );
+
+  const examStart = indexHtml.indexOf('id="modal-exam-setup"');
+  const examEnd = indexHtml.indexOf('id="modal-topic-picker"', examStart);
+  const examMarkup = indexHtml.slice(examStart, examEnd);
+  assert(
+    examMarkup.includes('id="exam-count-dropdown-wrap"') &&
+    examMarkup.includes('data-action="toggle-exam-count-dd"') &&
+    examMarkup.includes('id="exam-time-dropdown-wrap"') &&
+    examMarkup.includes('data-action="toggle-exam-time-dd"'),
+    '[Modal-DD-2] #modal-exam-setup wires exam-count and exam-time dropdowns'
+  );
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains: (c) => set.has(c)
+    };
+  };
+
+  const makeStyle = () => {
+    const store = {};
+    return new Proxy(store, {
+      get(target, prop) {
+        if (prop === 'removeProperty') {
+          return (k) => {
+            const camel = k.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            delete target[k];
+            delete target[camel];
+          };
+        }
+        return target[prop] ?? '';
+      },
+      set(target, prop, val) {
+        target[prop] = String(val);
+        return true;
+      }
+    });
+  };
+
+  const makeDropdown = (id, { inModal = true, triggerTop = 300, menuHeight = 160 } = {}) => {
+    const modalBox = inModal ? { classList: makeClassList(['modal-box']), style: makeStyle() } : null;
+    const modalBody = inModal ? { classList: makeClassList(['modal-body']), style: makeStyle(), scrollTop: 42 } : null;
+    const formGroup = { classList: makeClassList(['form-group']), style: makeStyle() };
+    const attrs = {};
+    const trigger = {
+      classList: makeClassList(['cyber-dropdown-trigger']),
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: (k) => attrs[k] ?? null,
+      getBoundingClientRect: () => ({ left: 24, right: 351, top: triggerTop, bottom: triggerTop + 44, width: 327, height: 44 })
+    };
+    const menu = {
+      classList: makeClassList(['cyber-dropdown-menu']),
+      style: makeStyle(),
+      querySelectorAll: () => [],
+      getBoundingClientRect: () => {
+        const left = parseFloat(menu.style.left) || 0;
+        const top = parseFloat(menu.style.top) || 0;
+        return { left, top, right: left + 327, bottom: top + menuHeight, width: 327, height: menuHeight };
+      }
+    };
+    const wrap = {
+      id,
+      classList: makeClassList(['cyber-dropdown']),
+      querySelector: (sel) => {
+        if (sel === '.cyber-dropdown-trigger') return trigger;
+        if (sel === '.cyber-dropdown-menu') return menu;
+        return null;
+      },
+      closest: (sel) => {
+        if (!inModal) return null;
+        if (sel === '.modal-box') return modalBox;
+        if (sel === '.modal-body') return modalBody;
+        if (sel === '.form-group') return formGroup;
+        return null;
+      }
+    };
+    return { wrap, trigger, menu, modalBox, modalBody, formGroup };
+  };
+
+  const sprintDd = makeDropdown('sprint-count-dropdown-wrap', { inModal: true, triggerTop: 320, menuHeight: 168 });
+  const examCountDd = makeDropdown('exam-count-dropdown-wrap', { inModal: true, triggerTop: 180, menuHeight: 168 });
+  const examTimeDd = makeDropdown('exam-time-dropdown-wrap', { inModal: true, triggerTop: 260, menuHeight: 168 });
+  const bankDd = makeDropdown('bank-subject-dropdown-wrap', { inModal: false, triggerTop: 120, menuHeight: 160 });
+
+  const allDds = [sprintDd, examCountDd, examTimeDd, bankDd];
+  const allParents = allDds.flatMap((d) => [d.modalBox, d.modalBody, d.formGroup].filter(Boolean));
+  const elementsById = {
+    'sprint-count-dropdown-wrap': sprintDd.wrap,
+    'sprint-count-dropdown-menu': sprintDd.menu,
+    'sprint-count-dropdown-label': { textContent: '15 câu (Tiêu chuẩn)' },
+    'sprint-card-count': { value: '15' },
+    'exam-count-dropdown-wrap': examCountDd.wrap,
+    'exam-count-dropdown-menu': examCountDd.menu,
+    'exam-count-dropdown-label': { textContent: '10 câu (Tiêu chuẩn)' },
+    'exam-question-count': { value: '10' },
+    'exam-time-dropdown-wrap': examTimeDd.wrap,
+    'exam-time-dropdown-menu': examTimeDd.menu,
+    'exam-time-dropdown-label': { textContent: '10 phút' },
+    'exam-time-limit': { value: '10' },
+    'bank-subject-dropdown-wrap': bankDd.wrap
+  };
+
+  try {
+    global.window = { innerWidth: 375, innerHeight: 667, addEventListener: () => {}, getComputedStyle: () => ({ minWidth: '230px' }) };
+    global.document = {
+      addEventListener: () => {},
+      getElementById: (id) => elementsById[id] || null,
+      querySelector: (sel) => {
+        if (sel === '.modal-box .cyber-dropdown.open') {
+          return allDds.find((d) => d.modalBox && d.wrap.classList.contains('open'))?.wrap || null;
+        }
+        return null;
+      },
+      querySelectorAll: (sel) => {
+        if (sel === '.cyber-dropdown.open') return allDds.filter((d) => d.wrap.classList.contains('open')).map((d) => d.wrap);
+        if (sel === '.modal-box .cyber-dropdown.modal-fixed-dd') return allDds.filter((d) => d.modalBox && d.wrap.classList.contains('modal-fixed-dd')).map((d) => d.wrap);
+        if (sel === '.has-open-dropdown') return allParents.filter((p) => p.classList.contains('has-open-dropdown'));
+        return [];
+      }
+    };
+
+    const Harness = Object.assign(Object.create(null), App, {
+      _listenersInitialized: false,
+      _delegatedBound: true,
+      _modalDropdownUnified: false
+    });
+    Harness.setupEventListeners();
+
+    // 1. #modal-sprint-setup automatically routes _toggleCyberDropdownById through fixed modal tethering
+    Harness.toggleSprintCountDropdown({ stopPropagation() {} });
+    assert(sprintDd.wrap.classList.contains('open'), '[Modal-DD-3] Sprint dropdown opens');
+    assert(sprintDd.wrap.classList.contains('modal-fixed-dd'), '[Modal-DD-4] Sprint dropdown automatically activates modal-fixed-dd');
+    const sprintRect = sprintDd.menu.getBoundingClientRect();
+    assert(sprintRect.top >= 0 && sprintRect.bottom <= 667, '[Modal-DD-5] Sprint dropdown menu renders completely within 375x667 viewport');
+    assert.strictEqual(sprintDd.modalBody.scrollTop, 42, '[Modal-DD-6] Sprint modalBody scrollTop preserved');
+
+    // Selecting an option closes menu and cleans modal-fixed-dd & inline styles
+    Harness.selectSprintCardCount(25, '25 câu (Toàn diện)');
+    assert(!sprintDd.wrap.classList.contains('open') && !sprintDd.wrap.classList.contains('modal-fixed-dd'),
+      '[Modal-DD-7] selectSprintCardCount closes menu and clears modal-fixed-dd');
+    assert.strictEqual(sprintDd.menu.style.top, '', '[Modal-DD-8] Inline top style cleared on closeAllCyberDropdowns');
+    assert.strictEqual(elementsById['sprint-card-count'].value, '25', '[Modal-DD-9] Sprint hidden select updated to 25');
+    assert.strictEqual(elementsById['sprint-count-dropdown-label'].textContent, '25 câu (Toàn diện)', '[Modal-DD-10] Sprint label updated');
+
+    // 2. #modal-exam-setup dropdowns also auto-route through fixed modal tethering
+    Harness.toggleExamCountDropdown({ stopPropagation() {} });
+    assert(examCountDd.wrap.classList.contains('open') && examCountDd.wrap.classList.contains('modal-fixed-dd'),
+      '[Modal-DD-11] Exam count dropdown automatically activates modal-fixed-dd');
+    Harness.toggleExamTimeDropdown({ stopPropagation() {} });
+    assert(examTimeDd.wrap.classList.contains('open') && examTimeDd.wrap.classList.contains('modal-fixed-dd') && !examCountDd.wrap.classList.contains('open'),
+      '[Modal-DD-12] Exam time dropdown opens with modal-fixed-dd and closes previous');
+    Harness.selectExamTimeLimit(30, '30 phút');
+    assert(!examTimeDd.wrap.classList.contains('open') && !examTimeDd.wrap.classList.contains('modal-fixed-dd'),
+      '[Modal-DD-13] selectExamTimeLimit closes menu and clears modal-fixed-dd');
+
+    // 3. Non-modal dropdowns remain non-fixed
+    Harness._toggleCyberDropdownById('bank-subject-dropdown-wrap', { stopPropagation() {} });
+    assert(bankDd.wrap.classList.contains('open') && !bankDd.wrap.classList.contains('modal-fixed-dd'),
+      '[Modal-DD-14] Non-modal dropdowns do not activate modal-fixed-dd');
+    Harness.closeAllCyberDropdowns();
+    assert(!bankDd.wrap.classList.contains('open'), '[Modal-DD-15] closeAllCyberDropdowns closes non-modal dropdown');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+  }
+});
+

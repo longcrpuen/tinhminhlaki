@@ -645,6 +645,29 @@ export const eventsModule = {
     if (this._listenersInitialized) return;
     this._listenersInitialized = true;
 
+    if (!this._modalDropdownUnified && typeof this._toggleCyberDropdownById === 'function') {
+      this._modalDropdownUnified = true;
+      const baseToggle = this._toggleCyberDropdownById;
+      const baseCloseAll = this.closeAllCyberDropdowns;
+
+      this.closeAllCyberDropdowns = (...args) => {
+        if (typeof baseCloseAll === 'function') baseCloseAll.apply(this, args);
+        if (typeof this._resetAllModalCyberDropdownMenus === 'function') {
+          this._resetAllModalCyberDropdownMenus();
+        }
+      };
+
+      this._toggleCyberDropdownById = (wrapId, e) => {
+        const wrap = typeof wrapId === 'string'
+          ? (typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(wrapId) : null)
+          : wrapId;
+        if (!this._inModalDropdownToggle && wrap && typeof wrap.closest === 'function' && wrap.closest('.modal-box') && typeof this._toggleModalCyberDropdownById === 'function') {
+          return this._toggleModalCyberDropdownById(wrapId, e);
+        }
+        return baseToggle.call(this, wrapId, e);
+      };
+    }
+
     this.setupDelegatedEvents();
 
     // Capture-phase listener for Mode 5: Ôn theo Môn & Chương (0ms instant response)
