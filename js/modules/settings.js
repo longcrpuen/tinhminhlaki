@@ -113,9 +113,28 @@ export const settingsModule = {
     const theme = validThemes.includes(themeId) ? themeId : 'violet-rose';
 
     const shouldSyncBg = Boolean(options && options.syncDefaultBg && theme !== 'ascii');
-    const targetBg = shouldSyncBg && typeof this.getDefaultWallpaperForTheme === 'function'
-      ? this.getDefaultWallpaperForTheme(theme)
-      : (shouldSyncBg ? (theme === 'monochrome' ? './backgrounds/bg-noir-mono.webp' : theme === 'white-orange' ? './backgrounds/bg-white-orange.webp' : './backgrounds/bg-2.webp') : null);
+    let hasCustomOrNoneBg = false;
+    if (shouldSyncBg && typeof db !== 'undefined' && db && typeof db.getMeta === 'function') {
+      try {
+        const savedBg = await db.getMeta('backgroundSrc', null);
+        if (seq !== this._themeReqSeq) return;
+        const normalizedSavedBg = typeof this._normalizeBgSrc === 'function' ? this._normalizeBgSrc(savedBg) : savedBg;
+        const defaultWallpapers = ['./backgrounds/bg-2.webp', './backgrounds/bg-noir-mono.webp', './backgrounds/bg-white-orange.webp'];
+        hasCustomOrNoneBg = Boolean(
+          normalizedSavedBg && (
+            normalizedSavedBg === 'none' ||
+            normalizedSavedBg === 'custom_blob' ||
+            (typeof normalizedSavedBg === 'string' && normalizedSavedBg.startsWith('data:image/')) ||
+            !defaultWallpapers.includes(normalizedSavedBg)
+          )
+        );
+      } catch (_) {}
+    }
+    const targetBg = (shouldSyncBg && !hasCustomOrNoneBg)
+      ? (typeof this.getDefaultWallpaperForTheme === 'function'
+        ? this.getDefaultWallpaperForTheme(theme)
+        : (theme === 'monochrome' ? './backgrounds/bg-noir-mono.webp' : theme === 'white-orange' ? './backgrounds/bg-white-orange.webp' : './backgrounds/bg-2.webp'))
+      : null;
 
     // Ensure wallpaper is pre-decoded in RAM BEFORE atomic theme swap so glass backdrop never flashes blurry -> clear
     if (targetBg && typeof this.preloadWallpaper === 'function') {

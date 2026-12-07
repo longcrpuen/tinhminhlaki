@@ -1779,3 +1779,43 @@ test("[SEO-HSTS-PWA] robots.txt, HSTS header, manifest id, early SW & non-blocki
   assert(bootJs.includes("navigator.serviceWorker.register('./sw.js'"), 'js/boot.js registers ./sw.js early on non-localhost');
   assert(bootJs.includes('katex-css-preload') && bootJs.includes("rel = 'stylesheet'"), 'js/boot.js activates katex-css-preload stylesheet');
 });
+
+test("[Polish] Default bg-2.webp fallback, Violet glass polish & 2x2 display-math grid", async () => {
+  const themeCss = readProjectFile('css/theme.css');
+  const styleCss = readProjectFile('css/style.css');
+  const appJs = readProjectFile('js/app.js');
+  const settingsJs = readProjectFile('js/modules/settings.js');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `Total !important stays <= 67 (${totalImportant})`);
+
+  assert(
+    appJs.includes("savedBg === null || savedBg === undefined || savedBg === ''") &&
+    appJs.includes("savedBg = './backgrounds/bg-2.webp'") &&
+    appJs.includes("this._applyBackgroundLayerImmediate(savedBg, savedBg)"),
+    'app.js applies ./backgrounds/bg-2.webp immediately on first boot'
+  );
+
+  assert(
+    settingsJs.includes("hasCustomOrNoneBg") &&
+    settingsJs.includes("normalizedSavedBg === 'none'") &&
+    settingsJs.includes("normalizedSavedBg === 'custom_blob'"),
+    'settings.js preserves custom/none wallpaper on theme switch while syncing default bg-2.webp otherwise'
+  );
+
+  const themesLayer = themeCss.slice(themeCss.indexOf('@layer themes'));
+  assert(
+    themesLayer.includes('[data-theme="violet-rose"] .quiz-card') &&
+    themesLayer.includes('[data-theme="violet-rose"] .quiz-option-btn:not(.correct)') &&
+    themesLayer.includes('rgba(255, 255, 255, 0.055)'),
+    'theme.css harmonizes Purple theme center card glass and option buttons inside @layer themes'
+  );
+
+  assert(
+    styleCss.includes('@media (min-width: 1024px)') &&
+    styleCss.includes(':has(.katex-display):not(:has(table, .md-table, .table-scroll))') &&
+    styleCss.includes('.quiz-option-btn .katex-display') &&
+    styleCss.includes('.bank-option-cell .katex-display'),
+    'style.css preserves 2x2 desktop grid for display-math options without tables'
+  );
+});
