@@ -2787,8 +2787,12 @@ test('[Hotfix] #modal-edit-card answer dropdown opens without scroll jump and pe
   assert(!/overflow\s*:\s*visible/i.test(modalBodyOpenRuleMatch[1]), '[EditCard-DD-2] .modal-body.has-open-dropdown never sets overflow: visible');
   assert(
     styleCss.includes('.modal-box .cyber-dropdown.modal-fixed-dd.open .cyber-dropdown-menu') &&
-    styleCss.includes('position: fixed;'),
-    '[EditCard-DD-3] Open modal cyber-dropdown menu uses fixed positioning to escape .modal-body scroll clipping'
+    styleCss.includes('.cyber-dropdown-menu.cyber-dropdown-menu-portal.open') &&
+    styleCss.includes('position: fixed;') &&
+    styleCss.includes('z-index: 99999;') &&
+    styleCss.includes('display: block;') &&
+    styleCss.includes('pointer-events: auto;'),
+    '[EditCard-DD-3] Open modal cyber-dropdown menu uses body-portal fixed positioning (z-index: 99999) to escape modal clipping'
   );
 
   // 2. HTML markup guard for #modal-edit-card dropdowns and footer buttons
@@ -3159,6 +3163,38 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
     });
   };
 
+  const bodyChildren = [];
+  const detachFromCurrentParent = (node) => {
+    const prevParent = node.parentNode;
+    if (!prevParent || !Array.isArray(prevParent.children)) return;
+    const idx = prevParent.children.indexOf(node);
+    if (idx !== -1) prevParent.children.splice(idx, 1);
+    prevParent.children.forEach((child, i) => {
+      child.nextSibling = prevParent.children[i + 1] || null;
+    });
+  };
+  const attachChild = (parent, node, refNode = null) => {
+    detachFromCurrentParent(node);
+    const list = parent.children;
+    const refIdx = refNode ? list.indexOf(refNode) : -1;
+    if (refIdx !== -1) list.splice(refIdx, 0, node);
+    else list.push(node);
+    node.parentNode = parent;
+    node.parentElement = parent;
+    list.forEach((child, i) => {
+      child.nextSibling = list[i + 1] || null;
+    });
+    return node;
+  };
+
+  const docBody = {
+    children: bodyChildren,
+    classList: makeClassList(),
+    appendChild: (node) => attachChild(docBody, node),
+    insertBefore: (node, ref) => attachChild(docBody, node, ref),
+    contains: (node) => bodyChildren.includes(node)
+  };
+
   const makeDropdown = (id, { inModal = true, triggerTop = 300, menuHeight = 160 } = {}) => {
     const modalBox = inModal ? { classList: makeClassList(['modal-box']), style: makeStyle() } : null;
     const modalBody = inModal ? { classList: makeClassList(['modal-body']), style: makeStyle(), scrollTop: 42 } : null;
@@ -3168,11 +3204,20 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
       classList: makeClassList(['cyber-dropdown-trigger']),
       setAttribute: (k, v) => { attrs[k] = String(v); },
       getAttribute: (k) => attrs[k] ?? null,
+      focus: () => {},
       getBoundingClientRect: () => ({ left: 24, right: 351, top: triggerTop, bottom: triggerTop + 44, width: 327, height: 44 })
     };
+    const menuChild = { classList: makeClassList(['cyber-dropdown-item']) };
+    const sentinelAfterMenu = { id: `${id}-sentinel` };
     const menu = {
+      id: `${id}-menu`,
       classList: makeClassList(['cyber-dropdown-menu']),
       style: makeStyle(),
+      parentNode: null,
+      parentElement: null,
+      nextSibling: null,
+      contains: (node) => node === menu || node === menuChild,
+      remove: () => detachFromCurrentParent(menu),
       querySelectorAll: () => [],
       getBoundingClientRect: () => {
         const left = parseFloat(menu.style.left) || 0;
@@ -3182,10 +3227,15 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
     };
     const wrap = {
       id,
+      children: [],
       classList: makeClassList(['cyber-dropdown']),
+      appendChild: (node) => attachChild(wrap, node),
+      insertBefore: (node, ref) => attachChild(wrap, node, ref),
+      contains: (node) => node === wrap || node === trigger || (menu.parentElement === wrap && menu.contains(node)),
       querySelector: (sel) => {
         if (sel === '.cyber-dropdown-trigger') return trigger;
-        if (sel === '.cyber-dropdown-menu') return menu;
+        // Real DOM behavior: wrap.querySelector('.cyber-dropdown-menu') returns null while portaled onto document.body
+        if (sel === '.cyber-dropdown-menu') return menu.parentElement === wrap ? menu : null;
         return null;
       },
       closest: (sel) => {
@@ -3196,16 +3246,23 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
         return null;
       }
     };
-    return { wrap, trigger, menu, modalBox, modalBody, formGroup };
+    attachChild(wrap, trigger);
+    attachChild(wrap, menu);
+    attachChild(wrap, sentinelAfterMenu);
+    return { wrap, trigger, menu, menuChild, sentinelAfterMenu, modalBox, modalBody, formGroup };
   };
 
   const sprintDd = makeDropdown('sprint-count-dropdown-wrap', { inModal: true, triggerTop: 320, menuHeight: 168 });
   const examCountDd = makeDropdown('exam-count-dropdown-wrap', { inModal: true, triggerTop: 180, menuHeight: 168 });
   const examTimeDd = makeDropdown('exam-time-dropdown-wrap', { inModal: true, triggerTop: 260, menuHeight: 168 });
+  const manageMergeDd = makeDropdown('manage-subject-merge-dropdown-wrap', { inModal: true, triggerTop: 420, menuHeight: 140 });
+  const manageDeleteDd = makeDropdown('manage-subject-delete-dropdown-wrap', { inModal: true, triggerTop: 520, menuHeight: 140 });
+  const bulkSubjectDd = makeDropdown('bulk-reassign-subject-dropdown-wrap', { inModal: true, triggerTop: 200, menuHeight: 150 });
   const bankDd = makeDropdown('bank-subject-dropdown-wrap', { inModal: false, triggerTop: 120, menuHeight: 160 });
 
-  const allDds = [sprintDd, examCountDd, examTimeDd, bankDd];
+  const allDds = [sprintDd, examCountDd, examTimeDd, manageMergeDd, manageDeleteDd, bulkSubjectDd, bankDd];
   const allParents = allDds.flatMap((d) => [d.modalBox, d.modalBody, d.formGroup].filter(Boolean));
+  const docListeners = {};
   const elementsById = {
     'sprint-count-dropdown-wrap': sprintDd.wrap,
     'sprint-count-dropdown-menu': sprintDd.menu,
@@ -3219,21 +3276,51 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
     'exam-time-dropdown-menu': examTimeDd.menu,
     'exam-time-dropdown-label': { textContent: '10 phút' },
     'exam-time-limit': { value: '10' },
+    'manage-subject-merge-dropdown-wrap': manageMergeDd.wrap,
+    'manage-subject-merge-dropdown-menu': manageMergeDd.menu,
+    'manage-subject-merge-dropdown-label': { textContent: 'Môn A' },
+    'manage-subject-merge-dropdown-icon': { innerHTML: '' },
+    'manage-subject-merge-target': { value: '' },
+    'manage-subject-delete-dropdown-wrap': manageDeleteDd.wrap,
+    'manage-subject-delete-dropdown-menu': manageDeleteDd.menu,
+    'manage-subject-delete-dropdown-label': { textContent: 'Môn A' },
+    'manage-subject-delete-dropdown-icon': { innerHTML: '' },
+    'manage-subject-delete-target': { value: '' },
+    'bulk-reassign-subject-dropdown-wrap': bulkSubjectDd.wrap,
+    'bulk-reassign-subject-dropdown-menu': bulkSubjectDd.menu,
+    'bulk-reassign-subject-dropdown-label': { textContent: 'Môn A' },
+    'bulk-reassign-subject-dropdown-icon': { innerHTML: '' },
+    'bulk-reassign-target-subject': { value: '' },
     'bank-subject-dropdown-wrap': bankDd.wrap
   };
 
   try {
     global.window = { innerWidth: 375, innerHeight: 667, addEventListener: () => {}, getComputedStyle: () => ({ minWidth: '230px' }) };
     global.document = {
-      addEventListener: () => {},
+      body: docBody,
+      addEventListener: (type, fn, opts) => {
+        if (!opts) {
+          if (!docListeners[type]) docListeners[type] = [];
+          docListeners[type].push(fn);
+        }
+      },
       getElementById: (id) => elementsById[id] || null,
       querySelector: (sel) => {
         if (sel === '.modal-box .cyber-dropdown.open') {
           return allDds.find((d) => d.modalBox && d.wrap.classList.contains('open'))?.wrap || null;
         }
+        if (sel === '.cyber-dropdown.open') {
+          return allDds.find((d) => d.wrap.classList.contains('open'))?.wrap || null;
+        }
         return null;
       },
       querySelectorAll: (sel) => {
+        if (sel === 'body > .cyber-dropdown-menu') {
+          return bodyChildren.filter((n) => n.classList && n.classList.contains('cyber-dropdown-menu'));
+        }
+        if (sel === 'body > .cyber-dropdown-menu, .cyber-dropdown-menu.cyber-dropdown-menu-portal') {
+          return allDds.map((d) => d.menu).filter((m) => m.parentElement === docBody || m.classList.contains('cyber-dropdown-menu-portal'));
+        }
         if (sel === '.cyber-dropdown.open') return allDds.filter((d) => d.wrap.classList.contains('open')).map((d) => d.wrap);
         if (sel === '.modal-box .cyber-dropdown.modal-fixed-dd') return allDds.filter((d) => d.modalBox && d.wrap.classList.contains('modal-fixed-dd')).map((d) => d.wrap);
         if (sel === '.has-open-dropdown') return allParents.filter((p) => p.classList.contains('has-open-dropdown'));
@@ -3244,43 +3331,87 @@ test('[Hotfix] All modal .cyber-dropdown menus (#modal-sprint-setup, #modal-exam
     const Harness = Object.assign(Object.create(null), App, {
       _listenersInitialized: false,
       _delegatedBound: true,
-      _modalDropdownUnified: false
+      _modalDropdownUnified: false,
+      _portaledDropdownMenus: new Set()
     });
     Harness.setupEventListeners();
 
-    // 1. #modal-sprint-setup automatically routes _toggleCyberDropdownById through fixed modal tethering
+    // 1. #modal-sprint-setup portals menu directly onto document.body and restores cleanly on select
     Harness.toggleSprintCountDropdown({ stopPropagation() {} });
     assert(sprintDd.wrap.classList.contains('open'), '[Modal-DD-3] Sprint dropdown opens');
-    assert(sprintDd.wrap.classList.contains('modal-fixed-dd'), '[Modal-DD-4] Sprint dropdown automatically activates modal-fixed-dd');
+    assert(sprintDd.wrap.classList.contains('modal-fixed-dd'), '[Modal-DD-4] Sprint dropdown activates modal-fixed-dd');
+    assert.strictEqual(sprintDd.menu.parentElement, docBody, '[Modal-DD-4a] Sprint menu portaled onto document.body');
+    assert.strictEqual(sprintDd.wrap.querySelector('.cyber-dropdown-menu'), null, '[Modal-DD-4b] Menu is genuinely detached from .cyber-dropdown while portaled');
+    assert(sprintDd.menu.classList.contains('cyber-dropdown-menu-portal') && sprintDd.menu.classList.contains('open'),
+      '[Modal-DD-4c] Portaled sprint menu receives .cyber-dropdown-menu-portal.open');
     const sprintRect = sprintDd.menu.getBoundingClientRect();
     assert(sprintRect.top >= 0 && sprintRect.bottom <= 667, '[Modal-DD-5] Sprint dropdown menu renders completely within 375x667 viewport');
     assert.strictEqual(sprintDd.modalBody.scrollTop, 42, '[Modal-DD-6] Sprint modalBody scrollTop preserved');
 
-    // Selecting an option closes menu and cleans modal-fixed-dd & inline styles
+    // Clicking inside portaled menu must NOT be misclassified as outside click
+    (docListeners.click || []).forEach((fn) => fn({ target: sprintDd.menuChild }));
+    assert(sprintDd.wrap.classList.contains('open') && sprintDd.menu.parentElement === docBody,
+      '[Modal-DD-6a] Click inside portaled menu on document.body does not trigger premature outside-click close');
+
+    // Selecting an option closes menu, restores menu back into original wrapper before nextSibling, and leaves 0 body orphans
     Harness.selectSprintCardCount(25, '25 câu (Toàn diện)');
     assert(!sprintDd.wrap.classList.contains('open') && !sprintDd.wrap.classList.contains('modal-fixed-dd'),
       '[Modal-DD-7] selectSprintCardCount closes menu and clears modal-fixed-dd');
+    assert.strictEqual(sprintDd.menu.parentElement, sprintDd.wrap, '[Modal-DD-7a] Sprint menu restored to original .cyber-dropdown wrapper');
+    assert.strictEqual(sprintDd.menu.nextSibling, sprintDd.sentinelAfterMenu, '[Modal-DD-7b] Sprint menu restored to exact original DOM slot');
+    assert(!sprintDd.menu.classList.contains('cyber-dropdown-menu-portal') && !sprintDd.menu.classList.contains('open'),
+      '[Modal-DD-7c] Portal classes stripped on restore');
+    assert.strictEqual(global.document.querySelectorAll('body > .cyber-dropdown-menu').length, 0,
+      '[Modal-DD-7d] Zero orphaned .cyber-dropdown-menu nodes left on document.body');
     assert.strictEqual(sprintDd.menu.style.top, '', '[Modal-DD-8] Inline top style cleared on closeAllCyberDropdowns');
     assert.strictEqual(elementsById['sprint-card-count'].value, '25', '[Modal-DD-9] Sprint hidden select updated to 25');
     assert.strictEqual(elementsById['sprint-count-dropdown-label'].textContent, '25 câu (Toàn diện)', '[Modal-DD-10] Sprint label updated');
 
-    // 2. #modal-exam-setup dropdowns also auto-route through fixed modal tethering
+    // 2. #modal-exam-setup dropdowns auto-portal to document.body and restore when switching or selecting
     Harness.toggleExamCountDropdown({ stopPropagation() {} });
-    assert(examCountDd.wrap.classList.contains('open') && examCountDd.wrap.classList.contains('modal-fixed-dd'),
-      '[Modal-DD-11] Exam count dropdown automatically activates modal-fixed-dd');
+    assert(examCountDd.wrap.classList.contains('open') && examCountDd.menu.parentElement === docBody,
+      '[Modal-DD-11] Exam count dropdown portals onto document.body');
     Harness.toggleExamTimeDropdown({ stopPropagation() {} });
-    assert(examTimeDd.wrap.classList.contains('open') && examTimeDd.wrap.classList.contains('modal-fixed-dd') && !examCountDd.wrap.classList.contains('open'),
-      '[Modal-DD-12] Exam time dropdown opens with modal-fixed-dd and closes previous');
+    assert(examTimeDd.wrap.classList.contains('open') && examTimeDd.menu.parentElement === docBody && examCountDd.menu.parentElement === examCountDd.wrap,
+      '[Modal-DD-12] Opening exam time dropdown restores previous exam count menu and portals time menu');
+    assert.strictEqual(global.document.querySelectorAll('body > .cyber-dropdown-menu').length, 1,
+      '[Modal-DD-12a] Exactly 1 portaled menu on document.body when switching dropdowns');
     Harness.selectExamTimeLimit(30, '30 phút');
-    assert(!examTimeDd.wrap.classList.contains('open') && !examTimeDd.wrap.classList.contains('modal-fixed-dd'),
-      '[Modal-DD-13] selectExamTimeLimit closes menu and clears modal-fixed-dd');
+    assert(!examTimeDd.wrap.classList.contains('open') && examTimeDd.menu.parentElement === examTimeDd.wrap,
+      '[Modal-DD-13] selectExamTimeLimit restores menu to wrapper');
+    assert.strictEqual(global.document.querySelectorAll('body > .cyber-dropdown-menu').length, 0,
+      '[Modal-DD-13a] Zero orphaned menus after exam time selection');
 
-    // 3. Non-modal dropdowns remain non-fixed
+    // 3. #modal-manage-subject (merge + delete, including .dropup near bottom) & #modal-bulk-reassign-decks portal & outside-click restore
+    Harness.toggleManageSubjectMergeDropdown({ stopPropagation() {} });
+    assert.strictEqual(manageMergeDd.menu.parentElement, docBody, '[Modal-DD-14a] Manage-subject merge dropdown portals onto document.body');
+    Harness.toggleManageSubjectDeleteDropdown({ stopPropagation() {} });
+    assert.strictEqual(manageMergeDd.menu.parentElement, manageMergeDd.wrap, '[Modal-DD-14b] Merge menu restored when delete menu opens');
+    assert.strictEqual(manageDeleteDd.menu.parentElement, docBody, '[Modal-DD-14c] Manage-subject delete dropdown portals onto document.body');
+    assert(manageDeleteDd.wrap.classList.contains('dropup') && manageDeleteDd.menu.classList.contains('dropup'),
+      '[Modal-DD-14d] Bottom-edge modal dropdown activates .dropup on portaled menu');
+    // Outside click closes and restores portaled menu
+    (docListeners.click || []).forEach((fn) => fn({ target: { id: 'outside-modal-space' } }));
+    assert(!manageDeleteDd.wrap.classList.contains('open') && manageDeleteDd.menu.parentElement === manageDeleteDd.wrap,
+      '[Modal-DD-14e] Outside click closes and restores portaled menu');
+    assert.strictEqual(global.document.querySelectorAll('body > .cyber-dropdown-menu').length, 0,
+      '[Modal-DD-14f] Zero orphaned menus after outside click');
+
+    Harness.toggleBulkReassignSubjectDropdown({ stopPropagation() {} });
+    assert.strictEqual(bulkSubjectDd.menu.parentElement, docBody, '[Modal-DD-14g] Bulk-reassign dropdown portals onto document.body');
+    Harness.selectBulkReassignSubject('subj_1', 'Toán', 'math');
+    assert.strictEqual(bulkSubjectDd.menu.parentElement, bulkSubjectDd.wrap, '[Modal-DD-14h] selectBulkReassignSubject restores menu to wrapper');
+    assert.strictEqual(global.document.querySelectorAll('body > .cyber-dropdown-menu').length, 0,
+      '[Modal-DD-14i] Zero orphaned menus after bulk-reassign select');
+
+    // 4. Non-modal dropdowns remain in-place (never portaled to document.body)
     Harness._toggleCyberDropdownById('bank-subject-dropdown-wrap', { stopPropagation() {} });
-    assert(bankDd.wrap.classList.contains('open') && !bankDd.wrap.classList.contains('modal-fixed-dd'),
-      '[Modal-DD-14] Non-modal dropdowns do not activate modal-fixed-dd');
+    assert(bankDd.wrap.classList.contains('open') && !bankDd.wrap.classList.contains('modal-fixed-dd') && bankDd.menu.parentElement === bankDd.wrap,
+      '[Modal-DD-15] Non-modal dropdowns stay inside wrapper and do not portal onto document.body');
     Harness.closeAllCyberDropdowns();
-    assert(!bankDd.wrap.classList.contains('open'), '[Modal-DD-15] closeAllCyberDropdowns closes non-modal dropdown');
+    assert(!bankDd.wrap.classList.contains('open'), '[Modal-DD-16] closeAllCyberDropdowns closes non-modal dropdown');
+    assert.strictEqual(global.document.querySelectorAll('body > .cyber-dropdown-menu').length, 0,
+      '[Modal-DD-17] Zero orphaned menus on document.body at end of test');
   } finally {
     global.document = prevDoc;
     global.window = prevWin;

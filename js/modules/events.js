@@ -650,14 +650,14 @@ export const eventsModule = {
       const baseToggle = this._toggleCyberDropdownById;
       const baseCloseAll = this.closeAllCyberDropdowns;
 
-      this.closeAllCyberDropdowns = (...args) => {
+      this.closeAllCyberDropdowns = function (...args) {
         if (typeof baseCloseAll === 'function') baseCloseAll.apply(this, args);
         if (typeof this._resetAllModalCyberDropdownMenus === 'function') {
           this._resetAllModalCyberDropdownMenus();
         }
       };
 
-      this._toggleCyberDropdownById = (wrapId, e) => {
+      this._toggleCyberDropdownById = function (wrapId, e) {
         const wrap = typeof wrapId === 'string'
           ? (typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById(wrapId) : null)
           : wrapId;
@@ -791,7 +791,11 @@ export const eventsModule = {
     document.addEventListener('click', (e) => {
       let anyClosed = false;
       document.querySelectorAll('.cyber-dropdown.open').forEach(wrap => {
-        if (!wrap.contains(e.target)) {
+        const portaledMenu = wrap._portaledCyberMenu;
+        const clickedPortaledMenu = Boolean(
+          portaledMenu && typeof portaledMenu.contains === 'function' && portaledMenu.contains(e.target)
+        );
+        if (!wrap.contains(e.target) && !clickedPortaledMenu) {
           wrap.classList.remove('open', 'dropup', 'align-right');
           if (typeof this._resetModalCyberDropdownMenu === 'function') {
             this._resetModalCyberDropdownMenu(wrap);
@@ -844,7 +848,10 @@ export const eventsModule = {
         return;
       }
 
-      const items = Array.from(openWrap.querySelectorAll('.cyber-dropdown-item:not([disabled])'));
+      const itemContainer = openWrap._portaledCyberMenu || openWrap;
+      const items = typeof itemContainer.querySelectorAll === 'function'
+        ? Array.from(itemContainer.querySelectorAll('.cyber-dropdown-item:not([disabled])'))
+        : [];
       if (items.length === 0) return;
 
       const activeElement = document.activeElement;
