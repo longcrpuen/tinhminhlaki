@@ -1819,3 +1819,50 @@ test("[Polish] Default bg-2.webp fallback, Violet glass polish & 2x2 display-mat
     'style.css preserves 2x2 desktop grid for display-math options without tables'
   );
 });
+
+test("[Polish] Mobile Audit & Quiz Button Regression Guards", async () => {
+  const themeCss = readProjectFile('css/theme.css');
+  const styleCss = readProjectFile('css/style.css');
+  const styleClean = styleCss.replace(/\s+/g, ' ');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `Total !important stays <= 67 (${totalImportant})`);
+
+  assert(
+    styleCss.includes('@layer reset, tokens, base, layout, components, views, themes, perf, utilities;'),
+    'style.css preserves exact 9-layer @layer order'
+  );
+
+  const utilitiesLayer = styleCss.slice(styleCss.indexOf('@layer utilities'));
+  assert(
+    utilitiesLayer.includes('@media (min-width: 841px)') &&
+    utilitiesLayer.includes('html body #view-study #btn-quiz-card-next') &&
+    utilitiesLayer.includes('html body #view-study #btn-quiz-fast-next') &&
+    utilitiesLayer.includes('width: 0;') &&
+    utilitiesLayer.includes('height: 0;') &&
+    utilitiesLayer.includes('opacity: 0;') &&
+    utilitiesLayer.includes('clip-path: inset(50%);') &&
+    utilitiesLayer.includes('content-visibility: hidden;'),
+    '@layer utilities collapses #btn-quiz-fast-next across viewports and #btn-quiz-card-next on desktop (>= 841px)'
+  );
+
+  assert(
+    !/@media \(min-width: 769px\)\s*\{\s*\.btn-quiz-card-next/.test(styleClean),
+    'style.css no longer hides #btn-quiz-card-next at 769px so 769px-840px stays mobile-accessible'
+  );
+
+  const viewsLayer = styleCss.slice(styleCss.indexOf('@layer views'), styleCss.indexOf('@layer themes'));
+  assert(
+    viewsLayer.includes('html body #view-study .quiz-option-btn') &&
+    viewsLayer.includes('html body #view-study .quiz-option-btn.correct') &&
+    viewsLayer.includes('html body #view-study .quiz-option-btn.incorrect') &&
+    viewsLayer.includes('html body .bank-card-options-grid .bank-option-cell') &&
+    viewsLayer.includes('padding-right: 44px;'),
+    '@layer views reserves padding-right: 44px on quiz/bank options so ✓/✕ never overlaps text'
+  );
+
+  assert(
+    /@media \(max-width: 840px\)\s*\{[^}]*\.app-sidebar\s*\{\s*display:\s*none;\s*\}[^}]*\.bottom-nav\s*\{\s*display:\s*flex;\s*\}/.test(styleClean),
+    'style.css preserves mobile <= 840px bottom-nav flex layout and hides desktop sidebar'
+  );
+});

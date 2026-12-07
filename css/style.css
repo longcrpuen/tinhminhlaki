@@ -4128,7 +4128,7 @@
     width: 100%;
     flex-shrink: 0;
   }
-  @media (min-width: 769px) {
+  @media (min-width: 841px) {
     .btn-quiz-card-next, #btn-quiz-card-next, .btn-quiz-card-next.show, #btn-quiz-card-next.show, .btn-quiz-fast-next, #btn-quiz-fast-next, .btn-quiz-fast-next.show, #btn-quiz-fast-next.show {
       display: none;
       pointer-events: none;
@@ -11239,6 +11239,20 @@
     gap: 10px;
     flex-wrap: wrap;
   }
+  /* Reserve right gutter for ✓/✕ indicator so it never overlaps option text */
+  html body #view-study .quiz-option-btn,
+  html body #view-exam .quiz-option-btn,
+  html body #view-study .quiz-option-btn.correct,
+  html body #view-study .quiz-option-btn.is-correct,
+  html body #view-study .quiz-option-btn.incorrect,
+  html body #view-exam .quiz-option-btn.correct,
+  html body #view-exam .quiz-option-btn.is-correct,
+  html body #view-exam .quiz-option-btn.incorrect,
+  html body .bank-card-options-grid .bank-option-cell,
+  html body .bank-card-options-grid .bank-option-cell.correct,
+  html body .bank-card-options-grid .bank-option-cell.is-correct {
+    padding-right: 44px;
+  }
 }
 
 @layer themes {
@@ -12641,6 +12655,60 @@
   }
   [hidden], .hidden {
     display: none !important;
+  }
+  /* Collapse legacy header fast-next button across viewports despite inline display from study.js */
+  html body #view-study #btn-quiz-fast-next,
+  html body #view-study #btn-quiz-fast-next.show {
+    display: none;
+    visibility: hidden;
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    max-width: 0;
+    max-height: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    overflow: hidden;
+    opacity: 0;
+    box-shadow: none;
+    clip-path: inset(50%);
+    content-visibility: hidden;
+    font-size: 0;
+    line-height: 0;
+  }
+  /* Desktop (>= 841px): hide top-right card-next so only bottom-right Câu tiếp theo shows */
+  @media (min-width: 841px) {
+    html body #view-study #btn-quiz-card-next,
+    html body #view-study #btn-quiz-card-next.show {
+      display: none;
+      visibility: hidden;
+      pointer-events: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      min-width: 0;
+      min-height: 0;
+      max-width: 0;
+      max-height: 0;
+      padding: 0;
+      margin: 0;
+      border: 0;
+      overflow: hidden;
+      opacity: 0;
+      box-shadow: none;
+      clip-path: inset(50%);
+      content-visibility: hidden;
+      font-size: 0;
+      line-height: 0;
+    }
   }
 }
 
