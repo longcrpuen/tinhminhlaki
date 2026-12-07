@@ -2112,7 +2112,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div id="edit-card-subject-group" class="form-group" style="display: none; margin-bottom: 14px;">
           <label class="form-label" id="edit-card-subject-label">Chọn Môn Học (Bắt buộc):</label>
           <div class="cyber-dropdown" id="edit-card-subject-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="edit-card-subject-dropdown-trigger" data-action="toggle-edit-subject-dd">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-subject-dropdown-trigger" data-action="toggle-edit-subject-dd" aria-expanded="false" aria-controls="edit-card-subject-dropdown-menu">
               <span class="cyber-dropdown-icon" id="edit-card-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-subject-dropdown-label">Chọn Môn Học...</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2129,7 +2129,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <div id="edit-card-deck-group" class="form-group" style="display: none; margin-bottom: 14px;">
           <label class="form-label" id="edit-card-deck-label">Chọn bộ thẻ (Deck):</label>
           <div class="cyber-dropdown" id="edit-card-deck-dropdown-wrap" style="width: 100%;">
-            <button type="button" class="cyber-dropdown-trigger" id="edit-card-deck-dropdown-trigger" data-action="toggle-edit-deck-dd">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-deck-dropdown-trigger" data-action="toggle-edit-deck-dd" aria-expanded="false" aria-controls="edit-card-deck-dropdown-menu">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-deck-dropdown-label">Chọn bộ thẻ...</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2151,7 +2151,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" id="edit-card-diff-label">Độ khó:</label>
             <div class="cyber-dropdown" id="edit-card-diff-dropdown-wrap" style="width: 100%;">
-              <button type="button" class="cyber-dropdown-trigger" id="edit-card-diff-dropdown-trigger" data-action="toggle-edit-diff-dd">
+              <button type="button" class="cyber-dropdown-trigger" id="edit-card-diff-dropdown-trigger" data-action="toggle-edit-diff-dd" aria-expanded="false" aria-controls="edit-card-diff-dropdown-menu">
                 <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span>
                 <span class="cyber-dropdown-label" id="edit-card-diff-dropdown-label">Vừa (Medium)</span>
                 <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2273,8 +2273,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <div class="form-group">
           <label class="form-label" id="edit-card-correct-label">Đáp án đúng:</label>
-          <div class="cyber-dropdown" id="edit-card-correct-dropdown-wrap" style="width: auto; min-width: 160px;">
-            <button type="button" class="cyber-dropdown-trigger" id="edit-card-correct-dropdown-trigger" data-action="toggle-edit-correct-dd">
+          <div class="cyber-dropdown" id="edit-card-correct-dropdown-wrap" style="width: 100%;">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-correct-dropdown-trigger" data-action="toggle-edit-correct-dd" aria-expanded="false" aria-controls="edit-card-correct-dropdown-menu">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-correct-dropdown-label">Đáp án A</span>
               <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
@@ -2322,8 +2322,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary modal-close">Hủy</button>
-        <button class="btn btn-primary" data-action="save-card-edit">Lưu thay đổi</button>
+        <button type="button" class="btn btn-secondary modal-close">Hủy</button>
+        <button type="button" class="btn btn-primary" data-action="save-card-edit">Lưu thay đổi</button>
       </div>
     </div>
   </div>

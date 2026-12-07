@@ -9049,10 +9049,17 @@
     width: auto;
     font-size: 0.75rem;
   }
-  .modal-body.has-open-dropdown, .modal-body:has(.cyber-dropdown.open), .modal-box.has-open-dropdown, .modal-box:has(.cyber-dropdown.open) {
+  .modal-body.has-open-dropdown, .modal-body:has(.cyber-dropdown.open) {
+    contain: none;
+    z-index: 30;
+  }
+  .modal-box.has-open-dropdown, .modal-box:has(.cyber-dropdown.open) {
     overflow: visible;
     contain: none;
-    transform: none;
+  }
+  .modal-box .cyber-dropdown.modal-fixed-dd.open .cyber-dropdown-menu {
+    position: fixed;
+    z-index: var(--z-dropdown-menu, 10000);
   }
   #settings-lofi-section.quiz-card, #settings-lofi-section.quiz-card.has-open-dropdown, #settings-lofi-section.quiz-card:has(.cyber-dropdown.open) {
     overflow: visible;

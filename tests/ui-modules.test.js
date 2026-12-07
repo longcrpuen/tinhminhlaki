@@ -2776,3 +2776,320 @@ test('[Wave C3] Managed ObjectURL LRU cache, DOM hydration, Lightbox resolution 
   }
 });
 
+test('[Hotfix] #modal-edit-card answer dropdown opens without scroll jump and persists updated correct answer', async () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
+  const { App } = require('../js/app.js');
+
+  // 1. CSS root-cause guard: .modal-body must NEVER switch to overflow: visible when a dropdown opens (prevents Blink scrollTop -> 0 reset)
+  const modalBodyOpenRuleMatch = styleCss.match(/\.modal-body\.has-open-dropdown,\s*\.modal-body:has\(\.cyber-dropdown\.open\)\s*\{([^}]*)\}/);
+  assert(modalBodyOpenRuleMatch, '[EditCard-DD-1] style.css defines dedicated .modal-body.has-open-dropdown rule');
+  assert(!/overflow\s*:\s*visible/i.test(modalBodyOpenRuleMatch[1]), '[EditCard-DD-2] .modal-body.has-open-dropdown never sets overflow: visible');
+  assert(
+    styleCss.includes('.modal-box .cyber-dropdown.modal-fixed-dd.open .cyber-dropdown-menu') &&
+    styleCss.includes('position: fixed;'),
+    '[EditCard-DD-3] Open modal cyber-dropdown menu uses fixed positioning to escape .modal-body scroll clipping'
+  );
+
+  // 2. HTML markup guard for #modal-edit-card dropdowns and footer buttons
+  const modalStart = indexHtml.indexOf('id="modal-edit-card"');
+  const modalEnd = indexHtml.indexOf('id="modal-create-subject"', modalStart);
+  const modalMarkup = indexHtml.slice(modalStart, modalEnd);
+  assert(
+    modalMarkup.includes('id="edit-card-correct-dropdown-trigger"') &&
+    modalMarkup.includes('data-action="toggle-edit-correct-dd"') &&
+    modalMarkup.includes('id="edit-card-diff-dropdown-trigger"') &&
+    modalMarkup.includes('data-action="toggle-edit-diff-dd"') &&
+    ['a', 'b', 'c', 'd'].every((opt) => modalMarkup.includes(`data-action="select-edit-correct" data-opt="${opt}"`)) &&
+    modalMarkup.includes('type="button" class="btn btn-primary" data-action="save-card-edit"'),
+    '[EditCard-DD-4] #modal-edit-card wires type="button", data-action, and A/B/C/D options cleanly'
+  );
+
+  // 3. Behavioral harness: openEditCardModal -> scroll to 875 -> toggle correct dropdown & difficulty dropdown -> select D -> A -> saveCardEdit
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevDb = global.db;
+
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial);
+    return {
+      add: (...cls) => cls.forEach((c) => set.add(c)),
+      remove: (...cls) => cls.forEach((c) => set.delete(c)),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return Boolean(force);
+      },
+      contains: (c) => set.has(c)
+    };
+  };
+
+  const makeStyle = () => {
+    const store = {};
+    return new Proxy(store, {
+      get(target, prop) {
+        if (prop === 'removeProperty') {
+          return (k) => {
+            const camel = k.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+            delete target[k];
+            delete target[camel];
+          };
+        }
+        return target[prop] ?? '';
+      },
+      set(target, prop, val) {
+        target[prop] = String(val);
+        return true;
+      }
+    });
+  };
+
+  const modalEl = { id: 'modal-edit-card', classList: makeClassList(['modal-overlay']), style: makeStyle(), setAttribute() {}, getAttribute: () => 'dialog', contains: () => false };
+  const modalBox = { classList: makeClassList(['modal-box']), style: makeStyle(), focus() {} };
+  let scrollTopWrites = [];
+  let internalScrollTop = 0;
+  const modalBody = {
+    classList: makeClassList(['modal-body']),
+    style: makeStyle(),
+    get scrollTop() { return internalScrollTop; },
+    set scrollTop(v) {
+      internalScrollTop = v;
+      scrollTopWrites.push(v);
+    }
+  };
+  modalEl.querySelector = (sel) => {
+    if (sel === '.modal-body') return modalBody;
+    if (sel.includes('.modal-box')) return modalBox;
+    if (sel === '.modal-title') return titleEl;
+    return null;
+  };
+  modalEl.querySelectorAll = () => [];
+
+  const titleEl = { textContent: '' };
+  const makeInput = (val = '') => ({ value: val, textContent: '', style: makeStyle() });
+  const correctItems = ['a', 'b', 'c', 'd'].map((opt) => ({
+    dataset: { opt, action: 'select-edit-correct' },
+    classList: makeClassList(opt === 'a' ? ['cyber-dropdown-item', 'active'] : ['cyber-dropdown-item'])
+  }));
+  const diffItems = ['easy', 'medium', 'hard'].map((diff) => ({
+    dataset: { diff, action: 'select-edit-diff' },
+    classList: makeClassList(diff === 'medium' ? ['cyber-dropdown-item', 'active'] : ['cyber-dropdown-item'])
+  }));
+
+  const makeDropdown = (idPrefix, items, trigRect, menuNaturalHeight = 152) => {
+    const triggerAttrs = {};
+    const trigger = {
+      id: `${idPrefix}-trigger`,
+      setAttribute: (k, v) => { triggerAttrs[k] = String(v); },
+      getAttribute: (k) => triggerAttrs[k] ?? null,
+      getBoundingClientRect: () => trigRect
+    };
+    const menuStyle = makeStyle();
+    const menu = {
+      id: `${idPrefix}-menu`,
+      style: menuStyle,
+      querySelectorAll: (sel) => (sel === '.cyber-dropdown-item' ? items : []),
+      getBoundingClientRect: () => {
+        // Simulate .modal-box fixed containing block at (315, 42)
+        const topPx = parseFloat(menuStyle.top) || 0;
+        const leftPx = parseFloat(menuStyle.left) || 0;
+        const w = parseFloat(menuStyle.width) || trigRect.width;
+        const maxH = parseFloat(menuStyle.maxHeight) || 280;
+        const h = Math.min(menuNaturalHeight, maxH);
+        return { left: 315 + leftPx, top: 42 + topPx, right: 315 + leftPx + w, bottom: 42 + topPx + h, width: w, height: h };
+      }
+    };
+    const formGroup = { classList: makeClassList(['form-group']) };
+    const wrap = {
+      id: `${idPrefix}-wrap`,
+      classList: makeClassList(['cyber-dropdown']),
+      querySelector: (sel) => {
+        if (sel === '.cyber-dropdown-trigger') return trigger;
+        if (sel === '.cyber-dropdown-menu') return menu;
+        return null;
+      },
+      closest: (sel) => {
+        if (sel === '.modal-box') return modalBox;
+        if (sel === '.modal-body') return modalBody;
+        if (sel === '.form-group') return formGroup;
+        return null;
+      },
+      contains: () => false
+    };
+    return { wrap, trigger, menu, formGroup };
+  };
+
+  const correctDd = makeDropdown('edit-card-correct-dropdown', correctItems, {
+    left: 339, right: 929, width: 590, top: 610, bottom: 650, height: 40
+  });
+  const diffDd = makeDropdown('edit-card-diff-dropdown', diffItems, {
+    left: 641, right: 929, width: 288, top: 180, bottom: 220, height: 40
+  }, 116);
+
+  const allDropdowns = [correctDd.wrap, diffDd.wrap];
+  const allParents = [modalBody, modalBox, correctDd.formGroup, diffDd.formGroup];
+
+  const elementsById = {
+    'modal-edit-card': modalEl,
+    'edit-card-subject-group': makeInput(),
+    'edit-card-deck-group': makeInput(),
+    'edit-card-id': makeInput(),
+    'edit-card-topic': makeInput(),
+    'edit-card-difficulty': makeInput('medium'),
+    'edit-card-diff-dropdown-wrap': diffDd.wrap,
+    'edit-card-diff-dropdown-trigger': diffDd.trigger,
+    'edit-card-diff-dropdown-label': makeInput('Vừa (Medium)'),
+    'edit-card-diff-dropdown-menu': diffDd.menu,
+    'edit-card-question': makeInput(),
+    'edit-card-opt-a': makeInput(),
+    'edit-card-opt-b': makeInput(),
+    'edit-card-opt-c': makeInput(),
+    'edit-card-opt-d': makeInput(),
+    'edit-card-correct': makeInput('a'),
+    'edit-card-correct-dropdown-wrap': correctDd.wrap,
+    'edit-card-correct-dropdown-trigger': correctDd.trigger,
+    'edit-card-correct-dropdown-label': makeInput('Đáp án A'),
+    'edit-card-correct-dropdown-menu': correctDd.menu,
+    'edit-card-explanation': makeInput(),
+    'edit-card-preview-box': makeInput()
+  };
+
+  let persistedUpdates = null;
+  let renderedStudyCount = 0;
+
+  try {
+    global.window = { innerWidth: 1280, innerHeight: 720, getComputedStyle: () => ({ minWidth: '230px' }) };
+    global.document = {
+      body: { classList: makeClassList() },
+      activeElement: null,
+      getElementById: (id) => elementsById[id] || null,
+      querySelector: (sel) => {
+        if (sel === '#modal-edit-card .modal-title') return titleEl;
+        if (sel === '.modal-box .cyber-dropdown.open') return allDropdowns.find((w) => w.classList.contains('open')) || null;
+        return null;
+      },
+      querySelectorAll: (sel) => {
+        if (sel === '.cyber-dropdown.open') return allDropdowns.filter((w) => w.classList.contains('open'));
+        if (sel === '.modal-box .cyber-dropdown.modal-fixed-dd') return allDropdowns.filter((w) => w.classList.contains('modal-fixed-dd'));
+        if (sel === '.has-open-dropdown') return allParents.filter((p) => p.classList.contains('has-open-dropdown'));
+        if (sel === '.modal-overlay.show') return modalEl.classList.contains('show') ? [modalEl] : [];
+        return [];
+      }
+    };
+
+    global.db = {
+      updateCardContent: async (cardId, updates) => {
+        persistedUpdates = { cardId, ...updates };
+        return { id: cardId, ...updates };
+      },
+      _attachCardImageGetter: () => {}
+    };
+
+    const Harness = Object.assign(Object.create(null), App, {
+      currentView: 'study',
+      _modalFocusStack: [],
+      _modalTrapBound: true,
+      _editCardImages: { question: [], a: null, b: null, c: null, d: null },
+      setEditCardQuestionImages() {},
+      setEditCardImage() {},
+      updateGlobalStats: async () => {},
+      showToast() {},
+      renderActiveStudyCard() { renderedStudyCount++; }
+    });
+
+    const initialCard = {
+      id: 'card_edit_dd_1',
+      topic: 'Giải tích',
+      difficulty: 'medium',
+      question: 'Đạo hàm của x^2 là gì?',
+      options: ['A. 2x', 'B. x', 'C. 2', 'D. x^3'],
+      rawOptions: [
+        { id: 'a', text: '2x' },
+        { id: 'b', text: 'x' },
+        { id: 'c', text: '2' },
+        { id: 'd', text: 'x^3' }
+      ],
+      answerIndex: 3,
+      correctOptionId: 'd',
+      correct_option_id: 'd',
+      explanation: 'Công thức đạo hàm cơ bản'
+    };
+
+    Harness.activeSession = {
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 1,
+      cards: [{ ...initialCard }],
+      cardShuffledOptions: {
+        0: [
+          { id: 'd', text: 'D. x^3', image: null, originalIdx: 3, isCorrect: true },
+          { id: 'a', text: 'A. 2x', image: null, originalIdx: 0, isCorrect: false },
+          { id: 'b', text: 'B. x', image: null, originalIdx: 1, isCorrect: false },
+          { id: 'c', text: 'C. 2', image: null, originalIdx: 2, isCorrect: false }
+        ]
+      },
+      userAnswers: {
+        0: { selectedIdx: 1, correctIdx: 0, isCorrect: false }
+      }
+    };
+
+    // Open modal for card initially keyed to D
+    Harness.openEditCardModal(Harness.activeSession.cards[0]);
+    assert.strictEqual(elementsById['edit-card-correct'].value, 'd', '[EditCard-DD-5] openEditCardModal populates initial correct answer D');
+    assert.strictEqual(elementsById['edit-card-correct-dropdown-label'].textContent, 'Đáp án D', '[EditCard-DD-6] openEditCardModal sets label to Đáp án D');
+
+    // Simulate user scrolling down to bottom of modal-body and clicking "Đáp án đúng"
+    modalBody.scrollTop = 875;
+    scrollTopWrites = [];
+    Harness.toggleEditCardCorrectDropdown({ stopPropagation() {} });
+
+    assert(correctDd.wrap.classList.contains('open'), '[EditCard-DD-7] Clicking "Đáp án đúng" opens #edit-card-correct-dropdown-wrap');
+    assert(correctDd.wrap.classList.contains('modal-fixed-dd'), '[EditCard-DD-8] Modal answer dropdown activates fixed tethering');
+    assert(correctDd.wrap.classList.contains('dropup'), '[EditCard-DD-9] Dropdown near bottom of viewport flips upward cleanly (.dropup)');
+    assert.strictEqual(correctDd.trigger.getAttribute('aria-expanded'), 'true', '[EditCard-DD-10] Trigger sets aria-expanded="true"');
+    assert.strictEqual(modalBody.scrollTop, 875, '[EditCard-DD-11] Opening answer dropdown preserves modalBody.scrollTop (875)');
+    assert.strictEqual(scrollTopWrites.length, 0, '[EditCard-DD-12] Zero scrollTop mutations during dropdown toggle');
+
+    const menuBounds = correctDd.menu.getBoundingClientRect();
+    assert(menuBounds.top >= 0 && menuBounds.bottom <= 720 && menuBounds.height > 0,
+      '[EditCard-DD-13] Opened answer dropdown menu renders completely inside viewport bounds');
+
+    // Verify "Độ khó" dropdown also opens smoothly without scroll reset
+    modalBody.scrollTop = 180;
+    scrollTopWrites = [];
+    Harness.toggleEditCardDiffDropdown({ stopPropagation() {} });
+    assert(diffDd.wrap.classList.contains('open') && !correctDd.wrap.classList.contains('open'),
+      '[EditCard-DD-14] Opening "Độ khó" closes previous dropdown and opens difficulty menu');
+    assert.strictEqual(modalBody.scrollTop, 180, '[EditCard-DD-15] Opening "Độ khó" preserves modalBody.scrollTop');
+
+    // Select new correct answer D -> A and save
+    modalBody.scrollTop = 875;
+    Harness.toggleEditCardCorrectDropdown({ stopPropagation() {} });
+    Harness.selectEditCardCorrect('a');
+    assert(!correctDd.wrap.classList.contains('open') && !correctDd.wrap.classList.contains('modal-fixed-dd'),
+      '[EditCard-DD-16] Selecting Đáp án A closes dropdown and cleans fixed modifier');
+    assert.strictEqual(elementsById['edit-card-correct'].value, 'a', '[EditCard-DD-17] Hidden select updated to "a"');
+    assert.strictEqual(elementsById['edit-card-correct-dropdown-label'].textContent, 'Đáp án A', '[EditCard-DD-18] Visible label updated to "Đáp án A"');
+    assert.strictEqual(modalBody.scrollTop, 875, '[EditCard-DD-19] Selecting new answer option does not jump modal scroll');
+
+    await Harness.saveCardEdit();
+    assert(persistedUpdates && persistedUpdates.cardId === 'card_edit_dd_1', '[EditCard-DD-20] saveCardEdit invokes db.updateCardContent');
+    assert.strictEqual(persistedUpdates.answerIndex, 0, '[EditCard-DD-21] Persisted answerIndex updated to 0');
+    assert.strictEqual(persistedUpdates.correctOptionId, 'a', '[EditCard-DD-22] Persisted correctOptionId updated to "a"');
+    assert.strictEqual(persistedUpdates.correct_option_id, 'a', '[EditCard-DD-23] Persisted correct_option_id updated to "a"');
+    assert.strictEqual(Harness.activeSession.cards[0].correctOptionId, 'a', '[EditCard-DD-24] Active Study Quiz session card updated to "a"');
+    assert.strictEqual(Harness.activeSession.cardShuffledOptions[0][0].isCorrect, false, '[EditCard-DD-25] Stale option D in cardShuffledOptions cleared');
+    assert.strictEqual(Harness.activeSession.cardShuffledOptions[0][1].isCorrect, true, '[EditCard-DD-26] Option A in cardShuffledOptions marked correct');
+    assert.strictEqual(Harness.activeSession.userAnswers[0].isCorrect, true, '[EditCard-DD-27] Answered state reconciled to newly corrected answer');
+    assert.strictEqual(Harness.activeSession.correctCount, 1, '[EditCard-DD-28] Session correctCount reconciled after answer key fix');
+    assert.strictEqual(renderedStudyCount, 1, '[EditCard-DD-29] Active Study Quiz card re-rendered immediately');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.db = prevDb;
+  }
+});
+
