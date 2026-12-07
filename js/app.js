@@ -119,8 +119,11 @@ const App = {
 
     try {
       let savedBg = await db.getMeta('backgroundSrc', null);
-      if (savedBg === null || savedBg === undefined) {
+      if (savedBg === null || savedBg === undefined || savedBg === '') {
         savedBg = './backgrounds/bg-2.webp';
+        if (typeof this._applyBackgroundLayerImmediate === 'function' && document.documentElement.getAttribute('data-theme') !== 'ascii') {
+          this._applyBackgroundLayerImmediate(savedBg, savedBg);
+        }
         await db.setMeta('backgroundSrc', savedBg);
         await this.setBackground(savedBg, true);
       } else if (savedBg === 'custom_blob') {
@@ -145,6 +148,12 @@ const App = {
       }
     } catch (bgLoadErr) {
       console.error('[App.init] Lỗi khi nạp hình nền:', bgLoadErr);
+      if (typeof this._applyBackgroundLayerImmediate === 'function' && document.documentElement.getAttribute('data-theme') !== 'ascii') {
+        const layer = document.getElementById('bg-layer');
+        if (layer && !layer.classList.contains('active')) {
+          this._applyBackgroundLayerImmediate('./backgrounds/bg-2.webp', './backgrounds/bg-2.webp');
+        }
+      }
     }
 
     try {

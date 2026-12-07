@@ -4267,6 +4267,19 @@
       gap: 8px;
     }
   }
+  @media (min-width: 1024px) {
+    .quiz-options-list.layout-single-column:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    .quiz-options-list.quiz-options--single-col:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #quiz-options-container.layout-single-column:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #quiz-options-container.quiz-options--single-col:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #exam-options-container.layout-single-column:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #exam-options-container.quiz-options--single-col:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    .bank-card-options-grid.layout-single-column:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    .bank-card-options-grid.quiz-options--single-col:has(.katex-display):not(:has(table, .md-table, .table-scroll)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 16px;
+    }
+  }
   .flashcard-card.flipped {
     transform: rotateY(180deg);
     -webkit-transform: rotateY(180deg);
@@ -8010,15 +8023,30 @@
     -webkit-overflow-scrolling: touch;
   }
   .katex-display-wrap {
-    display: block !important;
+    display: block;
     overflow-x: auto;
     overflow-y: hidden;
     max-width: 100% !important;
     margin: 0.4em 0 !important;
-    padding: 2px 0 !important;
+    padding: 2px 0;
+  }
+  .quiz-option-btn .katex-display,
+  .bank-option-cell .katex-display {
+    margin: 0.25em 0 !important;
+    text-align: left;
+    width: fit-content;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .quiz-option-btn .katex-display-wrap,
+  .bank-option-cell .katex-display-wrap {
+    margin: 0.25em 0 !important;
   }
   .bank-question-text, .bank-option-text {
     display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
     line-height: 1.55;
   }
   .quiz-option-text {
@@ -9525,6 +9553,15 @@
   #view-study .quiz-options-list.layout-single-column, #view-exam .quiz-options-list.layout-single-column, #view-study .quiz-options-list.quiz-options--single-col, #view-exam .quiz-options-list.quiz-options--single-col {
     grid-template-columns: 1fr;
     gap: 10px 12px;
+  }
+  @media (min-width: 1024px) {
+    #view-study .quiz-options-list.layout-single-column:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #view-exam .quiz-options-list.layout-single-column:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #view-study .quiz-options-list.quiz-options--single-col:has(.katex-display):not(:has(table, .md-table, .table-scroll)),
+    #view-exam .quiz-options-list.quiz-options--single-col:has(.katex-display):not(:has(table, .md-table, .table-scroll)) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 16px;
+    }
   }
   @media (max-width: 640px) {
     #view-study.active {
