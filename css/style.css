@@ -8034,8 +8034,9 @@
   .bank-option-cell .katex-display {
     margin: 0.25em 0 !important;
     text-align: left;
-    width: fit-content;
+    width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
     max-width: 100%;
   }
   .quiz-option-btn .katex-display-wrap,
