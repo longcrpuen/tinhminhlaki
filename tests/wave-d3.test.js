@@ -680,12 +680,13 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     assert(themesLayer.includes(sel), `[D3-UI-3] Tonal surface rules cover ${sel}`);
   }
   assert(
-    themesLayer.includes('rgba(25, 19, 43, 0.88)') &&
-    themesLayer.includes('rgba(21, 21, 25, 0.89)') &&
-    themesLayer.includes('rgba(255, 253, 250, 0.94)') &&
-    themesLayer.includes('rgba(150, 110, 80, 0.14)') &&
-    themesLayer.includes('inset 0 1px 0 rgba(255, 255, 255, 0.06)'),
-    '[D3-UI-4] Dark (0.85-0.89) and light (0.91-0.94) high-opacity tonal cards + crisp hairline borders & top highlight'
+    themesLayer.includes('rgba(32, 24, 56, 0.74)') &&
+    themesLayer.includes('rgba(26, 26, 31, 0.75)') &&
+    themesLayer.includes('rgba(255, 252, 247, 0.84)') &&
+    themesLayer.includes('rgba(18, 23, 28, 0.74)') &&
+    themesLayer.includes('rgba(180, 115, 68, 0.18)') &&
+    themesLayer.includes('inset 0 1px 0 rgba(255, 255, 255, 0.08)'),
+    '[D3-UI-4] Dark (0.68-0.75) and light (0.79-0.84) balanced translucent cards + theme-tinted borders across all 4 themes'
   );
   const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
   assert(
