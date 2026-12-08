@@ -680,19 +680,21 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     '[D3-UI-5] @layer perf preserves backdrop-filter: none and content-visibility: auto on cards/lists'
   );
 
-  // 3. Bold Display Hero typography, tight above-the-fold stage, stat hierarchy & non-wrapping energy pill
-  const heroAccentBlocks = (styleCss.match(/\.hero-title-accent\s*\{[\s\S]*?\}/g) || []).join('\n') +
-    '\n' + (themeCss.match(/\.hero-title-accent\s*\{[\s\S]*?\}/g) || []).join('\n');
+  // 3. Bold Display Hero typography for dark themes, editorial Playfair italic accent for white-orange, tight stage & non-wrapping energy pill
+  const baseHeroAccent = (styleCss.match(/\n\s*\.hero-title-accent\s*\{[\s\S]*?\}/) || [''])[0];
+  const darkHeroAccent = (styleCss.match(/html\[data-theme="(?:violet-rose|monochrome)"\][^\{]*\.hero-title-accent[\s\S]*?\}/g) || []).join('\n');
   assert(
     styleCss.includes('font-family: var(--font-poster);') &&
     styleCss.includes('font-weight: 900;') &&
-    !heroAccentBlocks.includes('Playfair Display') &&
-    !heroAccentBlocks.includes('font-style: italic;') &&
+    !baseHeroAccent.includes('Playfair Display') &&
+    !baseHeroAccent.includes('font-style: italic;') &&
+    !darkHeroAccent.includes('Playfair Display') &&
+    !darkHeroAccent.includes('font-style: italic;') &&
     themeCss.includes('--hero-accent-color: #f472b6;') &&
     themeCss.includes('--hero-accent-bg: #ffffff;') &&
-    themeCss.includes('--hero-accent-color: #ea580c;') &&
+    /html\[data-theme="white-orange"\] #hero-title \.hero-title-accent[\s\S]{0,200}Playfair Display[\s\S]{0,120}font-style:\s*italic;/.test(themeCss) &&
     !styleCss.includes('min-height: calc(100dvh - 108px);'),
-    '[D3-UI-6] Hero uses bold Display typography (900) with crisp theme accent highlights, no Playfair italic, and tight above-the-fold layout'
+    '[D3-UI-6] Hero uses bold Display (900) on dark themes, editorial italic serif on white-orange, and tight above-the-fold layout'
   );
   assert(
     /html body #theme-energy-chamber \.energy-wave-hud \.energy-level-pill[\s\S]{0,220}white-space:\s*nowrap;[\s\S]{0,80}flex-shrink:\s*0;/.test(styleCss),

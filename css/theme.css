@@ -3770,32 +3770,32 @@
     border: 1px solid rgba(234, 88, 12, 0.30);
   }
   html[data-theme="white-orange"] .hero-title .hero-title-main, html[data-theme="white-orange"] .hero-title .hero-title-sub {
-    font-family: var(--font-poster);
-    font-weight: 900;
+    font-family: 'Playfair Display', 'Newsreader', 'Noto Serif Display', Georgia, serif;
+    font-weight: 700;
     font-style: normal;
     letter-spacing: -0.035em;
-    color: #1c1410;
+    color: #1c1917;
   }
   html[data-theme="white-orange"] .bottom-nav-item.active {
     background: rgba(234, 88, 12, 0.16);
     color: #ea580c;
   }
   html[data-theme="white-orange"] .hero-title-main, html[data-theme="white-orange"] .hero-title-sub {
-    font-family: var(--font-poster);
+    font-family: 'Newsreader', 'PT Serif', 'Georgia', serif;
     font-style: normal;
-    font-weight: 900;
-    letter-spacing: -0.035em;
-    color: #1c1410;
-    text-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: #1c1917;
+    text-shadow: none;
     filter: none;
   }
   html[data-theme="white-orange"] .hero-title-accent {
-    font-family: var(--font-poster);
-    font-style: normal;
-    font-weight: 900;
-    letter-spacing: -0.035em;
+    font-family: 'Playfair Display', 'Instrument Serif', Georgia, serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.02em;
     color: #ea580c;
-    text-shadow: 0 4px 16px rgba(234, 88, 12, 0.16);
+    text-shadow: none;
     filter: none;
   }
   html[data-theme="white-orange"] .study-mode-card, html[data-theme="white-orange"] .mode-card, html[data-theme="white-orange"] .deck-card, html[data-theme="white-orange"] .stat-card .stat-num, html[data-theme="white-orange"] .study-mode-title, html[data-theme="white-orange"] .editorial-stage-footer .stat-card:hover *, html[data-theme="white-orange"] .editorial-stats-grid .stat-card:hover *, html[data-theme="white-orange"] .stat-card:hover *, html[data-theme="white-orange"] #view-dashboard .stat-card:hover *, html[data-theme="white-orange"] .stats-grid > div:hover * {
@@ -3836,25 +3836,31 @@
   }
   html[data-theme="white-orange"] #hero-title {
     font-style: normal;
-    font-family: var(--font-poster);
-    font-weight: 900;
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 800;
     letter-spacing: -0.035em;
-    color: #1c1410;
+    color: #1c1917;
   }
   html[data-theme="white-orange"] .hero-title, html[data-theme="white-orange"] #hero-title .hero-title-main, html[data-theme="white-orange"] #hero-title .hero-title-sub, html[data-theme="white-orange"] .hero-title span:not(.hero-title-accent) {
-    font-family: var(--font-poster);
-    font-weight: 900;
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 800;
     font-style: normal;
     letter-spacing: -0.035em;
-    color: #1c1410;
+    color: #1c1917;
   }
-  html[data-theme="white-orange"] #hero-title .hero-title-accent,
-  html[data-theme="white-orange"] .hero-title .hero-title-accent {
-    font-family: var(--font-poster);
-    font-weight: 900;
-    font-style: normal;
+  html[data-theme="white-orange"] #hero-title .hero-title-accent {
+    font-family: 'Playfair Display', 'Newsreader', 'Instrument Serif', Georgia, serif;
+    font-weight: 400;
+    font-style: italic;
     color: #ea580c;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.01em;
+  }
+  html[data-theme="white-orange"] .hero-title .hero-title-accent {
+    font-family: 'Playfair Display', 'Newsreader', 'Instrument Serif', Georgia, serif;
+    font-weight: 400;
+    font-style: italic;
+    letter-spacing: -0.01em;
+    color: #ea580c;
   }
   html[data-color-mode="white-orange"] .subject-group .subject-group-header, html[data-theme="white-orange"] .subject-group .subject-group-header {
     background: linear-gradient(135deg, rgba(255, 255, 254, 0.74) 0%, rgba(255, 244, 232, 0.64) 100%);
