@@ -84,14 +84,23 @@ export const modalsModule = {
         menu.remove();
       }
     });
-    document.querySelectorAll('.modal-box .cyber-dropdown.modal-fixed-dd').forEach((wrap) => {
+    document.querySelectorAll('.cyber-dropdown.modal-fixed-dd').forEach((wrap) => {
       this._resetModalCyberDropdownMenu(wrap);
     });
   },
 
+  _isPortalDropdownWrap(wrap) {
+    if (!wrap) return false;
+    if (typeof wrap.closest === 'function' && wrap.closest('.modal-box')) return true;
+    return Boolean(
+      wrap.dataset?.portalDropdown === 'true' ||
+      (wrap.classList && typeof wrap.classList.contains === 'function' && wrap.classList.contains('portal-dropdown'))
+    );
+  },
+
   _positionModalCyberDropdown(wrap) {
     if (!wrap || !wrap.classList || !wrap.classList.contains('open')) return;
-    if (typeof wrap.closest !== 'function' || !wrap.closest('.modal-box')) return;
+    if (!this._isPortalDropdownWrap(wrap)) return;
     const trigger = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-trigger') : null;
     const menu = this._getModalCyberDropdownMenu(wrap);
     if (!trigger || !menu || !menu.style || typeof trigger.getBoundingClientRect !== 'function' || typeof menu.getBoundingClientRect !== 'function') {
@@ -1459,6 +1468,12 @@ export const modalsModule = {
     const previewBox = document.getElementById('edit-card-preview-box');
     if (previewBox) previewBox.style.display = 'none';
 
+    const delBtn = document.getElementById('btn-edit-card-delete');
+    if (delBtn) {
+      delBtn.style.display = 'none';
+      delBtn.dataset.cardId = '';
+    }
+
     const modal = document.getElementById('modal-edit-card');
     if (modal) {
       this._showModal(modal);
@@ -1506,6 +1521,12 @@ export const modalsModule = {
 
     const previewBox = document.getElementById('edit-card-preview-box');
     if (previewBox) previewBox.style.display = 'none';
+
+    const delBtn = document.getElementById('btn-edit-card-delete');
+    if (delBtn) {
+      delBtn.style.display = 'inline-flex';
+      delBtn.dataset.cardId = card.id || '';
+    }
 
     const modal = document.getElementById('modal-edit-card');
     if (modal) {

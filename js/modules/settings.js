@@ -101,9 +101,218 @@ export const settingsModule = {
     }
   },
 
+  _exportScope: 'all',
+  _exportSubjectId: '',
+  _exportDeckId: '',
+
   renderSettingsView() {
     const resolved = this.applyPerfTier();
     this.syncPerfTierUI(resolved);
+    if (typeof this.refreshSelectiveExportControls === 'function') {
+      this.refreshSelectiveExportControls();
+    }
+  },
+
+  async refreshSelectiveExportControls() {
+    if (typeof document === 'undefined' || typeof db === 'undefined') return;
+    const scope = (this._exportScope === 'subject' || this._exportScope === 'deck') ? this._exportScope : 'all';
+    this._exportScope = scope;
+
+    const scopeLabels = {
+      all: 'Toàn bộ thư viện',
+      subject: 'Theo Môn học',
+      deck: 'Theo Bộ thẻ'
+    };
+    const scopeSelect = document.getElementById('setting-export-scope');
+    if (scopeSelect) scopeSelect.value = scope;
+    const scopeLabelEl = document.getElementById('export-scope-dropdown-label');
+    if (scopeLabelEl) scopeLabelEl.textContent = scopeLabels[scope];
+    const scopeMenu = document.getElementById('export-scope-dropdown-menu');
+    if (scopeMenu && typeof scopeMenu.querySelectorAll === 'function') {
+      scopeMenu.querySelectorAll('.cyber-dropdown-item').forEach((item) => {
+        const isActive = item.dataset?.scope === scope;
+        item.classList?.toggle('active', isActive);
+        item.setAttribute?.('aria-selected', isActive ? 'true' : 'false');
+      });
+    }
+
+    const subjGroup = document.getElementById('export-subject-group');
+    const deckGroup = document.getElementById('export-deck-group');
+    if (subjGroup) subjGroup.style.display = scope === 'all' ? 'none' : 'block';
+    if (deckGroup) deckGroup.style.display = scope === 'deck' ? 'block' : 'none';
+
+    const [subjects, decks, cards] = await Promise.all([
+      db.getAllSubjects(),
+      db.getAllDecks(),
+      db.getAllCards()
+    ]);
+
+    const subjMap = new Map(subjects.map((s) => [s.id, s]));
+    const deckCardCounts = new Map();
+    const subjCardCounts = new Map();
+    for (const c of cards) {
+      if (c.deckId) deckCardCounts.set(c.deckId, (deckCardCounts.get(c.deckId) || 0) + 1);
+      const sid = c.subjectId || 'subj_unassigned';
+      subjCardCounts.set(sid, (subjCardCounts.get(sid) || 0) + 1);
+    }
+
+    if (scope === 'subject') {
+      if (!this._exportSubjectId || this._exportSubjectId === 'all' || !subjMap.has(this._exportSubjectId)) {
+        this._exportSubjectId = subjects[0]?.id || 'subj_unassigned';
+      }
+    } else if (scope === 'deck') {
+      if (!this._exportSubjectId || (this._exportSubjectId !== 'all' && !subjMap.has(this._exportSubjectId))) {
+        this._exportSubjectId = 'all';
+      }
+    }
+
+    const subjSelect = document.getElementById('setting-export-subject');
+    const subjLabel = document.getElementById('export-subject-dropdown-label');
+    const subjMenu = document.getElementById('export-subject-dropdown-menu');
+    const subjIcon = document.getElementById('export-subject-dropdown-icon');
+
+    if (subjSelect) {
+      let optsHtml = scope === 'deck' ? '<option value="all">Tất cả môn học</option>' : '';
+      optsHtml += subjects.map((s) => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
+      subjSelect.innerHTML = optsHtml;
+      subjSelect.value = this._exportSubjectId || (scope === 'deck' ? 'all' : '');
+    }
+
+    const activeSubj = subjMap.get(this._exportSubjectId);
+    if (subjLabel) {
+      subjLabel.textContent = (scope === 'deck' && this._exportSubjectId === 'all')
+        ? 'Tất cả môn học'
+        : (activeSubj ? activeSubj.name : 'Chọn môn học...');
+    }
+    if (subjIcon) {
+      subjIcon.innerHTML = (scope === 'deck' && this._exportSubjectId === 'all')
+        ? this.getMonoSvg('globe')
+        : this.renderSubjectIcon(activeSubj?.icon);
+    }
+    if (subjMenu) {
+      let menuHtml = '';
+      if (scope === 'deck') {
+        const isAllSubj = this._exportSubjectId === 'all';
+        menuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isAllSubj ? 'active' : ''}" role="option" aria-selected="${isAllSubj ? 'true' : 'false'}" data-action="select-export-subject" data-subject-id="all">
+            <span>${this.getMonoSvg('globe')} Tất cả môn học</span>
+            <span class="item-count">(${decks.length})</span>
+          </button>
+        `;
+      }
+      subjects.forEach((s) => {
+        const isActive = s.id === this._exportSubjectId;
+        const cnt = scope === 'deck'
+          ? decks.filter((d) => (d.subjectId || 'subj_unassigned') === s.id).length
+          : (subjCardCounts.get(s.id) || 0);
+        const unitLabel = scope === 'deck' ? `${cnt} bộ` : `${cnt} câu`;
+        menuHtml += `
+          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive ? 'true' : 'false'}" data-action="select-export-subject" data-subject-id="${this._escapeHtml(s.id)}">
+            <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
+            <span class="item-count">(${unitLabel})</span>
+          </button>
+        `;
+      });
+      subjMenu.innerHTML = menuHtml;
+    }
+
+    const filteredDecks = (scope === 'deck' && this._exportSubjectId && this._exportSubjectId !== 'all')
+      ? decks.filter((d) => (d.subjectId || 'subj_unassigned') === this._exportSubjectId)
+      : decks;
+
+    if (!this._exportDeckId || !filteredDecks.some((d) => d.id === this._exportDeckId)) {
+      this._exportDeckId = filteredDecks[0]?.id || '';
+    }
+
+    const deckSelect = document.getElementById('setting-export-deck');
+    const deckLabel = document.getElementById('export-deck-dropdown-label');
+    const deckMenu = document.getElementById('export-deck-dropdown-menu');
+    if (deckSelect) {
+      deckSelect.innerHTML = filteredDecks.length > 0
+        ? filteredDecks.map((d) => `<option value="${this._escapeHtml(d.id)}">${this._escapeHtml(d.name)}</option>`).join('')
+        : '<option value="">Không có bộ thẻ nào</option>';
+      deckSelect.value = this._exportDeckId || '';
+    }
+    const activeDeck = filteredDecks.find((d) => d.id === this._exportDeckId);
+    if (deckLabel) {
+      deckLabel.textContent = activeDeck
+        ? `${activeDeck.name} (${deckCardCounts.get(activeDeck.id) || 0})`
+        : 'Không có bộ thẻ nào';
+    }
+    if (deckMenu) {
+      if (filteredDecks.length === 0) {
+        deckMenu.innerHTML = '<div style="padding: 10px 12px; font-size: 0.85rem; color: var(--text-muted);">Chưa có bộ thẻ nào trong môn này.</div>';
+      } else {
+        deckMenu.innerHTML = filteredDecks.map((d) => {
+          const isActive = d.id === this._exportDeckId;
+          const cnt = deckCardCounts.get(d.id) || 0;
+          return `
+            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive ? 'true' : 'false'}" data-action="select-export-deck" data-deck-id="${this._escapeHtml(d.id)}">
+              <span>${this._escapeHtml(d.name)}</span>
+              <span class="item-count">(${cnt} câu)</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    const summaryEl = document.getElementById('export-scope-summary');
+    if (summaryEl) {
+      if (scope === 'all') {
+        summaryEl.textContent = `Sẽ xuất toàn bộ ${subjects.length} môn học, ${decks.length} bộ thẻ và ${cards.length} câu hỏi (kèm ảnh đính kèm).`;
+      } else if (scope === 'subject') {
+        const sDecks = decks.filter((d) => (d.subjectId || 'subj_unassigned') === this._exportSubjectId);
+        const sDeckIds = new Set(sDecks.map((d) => d.id));
+        const sCards = cards.filter((c) => (c.subjectId || 'subj_unassigned') === this._exportSubjectId || sDeckIds.has(c.deckId));
+        summaryEl.textContent = activeSubj
+          ? `Môn "${activeSubj.name}": ${sDecks.length} bộ thẻ, ${sCards.length} câu hỏi.`
+          : 'Vui lòng chọn môn học để xuất.';
+      } else {
+        const dCount = activeDeck ? (deckCardCounts.get(activeDeck.id) || 0) : 0;
+        summaryEl.textContent = activeDeck
+          ? `Bộ thẻ "${activeDeck.name}": ${dCount} câu hỏi (tương thích hoàn toàn khi nhập lại).`
+          : 'Không có bộ thẻ nào phù hợp để xuất.';
+      }
+    }
+  },
+
+  toggleExportScopeDropdown(e) {
+    this._toggleModalCyberDropdownById('export-scope-dropdown-wrap', e);
+  },
+
+  selectExportScope(scope) {
+    this._exportScope = (scope === 'subject' || scope === 'deck') ? scope : 'all';
+    if (this._exportScope === 'subject' && (!this._exportSubjectId || this._exportSubjectId === 'all')) {
+      this._exportSubjectId = '';
+    }
+    this.closeAllCyberDropdowns();
+    if (typeof this._resetAllModalCyberDropdownMenus === 'function') this._resetAllModalCyberDropdownMenus();
+    return this.refreshSelectiveExportControls();
+  },
+
+  toggleExportSubjectDropdown(e) {
+    this._toggleModalCyberDropdownById('export-subject-dropdown-wrap', e);
+  },
+
+  selectExportSubject(subjectId) {
+    this._exportSubjectId = subjectId || '';
+    if (this._exportScope === 'deck') {
+      this._exportDeckId = '';
+    }
+    this.closeAllCyberDropdowns();
+    if (typeof this._resetAllModalCyberDropdownMenus === 'function') this._resetAllModalCyberDropdownMenus();
+    return this.refreshSelectiveExportControls();
+  },
+
+  toggleExportDeckDropdown(e) {
+    this._toggleModalCyberDropdownById('export-deck-dropdown-wrap', e);
+  },
+
+  selectExportDeck(deckId) {
+    this._exportDeckId = deckId || '';
+    this.closeAllCyberDropdowns();
+    if (typeof this._resetAllModalCyberDropdownMenus === 'function') this._resetAllModalCyberDropdownMenus();
+    return this.refreshSelectiveExportControls();
   },
 
   // --- 4-THEME SYSTEM (violet-rose, monochrome, white-orange, ascii) ---
@@ -169,6 +378,14 @@ export const settingsModule = {
     if (typeof document !== 'undefined') {
       const csMeta = document.querySelector('meta[name="color-scheme"]');
       if (csMeta) csMeta.setAttribute('content', theme === 'white-orange' ? 'light' : 'dark');
+      const tcMeta = document.querySelector('meta[name="theme-color"]');
+      const themeColorMap = {
+        'violet-rose': '#a78bfa',
+        'monochrome': '#050505',
+        'white-orange': '#fff7ed',
+        'ascii': '#04130d'
+      };
+      if (tcMeta) tcMeta.setAttribute('content', themeColorMap[theme] || '#a78bfa');
     }
 
     if (targetBg) {
@@ -176,6 +393,11 @@ export const settingsModule = {
       if (typeof this._applyBackgroundLayerImmediate === 'function') {
         this._applyBackgroundLayerImmediate(targetBg, targetBg);
       }
+      if (typeof this._mirrorBgToStorage === 'function') {
+        this._mirrorBgToStorage(targetBg);
+      }
+    } else if (theme === 'ascii' && typeof this._syncBootBgAttr === 'function') {
+      this._syncBootBgAttr('none');
     }
 
     if (typeof window !== 'undefined' && window.AsciiBg) {
@@ -220,6 +442,9 @@ export const settingsModule = {
       await db.setMeta('appTheme', theme);
       if (seq !== this._themeReqSeq) return;
       if (targetBg) {
+        if (typeof this._mirrorBgToStorage === 'function') {
+          this._mirrorBgToStorage(targetBg);
+        }
         await db.setMeta('backgroundSrc', targetBg);
         await db.setMeta('customBackgroundBlob', null);
       }

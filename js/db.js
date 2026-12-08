@@ -1746,9 +1746,31 @@ class QuizDatabase {
 
   async deleteCard(id) {
     await this.init();
+    const targetCard = await this.getCard(id);
+    const candidateMediaIds = targetCard ? this._collectCardMediaIds(targetCard) : new Set();
+
     const tx = this._tx('cards', 'readwrite');
     const store = tx.objectStore('cards');
-    const res = await this._promisify(store.delete(id));
+    const delPromise = this._promisify(store.delete(id));
+    if ('oncomplete' in tx) {
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const fail = (err) => {
+          if (settled) return;
+          settled = true;
+          reject(err || tx.error || new Error('deleteCard transaction failed'));
+        };
+        tx.oncomplete = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        tx.onerror = (e) => fail(tx.error || e?.target?.error);
+        tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('deleteCard transaction aborted'));
+      });
+    } else {
+      await delPromise;
+    }
 
     const prevRev = this.revision || 1;
     const nextRev = prevRev + 1;
@@ -1767,10 +1789,19 @@ class QuizDatabase {
       };
     }
 
-    if (this._hasMediaStore()) {
-      await this.gcOrphanedMedia();
+    let deletedMediaIds = [];
+    if (this._hasMediaStore() && candidateMediaIds.size > 0) {
+      const remainingCards = await this.getAllCards();
+      const liveIds = new Set();
+      for (let i = 0; i < remainingCards.length; i++) {
+        this._collectCardMediaIds(remainingCards[i], liveIds);
+      }
+      deletedMediaIds = Array.from(candidateMediaIds).filter((mid) => !liveIds.has(mid));
+      if (deletedMediaIds.length > 0) {
+        await this.deleteMediaBlobs(deletedMediaIds);
+      }
     }
-    return res;
+    return { deleted: Boolean(targetCard), id, deletedMediaIds };
   }
 
   // --- DUE & WEAK QUERIES (7 STUDY MODES) ---
@@ -2840,10 +2871,53 @@ class QuizDatabase {
     await this.setMeta('integrityCheckVersion', targetVersion);
   }
 
-  async exportAll() {
+  async exportSelective(options = {}) {
+    const scope = (options && (options.scope === 'subject' || options.scope === 'deck')) ? options.scope : 'all';
     const subjects = await this.getAllSubjects();
     const decks = await this.getAllDecks();
     const cards = await this.getAllCards();
+
+    let targetSubjects = subjects;
+    let targetDecks = decks;
+    let targetCards = cards;
+    let extraMeta = { exportScope: scope };
+
+    if (scope === 'subject') {
+      const subjectId = options.subjectId || '';
+      const targetSubj = subjects.find((s) => s && s.id === subjectId);
+      if (!targetSubj) {
+        throw new Error('Không tìm thấy môn học cần xuất dữ liệu.');
+      }
+      targetSubjects = [targetSubj];
+      targetDecks = decks.filter((d) => (d.subjectId || 'subj_unassigned') === subjectId);
+      const deckIdSet = new Set(targetDecks.map((d) => d.id));
+      targetCards = cards.filter((c) => (c.subjectId || 'subj_unassigned') === subjectId || deckIdSet.has(c.deckId));
+      extraMeta = {
+        exportScope: 'subject',
+        exportSubjectId: targetSubj.id,
+        exportSubjectName: targetSubj.name
+      };
+    } else if (scope === 'deck') {
+      const deckId = options.deckId || '';
+      const targetDeck = decks.find((d) => d && d.id === deckId);
+      if (!targetDeck) {
+        throw new Error('Không tìm thấy bộ thẻ cần xuất dữ liệu.');
+      }
+      const parentSubjectId = targetDeck.subjectId || 'subj_unassigned';
+      const parentSubj = subjects.find((s) => s && s.id === parentSubjectId)
+        || subjects.find((s) => s && s.id === 'subj_unassigned')
+        || { id: parentSubjectId, name: 'Chưa phân loại', color: '#8b5cf6', icon: '📁', order: 9999, createdAt: Date.now() };
+      targetSubjects = [parentSubj];
+      targetDecks = [targetDeck];
+      targetCards = cards.filter((c) => c.deckId === deckId);
+      extraMeta = {
+        exportScope: 'deck',
+        exportDeckId: targetDeck.id,
+        exportDeckName: targetDeck.name,
+        exportSubjectId: parentSubj.id
+      };
+    }
+
     const hasMedia = this._hasMediaStore();
     const resolvedDataUrlCache = new Map();
 
@@ -2865,8 +2939,8 @@ class QuizDatabase {
     };
 
     const normalizedCards = [];
-    for (let i = 0; i < cards.length; i++) {
-      const clone = this._cloneCardForMutation(cards[i]);
+    for (let i = 0; i < targetCards.length; i++) {
+      const clone = this._cloneCardForMutation(targetCards[i]);
       if (hasMedia) {
         const neededIds = this._collectCardMediaIds(clone);
         for (const mediaId of neededIds) {
@@ -2882,24 +2956,32 @@ class QuizDatabase {
       const imgs = globalThis.MindSparksSecurity.getCardImages(clone, { allowBlob: false });
       normalizedCards.push({ ...clone, images: imgs, image: imgs[0] || '' });
     }
-    const streak = await this.getMeta('streak', { count: 0, lastDate: null, history: [] });
-    const settings = {
-      theme: await this.getMeta('theme', 'dark'),
-      soundEnabled: await this.getMeta('soundEnabled', true),
-      dailyGoal: await this.getMeta('dailyGoal', 20)
-    };
 
-    return {
+    const payload = {
       version: '2.0',
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       appName: 'TinhMinhLaKey',
-      subjects,
-      decks,
-      cards: normalizedCards,
-      streak,
-      settings
+      ...extraMeta,
+      subjects: targetSubjects,
+      decks: targetDecks,
+      cards: normalizedCards
     };
+
+    if (scope === 'all') {
+      payload.streak = await this.getMeta('streak', { count: 0, lastDate: null, history: [] });
+      payload.settings = {
+        theme: await this.getMeta('theme', 'dark'),
+        soundEnabled: await this.getMeta('soundEnabled', true),
+        dailyGoal: await this.getMeta('dailyGoal', 20)
+      };
+    }
+
+    return payload;
+  }
+
+  async exportAll() {
+    return this.exportSelective({ scope: 'all' });
   }
 
   async importAll(data, mode = 'merge') {

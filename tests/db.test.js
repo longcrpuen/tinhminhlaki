@@ -1292,3 +1292,88 @@ test('[Wave C3] IndexedDB v3 media Blob store, automatic migration, orphan GC, s
   assert.strictEqual(committed.media.size, 0, '[Wave C3-DB-30] Deleting roundtripped deck yields mediaCount === 0');
 });
 
+test('[Wave D1] Single-card delete orphan media cleanup + Selective JSON export & re-import', async () => {
+  const { inst, committed } = createTransactionalIdb({ includeMedia: true });
+
+  const PNG_A = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const WEBP_B = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+
+  await inst.saveSubject({ id: 'subj_math', name: 'Toán Cao Cấp', icon: 'math', color: '#8b5cf6', order: 1 });
+  await inst.saveSubject({ id: 'subj_phys', name: 'Vật Lý Đại Cương', icon: 'pulse', color: '#10b981', order: 2 });
+  await inst.saveDeck({ id: 'deck_m1', name: 'Giải Tích 1', subjectId: 'subj_math' });
+  await inst.saveDeck({ id: 'deck_m2', name: 'Đại Số Tuyến Tính', subjectId: 'subj_math' });
+  await inst.saveDeck({ id: 'deck_p1', name: 'Cơ Học', subjectId: 'subj_phys' });
+
+  const c1 = await inst.saveCard({
+    id: 'card_m1_1',
+    deckId: 'deck_m1',
+    subjectId: 'subj_math',
+    question: 'Câu 1 có ảnh riêng + ảnh chung',
+    images: [PNG_A, WEBP_B],
+    options: ['A. 1', 'B. 2'],
+    answerIndex: 0
+  });
+  const sharedRef = c1.images[1];
+  const c2 = await inst.saveCard({
+    id: 'card_m2_1',
+    deckId: 'deck_m2',
+    subjectId: 'subj_math',
+    question: 'Câu 2 dùng chung ảnh WEBP_B',
+    images: [sharedRef],
+    options: ['A. 1', 'B. 2'],
+    answerIndex: 1
+  });
+  await inst.saveCard({
+    id: 'card_p1_1',
+    deckId: 'deck_p1',
+    subjectId: 'subj_phys',
+    question: 'Câu Lý',
+    options: ['A. 1', 'B. 2'],
+    answerIndex: 0
+  });
+
+  assert.strictEqual(committed.media.size, 2, '[D1-DB-1] 2 deduplicated media Blobs stored');
+  const uniqueMediaId = c1.images[0].slice(6);
+  const sharedMediaId = sharedRef.slice(6);
+  assert.strictEqual(c2.images[0].slice(6), sharedMediaId, '[D1-DB-2] Card 2 shares WEBP_B media ID');
+
+  // Delete card_m1_1: unique PNG_A deleted, shared WEBP_B retained
+  const delRes = await inst.deleteCard('card_m1_1');
+  assert.strictEqual(delRes.deleted, true, '[D1-DB-3] deleteCard reports deleted: true');
+  assert.strictEqual(await inst.getCard('card_m1_1'), undefined, '[D1-DB-4] Deleted card removed from store');
+  assert.strictEqual(await inst.getMediaBlob(uniqueMediaId), null, '[D1-DB-5] Orphaned unique media Blob deleted');
+  assert(await inst.getMediaBlob(sharedMediaId) instanceof Blob, '[D1-DB-6] Shared media Blob retained while referenced by card_m2_1');
+
+  // Selective Export: By Subject
+  const subjExport = await inst.exportSelective({ scope: 'subject', subjectId: 'subj_math' });
+  assert.strictEqual(subjExport.exportScope, 'subject', '[D1-Exp-1] Subject export tags exportScope');
+  assert.strictEqual(subjExport.subjects.length, 1, '[D1-Exp-2] Subject export includes only target subject');
+  assert.strictEqual(subjExport.decks.length, 2, '[D1-Exp-3] Subject export includes both math decks');
+  assert.strictEqual(subjExport.cards.length, 1, '[D1-Exp-4] Subject export includes only remaining math card');
+  assert.strictEqual(subjExport.cards[0].images[0], WEBP_B, '[D1-Exp-5] Subject export resolves media:<id> to base64');
+
+  // Selective Export: By Deck
+  const deckExport = await inst.exportSelective({ scope: 'deck', deckId: 'deck_m2' });
+  assert.strictEqual(deckExport.exportScope, 'deck', '[D1-Exp-6] Deck export tags exportScope');
+  assert.strictEqual(deckExport.decks.length, 1, '[D1-Exp-7] Deck export includes only target deck');
+  assert.strictEqual(deckExport.cards.length, 1, '[D1-Exp-8] Deck export includes only target deck cards');
+  assert.strictEqual(deckExport.cards[0].id, 'card_m2_1', '[D1-Exp-9] Deck export card matches card_m2_1');
+
+  // Selective Export: Full Library
+  const fullExport = await inst.exportSelective({ scope: 'all' });
+  assert.strictEqual(fullExport.subjects.length, 2, '[D1-Exp-10] Full export includes all subjects');
+  assert.strictEqual(fullExport.decks.length, 3, '[D1-Exp-11] Full export includes all decks');
+  assert.strictEqual(fullExport.cards.length, 2, '[D1-Exp-12] Full export includes all remaining cards');
+
+  // Re-import selective deck JSON into clean DB (merge & replace compatibility)
+  committed.subjects.clear();
+  committed.decks.clear();
+  committed.cards.clear();
+  committed.media.clear();
+  inst.invalidateSubjectCache();
+  const impRes = await inst.importAll(deckExport, 'replace');
+  assert.strictEqual(impRes.decksCount, 1, '[D1-Exp-13] Re-importing selective deck JSON succeeds');
+  assert.strictEqual(impRes.cardsCount, 1, '[D1-Exp-14] Re-importing selective deck JSON restores 1 card');
+  assert.strictEqual(committed.media.size, 1, '[D1-Exp-15] Re-importing selective deck JSON restores associated media Blob');
+});
+

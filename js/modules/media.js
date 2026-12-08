@@ -921,12 +921,65 @@ export const mediaModule = {
     }
   },
 
+  _mirrorBgToStorage(bgValue) {
+    try {
+      if (typeof localStorage === 'undefined' || !localStorage) return;
+      if (bgValue === null || bgValue === undefined || bgValue === '') {
+        localStorage.removeItem('mindsparks_bg_src');
+        return;
+      }
+      localStorage.setItem('mindsparks_bg_src', String(bgValue));
+    } catch (_) {}
+  },
+
+  _syncBootBgAttr(bgValue) {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const rootEl = document.documentElement;
+    const activeTheme = rootEl.getAttribute('data-theme');
+    if (activeTheme === 'ascii' || !bgValue || bgValue === 'none') {
+      rootEl.setAttribute('data-boot-bg', 'none');
+      if (rootEl.style && typeof rootEl.style.removeProperty === 'function') {
+        rootEl.style.removeProperty('--boot-bg-image');
+      }
+      return;
+    }
+    if (bgValue === 'custom_blob' || (typeof Blob !== 'undefined' && bgValue instanceof Blob)) {
+      rootEl.setAttribute('data-boot-bg', 'custom');
+      if (rootEl.style && typeof rootEl.style.removeProperty === 'function') {
+        rootEl.style.removeProperty('--boot-bg-image');
+      }
+      return;
+    }
+    const clean = typeof this.sanitizeImageUrl === 'function'
+      ? this.sanitizeImageUrl(this._normalizeBgSrc(bgValue), { allowBlob: false })
+      : String(bgValue);
+    if (clean && !clean.startsWith('data:')) {
+      let resolvedCssUrl = clean;
+      try {
+        if (typeof URL === 'function' && typeof window !== 'undefined' && window.location && window.location.href) {
+          resolvedCssUrl = new URL(clean, window.location.href).href;
+        }
+      } catch (_) {}
+      const safeCss = resolvedCssUrl.replace(/[\r\n\f\0]/g, '').replace(/([\\"'()])/g, '\\$1');
+      rootEl.setAttribute('data-boot-bg', 'active');
+      if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
+        rootEl.style.setProperty('--boot-bg-image', `url("${safeCss}")`);
+      }
+    } else {
+      rootEl.setAttribute('data-boot-bg', 'custom');
+      if (rootEl.style && typeof rootEl.style.removeProperty === 'function') {
+        rootEl.style.removeProperty('--boot-bg-image');
+      }
+    }
+  },
+
   _applyBackgroundLayerImmediate(cleanBgSrc, activeAttrValue = cleanBgSrc) {
     const layer = typeof document !== 'undefined' ? document.getElementById('bg-layer') : null;
     if (this._currentBgBlobUrl && this._currentBgBlobUrl !== cleanBgSrc) {
       URL.revokeObjectURL(this._currentBgBlobUrl);
       this._currentBgBlobUrl = null;
     }
+    this._syncBootBgAttr(cleanBgSrc);
     const safeSrc = cleanBgSrc.replace(/[\r\n\f\0]/g, '').replace(/([\\"'()])/g, '\\$1');
     const urlVal = `url("${safeSrc}")`;
     if (layer) {
@@ -959,8 +1012,10 @@ export const mediaModule = {
         }
         document.body.classList.remove('has-custom-bg');
         document.body.style.backgroundImage = '';
+        this._syncBootBgAttr('none');
 
         if (!skipSave) {
+          this._mirrorBgToStorage('none');
           await db.setMeta('backgroundSrc', 'none');
           await db.setMeta('customBackgroundBlob', null);
           if (seq !== this._bgReqSeq) return;
@@ -977,14 +1032,17 @@ export const mediaModule = {
           layer.classList.add('active');
         }
         document.body.classList.add('has-custom-bg');
+        this._syncBootBgAttr('custom_blob');
 
         if (!skipSave) {
+          this._mirrorBgToStorage('custom_blob');
           await db.setMeta('customBackgroundBlob', src);
           await db.setMeta('backgroundSrc', 'custom_blob');
           if (seq !== this._bgReqSeq) return;
         }
       } else {
         if (src === 'custom_blob') {
+          this._mirrorBgToStorage('custom_blob');
           const blob = await db.getMeta('customBackgroundBlob', null);
           if (seq !== this._bgReqSeq) return;
           if (blob instanceof Blob) {
@@ -1010,6 +1068,7 @@ export const mediaModule = {
         this._applyBackgroundLayerImmediate(cleanBgSrc, src);
 
         if (!skipSave) {
+          this._mirrorBgToStorage(cleanBgSrc);
           await db.setMeta('backgroundSrc', cleanBgSrc);
           await db.setMeta('customBackgroundBlob', null);
           if (seq !== this._bgReqSeq) return;

@@ -1785,9 +1785,72 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <!-- Backup & Restore (Mandatory Requirement) -->
             <div class="quiz-card">
               <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 8px;">Sao lưu & Chuyển đổi thiết bị (JSON)</h3>
-              <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 20px;">
-                Toàn bộ dữ liệu được lưu cục bộ trên trình duyệt (IndexedDB). Bạn có thể tải file backup về máy tính hoặc chuyển sang điện thoại bất kỳ lúc nào.
+              <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 16px;">
+                Toàn bộ dữ liệu được lưu cục bộ trên trình duyệt (IndexedDB). Bạn có thể tải file backup toàn thư viện hoặc xuất riêng theo Môn học / Bộ thẻ để chia sẻ hay kiểm tra trùng lặp.
               </p>
+
+              <div class="export-selective-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" id="export-scope-label" style="font-size: 0.82rem; margin-bottom: 6px;">Phạm vi xuất JSON:</label>
+                  <div class="cyber-dropdown portal-dropdown" id="export-scope-dropdown-wrap" data-portal-dropdown="true" style="width: 100%;">
+                    <button type="button" class="cyber-dropdown-trigger" id="export-scope-dropdown-trigger" data-action="toggle-export-scope-dd" aria-expanded="false" aria-controls="export-scope-dropdown-menu" aria-labelledby="export-scope-label export-scope-dropdown-label">
+                      <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+                      <span class="cyber-dropdown-label" id="export-scope-dropdown-label">Toàn bộ thư viện</span>
+                      <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                      </svg>
+                    </button>
+                    <div class="cyber-dropdown-menu" id="export-scope-dropdown-menu" role="listbox">
+                      <button type="button" class="cyber-dropdown-item active" role="option" aria-selected="true" data-action="select-export-scope" data-scope="all">
+                        <span>Toàn bộ thư viện</span>
+                      </button>
+                      <button type="button" class="cyber-dropdown-item" role="option" aria-selected="false" data-action="select-export-scope" data-scope="subject">
+                        <span>Theo Môn học</span>
+                      </button>
+                      <button type="button" class="cyber-dropdown-item" role="option" aria-selected="false" data-action="select-export-scope" data-scope="deck">
+                        <span>Theo Bộ thẻ</span>
+                      </button>
+                    </div>
+                  </div>
+                  <select id="setting-export-scope" class="form-control" style="display: none;">
+                    <option value="all" selected>Toàn bộ thư viện</option>
+                    <option value="subject">Theo Môn học</option>
+                    <option value="deck">Theo Bộ thẻ</option>
+                  </select>
+                </div>
+
+                <div class="form-group" id="export-subject-group" style="display: none; margin-bottom: 0;">
+                  <label class="form-label" id="export-subject-label" style="font-size: 0.82rem; margin-bottom: 6px;">Chọn Môn học:</label>
+                  <div class="cyber-dropdown portal-dropdown" id="export-subject-dropdown-wrap" data-portal-dropdown="true" style="width: 100%;">
+                    <button type="button" class="cyber-dropdown-trigger" id="export-subject-dropdown-trigger" data-action="toggle-export-subject-dd" aria-expanded="false" aria-controls="export-subject-dropdown-menu" aria-labelledby="export-subject-label export-subject-dropdown-label">
+                      <span class="cyber-dropdown-icon" id="export-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+                      <span class="cyber-dropdown-label" id="export-subject-dropdown-label">Chọn môn học...</span>
+                      <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                      </svg>
+                    </button>
+                    <div class="cyber-dropdown-menu" id="export-subject-dropdown-menu" role="listbox"></div>
+                  </div>
+                  <select id="setting-export-subject" class="form-control" style="display: none;"></select>
+                </div>
+
+                <div class="form-group" id="export-deck-group" style="display: none; margin-bottom: 0;">
+                  <label class="form-label" id="export-deck-label" style="font-size: 0.82rem; margin-bottom: 6px;">Chọn Bộ thẻ:</label>
+                  <div class="cyber-dropdown portal-dropdown" id="export-deck-dropdown-wrap" data-portal-dropdown="true" style="width: 100%;">
+                    <button type="button" class="cyber-dropdown-trigger" id="export-deck-dropdown-trigger" data-action="toggle-export-deck-dd" aria-expanded="false" aria-controls="export-deck-dropdown-menu" aria-labelledby="export-deck-label export-deck-dropdown-label">
+                      <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"/><path d="M6 3h12a2 2 0 0 1 2 2v12"/></svg></span>
+                      <span class="cyber-dropdown-label" id="export-deck-dropdown-label">Chọn bộ thẻ...</span>
+                      <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                      </svg>
+                    </button>
+                    <div class="cyber-dropdown-menu" id="export-deck-dropdown-menu" role="listbox"></div>
+                  </div>
+                  <select id="setting-export-deck" class="form-control" style="display: none;"></select>
+                </div>
+              </div>
+
+              <div id="export-scope-summary" class="export-scope-summary">Đang tải thông tin dữ liệu xuất...</div>
 
               <div style="display: flex; gap: 12px; flex-wrap: wrap;">
                 <button type="button" id="btn-backup-export" class="btn btn-primary" data-action="export-backup">
@@ -2406,6 +2469,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
       </div>
       <div class="modal-footer">
+        <button type="button" id="btn-edit-card-delete" class="btn btn-danger" data-action="confirm-delete-card-from-modal" aria-label="Xóa câu hỏi này" title="Xóa câu hỏi này" style="margin-right: auto; display: none;">Xóa câu hỏi</button>
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
         <button type="button" class="btn btn-primary" data-action="save-card-edit">Lưu thay đổi</button>
       </div>

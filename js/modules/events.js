@@ -171,6 +171,14 @@ export const eventsModule = {
         case 'open-edit-card':
           if (ds.cardId) this.openEditCardById(ds.cardId);
           break;
+        case 'confirm-delete-card':
+          if (ds.cardId) this.confirmDeleteCard(ds.cardId, { fromModal: false });
+          break;
+        case 'confirm-delete-card-from-modal': {
+          const cid = ds.cardId || document.getElementById('edit-card-id')?.value;
+          if (cid) this.confirmDeleteCard(cid, { fromModal: true });
+          break;
+        }
         case 'dismiss-missing-image':
           if (ds.cardId) this.dismissMissingImageWarning(ds.cardId, el);
           break;
@@ -379,6 +387,24 @@ export const eventsModule = {
         case 'export-backup':
           this.exportBackup();
           break;
+        case 'toggle-export-scope-dd':
+          this.toggleExportScopeDropdown(e);
+          break;
+        case 'select-export-scope':
+          this.selectExportScope(ds.scope || 'all');
+          break;
+        case 'toggle-export-subject-dd':
+          this.toggleExportSubjectDropdown(e);
+          break;
+        case 'select-export-subject':
+          this.selectExportSubject(ds.subjectId ?? '');
+          break;
+        case 'toggle-export-deck-dd':
+          this.toggleExportDeckDropdown(e);
+          break;
+        case 'select-export-deck':
+          this.selectExportDeck(ds.deckId ?? '');
+          break;
         case 'trigger-import-backup':
           this.triggerImportBackup(ds.mode || 'merge');
           break;
@@ -503,7 +529,7 @@ export const eventsModule = {
       }
       dispatchClickAction(actionEl.dataset.action, actionEl, e);
       if (typeof document.querySelector === 'function') {
-        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open');
+        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open, .cyber-dropdown.portal-dropdown.open');
         if (openModalDd) {
           if (typeof this._positionModalCyberDropdown === 'function') {
             this._positionModalCyberDropdown(openModalDd);
@@ -514,7 +540,7 @@ export const eventsModule = {
       }
     });
 
-    // Keep fixed-tethered modal dropdowns aligned on .modal-body scroll or viewport resize
+    // Keep fixed-tethered modal & portal dropdowns aligned on .modal-body/window scroll or viewport resize
     document.addEventListener('scroll', (e) => {
       const target = e.target;
       if (!target || !target.classList || !target.classList.contains('modal-body')) return;
@@ -536,9 +562,16 @@ export const eventsModule = {
     }, { capture: true, passive: true });
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('scroll', () => {
+        if (typeof document.querySelector !== 'function') return;
+        const openPortalDd = document.querySelector('.cyber-dropdown.portal-dropdown.open');
+        if (openPortalDd && typeof this._positionModalCyberDropdown === 'function') {
+          this._positionModalCyberDropdown(openPortalDd);
+        }
+      }, { passive: true });
       window.addEventListener('resize', () => {
         if (typeof document.querySelector !== 'function') return;
-        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open');
+        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open, .cyber-dropdown.portal-dropdown.open');
         if (openModalDd && typeof this._positionModalCyberDropdown === 'function') {
           this._positionModalCyberDropdown(openModalDd);
         }

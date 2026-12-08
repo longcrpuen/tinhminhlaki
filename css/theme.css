@@ -1297,7 +1297,7 @@
   }
   input[type="text"], input[type="search"], input[type="number"]:not(.m3e-stepper-input) {
     background: var(--input-box-bg, rgba(18, 14, 32, 0.88));
-    border: 1.5px solid var(--input-box-border, rgba(192, 132, 252, 0.48));
+    border: 1.5px solid var(--input-box-border, var(--accent-border));
     color: var(--text-primary, #f8fafc);
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.28), 0 1px 0 rgba(255, 255, 255, 0.08);
     border-radius: 16px;
@@ -1620,7 +1620,7 @@
   }
   #bank-search-input, #create-subject-name, #manage-subject-name, #edit-card-topic {
     background: var(--input-box-bg, rgba(18, 14, 32, 0.88));
-    border: 1.5px solid var(--input-box-border, rgba(192, 132, 252, 0.48));
+    border: 1.5px solid var(--input-box-border, var(--accent-border));
     color: var(--text-primary, #f8fafc);
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.28), 0 1px 0 rgba(255, 255, 255, 0.08);
     border-radius: 16px;
@@ -1887,7 +1887,7 @@
     height: 100%;
     pointer-events: none;
     z-index: 0;
-    background-image: radial-gradient(circle at 78% 50%, var(--fluted-glow, rgba(192, 132, 252, 0.38)) 0%, transparent 68%),
+    background-image: radial-gradient(circle at 78% 50%, var(--fluted-glow, var(--accent-glow)) 0%, transparent 68%),
     repeating-linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.14) 0px,
@@ -2768,6 +2768,7 @@
     --accent-secondary: #d4d4d4;
     --accent-glow: rgba(255, 255, 255, 0.18);
     --accent-subtle-bg: rgba(255, 255, 255, 0.10);
+    --accent-soft: rgba(255, 255, 255, 0.14);
     --accent-border: rgba(255, 255, 255, 0.28);
     --brand-gradient: #ffffff;
     --brand-gradient-subtle: rgba(255, 255, 255, 0.08);
@@ -2964,6 +2965,7 @@
     --accent-secondary: #d4d4d4;
     --accent-glow: rgba(255, 255, 255, 0.18);
     --accent-subtle-bg: rgba(255, 255, 255, 0.10);
+    --accent-soft: rgba(255, 255, 255, 0.14);
     --accent-border: rgba(255, 255, 255, 0.28);
     --brand-gradient: #ffffff;
     --brand-gradient-subtle: rgba(255, 255, 255, 0.08);

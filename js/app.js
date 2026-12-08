@@ -109,7 +109,8 @@ const App = {
     } catch (_) {}
 
     try {
-      const savedTheme = (await db.getMeta('appTheme', null)) || (function() {
+      const dbTheme = await db.getMeta('appTheme', null);
+      const savedTheme = dbTheme || (function() {
         try { return localStorage.getItem('mindsparks_theme'); } catch (_) { return null; }
       })() || 'violet-rose';
       await this.setTheme(savedTheme, { syncDefaultBg: false });
@@ -124,9 +125,14 @@ const App = {
         if (typeof this._applyBackgroundLayerImmediate === 'function' && document.documentElement.getAttribute('data-theme') !== 'ascii') {
           this._applyBackgroundLayerImmediate(savedBg, savedBg);
         }
+        if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage(savedBg);
         await db.setMeta('backgroundSrc', savedBg);
         await this.setBackground(savedBg, true);
+      } else if (savedBg === 'none') {
+        if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage('none');
+        await this.setBackground('none', true);
       } else if (savedBg === 'custom_blob') {
+        if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage('custom_blob');
         const blob = await db.getMeta('customBackgroundBlob', null);
         await this.setBackground(blob instanceof Blob ? blob : 'none', true);
       } else if (typeof savedBg === 'string' && savedBg.startsWith('data:image/')) {
@@ -144,6 +150,7 @@ const App = {
         if (typeof savedBg === 'string' && savedBg.startsWith('./backgrounds/') && /\.(jpg|jpeg|png)$/i.test(savedBg)) {
           savedBg = savedBg.replace(/\.(jpg|jpeg|png)$/i, '.webp');
         }
+        if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage(savedBg);
         await this.setBackground(savedBg, true);
       }
     } catch (bgLoadErr) {
@@ -309,6 +316,9 @@ const App = {
     if (this.currentView === 'bank' && viewName !== 'bank') {
       this._disconnectBankObservers();
     }
+    if (this.currentView === 'decks' && viewName !== 'decks') {
+      if (typeof this._disconnectDecksObservers === 'function') this._disconnectDecksObservers();
+    }
 
     this.currentView = viewName;
     document.body.classList.remove('modal-open', 'flashcard-active');
@@ -370,6 +380,7 @@ const App = {
       if (!this._viewRendered.dashboard || this._renderedViewRevision?.dashboard !== curRev) this.renderDashboard();
     } else if (viewName === 'decks') {
       if (!this._viewRendered.decks || this._renderedViewRevision?.decks !== curRev) this.renderDecks();
+      else if (typeof this._resumeDecksInfiniteScroll === 'function') this._resumeDecksInfiniteScroll();
     } else if (viewName === 'bank') {
       if (!this._viewRendered.bank || this._renderedViewRevision?.bank !== curRev) this.renderQuestionBank();
       else if (typeof this._resumeBankInfiniteScroll === 'function') this._resumeBankInfiniteScroll();
