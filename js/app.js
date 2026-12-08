@@ -116,7 +116,7 @@ const App = {
       const savedTheme = dbTheme || (function() {
         try { return localStorage.getItem('mindsparks_theme'); } catch (_) { return null; }
       })() || 'violet-rose';
-      await this.setTheme(savedTheme, { syncDefaultBg: false });
+      await this.setTheme(savedTheme, { syncDefaultBg: false, animate: false });
     } catch (themeErr) {
       console.error('[App.init] Lỗi khi nạp theme:', themeErr);
     }

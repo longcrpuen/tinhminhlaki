@@ -3101,7 +3101,7 @@
     _startLoop() {
       // Always cancel any existing RAF before starting a new loop to prevent orphaned/dead loops
       this._cancelLoop();
-      if (!this._running || typeof requestAnimationFrame !== 'function') return;
+      if (!this._running || this._transitionPaused || typeof requestAnimationFrame !== 'function') return;
       this._rafId = requestAnimationFrame((now) => this._tick(now));
     },
 
@@ -3112,7 +3112,7 @@
     _tick(now) {
       this._rafId = null;
       if (!this._running) return;
-      if (!this._isAppActiveForRender() || this._prefersReducedMotion()) {
+      if (!this._isAppActiveForRender() || this._transitionPaused || this._prefersReducedMotion()) {
         this._pauseLoop();
         return;
       }
@@ -3181,9 +3181,18 @@
       }
     },
 
+    setTransitionPaused(paused) {
+      this._transitionPaused = Boolean(paused);
+      if (this._transitionPaused) {
+        if (this._running) this._pauseLoop();
+      } else {
+        this.syncVisibility();
+      }
+    },
+
     syncVisibility() {
       if (!this._running) return;
-      if (!this._isAppActiveForRender()) {
+      if (!this._isAppActiveForRender() || this._transitionPaused) {
         this._pauseLoop();
         return;
       }

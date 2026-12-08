@@ -27,7 +27,7 @@ export const eventsModule = {
           this.toggleSidebar();
           break;
         case 'set-theme':
-          if (ds.theme) this.setTheme(ds.theme);
+          if (ds.theme) this.setTheme(ds.theme, { syncDefaultBg: true, event: e, triggerEl: el });
           break;
         case 'toggle-ascii-popover':
           this.toggleAsciiScenePopover(e);

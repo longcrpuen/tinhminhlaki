@@ -983,7 +983,9 @@ test('[Wave D3-9] Final 4-Point UI Polish (Full-Width Settings + 4-Col Theme Gri
     styleCss.includes('transform: scale(1) rotate(0deg);') &&
     styleCss.includes('var(--md-spring-fast-spatial-dur, 360ms) var(--md-spring-fast-spatial-ease) 60ms') &&
     styleCss.includes('transform: scale(0.35) rotate(-25deg);') &&
-    styleCss.includes('var(--md-spring-fast-effects-dur, 150ms) var(--md-spring-fast-effects-ease) 0ms') &&
+    styleCss.includes('--md-spring-default-effects-ease:') &&
+    styleCss.includes('opacity 220ms var(--md-spring-default-effects-ease) 0ms,') &&
+    styleCss.includes('transform 240ms var(--md-spring-default-effects-ease) 0ms;') &&
     styleCss.includes('body.perf-lite .m3e-theme-card.active .m3e-theme-emblem-wrap::before') &&
     styleCss.includes('body.perf-lite .m3e-theme-card.active .m3e-theme-emblem-icon,'),
     '[D3-Polish-5] Theme emblem rests as clean circle + upright icon and implodes icon with micro-twist on active/hover/focus-visible while morphing 7-shape badge, with perf-lite/reduced-motion bypass'
@@ -1023,4 +1025,195 @@ test('[Wave D3-9] Final 4-Point UI Polish (Full-Width Settings + 4-Col Theme Gri
     asciiBlock.includes('--hero-hover-shadow:') && !purpleShadowRe.test(asciiBlock),
     '[D3-Polish-9] ASCII theme block defines emerald/neutral --hero-hover-shadow with zero purple values'
   );
+});
+
+test('[Wave D3-10] Native View Transitions API Circular Reveal on Theme Switch & Fallbacks', async () => {
+  const styleCss = readProjectFile('css/style.css');
+  const eventsJs = readProjectFile('js/modules/events.js');
+  const asciiJs = readProjectFile('js/ascii-bg.js');
+
+  // 1. CSS pseudo-element rules scoped to html.theme-transitioning in @layer perf
+  const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
+  assert(
+    perfLayer.includes('html.theme-transitioning::view-transition-old(root),') &&
+    perfLayer.includes('html.theme-transitioning::view-transition-new(root) {') &&
+    perfLayer.includes('animation: none;') &&
+    perfLayer.includes('mix-blend-mode: normal;') &&
+    perfLayer.includes('z-index: 1;') &&
+    perfLayer.includes('z-index: 2;'),
+    '[D3-VT-1] @layer perf defines html.theme-transitioning view-transition old/new root stacking and blend rules'
+  );
+
+  // 2. Delegated set-theme action passes click event & triggerEl and AsciiBg exposes setTransitionPaused
+  assert(
+    eventsJs.includes("this.setTheme(ds.theme, { syncDefaultBg: true, event: e, triggerEl: el })") &&
+    asciiJs.includes('setTransitionPaused(paused)'),
+    '[D3-VT-2] events.js forwards click origin/triggerEl to setTheme and ascii-bg.js exposes setTransitionPaused'
+  );
+
+  const savedDoc = global.document;
+  const savedWin = global.window;
+  try {
+    const htmlClasses = new Set();
+    const bodyClasses = new Set();
+    let hiddenFlag = false;
+    let reducedMotionFlag = false;
+    const animateCalls = [];
+    const asciiPausedCalls = [];
+    const transitions = [];
+
+    const docEl = {
+      _theme: 'violet-rose',
+      getAttribute: (k) => (k === 'data-theme' ? docEl._theme : null),
+      setAttribute: (k, v) => { if (k === 'data-theme') docEl._theme = String(v); },
+      classList: {
+        add: (c) => htmlClasses.add(c),
+        remove: (c) => htmlClasses.delete(c),
+        contains: (c) => htmlClasses.has(c)
+      },
+      animate: (keyframes, opts) => {
+        animateCalls.push({ keyframes, opts });
+        return { finished: Promise.resolve() };
+      }
+    };
+
+    const makeDeferred = () => {
+      let resolve, reject;
+      const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+      return { promise, resolve, reject };
+    };
+
+    global.document = {
+      documentElement: docEl,
+      body: {
+        dataset: {},
+        classList: {
+          add: (c) => bodyClasses.add(c),
+          remove: (c) => bodyClasses.delete(c),
+          contains: (c) => bodyClasses.has(c)
+        }
+      },
+      get hidden() { return hiddenFlag; },
+      startViewTransition: (cb) => {
+        const readyDef = makeDeferred();
+        const finishedDef = makeDeferred();
+        let skipped = false;
+        cb();
+        const t = {
+          ready: readyDef.promise,
+          finished: finishedDef.promise,
+          _readyDef: readyDef,
+          _finishedDef: finishedDef,
+          skipTransition: () => {
+            skipped = true;
+            const err = new Error('Skipped');
+            err.name = 'AbortError';
+            readyDef.reject(err);
+            finishedDef.reject(err);
+          },
+          get skipped() { return skipped; }
+        };
+        transitions.push(t);
+        return t;
+      }
+    };
+
+    global.window = {
+      innerWidth: 1000,
+      innerHeight: 800,
+      matchMedia: () => ({ matches: reducedMotionFlag }),
+      AsciiBg: {
+        setTransitionPaused: (p) => asciiPausedCalls.push(p),
+        start() {},
+        stop() {}
+      }
+    };
+
+    const vtApp = Object.create(App);
+    vtApp._themeReqSeq = 0;
+
+    // 3. Origin resolution: pointer, keyboard (0,0 -> rect center), explicit {x,y}, and viewport fallback
+    assert.deepStrictEqual(
+      vtApp.resolveThemeTransitionOrigin({ clientX: 120, clientY: 80 }),
+      { x: 120, y: 80 },
+      '[D3-VT-3] Pointer click resolves (clientX, clientY)'
+    );
+    assert.deepStrictEqual(
+      vtApp.resolveThemeTransitionOrigin({
+        clientX: 0,
+        clientY: 0,
+        currentTarget: { getBoundingClientRect: () => ({ left: 100, top: 40, width: 80, height: 40 }) }
+      }),
+      { x: 140, y: 60 },
+      '[D3-VT-4] Keyboard activation (0,0) resolves trigger button center'
+    );
+    assert.deepStrictEqual(
+      vtApp.resolveThemeTransitionOrigin({ x: 300, y: 200 }),
+      { x: 300, y: 200 },
+      '[D3-VT-5] Explicit {x, y} origin preserved'
+    );
+    assert.deepStrictEqual(
+      vtApp.resolveThemeTransitionOrigin(null),
+      { x: 500, y: 400 },
+      '[D3-VT-6] Missing origin falls back to viewport center'
+    );
+
+    // 4. Fallback guards: same theme, perf-lite, reduced-motion, document.hidden, missing API
+    assert.strictEqual(vtApp.shouldUseThemeViewTransition('violet-rose', 'violet-rose'), false, '[D3-VT-7] Skips when theme unchanged');
+    assert.strictEqual(vtApp.shouldUseThemeViewTransition('violet-rose', 'ascii'), true, '[D3-VT-8] Enables View Transition on theme change');
+    bodyClasses.add('perf-lite');
+    assert.strictEqual(vtApp.shouldUseThemeViewTransition('violet-rose', 'ascii'), false, '[D3-VT-9] Skips View Transition in perf-lite');
+    bodyClasses.delete('perf-lite');
+    reducedMotionFlag = true;
+    assert.strictEqual(vtApp.shouldUseThemeViewTransition('violet-rose', 'ascii'), false, '[D3-VT-10] Skips View Transition on prefers-reduced-motion');
+    reducedMotionFlag = false;
+    hiddenFlag = true;
+    assert.strictEqual(vtApp.shouldUseThemeViewTransition('violet-rose', 'ascii'), false, '[D3-VT-11] Skips View Transition when document.hidden');
+    hiddenFlag = false;
+    const savedVT = global.document.startViewTransition;
+    global.document.startViewTransition = undefined;
+    assert.strictEqual(vtApp.shouldUseThemeViewTransition('violet-rose', 'ascii'), false, '[D3-VT-12] Skips View Transition when API unsupported');
+    global.document.startViewTransition = savedVT;
+
+    // 5. Circular reveal execution: pauses AsciiBg, adds theme-transitioning, animates clipPath, cleans up on finished
+    let coreApplied = false;
+    const t1 = vtApp.runThemeCircularReveal('violet-rose', 'ascii', () => { coreApplied = true; }, { x: 100, y: 100 }, 1);
+    assert(coreApplied && htmlClasses.has('theme-transitioning'), '[D3-VT-13] Adds theme-transitioning and runs applyCore callback');
+    assert.deepStrictEqual(asciiPausedCalls, [true], '[D3-VT-14] Pauses AsciiBg loop during reveal into ascii');
+    t1._readyDef.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.strictEqual(animateCalls.length, 1, '[D3-VT-15] Animates ::view-transition-new(root) on transition.ready');
+    const expectedR = Math.hypot(900, 700);
+    assert.deepStrictEqual(
+      animateCalls[0].keyframes.clipPath,
+      ['circle(0px at 100px 100px)', `circle(${expectedR}px at 100px 100px)`],
+      '[D3-VT-16] Uses exact circle(0px -> endRadius) clipPath keyframes'
+    );
+    assert.deepStrictEqual(
+      animateCalls[0].opts,
+      { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' },
+      '[D3-VT-17] Uses 460ms ease-out-expo curve on ::view-transition-new(root)'
+    );
+    t1._finishedDef.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert(!htmlClasses.has('theme-transitioning'), '[D3-VT-18] Removes theme-transitioning when transition.finished settles');
+    assert.deepStrictEqual(asciiPausedCalls, [true, false], '[D3-VT-19] Resumes AsciiBg cleanly after transition finishes');
+
+    // 6. Rapid overlapping click skips in-flight transition cleanly without unhandled AbortError or stale class
+    const t2 = vtApp.runThemeCircularReveal('ascii', 'monochrome', () => {}, { x: 200, y: 200 }, 2);
+    const t3 = vtApp.runThemeCircularReveal('monochrome', 'white-orange', () => {}, { x: 400, y: 300 }, 3);
+    assert(t2.skipped && htmlClasses.has('theme-transitioning'), '[D3-VT-20] Overlapping reveal calls skipTransition on previous transition cleanly');
+    await Promise.resolve();
+    await Promise.resolve();
+    assert(htmlClasses.has('theme-transitioning'), '[D3-VT-21] Aborted older transition does not strip theme-transitioning from newer transition');
+    t3._finishedDef.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert(!htmlClasses.has('theme-transitioning'), '[D3-VT-22] Latest transition removes theme-transitioning cleanly on finish');
+  } finally {
+    global.document = savedDoc;
+    global.window = savedWin;
+  }
 });

@@ -377,44 +377,51 @@ export const settingsModule = {
   },
 
   // --- 4-THEME SYSTEM (violet-rose, monochrome, white-orange, ascii) ---
-  async setTheme(themeId, options = { syncDefaultBg: true }) {
-    const seq = (this._themeReqSeq = (this._themeReqSeq || 0) + 1);
-    const validThemes = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
-    const theme = validThemes.includes(themeId) ? themeId : 'violet-rose';
+  resolveThemeTransitionOrigin(originOrEvent) {
+    const vw = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0)
+      ? window.innerWidth
+      : 1280;
+    const vh = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0)
+      ? window.innerHeight
+      : 720;
 
-    const shouldSyncBg = Boolean(options && options.syncDefaultBg && theme !== 'ascii');
-    let hasCustomOrNoneBg = false;
-    if (shouldSyncBg && typeof db !== 'undefined' && db && typeof db.getMeta === 'function') {
-      try {
-        const savedBg = await db.getMeta('backgroundSrc', null);
-        if (seq !== this._themeReqSeq) return;
-        const normalizedSavedBg = typeof this._normalizeBgSrc === 'function' ? this._normalizeBgSrc(savedBg) : savedBg;
-        const defaultWallpapers = ['./backgrounds/bg-2.webp', './backgrounds/bg-noir-mono.webp', './backgrounds/bg-white-orange.webp'];
-        hasCustomOrNoneBg = Boolean(
-          normalizedSavedBg && (
-            normalizedSavedBg === 'none' ||
-            normalizedSavedBg === 'custom_blob' ||
-            (typeof normalizedSavedBg === 'string' && normalizedSavedBg.startsWith('data:image/')) ||
-            !defaultWallpapers.includes(normalizedSavedBg)
-          )
-        );
-      } catch (_) {}
+    if (originOrEvent && Number.isFinite(originOrEvent.x) && Number.isFinite(originOrEvent.y)) {
+      return { x: originOrEvent.x, y: originOrEvent.y };
     }
-    const targetBg = (shouldSyncBg && !hasCustomOrNoneBg)
-      ? (typeof this.getDefaultWallpaperForTheme === 'function'
-        ? this.getDefaultWallpaperForTheme(theme)
-        : (theme === 'monochrome' ? './backgrounds/bg-noir-mono.webp' : theme === 'white-orange' ? './backgrounds/bg-white-orange.webp' : './backgrounds/bg-2.webp'))
-      : null;
 
-    // Ensure wallpaper is pre-decoded in RAM BEFORE atomic theme swap so glass backdrop never flashes blurry -> clear
-    if (targetBg && typeof this.preloadWallpaper === 'function') {
-      const cached = this._preloadedWallpapers instanceof Map ? this._preloadedWallpapers.get(targetBg) : null;
-      if (!cached || !cached.ready) {
-        await this.preloadWallpaper(targetBg);
-        if (seq !== this._themeReqSeq) return;
+    const ev = (originOrEvent && originOrEvent.event) ? originOrEvent.event : originOrEvent;
+    if (ev && Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) && (ev.clientX !== 0 || ev.clientY !== 0)) {
+      return { x: ev.clientX, y: ev.clientY };
+    }
+
+    const triggerEl = (originOrEvent && originOrEvent.triggerEl) ||
+      (ev && ev.currentTarget && typeof ev.currentTarget.getBoundingClientRect === 'function' ? ev.currentTarget : null);
+    if (triggerEl && typeof triggerEl.getBoundingClientRect === 'function') {
+      const rect = triggerEl.getBoundingClientRect();
+      if (rect && (rect.width > 0 || rect.height > 0)) {
+        return {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2
+        };
       }
     }
 
+    return { x: vw / 2, y: vh / 2 };
+  },
+
+  shouldUseThemeViewTransition(currentTheme, nextTheme, options = {}) {
+    if (options && options.animate === false) return false;
+    if (!nextTheme || nextTheme === currentTheme) return false;
+    if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false;
+    if (document.hidden) return false;
+    if (document.body && document.body.classList && document.body.classList.contains('perf-lite')) return false;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    }
+    return true;
+  },
+
+  applyThemeCore(theme, { targetBg = null, seq = 0 } = {}) {
     const rootEl = typeof document !== 'undefined' ? document.documentElement : null;
     if (rootEl) {
       rootEl.classList.add('theme-switching');
@@ -476,7 +483,7 @@ export const settingsModule = {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          if (seq === this._themeReqSeq && typeof document !== 'undefined' && document.documentElement) {
+          if ((!seq || seq === this._themeReqSeq) && typeof document !== 'undefined' && document.documentElement) {
             document.documentElement.classList.remove('theme-switching');
           }
         });
@@ -488,6 +495,146 @@ export const settingsModule = {
     try {
       localStorage.setItem('mindsparks_theme', theme);
     } catch (e) {}
+  },
+
+  runThemeCircularReveal(currentTheme, nextTheme, applyCoreFn, originOrEvent, seq) {
+    const rootEl = document.documentElement;
+    if (this._activeViewTransition) {
+      try {
+        if (typeof this._activeViewTransition.skipTransition === 'function') {
+          this._activeViewTransition.skipTransition();
+        }
+      } catch (_) {}
+      this._activeViewTransition = null;
+    }
+
+    const { x, y } = this.resolveThemeTransitionOrigin(originOrEvent);
+    const vw = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0)
+      ? window.innerWidth
+      : 1280;
+    const vh = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0)
+      ? window.innerHeight
+      : 720;
+    const endRadius = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y));
+    const involvesAscii = currentTheme === 'ascii' || nextTheme === 'ascii';
+
+    if (involvesAscii && typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.setTransitionPaused === 'function') {
+      window.AsciiBg.setTransitionPaused(true);
+    }
+
+    rootEl.classList.add('theme-transitioning');
+    this._activeThemeTransitionSeq = seq;
+
+    let transition = null;
+    try {
+      transition = document.startViewTransition(() => {
+        applyCoreFn();
+      });
+    } catch (_) {
+      rootEl.classList.remove('theme-transitioning');
+      if (involvesAscii && typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.setTransitionPaused === 'function') {
+        window.AsciiBg.setTransitionPaused(false);
+      }
+      applyCoreFn();
+      return null;
+    }
+
+    this._activeViewTransition = transition;
+
+    if (transition && transition.ready && typeof transition.ready.then === 'function') {
+      transition.ready
+        .then(() => {
+          if (this._activeThemeTransitionSeq !== seq) return;
+          if (typeof rootEl.animate === 'function') {
+            rootEl.animate(
+              {
+                clipPath: [
+                  'circle(0px at ' + x + 'px ' + y + 'px)',
+                  'circle(' + endRadius + 'px at ' + x + 'px ' + y + 'px)'
+                ]
+              },
+              {
+                duration: 460,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)'
+              }
+            );
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (transition && transition.finished) {
+      Promise.resolve(transition.finished)
+        .catch(() => {})
+        .finally(() => {
+          if (this._activeThemeTransitionSeq !== seq) return;
+          rootEl.classList.remove('theme-transitioning');
+          if (this._activeViewTransition === transition) {
+            this._activeViewTransition = null;
+          }
+          if (involvesAscii && typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.setTransitionPaused === 'function') {
+            window.AsciiBg.setTransitionPaused(false);
+          }
+        });
+    } else {
+      rootEl.classList.remove('theme-transitioning');
+      this._activeViewTransition = null;
+      if (involvesAscii && typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.setTransitionPaused === 'function') {
+        window.AsciiBg.setTransitionPaused(false);
+      }
+    }
+
+    return transition;
+  },
+
+  async setTheme(themeId, options = { syncDefaultBg: true }) {
+    const seq = (this._themeReqSeq = (this._themeReqSeq || 0) + 1);
+    const validThemes = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
+    const theme = validThemes.includes(themeId) ? themeId : 'violet-rose';
+    const rootEl = typeof document !== 'undefined' ? document.documentElement : null;
+    const currentTheme = rootEl ? (rootEl.getAttribute('data-theme') || 'violet-rose') : 'violet-rose';
+
+    const shouldSyncBg = Boolean(options && options.syncDefaultBg && theme !== 'ascii');
+    let hasCustomOrNoneBg = false;
+    if (shouldSyncBg && typeof db !== 'undefined' && db && typeof db.getMeta === 'function') {
+      try {
+        const savedBg = await db.getMeta('backgroundSrc', null);
+        if (seq !== this._themeReqSeq) return;
+        const normalizedSavedBg = typeof this._normalizeBgSrc === 'function' ? this._normalizeBgSrc(savedBg) : savedBg;
+        const defaultWallpapers = ['./backgrounds/bg-2.webp', './backgrounds/bg-noir-mono.webp', './backgrounds/bg-white-orange.webp'];
+        hasCustomOrNoneBg = Boolean(
+          normalizedSavedBg && (
+            normalizedSavedBg === 'none' ||
+            normalizedSavedBg === 'custom_blob' ||
+            (typeof normalizedSavedBg === 'string' && normalizedSavedBg.startsWith('data:image/')) ||
+            !defaultWallpapers.includes(normalizedSavedBg)
+          )
+        );
+      } catch (_) {}
+    }
+    const targetBg = (shouldSyncBg && !hasCustomOrNoneBg)
+      ? (typeof this.getDefaultWallpaperForTheme === 'function'
+        ? this.getDefaultWallpaperForTheme(theme)
+        : (theme === 'monochrome' ? './backgrounds/bg-noir-mono.webp' : theme === 'white-orange' ? './backgrounds/bg-white-orange.webp' : './backgrounds/bg-2.webp'))
+      : null;
+
+    // Ensure wallpaper is pre-decoded in RAM BEFORE atomic theme swap so glass backdrop never flashes blurry -> clear
+    if (targetBg && typeof this.preloadWallpaper === 'function') {
+      const cached = this._preloadedWallpapers instanceof Map ? this._preloadedWallpapers.get(targetBg) : null;
+      if (!cached || !cached.ready) {
+        await this.preloadWallpaper(targetBg);
+        if (seq !== this._themeReqSeq) return;
+      }
+    }
+
+    const applyCore = () => this.applyThemeCore(theme, { targetBg, seq });
+    if (this.shouldUseThemeViewTransition(currentTheme, theme, options)) {
+      const originInput = options && (options.origin || (options.event || options.triggerEl ? { event: options.event, triggerEl: options.triggerEl } : null));
+      this.runThemeCircularReveal(currentTheme, theme, applyCore, originInput, seq);
+    } else {
+      applyCore();
+    }
 
     try {
       await db.setMeta('appTheme', theme);
