@@ -5961,8 +5961,9 @@
     .deck-card, .subject-group, .stat-card, .quiz-card, .bank-card-item, .study-mode-card {
       position: relative;
       overflow: hidden;
-      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-                border-color 0.22s ease;
+      transition: transform var(--md-spring-fast-spatial-dur, 360ms) var(--md-spring-fast-spatial-ease, cubic-bezier(0.16, 1, 0.3, 1)),
+                border-color var(--md-spring-fast-effects-dur, 150ms) var(--md-spring-fast-effects-ease, ease),
+                background-color var(--md-spring-fast-effects-dur, 150ms) var(--md-spring-fast-effects-ease, ease);
     }
     .deck-card::before, .subject-group::before, .stat-card::before, .quiz-card::before, .bank-card-item::before, .study-mode-card::before {
       display: none;
@@ -12286,7 +12287,7 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 16px 40px -12px rgba(0, 0, 0, 0.62);
   }
   [data-theme="monochrome"] .quiz-card, [data-theme="monochrome"] .bank-card-item {
-    background: linear-gradient(155deg, rgba(26, 26, 31, 0.75) 0%, rgba(15, 15, 19, 0.69) 100%);
+    background: linear-gradient(155deg, rgba(26, 26, 31, 0.64) 0%, rgba(15, 15, 19, 0.58) 100%);
   }
   [data-theme="monochrome"] .deck-card::before, [data-theme="monochrome"] .subject-group::before, [data-theme="monochrome"] .stat-card::before, [data-theme="monochrome"] .quiz-card::before, [data-theme="monochrome"] .bank-card-item::before, [data-theme="monochrome"] .study-mode-card::before {
     background: radial-gradient(
@@ -12522,11 +12523,11 @@
   }
   [data-theme="white-orange"] .quiz-card {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 22px -10px rgba(120, 62, 28, 0.09);
-    background: linear-gradient(155deg, rgba(255, 252, 247, 0.84) 0%, rgba(253, 245, 236, 0.79) 100%);
+    background: linear-gradient(155deg, rgba(255, 252, 247, 0.78) 0%, rgba(253, 245, 236, 0.72) 100%);
     border: 1px solid rgba(180, 115, 68, 0.18);
   }
   [data-theme="white-orange"] .bank-card-item, [data-theme="white-orange"] .subject-group {
-    background: linear-gradient(155deg, rgba(255, 252, 247, 0.84) 0%, rgba(253, 245, 236, 0.79) 100%);
+    background: linear-gradient(155deg, rgba(255, 252, 247, 0.78) 0%, rgba(253, 245, 236, 0.72) 100%);
     border: 1px solid rgba(180, 115, 68, 0.18);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 22px -10px rgba(120, 62, 28, 0.09);
   }
@@ -13050,6 +13051,7 @@
     padding: 10px 14px;
   }
   html[data-theme="ascii"] .hero-card:hover, html[data-theme="ascii"] .editorial-hero-stage:hover, body[data-theme="ascii"] .hero-card:hover, body[data-theme="ascii"] .editorial-hero-stage:hover {
+    background: linear-gradient(130deg, rgba(16, 22, 26, 0.38) 0%, rgba(12, 16, 20, 0.24) 52%, rgba(8, 10, 14, 0.12) 100%);
     border-color: var(--hero-hover-border, var(--hero-border-hover));
     box-shadow: var(--hero-hover-shadow);
   }
@@ -13171,10 +13173,10 @@
     inset 0 1.5px 1px rgba(255, 255, 255, 0.26);
   }
   html[data-theme="ascii"] .quiz-card, html[data-theme="ascii"] .bank-card-item, html[data-theme="ascii"] .lms-config-card, html[data-theme="ascii"] .lms-preview-card {
-    background: linear-gradient(145deg, rgba(18, 23, 28, 0.74) 0%, rgba(11, 14, 18, 0.68) 100%);
+    background: linear-gradient(145deg, rgba(18, 23, 28, 0.64) 0%, rgba(11, 14, 18, 0.58) 100%);
     border: 1px solid rgba(52, 211, 153, 0.16);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 12px 30px -8px rgba(0, 0, 0, 0.65);
+    0 12px 30px -8px rgba(0, 0, 0, 0.58);
   }
   html[data-theme="ascii"] .dashboard-subject-pill {
     background: rgba(20, 23, 30, 0.72);
@@ -13320,32 +13322,50 @@
   html[data-theme="purple-pink"] .settings-card,
   html[data-theme="purple-pink"] .quiz-card,
   html[data-theme="purple-pink"] .heatmap-card {
-    background: linear-gradient(155deg, rgba(32, 24, 56, 0.74) 0%, rgba(20, 15, 36, 0.68) 100%);
+    background: linear-gradient(155deg, rgba(32, 24, 56, 0.64) 0%, rgba(20, 15, 36, 0.58) 100%);
     border: 1px solid rgba(216, 180, 254, 0.16);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 26px -12px rgba(4, 2, 12, 0.52);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 26px -12px rgba(4, 2, 12, 0.46);
     color: var(--text-primary);
   }
   html[data-theme="violet-rose"] .deck-card:hover,
+  html[data-theme="violet-rose"] .deck-card:focus-visible,
   html[data-theme="violet-rose"] #view-decks .deck-card:hover,
+  html[data-theme="violet-rose"] #view-decks .deck-card:focus-visible,
   html[data-theme="violet-rose"] .mode-card:hover,
+  html[data-theme="violet-rose"] .mode-card:focus-visible,
   html[data-theme="violet-rose"] .study-mode-card:hover,
+  html[data-theme="violet-rose"] .study-mode-card:focus-visible,
   html[data-theme="violet-rose"] #view-dashboard .study-mode-card:hover,
+  html[data-theme="violet-rose"] #view-dashboard .study-mode-card:focus-visible,
   html[data-theme="violet-rose"] .bank-card:hover,
   html[data-theme="violet-rose"] .bank-card-item:hover,
+  html[data-theme="violet-rose"] .bank-card-item:focus-visible,
+  html[data-theme="violet-rose"] .import-card:hover,
+  html[data-theme="violet-rose"] .stats-card:hover,
+  html[data-theme="violet-rose"] .settings-card:hover,
+  html[data-theme="violet-rose"] .quiz-card:hover,
+  html[data-theme="violet-rose"] .heatmap-card:hover,
+  html[data-theme="violet-rose"] .sm2-stage-card:hover,
   html[data-theme="violet-rose"] #view-stats .stat-card:hover,
   html[data-theme="purple-pink"] .deck-card:hover,
   html[data-theme="purple-pink"] .study-mode-card:hover,
-  html[data-theme="purple-pink"] .bank-card-item:hover {
-    background: linear-gradient(155deg, rgba(42, 31, 72, 0.80) 0%, rgba(26, 19, 46, 0.74) 100%);
-    border: 1px solid rgba(216, 180, 254, 0.34);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 14px 30px -12px rgba(4, 2, 12, 0.62);
+  html[data-theme="purple-pink"] .mode-card:hover,
+  html[data-theme="purple-pink"] .bank-card-item:hover,
+  html[data-theme="purple-pink"] .import-card:hover,
+  html[data-theme="purple-pink"] .stats-card:hover,
+  html[data-theme="purple-pink"] .settings-card:hover,
+  html[data-theme="purple-pink"] .quiz-card:hover,
+  html[data-theme="purple-pink"] .heatmap-card:hover {
+    background: linear-gradient(155deg, rgba(42, 31, 72, 0.40) 0%, rgba(26, 19, 46, 0.34) 100%);
+    border: 1px solid rgba(216, 180, 254, 0.44);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 30px -12px rgba(168, 85, 247, 0.26), 0 10px 22px -10px rgba(4, 2, 12, 0.56);
   }
   html[data-theme="violet-rose"] .editorial-stat-card,
   html[data-theme="violet-rose"] .editorial-stats-grid .stat-card,
   html[data-theme="violet-rose"] #view-dashboard .stat-card,
   html[data-theme="purple-pink"] .editorial-stat-card,
   html[data-theme="purple-pink"] .editorial-stats-grid .stat-card {
-    background: linear-gradient(145deg, rgba(32, 24, 58, 0.66) 0%, rgba(20, 14, 38, 0.60) 100%);
+    background: linear-gradient(145deg, rgba(32, 24, 58, 0.62) 0%, rgba(20, 14, 38, 0.58) 100%);
     border: 1px solid rgba(216, 180, 254, 0.18);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 20px -8px rgba(4, 2, 12, 0.45);
     color: var(--text-primary);
@@ -13359,15 +13379,22 @@
   html[data-theme="purple-pink"] .editorial-stats-grid .stat-card:hover,
   html[data-theme="purple-pink"] .editorial-stats-grid .stat-card:focus-visible {
     transform: translateY(-3px) translateZ(0);
-    background: linear-gradient(145deg, rgba(44, 32, 78, 0.74) 0%, rgba(28, 20, 52, 0.68) 100%);
+    background: linear-gradient(145deg, rgba(44, 32, 78, 0.40) 0%, rgba(28, 20, 52, 0.34) 100%);
     border-color: rgba(232, 121, 249, 0.56);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 26px -10px rgba(192, 132, 252, 0.30), 0 8px 18px -8px rgba(4, 2, 12, 0.60);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 26px -10px rgba(192, 132, 252, 0.30), 0 8px 18px -8px rgba(4, 2, 12, 0.56);
   }
   html[data-theme="violet-rose"] #view-decks .subject-group,
   html[data-theme="purple-pink"] #view-decks .subject-group {
-    background: rgba(18, 13, 33, 0.68);
+    background: rgba(18, 13, 33, 0.60);
     border: 1px solid rgba(216, 180, 254, 0.14);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  html[data-theme="violet-rose"] #view-decks .subject-group:hover,
+  html[data-theme="violet-rose"] #view-decks .subject-group:focus-within,
+  html[data-theme="purple-pink"] #view-decks .subject-group:hover,
+  html[data-theme="purple-pink"] #view-decks .subject-group:focus-within {
+    background: rgba(24, 17, 44, 0.38);
+    border-color: rgba(216, 180, 254, 0.34);
   }
   html[data-theme="violet-rose"] .inline-code,
   html[data-theme="purple-pink"] .inline-code {
@@ -13403,6 +13430,7 @@
   html[data-theme="violet-rose"] .editorial-hero-stage:hover,
   html[data-theme="purple-pink"] .hero-card:hover,
   html[data-theme="purple-pink"] .editorial-hero-stage:hover {
+    background: linear-gradient(145deg, rgba(38, 26, 68, 0.28) 0%, rgba(24, 16, 46, 0.22) 100%);
     border-color: var(--hero-hover-border, var(--hero-border-hover));
     box-shadow: var(--hero-hover-shadow);
   }
@@ -13451,27 +13479,39 @@
   html[data-theme="monochrome"] .heatmap-card,
   html[data-theme="monochrome"] .sm2-stage-card,
   html[data-theme="monochrome"] #view-stats .stat-card {
-    background: linear-gradient(155deg, rgba(26, 26, 31, 0.75) 0%, rgba(15, 15, 19, 0.69) 100%);
+    background: linear-gradient(155deg, rgba(26, 26, 31, 0.64) 0%, rgba(15, 15, 19, 0.58) 100%);
     border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 26px -12px rgba(0, 0, 0, 0.62);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 26px -12px rgba(0, 0, 0, 0.56);
     color: var(--text-primary);
   }
   html[data-theme="monochrome"] .deck-card:hover,
+  html[data-theme="monochrome"] .deck-card:focus-visible,
   html[data-theme="monochrome"] #view-decks .deck-card:hover,
+  html[data-theme="monochrome"] #view-decks .deck-card:focus-visible,
   html[data-theme="monochrome"] .mode-card:hover,
+  html[data-theme="monochrome"] .mode-card:focus-visible,
   html[data-theme="monochrome"] .study-mode-card:hover,
+  html[data-theme="monochrome"] .study-mode-card:focus-visible,
   html[data-theme="monochrome"] #view-dashboard .study-mode-card:hover,
+  html[data-theme="monochrome"] #view-dashboard .study-mode-card:focus-visible,
   html[data-theme="monochrome"] .bank-card:hover,
   html[data-theme="monochrome"] .bank-card-item:hover,
+  html[data-theme="monochrome"] .bank-card-item:focus-visible,
+  html[data-theme="monochrome"] .import-card:hover,
+  html[data-theme="monochrome"] .stats-card:hover,
+  html[data-theme="monochrome"] .settings-card:hover,
+  html[data-theme="monochrome"] .quiz-card:hover,
+  html[data-theme="monochrome"] .heatmap-card:hover,
+  html[data-theme="monochrome"] .sm2-stage-card:hover,
   html[data-theme="monochrome"] #view-stats .stat-card:hover {
-    background: linear-gradient(155deg, rgba(35, 35, 42, 0.81) 0%, rgba(21, 21, 26, 0.75) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.32);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 14px 30px -12px rgba(0, 0, 0, 0.74);
+    background: linear-gradient(155deg, rgba(36, 36, 44, 0.40) 0%, rgba(22, 22, 27, 0.34) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 30px -12px rgba(255, 255, 255, 0.12), 0 10px 22px -10px rgba(0, 0, 0, 0.68);
   }
   html[data-theme="monochrome"] .editorial-stat-card,
   html[data-theme="monochrome"] .editorial-stats-grid .stat-card,
   html[data-theme="monochrome"] #view-dashboard .stat-card {
-    background: linear-gradient(145deg, rgba(26, 26, 32, 0.66) 0%, rgba(14, 14, 18, 0.60) 100%);
+    background: linear-gradient(145deg, rgba(26, 26, 32, 0.62) 0%, rgba(14, 14, 18, 0.58) 100%);
     border: 1px solid rgba(255, 255, 255, 0.16);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px -8px rgba(0, 0, 0, 0.55);
     color: var(--text-primary);
@@ -13483,14 +13523,19 @@
   html[data-theme="monochrome"] #view-dashboard .stat-card:hover,
   html[data-theme="monochrome"] #view-dashboard .stat-card:focus-visible {
     transform: translateY(-3px) translateZ(0);
-    background: linear-gradient(145deg, rgba(38, 38, 46, 0.76) 0%, rgba(22, 22, 27, 0.70) 100%);
+    background: linear-gradient(145deg, rgba(38, 38, 46, 0.40) 0%, rgba(22, 22, 27, 0.34) 100%);
     border-color: rgba(255, 255, 255, 0.52);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 26px -10px rgba(255, 255, 255, 0.16), 0 8px 18px -8px rgba(0, 0, 0, 0.72);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 26px -10px rgba(255, 255, 255, 0.16), 0 8px 18px -8px rgba(0, 0, 0, 0.68);
   }
   html[data-theme="monochrome"] #view-decks .subject-group {
-    background: rgba(14, 14, 18, 0.68);
+    background: rgba(14, 14, 18, 0.60);
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  html[data-theme="monochrome"] #view-decks .subject-group:hover,
+  html[data-theme="monochrome"] #view-decks .subject-group:focus-within {
+    background: rgba(20, 20, 26, 0.38);
+    border-color: rgba(255, 255, 255, 0.30);
   }
   html[data-theme="monochrome"] .editorial-hero-stage,
   html[data-theme="monochrome"] .hero-card.editorial-hero-stage {
@@ -13503,6 +13548,7 @@
   }
   html[data-theme="monochrome"] .hero-card:hover,
   html[data-theme="monochrome"] .editorial-hero-stage:hover {
+    background: linear-gradient(145deg, rgba(30, 30, 36, 0.28) 0%, rgba(18, 18, 22, 0.22) 100%);
     border-color: var(--hero-hover-border, var(--hero-border-hover));
     box-shadow: var(--hero-hover-shadow);
   }
@@ -13549,28 +13595,40 @@
   html[data-theme="white-orange"] .heatmap-card,
   html[data-theme="white-orange"] .sm2-stage-card,
   html[data-theme="white-orange"] #view-stats .stat-card {
-    background: linear-gradient(155deg, rgba(255, 252, 247, 0.84) 0%, rgba(253, 245, 236, 0.79) 100%);
+    background: linear-gradient(155deg, rgba(255, 252, 247, 0.78) 0%, rgba(253, 245, 236, 0.72) 100%);
     border: 1px solid rgba(180, 115, 68, 0.18);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 22px -10px rgba(120, 62, 28, 0.09);
     color: #18120e;
   }
   html[data-theme="white-orange"] .deck-card:hover,
+  html[data-theme="white-orange"] .deck-card:focus-visible,
   html[data-theme="white-orange"] #view-decks .deck-card:hover,
+  html[data-theme="white-orange"] #view-decks .deck-card:focus-visible,
   html[data-theme="white-orange"] .mode-card:hover,
+  html[data-theme="white-orange"] .mode-card:focus-visible,
   html[data-theme="white-orange"] .study-mode-card:hover,
+  html[data-theme="white-orange"] .study-mode-card:focus-visible,
   html[data-theme="white-orange"] #view-dashboard .study-mode-card:hover,
+  html[data-theme="white-orange"] #view-dashboard .study-mode-card:focus-visible,
   html[data-theme="white-orange"] .bank-card:hover,
   html[data-theme="white-orange"] .bank-card-item:hover,
+  html[data-theme="white-orange"] .bank-card-item:focus-visible,
+  html[data-theme="white-orange"] .import-card:hover,
+  html[data-theme="white-orange"] .stats-card:hover,
+  html[data-theme="white-orange"] .settings-card:hover,
+  html[data-theme="white-orange"] .quiz-card:hover,
+  html[data-theme="white-orange"] .heatmap-card:hover,
+  html[data-theme="white-orange"] .sm2-stage-card:hover,
   html[data-theme="white-orange"] #view-stats .stat-card:hover {
-    background: linear-gradient(155deg, rgba(255, 253, 250, 0.90) 0%, rgba(255, 248, 240, 0.85) 100%);
-    border: 1px solid rgba(234, 88, 12, 0.32);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 14px 30px -12px rgba(234, 88, 12, 0.16);
+    background: linear-gradient(155deg, rgba(255, 253, 250, 0.56) 0%, rgba(255, 248, 240, 0.48) 100%);
+    border: 1px solid rgba(234, 88, 12, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 14px 30px -12px rgba(234, 88, 12, 0.20), 0 8px 18px -8px rgba(249, 115, 22, 0.14);
     color: #18120e;
   }
   html[data-theme="white-orange"] .editorial-stat-card,
   html[data-theme="white-orange"] .editorial-stats-grid .stat-card,
   html[data-theme="white-orange"] #view-dashboard .stat-card {
-    background: linear-gradient(145deg, rgba(255, 253, 249, 0.82) 0%, rgba(254, 245, 235, 0.76) 100%);
+    background: linear-gradient(145deg, rgba(255, 253, 249, 0.78) 0%, rgba(254, 245, 235, 0.72) 100%);
     border: 1px solid rgba(234, 88, 12, 0.18);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 20px -8px rgba(154, 52, 18, 0.08);
     color: #18120e;
@@ -13582,15 +13640,20 @@
   html[data-theme="white-orange"] #view-dashboard .stat-card:hover,
   html[data-theme="white-orange"] #view-dashboard .stat-card:focus-visible {
     transform: translateY(-3px) translateZ(0);
-    background: linear-gradient(145deg, rgba(255, 250, 244, 0.90) 0%, rgba(255, 237, 219, 0.84) 100%);
-    border: 1px solid rgba(234, 88, 12, 0.48);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 12px 26px -10px rgba(234, 88, 12, 0.18), 0 6px 14px -6px rgba(249, 115, 22, 0.12);
+    background: linear-gradient(145deg, rgba(255, 250, 244, 0.56) 0%, rgba(255, 237, 219, 0.48) 100%);
+    border: 1px solid rgba(234, 88, 12, 0.52);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 12px 26px -10px rgba(234, 88, 12, 0.22), 0 6px 14px -6px rgba(249, 115, 22, 0.14);
     color: #18120e;
   }
   html[data-theme="white-orange"] #view-decks .subject-group {
-    background: rgba(255, 249, 242, 0.76);
+    background: rgba(255, 249, 242, 0.74);
     border: 1px solid rgba(180, 115, 68, 0.18);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  }
+  html[data-theme="white-orange"] #view-decks .subject-group:hover,
+  html[data-theme="white-orange"] #view-decks .subject-group:focus-within {
+    background: rgba(255, 249, 242, 0.52);
+    border-color: rgba(234, 88, 12, 0.34);
   }
   html[data-theme="white-orange"] .editorial-hero-stage,
   html[data-theme="white-orange"] .hero-card.editorial-hero-stage {
@@ -13603,6 +13666,7 @@
   }
   html[data-theme="white-orange"] .hero-card:hover,
   html[data-theme="white-orange"] .editorial-hero-stage:hover {
+    background: linear-gradient(145deg, rgba(255, 253, 250, 0.52) 0%, rgba(252, 245, 237, 0.44) 100%);
     border-color: var(--hero-hover-border, var(--hero-border-hover));
     box-shadow: var(--hero-hover-shadow);
   }
@@ -13653,36 +13717,48 @@
   html[data-theme="ascii"] .heatmap-card,
   html[data-theme="ascii"] .sm2-stage-card,
   html[data-theme="ascii"] #view-stats .stat-card {
-    background: linear-gradient(145deg, rgba(18, 23, 28, 0.74) 0%, rgba(11, 14, 18, 0.68) 100%);
+    background: linear-gradient(145deg, rgba(18, 23, 28, 0.64) 0%, rgba(11, 14, 18, 0.58) 100%);
     border: 1px solid rgba(52, 211, 153, 0.16);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 26px -12px rgba(0, 0, 0, 0.62);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 26px -12px rgba(0, 0, 0, 0.56);
     color: var(--text-primary);
   }
   html[data-theme="ascii"] .deck-card:hover,
+  html[data-theme="ascii"] .deck-card:focus-visible,
   html[data-theme="ascii"] body:not(.perf-lite) .deck-card:hover,
   html[data-theme="ascii"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:hover,
   html[data-theme="ascii"] #view-decks .deck-card:hover,
+  html[data-theme="ascii"] #view-decks .deck-card:focus-visible,
   html[data-theme="ascii"] body:not(.perf-lite) #view-decks .deck-card:hover,
   html[data-theme="ascii"] body:not(.perf-lite) #decks-list-container .deck-card:hover,
   html[data-theme="ascii"] .mode-card:hover,
+  html[data-theme="ascii"] .mode-card:focus-visible,
   html[data-theme="ascii"] body:not(.perf-lite) .mode-card:hover,
   html[data-theme="ascii"] .study-mode-card:hover,
+  html[data-theme="ascii"] .study-mode-card:focus-visible,
   html[data-theme="ascii"] body:not(.perf-lite) .study-mode-card:hover,
   html[data-theme="ascii"] #view-dashboard .study-mode-card:hover,
+  html[data-theme="ascii"] #view-dashboard .study-mode-card:focus-visible,
   html[data-theme="ascii"] body:not(.perf-lite) #view-dashboard .study-mode-card:hover,
   html[data-theme="ascii"] .bank-card:hover,
   html[data-theme="ascii"] .bank-card-item:hover,
+  html[data-theme="ascii"] .bank-card-item:focus-visible,
   html[data-theme="ascii"] body:not(.perf-lite) #view-bank .bank-card-item:hover,
   html[data-theme="ascii"] body:not(.perf-lite) .bank-card-item:hover,
+  html[data-theme="ascii"] .import-card:hover,
+  html[data-theme="ascii"] .stats-card:hover,
+  html[data-theme="ascii"] .settings-card:hover,
+  html[data-theme="ascii"] .quiz-card:hover,
+  html[data-theme="ascii"] .heatmap-card:hover,
+  html[data-theme="ascii"] .sm2-stage-card:hover,
   html[data-theme="ascii"] #view-stats .stat-card:hover {
-    background: linear-gradient(145deg, rgba(24, 31, 36, 0.80) 0%, rgba(14, 18, 22, 0.74) 100%);
-    border: 1px solid rgba(52, 211, 153, 0.36);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 32px -12px rgba(16, 185, 129, 0.14), 0 10px 24px -10px rgba(0, 0, 0, 0.72);
+    background: linear-gradient(145deg, rgba(24, 31, 36, 0.40) 0%, rgba(14, 18, 22, 0.34) 100%);
+    border: 1px solid rgba(52, 211, 153, 0.46);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 32px -12px rgba(16, 185, 129, 0.18), 0 10px 24px -10px rgba(0, 0, 0, 0.68);
   }
   html[data-theme="ascii"] .editorial-stat-card,
   html[data-theme="ascii"] .editorial-stats-grid .stat-card,
   html[data-theme="ascii"] #view-dashboard .stat-card {
-    background: linear-gradient(145deg, rgba(18, 23, 28, 0.68) 0%, rgba(11, 14, 18, 0.62) 100%);
+    background: linear-gradient(145deg, rgba(18, 23, 28, 0.62) 0%, rgba(11, 14, 18, 0.58) 100%);
     border: 1px solid rgba(52, 211, 153, 0.18);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px -8px rgba(0, 0, 0, 0.55);
     color: #f8fafc;
@@ -13694,14 +13770,19 @@
   html[data-theme="ascii"] #view-dashboard .stat-card:hover,
   html[data-theme="ascii"] #view-dashboard .stat-card:focus-visible {
     transform: translateY(-3px) translateZ(0);
-    background: linear-gradient(145deg, rgba(22, 30, 34, 0.76) 0%, rgba(14, 19, 22, 0.70) 100%);
+    background: linear-gradient(145deg, rgba(22, 30, 34, 0.40) 0%, rgba(14, 19, 22, 0.34) 100%);
     border-color: rgba(52, 211, 153, 0.52);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 26px -10px rgba(16, 185, 129, 0.22), 0 8px 18px -8px rgba(0, 0, 0, 0.68);
   }
   html[data-theme="ascii"] #view-decks .subject-group {
-    background: rgba(12, 16, 20, 0.68);
+    background: rgba(12, 16, 20, 0.60);
     border: 1px solid rgba(52, 211, 153, 0.14);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  html[data-theme="ascii"] #view-decks .subject-group:hover,
+  html[data-theme="ascii"] #view-decks .subject-group:focus-within {
+    background: rgba(16, 22, 26, 0.38);
+    border-color: rgba(52, 211, 153, 0.36);
   }
   .editorial-stats-grid .stat-card:focus-visible,
   .editorial-stat-card:focus-visible,

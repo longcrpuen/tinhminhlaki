@@ -680,13 +680,17 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     assert(themesLayer.includes(sel), `[D3-UI-3] Tonal surface rules cover ${sel}`);
   }
   assert(
-    themesLayer.includes('rgba(32, 24, 56, 0.74)') &&
-    themesLayer.includes('rgba(26, 26, 31, 0.75)') &&
-    themesLayer.includes('rgba(255, 252, 247, 0.84)') &&
-    themesLayer.includes('rgba(18, 23, 28, 0.74)') &&
+    themesLayer.includes('rgba(32, 24, 56, 0.64)') &&
+    themesLayer.includes('rgba(42, 31, 72, 0.40)') &&
+    themesLayer.includes('rgba(26, 26, 31, 0.64)') &&
+    themesLayer.includes('rgba(36, 36, 44, 0.40)') &&
+    themesLayer.includes('rgba(255, 252, 247, 0.78)') &&
+    themesLayer.includes('rgba(255, 253, 250, 0.56)') &&
+    themesLayer.includes('rgba(18, 23, 28, 0.64)') &&
+    themesLayer.includes('rgba(24, 31, 36, 0.40)') &&
     themesLayer.includes('rgba(180, 115, 68, 0.18)') &&
     themesLayer.includes('inset 0 1px 0 rgba(255, 255, 255, 0.08)'),
-    '[D3-UI-4] Dark (0.68-0.75) and light (0.79-0.84) balanced translucent cards + theme-tinted borders across all 4 themes'
+    '[D3-UI-4] Resting cards (0.58-0.64 dark, 0.72-0.78 light) become MORE transparent on hover (0.34-0.40 dark, 0.48-0.56 light) across all 4 themes'
   );
   const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
   assert(
