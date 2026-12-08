@@ -13752,13 +13752,13 @@
     z-index: -1;
     pointer-events: none;
     opacity: 0;
-    background: linear-gradient(135deg, #1c1917 0%, #292524 58%, #431407 100%);
+    background: linear-gradient(110deg, #ea580c 0%, #f97316 52%, #fb923c 100%);
     transition: opacity 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary,
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study {
-    border-color: rgba(255, 255, 255, 0.22);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 16px rgba(28, 25, 23, 0.18);
+    border-color: rgba(255, 255, 255, 0.48);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 6px 18px rgba(234, 88, 12, 0.28);
     color: #ffffff;
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary::before,
@@ -13768,14 +13768,14 @@
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-primary:is(:hover, :focus-visible),
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-deck-study:is(:hover, :focus-visible) {
     transform: translateY(-1px) translateZ(0);
-    border-color: rgba(255, 255, 255, 0.28);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 18px rgba(28, 25, 23, 0.24);
+    border-color: rgba(255, 255, 255, 0.58);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.50), 0 8px 20px rgba(249, 115, 22, 0.34);
     color: #ffffff;
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-primary:is(:hover, :focus-visible)::before,
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-deck-study:is(:hover, :focus-visible)::before {
     opacity: 1;
-    background: linear-gradient(125deg, #292524 0%, #431407 52%, #7c2d12 100%);
+    background: linear-gradient(110deg, #f97316 0%, #fb923c 55%, #fbbf24 100%);
   }
   html[data-theme="white-orange"] body.perf-lite .deck-card .btn-primary::before,
   html[data-theme="white-orange"] body.perf-lite .deck-card .btn-deck-study::before {
