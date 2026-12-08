@@ -694,8 +694,9 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     themeCss.includes('--hero-accent-bg: #ffffff;') &&
     /html\[data-theme="white-orange"\] \.hero-title,[\s\S]{0,120}#hero-title \.hero-title-main[\s\S]{0,260}Montserrat[\s\S]{0,120}font-weight:\s*900;/.test(themeCss) &&
     /html\[data-theme="white-orange"\] #hero-title \.hero-title-accent[\s\S]{0,200}Playfair Display[\s\S]{0,120}font-weight:\s*600;[\s\S]{0,80}font-style:\s*italic;/.test(themeCss) &&
-    !styleCss.includes('min-height: calc(100dvh - 108px);'),
-    '[D3-UI-6] Hero uses bold Display (900) on dark themes, Montserrat 900 + Playfair italic 600 on white-orange, and tight above-the-fold layout'
+    styleCss.includes('min-height: calc(100dvh - 86px);') &&
+    styleCss.includes('justify-content: center;'),
+    '[D3-UI-6] Hero uses bold Display (900) on dark themes, Montserrat 900 + Playfair italic 600 on white-orange, and full-viewport centered stage'
   );
   assert(
     styleCss.includes('.m3e-theme-grid') &&
@@ -941,4 +942,78 @@ test('[Wave D3-8] Final M3E Polish (White-Orange Montserrat 900, 4 M3E Theme Car
     global.localStorage = savedLS;
     global.PERF_CONFIG = savedPerfCfg;
   }
+});
+
+test('[Wave D3-9] Final 4-Point UI Polish (Full-Width Settings + 4-Col Theme Grid, Circle+Icon Emblem, Full-Viewport Hero, Zero Purple Hover Leak)', () => {
+  const indexHtml = readProjectFile('index.html');
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+
+  // 1. #view-settings full-width container + 4-column desktop #settings-theme-grid collapsing to 2x2 < 860px
+  const settingsSec = indexHtml.slice(indexHtml.indexOf('id="view-settings"'), indexHtml.indexOf('id="view-settings"') + 320);
+  assert(
+    settingsSec.includes('class="settings-container"') && !settingsSec.includes('max-width: 780px'),
+    '[D3-Polish-1] #view-settings removes cramped inline max-width: 780px wrapper'
+  );
+  assert(
+    styleCss.includes('html body #view-settings, html body #view-settings > div') &&
+    !styleCss.includes('min-width: min(100%, 1020px)'),
+    '[D3-Polish-2] #view-settings matches full desktop width of Dashboard, Decks, Bank, and Stats'
+  );
+  const themeGridRule = styleCss.slice(styleCss.indexOf('.m3e-theme-grid {'), styleCss.indexOf('.m3e-theme-card {'));
+  assert(
+    themeGridRule.includes('grid-template-columns: repeat(4, minmax(0, 1fr));') &&
+    themeGridRule.includes('@media (max-width: 859.98px)') &&
+    themeGridRule.includes('grid-template-columns: repeat(2, minmax(0, 1fr));'),
+    '[D3-Polish-3] #settings-theme-grid renders 4 columns on desktop (>=860px) and 2x2 below 860px'
+  );
+
+  // 2. Theme card emblem: clean circle + upright centered signature icon at rest; 7-shape morph cross-fades behind icon on active/hover
+  const emblemIcons = indexHtml.match(/class="m3e-theme-emblem-icon"/g) || [];
+  assert.strictEqual(emblemIcons.length, 4, '[D3-Polish-4] All 4 theme cards embed upright centered signature SVG icons');
+  assert(
+    styleCss.includes('.m3e-theme-emblem-wrap::before') &&
+    styleCss.includes('border-radius: 50%;') &&
+    styleCss.includes('.m3e-theme-emblem-icon {') &&
+    styleCss.includes('z-index: 2;') &&
+    styleCss.includes('.m3e-theme-card.active .m3e-theme-emblem,') &&
+    styleCss.includes('.m3e-theme-card:hover .m3e-theme-emblem {') &&
+    styleCss.includes('body.perf-lite .m3e-theme-card.active .m3e-theme-emblem-wrap::before'),
+    '[D3-Polish-5] Theme emblem rests as clean circle + upright icon and cross-fades 7-shape morph behind icon on active/hover with perf-lite/reduced-motion bypass'
+  );
+
+  // 3. Full-viewport centered Hero Stage across all themes
+  const heroStageRule = styleCss.slice(styleCss.indexOf('.editorial-hero-stage {'), styleCss.indexOf('.editorial-quote-canvas {'));
+  assert(
+    heroStageRule.includes('min-height: calc(100dvh - 86px);') &&
+    heroStageRule.includes('display: flex;') &&
+    heroStageRule.includes('flex-direction: column;') &&
+    heroStageRule.includes('justify-content: center;') &&
+    heroStageRule.includes('margin-bottom: 36px;'),
+    '[D3-Polish-6] .editorial-hero-stage fills initial desktop viewport centered with zero bottom peek'
+  );
+
+  // 4. Zero residual purple hover shadow/glow on Hero in ASCII, Monochrome, White-Orange & unscoped :root
+  const purpleShadowRe = /(192,\s*132,\s*252|168,\s*85,\s*247|139,\s*92,\s*246|232,\s*121,\s*249|147,\s*51,\s*234|216,\s*180,\s*254)/;
+  const rootHeroHoverMatch = themeCss.match(/:root\s+\.hero-card:hover[^\{]*\{[\s\S]*?\}/);
+  assert(
+    rootHeroHoverMatch && !purpleShadowRe.test(rootHeroHoverMatch[0]) && rootHeroHoverMatch[0].includes('var(--hero-hover-shadow'),
+    '[D3-Polish-7] Unscoped :root .hero-card:hover uses var(--hero-hover-shadow) with zero hardcoded purple shadow'
+  );
+  const asciiHeroHoverStyle = styleCss.match(/html\[data-theme="ascii"\] \.hero-card:hover[\s\S]*?\}/);
+  const asciiHeroHoverTheme = themeCss.match(/html\[data-theme="ascii"\] \.hero-card:hover[\s\S]*?\}/);
+  const monoHeroHoverTheme = themeCss.match(/html\[data-theme="monochrome"\] \.hero-card:hover[\s\S]*?\}/);
+  const woHeroHoverTheme = themeCss.match(/html\[data-theme="white-orange"\] \.hero-card:hover[\s\S]*?\}/);
+  assert(
+    asciiHeroHoverStyle && !purpleShadowRe.test(asciiHeroHoverStyle[0]) && asciiHeroHoverStyle[0].includes('var(--hero-hover-shadow)') &&
+    asciiHeroHoverTheme && !purpleShadowRe.test(asciiHeroHoverTheme[0]) && asciiHeroHoverTheme[0].includes('var(--hero-hover-shadow)') &&
+    monoHeroHoverTheme && !purpleShadowRe.test(monoHeroHoverTheme[0]) && monoHeroHoverTheme[0].includes('var(--hero-hover-shadow)') &&
+    woHeroHoverTheme && !purpleShadowRe.test(woHeroHoverTheme[0]) && woHeroHoverTheme[0].includes('var(--hero-hover-shadow)'),
+    '[D3-Polish-8] ASCII, Monochrome, and White-Orange hero hover rules use theme-scoped --hero-hover-shadow with zero purple leakage'
+  );
+  const asciiBlock = themeCss.slice(themeCss.indexOf('[data-theme="ascii"], html[data-theme="ascii"]'), themeCss.indexOf('body[data-theme="ascii"] {'));
+  assert(
+    asciiBlock.includes('--hero-hover-shadow:') && !purpleShadowRe.test(asciiBlock),
+    '[D3-Polish-9] ASCII theme block defines emerald/neutral --hero-hover-shadow with zero purple values'
+  );
 });

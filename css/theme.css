@@ -2224,6 +2224,7 @@
     --hero-border-color: rgba(216, 180, 254, 0.28);
     --hero-border-hover: rgba(244, 114, 182, 0.55);
     --hero-shadow: 0 16px 40px rgba(4, 2, 12, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --hero-hover-shadow: var(--lg-directional-bevel), 0 14px 22px -12px rgba(192, 132, 252, 0.32), 0 18px 36px -14px rgba(0, 0, 0, 0.65);
     --selection-bg: rgba(244, 114, 182, 0.35);
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.25);
@@ -2423,6 +2424,7 @@
     --hero-border-color: rgba(216, 180, 254, 0.28);
     --hero-border-hover: rgba(244, 114, 182, 0.55);
     --hero-shadow: 0 16px 40px rgba(4, 2, 12, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --hero-hover-shadow: var(--lg-directional-bevel), 0 14px 22px -12px rgba(192, 132, 252, 0.32), 0 18px 36px -14px rgba(0, 0, 0, 0.65);
     --selection-bg: rgba(244, 114, 182, 0.35);
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.25);
@@ -2823,6 +2825,7 @@
     --hero-border-color: rgba(255, 255, 255, 0.22);
     --hero-border-hover: rgba(255, 255, 255, 0.50);
     --hero-shadow: 0 16px 40px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    --hero-hover-shadow: var(--lg-directional-bevel), 0 14px 22px -12px rgba(255, 255, 255, 0.22), 0 18px 36px -14px rgba(0, 0, 0, 0.80);
     --selection-bg: #ffffff;
     --selection-text: #000000;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.45);
@@ -3026,6 +3029,7 @@
     --hero-border-color: rgba(255, 255, 255, 0.22);
     --hero-border-hover: rgba(255, 255, 255, 0.50);
     --hero-shadow: 0 16px 40px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    --hero-hover-shadow: var(--lg-directional-bevel), 0 14px 22px -12px rgba(255, 255, 255, 0.22), 0 18px 36px -14px rgba(0, 0, 0, 0.80);
     --selection-bg: #ffffff;
     --selection-text: #000000;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.45);
@@ -3256,16 +3260,12 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.24);
   }
-  html[data-theme="monochrome"] .hero-card:hover {
+  html[data-theme="monochrome"] .hero-card:hover, html[data-theme="monochrome"] .editorial-hero-stage:hover {
     border-color: rgba(255, 255, 255, 0.60);
-    box-shadow: var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(255, 255, 255, 0.22),
-    0 18px 36px -14px rgba(0, 0, 0, 0.80);
+    box-shadow: var(--hero-hover-shadow);
   }
   body[data-theme="monochrome"] .hero-card:hover, html[data-color-mode="bw-dark"] .hero-card:hover {
-    box-shadow: var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(255, 255, 255, 0.22),
-    0 18px 36px -14px rgba(0, 0, 0, 0.80);
+    box-shadow: var(--hero-hover-shadow);
   }
   html[data-theme="monochrome"] #view-dashboard .stat-card, body[data-theme="monochrome"] #view-dashboard .stat-card, html[data-color-mode="bw-dark"] #view-dashboard .stat-card, html[data-theme="monochrome"] .stats-grid > div {
     background: rgba(255, 255, 255, 0.05);
@@ -3452,6 +3452,7 @@
     --hero-border-color: rgba(234, 88, 12, 0.22);
     --hero-border-hover: rgba(234, 88, 12, 0.45);
     --hero-shadow: 0 12px 32px rgba(154, 52, 18, 0.08), inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
+    --hero-hover-shadow: var(--lg-directional-bevel), 0 14px 22px -12px rgba(255, 126, 54, 0.22), 0 18px 36px -14px rgba(154, 52, 18, 0.14);
     --selection-bg: #f97316;
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(154, 52, 18, 0.08);
@@ -3650,6 +3651,7 @@
     --hero-border-color: rgba(234, 88, 12, 0.22);
     --hero-border-hover: rgba(234, 88, 12, 0.45);
     --hero-shadow: 0 12px 32px rgba(154, 52, 18, 0.08), inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
+    --hero-hover-shadow: var(--lg-directional-bevel), 0 14px 22px -12px rgba(255, 126, 54, 0.22), 0 18px 36px -14px rgba(154, 52, 18, 0.14);
     --selection-bg: #f97316;
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(154, 52, 18, 0.08);
@@ -3884,16 +3886,12 @@
     color: #ea580c;
     border-color: rgba(249, 115, 22, 0.85);
   }
-  html[data-theme="white-orange"] .hero-card:hover {
+  html[data-theme="white-orange"] .hero-card:hover, html[data-theme="white-orange"] .editorial-hero-stage:hover {
     border-color: rgba(var(--light-accent-rgb, 255, 107, 43), 0.65);
-    box-shadow: var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(255, 126, 54, 0.26),
-    0 18px 36px -14px rgba(154, 52, 18, 0.14);
+    box-shadow: var(--hero-hover-shadow);
   }
   body[data-theme="white-orange"] .hero-card:hover, html[data-color-mode="white-orange"] .hero-card:hover {
-    box-shadow: var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(255, 126, 54, 0.26),
-    0 18px 36px -14px rgba(154, 52, 18, 0.14);
+    box-shadow: var(--hero-hover-shadow);
   }
   html[data-theme="white-orange"] #view-dashboard .stat-card, body[data-theme="white-orange"] #view-dashboard .stat-card, html[data-color-mode="white-orange"] #view-dashboard .stat-card {
     background: rgba(255, 255, 255, 0.30);
@@ -4015,12 +4013,10 @@
   html[data-theme="white-orange"] #flashcard-answer-text .katex, html[data-theme="white-orange"] #flashcard-answer-text .katex *, html[data-theme="white-orange"] .flashcard-answer-text .katex, html[data-theme="white-orange"] .flashcard-answer-text .katex *, body[data-theme="white-orange"] #flashcard-answer-text .katex, body[data-theme="white-orange"] #flashcard-answer-text .katex * {
     color: #047857 !important;
   }
-  :root .hero-card:hover {
-    box-shadow: var(--lg-directional-bevel),
-    0 14px 22px -12px rgba(192, 132, 252, 0.32),
-    0 18px 36px -14px rgba(0, 0, 0, 0.65);
+  :root .hero-card:hover, :root .editorial-hero-stage:hover {
+    box-shadow: var(--hero-hover-shadow, var(--hero-shadow));
   }
-  :root #view-dashboard .stat-card:hover, :root .stats-grid > div:hover {
+  :root:not([data-theme]) #view-dashboard .stat-card:hover, :root:not([data-theme]) .stats-grid > div:hover {
     background: rgba(192, 132, 252, 0.28);
     border-top-color: rgba(245, 208, 254, 0.75);
     border-left-color: rgba(232, 121, 249, 0.55);
@@ -4140,8 +4136,9 @@
     --hero-accent-color: #fbbf24;
     --hero-accent-stroke: #fbbf24;
     --hero-border-color: rgba(255, 255, 255, 0.20);
-    --hero-border-hover: rgba(255, 255, 255, 0.38);
+    --hero-border-hover: rgba(52, 211, 153, 0.36);
     --hero-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.65), inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.30);
+    --hero-hover-shadow: inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.42), inset -1px -1.5px 3px rgba(52, 211, 153, 0.14), 0 14px 24px -12px rgba(52, 211, 153, 0.22), 0 22px 52px -14px rgba(0, 0, 0, 0.78);
     --selection-bg: #34d399;
     --selection-text: #04130d;
     --streak-color: #fbbf24;
@@ -4405,8 +4402,9 @@
     --hero-accent-color: #fbbf24;
     --hero-accent-stroke: #fbbf24;
     --hero-border-color: rgba(255, 255, 255, 0.20);
-    --hero-border-hover: rgba(255, 255, 255, 0.38);
+    --hero-border-hover: rgba(52, 211, 153, 0.36);
     --hero-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.65), inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.30);
+    --hero-hover-shadow: inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.42), inset -1px -1.5px 3px rgba(52, 211, 153, 0.14), 0 14px 24px -12px rgba(52, 211, 153, 0.22), 0 22px 52px -14px rgba(0, 0, 0, 0.78);
     --selection-bg: #34d399;
     --selection-text: #04130d;
     --streak-color: #fbbf24;
@@ -4568,6 +4566,13 @@
     --stepper-btn-active-bg: rgba(52, 211, 153, 0.32);
     --stepper-input-bg: rgba(10, 12, 16, 0.90);
     --stepper-input-text: #f8fafc;
+  }
+  html[data-theme="ascii"] .hero-card:hover,
+  html[data-theme="ascii"] .editorial-hero-stage:hover,
+  body[data-theme="ascii"] .hero-card:hover,
+  body[data-theme="ascii"] .editorial-hero-stage:hover {
+    border-color: var(--hero-border-hover);
+    box-shadow: var(--hero-hover-shadow);
   }
   html[data-theme="ascii"] .lms-format-guide-card, body[data-theme="ascii"] .lms-format-guide-card {
     background: rgba(18, 21, 28, 0.82);
