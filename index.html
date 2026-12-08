@@ -135,16 +135,16 @@
         <div class="topbar-right">
           <div class="topbar-hud-capsule">
             <div class="theme-quick-switch theme-icon-switcher" role="group" aria-label="Chọn chủ đề màu sắc">
-              <button type="button" class="theme-icon-btn active" data-theme-choice="violet-rose" data-action="set-theme" data-theme="violet-rose" title="Chế độ Tím Hồng" aria-label="Chế độ Tím Hồng">
+              <button type="button" class="theme-icon-btn active" data-theme-choice="violet-rose" data-action="set-theme" data-theme="violet-rose" aria-pressed="true" title="Chế độ Tím Hồng" aria-label="Chế độ Tím Hồng">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/></svg>
               </button>
-              <button type="button" class="theme-icon-btn" data-theme-choice="monochrome" data-action="set-theme" data-theme="monochrome" title="Chế độ Trắng Đen" aria-label="Chế độ Trắng Đen">
+              <button type="button" class="theme-icon-btn" data-theme-choice="monochrome" data-action="set-theme" data-theme="monochrome" aria-pressed="false" title="Chế độ Trắng Đen" aria-label="Chế độ Trắng Đen">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
               </button>
-              <button type="button" class="theme-icon-btn" data-theme-choice="white-orange" data-action="set-theme" data-theme="white-orange" title="Chế độ Trắng Cam Liquid Glass" aria-label="Chế độ Trắng Cam Liquid Glass">
+              <button type="button" class="theme-icon-btn" data-theme-choice="white-orange" data-action="set-theme" data-theme="white-orange" aria-pressed="false" title="Chế độ Trắng Cam Liquid Glass" aria-label="Chế độ Trắng Cam Liquid Glass">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
               </button>
-              <button type="button" class="theme-icon-btn" data-theme-choice="ascii" data-action="set-theme" data-theme="ascii" title="Chế độ ASCII 3D (>_)" aria-label="Chế độ ASCII 3D">
+              <button type="button" class="theme-icon-btn" data-theme-choice="ascii" data-action="set-theme" data-theme="ascii" aria-pressed="false" title="Chế độ ASCII 3D (>_)" aria-label="Chế độ ASCII 3D">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
               </button>
             </div>
@@ -1491,142 +1491,112 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <div class="quiz-card">
               <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 18px;">Giao Diện & Hình Nền</h3>
               
-              <!-- Interactive Resonance Energy Wave Tuner (Prompt 1n Item 15) -->
+              <!-- M3E Expressive Full-Bleed Theme Cards -->
               <div style="margin-bottom: 22px;">
-                <div style="font-weight: 600; margin-bottom: 10px;">Chế độ Giao diện (Theme Modes & Energy Resonance)</div>
-                <div class="theme-energy-wave-chamber" id="theme-energy-chamber">
-                  <!-- Màn hình Sóng Năng Lượng SVG (100% GPU Transform, 0% lag) -->
-                  <div class="energy-wave-stage" id="energy-wave-stage">
-                    <!-- Thông tin Theme & Mức Năng lượng Tinh Tế Chuẩn Liquid Glass (Prompt 1v Item A5) -->
-                    <div class="energy-wave-hud">
-                      <div class="theme-title-group" style="display: flex; align-items: center; gap: 8px;">
-                        <span class="theme-live-dot" id="theme-live-dot"></span>
-                        <div class="theme-title-text">
-                          <strong class="energy-wave-title" id="energy-wave-mode-title">Tím Hồng</strong>
-                          <span class="theme-subtitle" id="theme-subtitle">Kính tím khói mộng mơ</span>
-                        </div>
-                      </div>
-                      <div class="energy-level-pill" id="energy-wave-mode-badge">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12h3l3-8 4 16 4-8h6"/></svg>
-                        <span id="energy-wave-badge-text">Năng lượng • 13%</span>
+                <div style="font-weight: 600; margin-bottom: 12px;">Chế độ Giao diện (Theme Modes)</div>
+                <div id="settings-theme-grid" class="m3e-theme-grid" role="radiogroup" aria-label="Chế độ Giao diện">
+                  <button type="button" class="m3e-theme-card m3e-theme-card--violet-rose active" role="radio" aria-checked="true" data-theme-card="violet-rose" data-theme-choice="violet-rose" data-action="set-theme" data-theme="violet-rose">
+                    <div class="m3e-theme-card-top">
+                      <span class="m3e-theme-emblem-wrap">
+                        <svg class="m3e-theme-emblem" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+                          <g class="m3-loading-spin"><g class="m3-loading-step-rot"><path class="m3-loading-shape" d="M24.0 10.5 C25.0 10.5 25.9 8.2 27.0 7.5 C28.1 6.8 29.8 5.9 30.6 6.4 C31.3 7.0 30.9 9.5 31.4 10.6 C31.9 11.7 32.5 12.8 33.6 13.1 C34.7 13.3 36.9 11.8 37.8 12.2 C38.8 12.6 39.4 14.2 39.2 15.3 C39.1 16.4 36.8 18.0 36.9 19.0 C37.1 20.0 38.8 20.5 39.8 21.4 C40.8 22.2 43.0 23.1 43.0 24.0 C43.0 24.9 40.8 25.8 39.8 26.6 C38.8 27.5 37.1 28.0 36.9 29.0 C36.8 30.0 39.1 31.6 39.2 32.7 C39.4 33.8 38.8 35.4 37.8 35.8 C36.9 36.2 34.7 34.7 33.6 34.9 C32.5 35.2 31.9 36.3 31.4 37.4 C30.9 38.5 31.3 41.0 30.6 41.6 C29.8 42.1 28.1 41.2 27.0 40.5 C25.9 39.8 25.0 37.5 24.0 37.5 C23.0 37.5 22.1 39.8 21.0 40.5 C19.9 41.2 18.2 42.1 17.4 41.6 C16.7 41.0 17.1 38.5 16.6 37.4 C16.1 36.3 15.5 35.2 14.4 34.9 C13.3 34.7 11.1 36.2 10.2 35.8 C9.2 35.4 8.6 33.8 8.8 32.7 C8.9 31.6 11.2 30.0 11.1 29.0 C10.9 28.0 9.2 27.5 8.2 26.6 C7.2 25.8 5.0 24.9 5.0 24.0 C5.0 23.1 7.2 22.2 8.2 21.4 C9.2 20.5 10.9 20.0 11.1 19.0 C11.2 18.0 8.9 16.4 8.8 15.3 C8.6 14.2 9.2 12.6 10.2 12.2 C11.1 11.8 13.3 13.3 14.4 13.1 C15.5 12.8 16.1 11.7 16.6 10.6 C17.1 9.5 16.7 7.0 17.4 6.4 C18.2 5.9 19.9 6.8 21.0 7.5 C22.1 8.2 23.0 10.5 24.0 10.5 Z" /></g></g>
+                        </svg>
+                      </span>
+                      <div class="m3e-theme-card-meta">
+                        <span class="m3e-theme-aa"><span class="aa-base">A</span><span class="aa-accent">a</span></span>
+                        <span class="m3e-theme-check" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
                       </div>
                     </div>
+                    <div class="m3e-theme-card-info">
+                      <strong class="m3e-theme-title">Tím Hồng</strong>
+                      <span class="m3e-theme-subtitle">Kính tím khói mộng mơ</span>
+                    </div>
+                  </button>
 
-                    <svg class="energy-wave-svg" id="energy-wave-svg" viewBox="0 0 800 135" preserveAspectRatio="none" aria-hidden="true">
-                      <defs>
-                        <!-- Filter blur cho lõi laser phát quang -->
-                        <filter id="wave-laser-glow-filter" x="-20%" y="-20%" width="140%" height="140%">
-                          <feGaussianBlur stdDeviation="4" result="glow" />
-                          <feMerge>
-                            <feMergeNode in="glow" />
-                            <feMergeNode in="SourceGraphic" />
-                          </feMerge>
-                        </filter>
-                        <linearGradient id="energy-wave-grad-primary" x1="0%" y1="0%" x2="100%" y2="0%">
-                          <stop id="ew-stop-1" offset="0%" stop-color="var(--wave-primary-stroke, #a855f7)" />
-                          <stop id="ew-stop-2" offset="50%" stop-color="var(--wave-secondary-stroke, #ec4899)" />
-                          <stop id="ew-stop-3" offset="100%" stop-color="var(--wave-tertiary-stroke, #f472b6)" />
-                        </linearGradient>
-                        <linearGradient id="energy-wave-area-fill" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop id="ew-area-top" offset="0%" stop-color="var(--wave-area-stop-top, #c084fc)" stop-opacity="0.48" />
-                          <stop id="ew-area-mid" offset="65%" stop-color="var(--wave-area-stop-mid, rgba(168, 85, 247, 0.20))" stop-opacity="0.20" />
-                          <stop id="ew-area-bot" offset="100%" stop-color="var(--wave-area-stop-bot, transparent)" stop-opacity="0.0" />
-                        </linearGradient>
-                        <linearGradient id="energy-wave-area-fill-secondary" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stop-color="var(--wave-secondary-stroke, #c084fc)" stop-opacity="0.22" />
-                          <stop offset="100%" stop-color="var(--wave-area-stop-bot, transparent)" stop-opacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      <!-- Lớp 1: Dải Cực Quang Đáy Sóng Kép -->
-                      <path id="wave-area-secondary" class="wave-area-secondary" d="" fill="url(#energy-wave-area-fill-secondary)" />
-                      <path id="wave-area-primary" class="wave-area-primary energy-wave-path-secondary" d="" fill="url(#energy-wave-area-fill)" />
-                      <path id="energy-wave-bg-path" class="energy-wave-bg-path-legacy" d="" fill="none" style="display:none;" />
-
-                      <!-- Lớp 2: Hai Sóng Giao Thoa Lệch Pha -->
-                      <path id="wave-harmonic-2" class="wave-harmonic-2" d="" fill="none" stroke="var(--wave-tertiary-stroke, rgba(232, 121, 249, 0.40))" stroke-width="1.8" stroke-linecap="round" />
-                      <path id="wave-harmonic-1" class="wave-harmonic-1 energy-wave-path-harmonic" d="" fill="none" stroke="var(--wave-secondary-stroke, rgba(192, 132, 252, 0.65))" stroke-width="2.2" stroke-linecap="round" />
-                      <path id="energy-wave-harmonic-path" class="energy-wave-harmonic-path-legacy" d="" fill="none" style="display:none;" />
-
-                      <!-- Lớp 3: Lõi Laser Phát Quang (#wave-primary-glow dày 7px + #wave-primary-core dày 2.8px) -->
-                      <path id="wave-primary-glow" class="wave-primary-glow" d="" fill="none" stroke="var(--wave-primary-glow-color, rgba(192, 132, 252, 0.75))" stroke-width="7" stroke-linecap="round" opacity="0.65" filter="url(#wave-laser-glow-filter)" />
-                      <path id="wave-primary-core" class="wave-primary-core energy-wave-path-main" d="" fill="none" stroke="var(--wave-primary-stroke, #ffffff)" stroke-width="2.8" stroke-linecap="round" />
-                      <path id="energy-wave-main-path" class="energy-wave-main-path-legacy" d="" fill="none" style="display:none;" />
-
-                      <!-- Lớp 4: Tâm Quang Năng Cộng Hưởng (Không còn tia gióng dọc gây lem) -->
-                      <g id="wave-resonance-orb">
-                        <circle id="wave-cursor-halo" cx="0" cy="0" r="11" fill="var(--wave-primary-glow-color, rgba(192, 132, 252, 0.45))" opacity="0.5" />
-                        <circle id="wave-cursor-orb" cx="0" cy="0" r="4.5" fill="var(--wave-orb-fill, #ffffff)" stroke="var(--wave-orb-ring, #d8b4fe)" stroke-width="2" />
-                      </g>
-                    </svg>
-                  </div>
-
-                  <!-- Thanh kéo Năng lượng liên tục & 3 Cổng Pha Tinh Thể (Crystal Phase Gates cho 4 theme) -->
-                  <div class="energy-slider-control-wrap">
-                    <div class="energy-slider-track-wrap" style="position: relative; display: flex; align-items: center; height: 38px; margin: 6px 0 10px 0;">
-                      <!-- Thanh kéo sóng -->
-                      <input type="range" id="theme-energy-slider" class="theme-energy-slider" min="0" max="100" step="0.5" value="12.5"
-                             data-input-action="theme-slider-input"
-                             data-change-action="theme-slider-commit"
-                             aria-label="Điều chỉnh bước sóng năng lượng giao diện">
-
-                      <!-- Cổng Pha 1 (25%: Ranh giới Tím Hồng <-> Trắng Đen) -->
-                      <div class="energy-phase-gate" id="phase-gate-1" style="left: 25%;" title="Ngưỡng chuyển pha I (25%): Tím Hồng ↔ Trắng Đen">
-                        <span class="phase-gate-diamond"><span class="phase-gate-core"></span></span>
-                      </div>
-
-                      <!-- Cổng Pha 2 (50%: Ranh giới Trắng Đen <-> Trắng Cam) -->
-                      <div class="energy-phase-gate" id="phase-gate-2" style="left: 50%;" title="Ngưỡng chuyển pha II (50%): Trắng Đen ↔ Trắng Cam">
-                        <span class="phase-gate-diamond"><span class="phase-gate-core"></span></span>
-                      </div>
-
-                      <!-- Cổng Pha 3 (75%: Ranh giới Trắng Cam <-> ASCII 3D) -->
-                      <div class="energy-phase-gate" id="phase-gate-3" style="left: 75%;" title="Ngưỡng chuyển pha III (75%): Trắng Cam ↔ ASCII 3D">
-                        <span class="phase-gate-diamond"><span class="phase-gate-core"></span></span>
+                  <button type="button" class="m3e-theme-card m3e-theme-card--monochrome" role="radio" aria-checked="false" data-theme-card="monochrome" data-theme-choice="monochrome" data-action="set-theme" data-theme="monochrome">
+                    <div class="m3e-theme-card-top">
+                      <span class="m3e-theme-emblem-wrap">
+                        <svg class="m3e-theme-emblem" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+                          <g class="m3-loading-spin"><g class="m3-loading-step-rot"><path class="m3-loading-shape" d="M24.0 10.5 C25.0 10.5 25.9 8.2 27.0 7.5 C28.1 6.8 29.8 5.9 30.6 6.4 C31.3 7.0 30.9 9.5 31.4 10.6 C31.9 11.7 32.5 12.8 33.6 13.1 C34.7 13.3 36.9 11.8 37.8 12.2 C38.8 12.6 39.4 14.2 39.2 15.3 C39.1 16.4 36.8 18.0 36.9 19.0 C37.1 20.0 38.8 20.5 39.8 21.4 C40.8 22.2 43.0 23.1 43.0 24.0 C43.0 24.9 40.8 25.8 39.8 26.6 C38.8 27.5 37.1 28.0 36.9 29.0 C36.8 30.0 39.1 31.6 39.2 32.7 C39.4 33.8 38.8 35.4 37.8 35.8 C36.9 36.2 34.7 34.7 33.6 34.9 C32.5 35.2 31.9 36.3 31.4 37.4 C30.9 38.5 31.3 41.0 30.6 41.6 C29.8 42.1 28.1 41.2 27.0 40.5 C25.9 39.8 25.0 37.5 24.0 37.5 C23.0 37.5 22.1 39.8 21.0 40.5 C19.9 41.2 18.2 42.1 17.4 41.6 C16.7 41.0 17.1 38.5 16.6 37.4 C16.1 36.3 15.5 35.2 14.4 34.9 C13.3 34.7 11.1 36.2 10.2 35.8 C9.2 35.4 8.6 33.8 8.8 32.7 C8.9 31.6 11.2 30.0 11.1 29.0 C10.9 28.0 9.2 27.5 8.2 26.6 C7.2 25.8 5.0 24.9 5.0 24.0 C5.0 23.1 7.2 22.2 8.2 21.4 C9.2 20.5 10.9 20.0 11.1 19.0 C11.2 18.0 8.9 16.4 8.8 15.3 C8.6 14.2 9.2 12.6 10.2 12.2 C11.1 11.8 13.3 13.3 14.4 13.1 C15.5 12.8 16.1 11.7 16.6 10.6 C17.1 9.5 16.7 7.0 17.4 6.4 C18.2 5.9 19.9 6.8 21.0 7.5 C22.1 8.2 23.0 10.5 24.0 10.5 Z" /></g></g>
+                        </svg>
+                      </span>
+                      <div class="m3e-theme-card-meta">
+                        <span class="m3e-theme-aa"><span class="aa-base">A</span><span class="aa-accent">a</span></span>
+                        <span class="m3e-theme-check" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
                       </div>
                     </div>
-                    <div class="energy-nodes-row">
-                      <button type="button" class="energy-node-btn" data-theme-opt="purple-pink" data-theme-choice="violet-rose" data-action="select-theme-wave">
-                        <span class="energy-node-dot dot-purple"></span>
-                        <span class="energy-node-label">Tím Hồng</span>
-                      </button>
-                      <button type="button" class="energy-node-btn" data-theme-opt="monochrome" data-theme-choice="monochrome" data-action="select-theme-wave">
-                        <span class="energy-node-dot dot-mono"></span>
-                        <span class="energy-node-label">Trắng Đen</span>
-                      </button>
-                      <button type="button" class="energy-node-btn" data-theme-opt="white-orange" data-theme-choice="white-orange" data-action="select-theme-wave">
-                        <span class="energy-node-dot dot-orange"></span>
-                        <span class="energy-node-label">Trắng Cam</span>
-                      </button>
-                      <button type="button" class="energy-node-btn" data-theme-opt="ascii" data-theme-choice="ascii" data-action="select-theme-wave">
-                        <span class="energy-node-dot dot-ascii"></span>
-                        <span class="energy-node-label">ASCII 3D</span>
-                      </button>
+                    <div class="m3e-theme-card-info">
+                      <strong class="m3e-theme-title">Trắng Đen</strong>
+                      <span class="m3e-theme-subtitle">Tối giản đơn sắc công nghệ</span>
                     </div>
-                    <div id="ascii-scene-settings-bar" class="ascii-scene-settings-bar is-ascii-inactive" data-ascii-active="false">
-                      <button type="button" id="ascii-scene-bar-toggle" class="ascii-scene-bar-toggle" data-action="toggle-ascii-bar" aria-expanded="false" aria-controls="ascii-scene-pill-group">
-                        <span class="ascii-scene-settings-label">Chế độ phát hoạt ảnh ASCII 3D:</span>
-                        <span class="ascii-scene-bar-status" id="ascii-scene-bar-status">Chọn nhanh ▾</span>
-                      </button>
-                      <div id="ascii-scene-pill-group" class="ascii-scene-pill-group" role="group" aria-label="Chọn chế độ phát hoạt ảnh ASCII">
-                        <button type="button" class="ascii-scene-pill-btn active" data-ascii-preset="slideshow" data-action="set-ascii-preset" data-preset="slideshow">
-                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
-                          <span>Slideshow tự chuyển</span>
-                        </button>
-                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="tree" data-action="set-ascii-preset" data-preset="tree">
-                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"/><line x1="12" y1="17" x2="12" y2="22"/></svg></span>
-                          <span>Cây thông Noel</span>
-                        </button>
-                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="gargantua" data-action="set-ascii-preset" data-preset="gargantua">
-                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"/></svg></span>
-                          <span>Hố đen Gargantua</span>
-                        </button>
-                        <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="cat" data-action="set-ascii-preset" data-preset="cat">
-                          <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor"/><circle cx="14.5" cy="12" r=".75" fill="currentColor"/></svg></span>
-                          <span>Hiệp sĩ Mèo</span>
-                        </button>
+                  </button>
+
+                  <button type="button" class="m3e-theme-card m3e-theme-card--white-orange" role="radio" aria-checked="false" data-theme-card="white-orange" data-theme-choice="white-orange" data-action="set-theme" data-theme="white-orange">
+                    <div class="m3e-theme-card-top">
+                      <span class="m3e-theme-emblem-wrap">
+                        <svg class="m3e-theme-emblem" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+                          <g class="m3-loading-spin"><g class="m3-loading-step-rot"><path class="m3-loading-shape" d="M24.0 10.5 C25.0 10.5 25.9 8.2 27.0 7.5 C28.1 6.8 29.8 5.9 30.6 6.4 C31.3 7.0 30.9 9.5 31.4 10.6 C31.9 11.7 32.5 12.8 33.6 13.1 C34.7 13.3 36.9 11.8 37.8 12.2 C38.8 12.6 39.4 14.2 39.2 15.3 C39.1 16.4 36.8 18.0 36.9 19.0 C37.1 20.0 38.8 20.5 39.8 21.4 C40.8 22.2 43.0 23.1 43.0 24.0 C43.0 24.9 40.8 25.8 39.8 26.6 C38.8 27.5 37.1 28.0 36.9 29.0 C36.8 30.0 39.1 31.6 39.2 32.7 C39.4 33.8 38.8 35.4 37.8 35.8 C36.9 36.2 34.7 34.7 33.6 34.9 C32.5 35.2 31.9 36.3 31.4 37.4 C30.9 38.5 31.3 41.0 30.6 41.6 C29.8 42.1 28.1 41.2 27.0 40.5 C25.9 39.8 25.0 37.5 24.0 37.5 C23.0 37.5 22.1 39.8 21.0 40.5 C19.9 41.2 18.2 42.1 17.4 41.6 C16.7 41.0 17.1 38.5 16.6 37.4 C16.1 36.3 15.5 35.2 14.4 34.9 C13.3 34.7 11.1 36.2 10.2 35.8 C9.2 35.4 8.6 33.8 8.8 32.7 C8.9 31.6 11.2 30.0 11.1 29.0 C10.9 28.0 9.2 27.5 8.2 26.6 C7.2 25.8 5.0 24.9 5.0 24.0 C5.0 23.1 7.2 22.2 8.2 21.4 C9.2 20.5 10.9 20.0 11.1 19.0 C11.2 18.0 8.9 16.4 8.8 15.3 C8.6 14.2 9.2 12.6 10.2 12.2 C11.1 11.8 13.3 13.3 14.4 13.1 C15.5 12.8 16.1 11.7 16.6 10.6 C17.1 9.5 16.7 7.0 17.4 6.4 C18.2 5.9 19.9 6.8 21.0 7.5 C22.1 8.2 23.0 10.5 24.0 10.5 Z" /></g></g>
+                        </svg>
+                      </span>
+                      <div class="m3e-theme-card-meta">
+                        <span class="m3e-theme-aa"><span class="aa-base">A</span><span class="aa-accent">a</span></span>
+                        <span class="m3e-theme-check" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
                       </div>
                     </div>
+                    <div class="m3e-theme-card-info">
+                      <strong class="m3e-theme-title">Trắng Cam</strong>
+                      <span class="m3e-theme-subtitle">Ấm áp rạng rỡ biên tập</span>
+                    </div>
+                  </button>
+
+                  <button type="button" class="m3e-theme-card m3e-theme-card--ascii" role="radio" aria-checked="false" data-theme-card="ascii" data-theme-choice="ascii" data-action="set-theme" data-theme="ascii">
+                    <div class="m3e-theme-card-top">
+                      <span class="m3e-theme-emblem-wrap">
+                        <svg class="m3e-theme-emblem" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+                          <g class="m3-loading-spin"><g class="m3-loading-step-rot"><path class="m3-loading-shape" d="M24.0 10.5 C25.0 10.5 25.9 8.2 27.0 7.5 C28.1 6.8 29.8 5.9 30.6 6.4 C31.3 7.0 30.9 9.5 31.4 10.6 C31.9 11.7 32.5 12.8 33.6 13.1 C34.7 13.3 36.9 11.8 37.8 12.2 C38.8 12.6 39.4 14.2 39.2 15.3 C39.1 16.4 36.8 18.0 36.9 19.0 C37.1 20.0 38.8 20.5 39.8 21.4 C40.8 22.2 43.0 23.1 43.0 24.0 C43.0 24.9 40.8 25.8 39.8 26.6 C38.8 27.5 37.1 28.0 36.9 29.0 C36.8 30.0 39.1 31.6 39.2 32.7 C39.4 33.8 38.8 35.4 37.8 35.8 C36.9 36.2 34.7 34.7 33.6 34.9 C32.5 35.2 31.9 36.3 31.4 37.4 C30.9 38.5 31.3 41.0 30.6 41.6 C29.8 42.1 28.1 41.2 27.0 40.5 C25.9 39.8 25.0 37.5 24.0 37.5 C23.0 37.5 22.1 39.8 21.0 40.5 C19.9 41.2 18.2 42.1 17.4 41.6 C16.7 41.0 17.1 38.5 16.6 37.4 C16.1 36.3 15.5 35.2 14.4 34.9 C13.3 34.7 11.1 36.2 10.2 35.8 C9.2 35.4 8.6 33.8 8.8 32.7 C8.9 31.6 11.2 30.0 11.1 29.0 C10.9 28.0 9.2 27.5 8.2 26.6 C7.2 25.8 5.0 24.9 5.0 24.0 C5.0 23.1 7.2 22.2 8.2 21.4 C9.2 20.5 10.9 20.0 11.1 19.0 C11.2 18.0 8.9 16.4 8.8 15.3 C8.6 14.2 9.2 12.6 10.2 12.2 C11.1 11.8 13.3 13.3 14.4 13.1 C15.5 12.8 16.1 11.7 16.6 10.6 C17.1 9.5 16.7 7.0 17.4 6.4 C18.2 5.9 19.9 6.8 21.0 7.5 C22.1 8.2 23.0 10.5 24.0 10.5 Z" /></g></g>
+                        </svg>
+                      </span>
+                      <div class="m3e-theme-card-meta">
+                        <span class="m3e-theme-aa"><span class="aa-base">A</span><span class="aa-accent">a</span></span>
+                        <span class="m3e-theme-check" aria-hidden="true">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        </span>
+                      </div>
+                    </div>
+                    <div class="m3e-theme-card-info">
+                      <strong class="m3e-theme-title">ASCII 3D</strong>
+                      <span class="m3e-theme-subtitle">Terminal Matrix lập thể</span>
+                    </div>
+                  </button>
+                </div>
+                <div id="ascii-scene-settings-bar" class="ascii-scene-settings-bar is-ascii-inactive" data-ascii-active="false">
+                  <button type="button" id="ascii-scene-bar-toggle" class="ascii-scene-bar-toggle" data-action="toggle-ascii-bar" aria-expanded="false" aria-controls="ascii-scene-pill-group">
+                    <span class="ascii-scene-settings-label">Chế độ phát hoạt ảnh ASCII 3D:</span>
+                    <span class="ascii-scene-bar-status" id="ascii-scene-bar-status">Chọn nhanh ▾</span>
+                  </button>
+                  <div id="ascii-scene-pill-group" class="ascii-scene-pill-group" role="group" aria-label="Chọn chế độ phát hoạt ảnh ASCII">
+                    <button type="button" class="ascii-scene-pill-btn active" data-ascii-preset="slideshow" data-action="set-ascii-preset" data-preset="slideshow">
+                      <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></span>
+                      <span>Slideshow tự chuyển</span>
+                    </button>
+                    <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="tree" data-action="set-ascii-preset" data-preset="tree">
+                      <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 6 10 10 10 5 17 19 17 14 10 18 10 12 2"/><line x1="12" y1="17" x2="12" y2="22"/></svg></span>
+                      <span>Cây thông Noel</span>
+                    </button>
+                    <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="gargantua" data-action="set-ascii-preset" data-preset="gargantua">
+                      <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-18 12 12)"/></svg></span>
+                      <span>Hố đen Gargantua</span>
+                    </button>
+                    <button type="button" class="ascii-scene-pill-btn" data-ascii-preset="cat" data-action="set-ascii-preset" data-preset="cat">
+                      <span class="ascii-scene-pill-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9V4l4 3h6l4-3v5a7 7 0 0 1-14 0Z"/><circle cx="9.5" cy="12" r=".75" fill="currentColor"/><circle cx="14.5" cy="12" r=".75" fill="currentColor"/></svg></span>
+                      <span>Hiệp sĩ Mèo</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -1689,7 +1659,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <div class="settings-perf-tier-header">
                   <div>
                     <div style="font-weight: 600;">Chế độ Hiệu năng &amp; Đồ họa</div>
-                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Chọn Tự động theo phần cứng hoặc bật Siêu mượt cho máy yếu</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Tự động theo phần cứng &amp; FPS khi tương tác, hoặc khóa thủ công Đầy đủ / Siêu mượt</div>
                   </div>
                   <span id="perf-tier-resolved-badge" class="perf-tier-status-badge">Đang áp dụng: Đầy đủ (Full)</span>
                 </div>

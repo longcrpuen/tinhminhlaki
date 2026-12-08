@@ -12,6 +12,13 @@ const PERF_CONFIG = {
   COMPOSITOR_ONLY_ANIM: true,   // Restrict all animations to transform & opacity (GPU compositor)
   IDLE_PAUSE: true,             // Pause background animations & timers on 30s idle or hidden tab
   PERF_TIER_STORAGE_KEY,
+  FPS_GOOD_THRESHOLD: 50,
+  FPS_LOW_THRESHOLD: 40,
+  FPS_LOW_CONSECUTIVE_WINDOWS: 2,
+  FPS_WINDOW_MS: 800,
+  FPS_INTERACTION_BURST_MS: 1000,
+  FPS_MIN_SAMPLES_PER_WINDOW: 6,
+  FPS_MAX_FRAME_DT_MS: 250,
 
   getPerfTierPreference(storage) {
     try {
@@ -83,14 +90,167 @@ const PERF_CONFIG = {
       } catch (_) {}
     }
     const saveData = Boolean(nav && nav.connection && nav.connection.saveData);
+    const fpsDowngraded = Boolean(overrideOrEnv && typeof overrideOrEnv === 'object' && overrideOrEnv.fpsDowngraded === true);
 
     const isWeak = Boolean(
       (cores && cores <= 4) ||
       (mem && mem <= 4) ||
       reducedMotion ||
-      saveData
+      saveData ||
+      fpsDowngraded
     );
     return isWeak ? 'lite' : 'full';
+  },
+
+  createAutoFpsMonitor(options = {}) {
+    const getMode = typeof options.getMode === 'function'
+      ? options.getMode
+      : () => this.getPerfTierPreference();
+    const onDowngrade = typeof options.onDowngrade === 'function' ? options.onDowngrade : null;
+    const raf = typeof options.requestAnimationFrame === 'function'
+      ? options.requestAnimationFrame
+      : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+    const caf = typeof options.cancelAnimationFrame === 'function'
+      ? options.cancelAnimationFrame
+      : (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null);
+    const getNow = typeof options.now === 'function'
+      ? options.now
+      : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const isHidden = typeof options.isHidden === 'function'
+      ? options.isHidden
+      : () => (typeof document !== 'undefined' && Boolean(document.hidden));
+
+    const windowMs = Number(options.windowMs) > 0 ? Number(options.windowMs) : this.FPS_WINDOW_MS;
+    const interactionBurstMs = Number(options.interactionBurstMs) > 0 ? Number(options.interactionBurstMs) : this.FPS_INTERACTION_BURST_MS;
+    const minSamplesPerWindow = Number(options.minSamplesPerWindow) > 0 ? Number(options.minSamplesPerWindow) : this.FPS_MIN_SAMPLES_PER_WINDOW;
+    const maxFrameDtMs = Number(options.maxFrameDtMs) > 0 ? Number(options.maxFrameDtMs) : this.FPS_MAX_FRAME_DT_MS;
+    const goodThreshold = Number(options.goodThreshold) > 0 ? Number(options.goodThreshold) : this.FPS_GOOD_THRESHOLD;
+    const lowThreshold = Number(options.lowThreshold) > 0 ? Number(options.lowThreshold) : this.FPS_LOW_THRESHOLD;
+    const consecutiveLowWindows = Number(options.consecutiveLowWindows) > 0 ? Number(options.consecutiveLowWindows) : this.FPS_LOW_CONSECUTIVE_WINDOWS;
+
+    let rafId = null;
+    let running = false;
+    let lastInteractionMs = 0;
+    let lastFrameMs = 0;
+    let windowStartMs = 0;
+    let frameCount = 0;
+    let lowStreak = 0;
+    let autoDowngraded = false;
+    let lastAvgFps = null;
+
+    const stop = () => {
+      if (rafId !== null && caf) {
+        try { caf(rafId); } catch (_) {}
+      }
+      rafId = null;
+      running = false;
+      lastFrameMs = 0;
+      windowStartMs = 0;
+      frameCount = 0;
+    };
+
+    const reset = () => {
+      stop();
+      lowStreak = 0;
+      autoDowngraded = false;
+      lastAvgFps = null;
+    };
+
+    const recordWindowFps = (avgFps) => {
+      if (getMode() !== 'auto') {
+        stop();
+        lowStreak = 0;
+        return { locked: true, downgraded: false, lowStreak: 0, avgFps: null };
+      }
+      const fps = Number(avgFps);
+      if (!Number.isFinite(fps) || fps <= 0) {
+        return { locked: false, downgraded: false, lowStreak, avgFps: null };
+      }
+      lastAvgFps = fps;
+      if (fps < lowThreshold) {
+        lowStreak += 1;
+        if (lowStreak >= consecutiveLowWindows) {
+          autoDowngraded = true;
+          stop();
+          if (onDowngrade) onDowngrade({ fps: Math.round(fps), lowStreak });
+          return { locked: false, downgraded: true, lowStreak, avgFps: fps };
+        }
+        return { locked: false, downgraded: false, lowStreak, avgFps: fps };
+      }
+      // >= 50 FPS or deadband 40..49 FPS clears consecutive low-FPS streak
+      if (fps >= goodThreshold || fps >= lowThreshold) {
+        lowStreak = 0;
+      }
+      return { locked: false, downgraded: false, lowStreak: 0, avgFps: fps };
+    };
+
+    const tick = (ts) => {
+      rafId = null;
+      if (!running || autoDowngraded || getMode() !== 'auto' || isHidden()) {
+        stop();
+        return;
+      }
+      const curTs = typeof ts === 'number' ? ts : getNow();
+      if ((curTs - lastInteractionMs) > interactionBurstMs) {
+        stop();
+        return;
+      }
+      if (!lastFrameMs) {
+        lastFrameMs = curTs;
+        windowStartMs = curTs;
+        frameCount = 0;
+      } else {
+        const dt = curTs - lastFrameMs;
+        lastFrameMs = curTs;
+        if (dt > maxFrameDtMs) {
+          // Ignore long tab-pause or focus-loss gaps
+          windowStartMs = curTs;
+          frameCount = 0;
+        } else {
+          frameCount += 1;
+          const elapsed = curTs - windowStartMs;
+          if (elapsed >= windowMs && frameCount >= minSamplesPerWindow) {
+            const avgFps = (frameCount * 1000) / elapsed;
+            windowStartMs = curTs;
+            frameCount = 0;
+            const res = recordWindowFps(avgFps);
+            if (res.downgraded || res.locked) return;
+          }
+        }
+      }
+      if (running && !autoDowngraded && getMode() === 'auto' && !isHidden() && raf) {
+        rafId = raf(tick);
+      }
+    };
+
+    const notifyInteraction = (ts) => {
+      if (autoDowngraded || getMode() !== 'auto' || isHidden() || !raf) {
+        return false;
+      }
+      lastInteractionMs = typeof ts === 'number' ? ts : getNow();
+      if (!running) {
+        running = true;
+        lastFrameMs = 0;
+        windowStartMs = 0;
+        frameCount = 0;
+        rafId = raf(tick);
+      }
+      return true;
+    };
+
+    return {
+      notifyInteraction,
+      recordWindowFps,
+      stop,
+      reset,
+      getState: () => ({
+        running,
+        lowStreak,
+        autoDowngraded,
+        lastAvgFps,
+        mode: getMode()
+      })
+    };
   },
 };
 

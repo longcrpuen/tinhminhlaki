@@ -444,9 +444,6 @@ export const eventsModule = {
         case 'scroll-heatmap-today':
           this.scrollHeatmapToToday();
           break;
-        case 'select-theme-wave':
-          if (ds.themeOpt) this.selectThemeViaEnergyWave(ds.themeOpt);
-          break;
         case 'toggle-ascii-bar':
           this.toggleAsciiSettingsBar();
           break;
@@ -693,9 +690,6 @@ export const eventsModule = {
         case 'toggle-lms-new-deck-fields':
           this.toggleLmsNewDeckFields();
           break;
-        case 'theme-slider-commit':
-          this.onThemeEnergySliderCommit(el.value);
-          break;
         case 'bg-upload':
           this.handleBgUpload(e);
           break;
@@ -749,9 +743,6 @@ export const eventsModule = {
           break;
         case 'exam-numeric-input':
           this.onExamNumericInput(e);
-          break;
-        case 'theme-slider-input':
-          this.onThemeEnergySliderInput(el.value);
           break;
         case 'lofi-volume-input':
           if (window.LofiPlayer) {

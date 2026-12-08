@@ -341,11 +341,10 @@ test("[L1375] Phase 1n 15 UI/UX Refinements, 135deg Directional Liquid Glass, Mo
   assert(lofiJs.includes('lofi-track-dropdown-menu'), 'LofiPlayer synchronizes CyberDropdown menu items');
   assert(themeCss.includes('--range-track-bg:') && themeCss.includes('--range-thumb-glow:'), 'theme.css defines unified range slider tokens');
 
-  // Item 15: Theme Energy Wave Chamber
-  assert(indexHtml.includes('theme-energy-wave-chamber') && indexHtml.includes('id="theme-energy-slider"'), 'index.html embeds Theme Energy Wave Chamber');
-  assert(indexHtml.includes('energy-wave-svg'), 'index.html includes SVG resonance wave');
-  assert(appJs.includes('syncThemeEnergyChamber') && appJs.includes('onThemeEnergySliderInput'), 'app.js implements Theme Energy Wave Chamber controls');
-  assert(appJs.includes('selectThemeViaEnergyWave'), 'app.js supports direct wave node selection');
+  // Item 15: M3E Full-Bleed Theme Cards (replaces clipped Energy Wave Chamber)
+  assert(indexHtml.includes('id="settings-theme-grid"') && indexHtml.includes('class="m3e-theme-grid"'), 'index.html embeds M3E theme cards grid');
+  assert(!indexHtml.includes('theme-energy-wave-chamber') && !indexHtml.includes('energy-wave-svg'), 'index.html removes clipped Energy Wave canvas/SVG');
+  assert(appJs.includes('syncThemeCardsUI') && appJs.includes('setTheme('), 'app.js synchronizes M3E Theme Cards and topbar switcher');
 });
 
 test("[L1445] Phase 1o Free Wave Threshold Switching, Lofi Track Switcher, Modal Liquid Glass & Mobile Responsive Architecture", async () => {
@@ -358,14 +357,10 @@ test("[L1445] Phase 1o Free Wave Threshold Switching, Lofi Track Switcher, Modal
   const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
 
-  // Item 1: Energy Wave Free Dragging, Threshold Switching & Screen Ripple
-  assert(indexHtml.includes('id="theme-energy-slider"') && indexHtml.includes('step="0.5"'), 'Energy slider allows smooth continuous dragging with step=0.5');
+  // Item 1: M3E 4-Theme Cards & Screen Ripple Transition
+  assert((indexHtml.match(/class="m3e-theme-card /g) || []).length === 4, 'Settings renders all 4 full-bleed M3E Theme Cards');
   assert(indexHtml.includes('id="theme-wave-transition-overlay"'), 'DOM contains screen-wide wave transition overlay');
-  assert(appJs.includes('_updateEnergyWaveVisuals') && appJs.includes('cycles = 2.2 + t * 3.8'), 'app.js continuously morphs wave geometry across 0..100%');
-  assert(appJs.includes('_resolveEnergyThemeFromVal') && appJs.includes('n < 25') && appJs.includes('n < 50') && appJs.includes('n < 75') && appJs.includes('triggerThemeWaveTransition'), 'app.js triggers 4-milestone theme changes and ripple across 25%, 50%, 75% thresholds');
-  assert(styleClean.includes('.energy-wave-hud') && styleClean.includes('rgba(12, 10, 22, 0.72);'), 'Energy wave HUD uses high-contrast blurred background above wave');
-  assert(/\.energy-slider-control-wrap::before\s*\{[^}]*left:\s*33\.5%;/.test(styleClean), 'Energy slider indicates 33.5% threshold marker');
-  assert(/\.energy-slider-control-wrap::after\s*\{[^}]*left:\s*66\.5%;/.test(styleClean), 'Energy slider indicates 66.5% threshold marker');
+  assert(appJs.includes('triggerThemeWaveTransition') && !appJs.includes('_waveLUT'), 'app.js triggers screen ripple transition and removes dead _waveLUT');
 
   // Item 2: Lofi Track Switcher & selectTrack
   assert(lofiJs.includes('selectTrack(trackKey, event)'), 'LofiPlayer implements selectTrack');
@@ -413,12 +408,9 @@ test("[L1581] Phase 1s Float-Up Bank Cards, 0% Purple Wave, Active Range Sliders
   assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('@keyframes bankCardReveal'), 'style.css defines crisp bankCardReveal animation without holding cards at opacity: 0');
   assert(styleCss.includes('.bank-skeleton-card') && styleCss.includes('skeletonShimmer'), 'style.css defines skeleton shimmer placeholder animation');
 
-  // 2. Wave Chamber & 0% Purple in Monochrome & Orange Themes
-  assert(themeCss.includes('--wave-chamber-bg:') && themeCss.includes('--wave-chamber-border:') && themeCss.includes('--wave-chamber-bottom-glow:'), 'theme.css defines wave chamber background, border and glow tokens');
-  assert(themeCss.includes('--wave-area-stop-top:') && themeCss.includes('--wave-area-stop-bot:'), 'theme.css defines wave area gradient stops');
-  assert(indexHtml.includes('var(--wave-area-stop-top') && indexHtml.includes('var(--wave-area-stop-bot'), 'index.html SVG gradient references theme wave stop variables');
-  assert(appJs.includes("areaTop.setAttribute('stop-color', '#ffffff')") && appJs.includes("areaBot.setAttribute('stop-color', '#09090b')"), 'app.js updates monochrome wave gradient without purple');
-  assert(appJs.includes("areaTop.setAttribute('stop-color', '#f97316')") && appJs.includes("areaBot.setAttribute('stop-color', '#fff7ed')"), 'app.js updates white-orange wave gradient without purple');
+  // 2. Full-bleed M3E Theme Cards with 0% Purple Leakage in Monochrome & Orange Themes
+  assert(styleCss.includes('.m3e-theme-card--violet-rose') && styleCss.includes('.m3e-theme-card--monochrome') && styleCss.includes('.m3e-theme-card--white-orange') && styleCss.includes('.m3e-theme-card--ascii'), 'style.css defines full-bleed tonal styles for all 4 M3E Theme Cards');
+  assert(!styleCss.includes('.energy-wave-svg') && !styleCss.includes('#theme-energy-chamber'), 'style.css removes obsolete Energy Wave selectors');
 
   // 3. Volume Slider & Wave Slider Active Bar (0% -> --slider-pct)
   assert(themeCss.includes('--range-active-color:') && themeCss.includes('--range-inactive-bg:') && themeCss.includes('--range-thumb-border:'), 'theme.css defines range slider active, inactive and thumb tokens');
@@ -430,8 +422,8 @@ test("[L1581] Phase 1s Float-Up Bank Cards, 0% Purple Wave, Active Range Sliders
   assert(appJs.includes("progressFill.style.setProperty('--study-progress-pct', pctStr)") && appJs.includes("progressFill.style.setProperty('width', pctStr, 'important')"), 'renderActiveStudyCard sets --study-progress-pct and width with important flag');
   assert(styleClean24.includes('width: var(--study-progress-pct, 0%);') && styleCss.includes('.quiz-progress-fill'), 'style.css sets width: var(--study-progress-pct, 0%) on quiz-progress-fill');
 
-  // 5. Mobile Theme Transition 60FPS & Wave HUD
-  assert(styleClean24.includes('@media (max-width: 768px)') && styleClean24.includes('.theme-energy-wave-chamber') && styleClean24.includes('flex-direction: column;'), 'style.css separates mobile wave chamber into column flex layout');
+  // 5. Mobile Theme Transition 60FPS
+  assert(styleClean24.includes('@media (max-width: 520px)') && styleClean24.includes('.m3e-theme-grid') && styleClean24.includes('grid-template-columns: 1fr;'), 'style.css stacks M3E theme cards into 1 column on narrow mobile');
   assert(styleClean24.includes('html.theme-switching') && styleClean24.includes('transition: none;'), 'style.css defines html.theme-switching zero-transition freeze');
   assert(appJs.includes("classList.add('theme-switching')") && appJs.includes("classList.remove('theme-switching')"), 'app.js setTheme toggles theme-switching atomically');
 });
@@ -473,21 +465,10 @@ test("[L1646] Phase 1u Fixed Floating Sidebar, Layout Centering, Quantum Laser I
   assert(styleClean26.includes('margin-left: 88px;') && styleClean26.includes('width: calc(100% - 88px);'), 'style.css synchronizes app-main margin and width for collapsed sidebar');
   assert(styleClean26.includes('.app-main > .content-wrapper') && styleClean26.includes('max-width: 100%;'), 'style.css expands content-wrapper to full width');
 
-  // 2. Quantum Laser Interferometer Wave (Resolution, Gaussian Envelope, 4 Layers & Resonance Orb)
-  assert(appJs.includes('steps = 160') || (appJs.includes('_waveLUT') && appJs.includes('steps = 160')), 'app.js implements 160-point ultra-smooth wave sampling');
-  assert(appJs.includes('0.42 + 0.58 * Math.exp('), 'app.js computes cursor-tracked Gaussian wave-packet envelope');
-  assert(indexHtml.includes('id="wave-primary-glow"') && indexHtml.includes('id="wave-primary-core"'), 'index.html contains laser glow and core paths');
-  assert(indexHtml.includes('id="wave-cursor-orb"'), 'index.html contains resonance orb element');
-  assert(styleClean26.includes('.wave-primary-glow') && styleClean26.includes('stroke-width: 7px;'), 'style.css defines 7px laser glow stroke');
-  assert(styleClean26.includes('.wave-primary-core') && styleClean26.includes('stroke-width: 2.8px;'), 'style.css defines 2.8px sharp laser core stroke');
-  assert(themeCss.includes('--wave-primary-glow-color:') && themeCss.includes('--wave-orb-fill:') && themeCss.includes('--wave-orb-ring:'), 'theme.css defines laser glow and orb tokens');
-
-  // 3. Crystal Phase Gates at 33.333% & 66.667%
-  assert(indexHtml.includes('id="phase-gate-1"') && indexHtml.includes('id="phase-gate-2"'), 'index.html contains phase-gate-1 and phase-gate-2');
-  assert(indexHtml.includes('phase-gate-diamond') && indexHtml.includes('phase-gate-core'), 'index.html contains crystal gate sub-elements');
-  assert(styleCss.includes('.energy-phase-gate') && styleCss.includes('transform: rotate(45deg)'), 'style.css rotates phase-gate-diamond by 45 degrees');
-  assert(styleCss.includes('.energy-phase-gate.is-passed .phase-gate-diamond') || styleCss.includes('.phase-gate-diamond'), 'style.css styles active is-passed state for crystal gates');
-  assert(appJs.includes("numericVal >= 25") && appJs.includes("numericVal >= 50") && appJs.includes("numericVal >= 75"), 'app.js activates all 3 phase gates dynamically at 25%, 50%, and 75%');
+  // 2. M3E 3-Layer 7-Shape Morphing Emblem & Expressive Spring Tokens
+  assert(styleCss.includes('--md-spring-fast-spatial-dur: 360ms;') && styleCss.includes('--md-spring-default-spatial-dur: 435ms;'), 'style.css defines verbatim M3E Expressive Spring tokens');
+  assert(indexHtml.includes('class="m3e-theme-emblem"') && indexHtml.includes('class="m3-loading-spin"') && indexHtml.includes('class="m3-loading-step-rot"') && indexHtml.includes('class="m3-loading-shape"'), 'index.html renders 3-layer M3E morphing SVG emblems');
+  assert(styleCss.includes('@keyframes m3-spin-global') && styleCss.includes('@keyframes m3-step-rot') && styleCss.includes('@keyframes m3-morph-7'), 'style.css defines 3-layer spin/step-rot/morph keyframes');
 });
 
 test("[L1680] Phase 1v Full-Width Responsive Layout, Liquid Glass Controls & 120FPS Algorithmic Engine", async () => {
@@ -523,18 +504,14 @@ test("[L1680] Phase 1v Full-Width Responsive Layout, Liquid Glass Controls & 120
   assert(dbJs.includes('this._memCache = { revision: this.revision }') || dbJs.includes('this._memCache = null'), 'db.js initializes and manages _memCache');
   assert(dbJs.includes('cardsByTopic = new Map()'), 'db.js implements single-pass Map grouping in getSprintCards');
 
-  // 6. Precomputed _waveLUT in app.js
-  assert(appJs.includes('_waveLUT:') && appJs.includes('new Float32Array(steps + 1)'), 'app.js precomputes _waveLUT Float32Array look-up table');
+  // 6. Zero dead _waveLUT in app.js
+  assert(!appJs.includes('_waveLUT') && !appJs.includes('onThemeEnergySliderInput'), 'app.js removes obsolete _waveLUT and energy slider loop');
 
   // 7. Default Background Restoration in App.init()
   assert(appJs.includes("savedBg = './backgrounds/bg-2.webp'") && appJs.includes("db.setMeta('backgroundSrc', savedBg)"), 'app.js defaults to bg-2.webp when backgroundSrc is null/undefined');
 
-  // 8. Clean Wave Chamber & Crystal Phase Gates at 25%, 50% & 75%
-  assert(indexHtml.includes('left: 25%') && indexHtml.includes('left: 50%') && indexHtml.includes('left: 75%') && indexHtml.includes('id="phase-gate-3"'), 'index.html positions 3 phase gates cleanly at 25%, 50%, and 75%');
-  assert(!indexHtml.includes('id="wave-cursor-beam"'), 'index.html removes #wave-cursor-beam');
-  assert(!indexHtml.includes('phase-gate-notch'), 'index.html removes phase-gate-notch');
-  assert(indexHtml.includes('class="energy-level-pill"'), 'index.html contains energy-level-pill HUD');
-  assert(styleCss.includes('-webkit-mask-image: linear-gradient(90deg'), 'style.css applies edge-fading mask gradient to energy-wave-stage');
+  // 8. M3E Theme Cards Unified Resting SoftBurst & Checkmark Badge
+  assert(indexHtml.includes('class="m3e-theme-check"') && indexHtml.includes('class="m3e-theme-aa"'), 'index.html includes M3E theme card Aa preview and active checkmark badge');
 
   // 9. Option Cleaning & Robust Correct Option Index Resolution
   assert(appJs.includes('getCorrectOptionIndex(card)') && appJs.includes('targetId'), 'app.js defines getCorrectOptionIndex for unified answer index resolution');
@@ -570,17 +547,15 @@ test("[L3410] Wave 2o 4-Milestone Energy Slider, Liquid Glass ASCII Bar & Mobile
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const appJs = readAppBundleSource();
 
-  // Group 1: 4-Milestone Theme Slider (25% / 50% / 75%) & Liquid Glass Theme Tokens
-  assert(indexHtml.includes('id="phase-gate-1"') && indexHtml.includes('left: 25%') &&
-         indexHtml.includes('id="phase-gate-2"') && indexHtml.includes('left: 50%') &&
-         indexHtml.includes('id="phase-gate-3"') && indexHtml.includes('left: 75%'),
-         'index.html renders 3 Crystal Phase Gates separating all 4 theme milestones (25%, 50%, 75%)');
-  assert(themeCss.includes('--energy-control-bg:') && themeCss.includes('--ascii-bar-bg:') && themeCss.includes('--ascii-pill-bg:'),
+  // Group 1: 4 M3E Theme Cards & Liquid Glass ASCII Bar Tokens
+  assert(indexHtml.includes('id="settings-theme-grid"') && (indexHtml.match(/data-theme-card="/g) || []).length === 4,
+         'index.html renders 4 full-bleed M3E theme cards');
+  assert(themeCss.includes('--ascii-bar-bg:') && themeCss.includes('--ascii-pill-bg:'),
          'css/theme.css defines Liquid Glass surface/pill CSS variables across themes');
   assert(!styleCss.includes('color: #94a3b8 !important;\n}\n\n.ascii-scene-pill-group'),
          'css/style.css removes hardcoded #94a3b8 from .ascii-scene-settings-label');
-  assert(styleCss.includes('var(--ascii-pill-bg') && styleCss.includes('var(--energy-control-bg'),
-         'css/style.css binds slider control deck and ASCII pill group to theme CSS variables');
+  assert(styleCss.includes('var(--ascii-pill-bg') && styleCss.includes('var(--ascii-bar-bg'),
+         'css/style.css binds ASCII pill group and bar to theme CSS variables');
 
   // Group 2: Smart ASCII Scene Settings Bar & Auto-Switch to ascii Theme
   assert(indexHtml.includes('id="ascii-scene-settings-bar"') && indexHtml.includes('id="ascii-scene-bar-toggle"') && indexHtml.includes('data-action="toggle-ascii-bar"'),
@@ -592,12 +567,6 @@ test("[L3410] Wave 2o 4-Milestone Energy Slider, Liquid Glass ASCII Bar & Mobile
 
   // Group 3: Mobile Portrait (<= 480px) & Mobile Landscape (<= 500px) Layout Fixes
   const styleClean46 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
-  assert(styleClean46.includes('@media (max-width: 480px)') && styleClean46.includes('grid-template-columns: repeat(2, 1fr);'),
-         'css/style.css arranges 4 theme selector buttons in 2x2 grid on <= 480px mobile portrait');
-  assert(styleClean46.includes('#energy-wave-mode-title') && styleClean46.includes('overflow-wrap: break-word;') && styleClean46.includes('height: auto;'),
-         'css/style.css allows Energy Resonance HUD title to wrap cleanly with min-width: 0 on mobile');
-  assert(styleClean46.includes('#energy-wave-mode-badge svg') && styleClean46.includes('width: 14px;') && styleClean46.includes('height: 14px;') && styleClean46.includes('flex-shrink: 0;'),
-         'css/style.css locks badge SVG icon to 14x14px with flex-shrink: 0 inside mobile Energy Wave HUD');
   assert(styleClean46.includes('grid-auto-rows: 1fr;') && styleClean46.includes('height: 100%;') && styleClean46.includes('min-height: 44px;') && styleClean46.includes('padding: 8px 6px;') && styleClean46.includes('font-size: 11.5px;'),
          'css/style.css equalizes all 4 ASCII scene pill buttons into symmetric 2x2 grid cells on <= 480px mobile');
   assert(indexHtml.includes('class="bottom-nav-brand"') && indexHtml.includes('./meo.png'),
@@ -605,13 +574,12 @@ test("[L3410] Wave 2o 4-Milestone Energy Slider, Liquid Glass ASCII Bar & Mobile
   assert(styleClean46.includes('justify-content: flex-start;') && styleClean46.includes('overflow-y: auto;') && styleClean46.includes('padding-inline: 10px;'),
          'css/style.css keeps landscape dock logo visible at top with hidden scrollbar and clean inline padding on horizontal subject pills');
 
-  // Behavioral JS Verification for 4-milestone math and ASCII scene auto-switch
+  // Behavioral JS Verification for M3E theme card sync and ASCII scene auto-switch
   const { App: LoadedApp } = require('../js/app.js');
   const prevWin = global.window;
   const prevDoc = global.document;
   let presetSelected = null;
   let startedCount = 0;
-  const mockClasses = new Set();
   const makeClassList = (initial = []) => {
     const s = new Set(initial);
     return {
@@ -622,20 +590,22 @@ test("[L3410] Wave 2o 4-Milestone Energy Slider, Liquid Glass ASCII Bar & Mobile
     };
   };
   const barClasses = makeClassList(['is-ascii-inactive']);
-  const gate1Classes = makeClassList();
-  const gate2Classes = makeClassList();
-  const gate3Classes = makeClassList();
-  const mockSlider = { min: '0', max: '100', value: '12.5', isConnected: true, style: { setProperty: (k, v) => { mockSlider.style[k] = v; } } };
-  const mockSvg = { isConnected: true, style: {} };
-  const mockTitle = { textContent: '' };
-  const mockSubtitle = { textContent: '' };
-  const mockBadgeText = { textContent: '' };
   const mockBar = { classList: barClasses, setAttribute: () => {} };
   const mockQuick = { style: { display: 'none' } };
-  const nodeBtns = ['purple-pink', 'monochrome', 'white-orange', 'ascii'].map(opt => ({
-    classList: makeClassList(),
-    getAttribute: (k) => (k === 'data-theme-opt' ? opt : null)
-  }));
+  const themeButtons = ['violet-rose', 'monochrome', 'white-orange', 'ascii'].flatMap(t => [
+    {
+      classList: makeClassList(['m3e-theme-card']),
+      attrs: { role: 'radio', 'data-theme-choice': t },
+      getAttribute(k) { return this.attrs[k] ?? null; },
+      setAttribute(k, v) { this.attrs[k] = String(v); }
+    },
+    {
+      classList: makeClassList(['theme-icon-btn']),
+      attrs: { 'data-theme-choice': t },
+      getAttribute(k) { return this.attrs[k] ?? null; },
+      setAttribute(k, v) { this.attrs[k] = String(v); }
+    }
+  ]);
   const mockDoc = {
     documentElement: {
       _theme: 'white-orange',
@@ -644,22 +614,10 @@ test("[L3410] Wave 2o 4-Milestone Energy Slider, Liquid Glass ASCII Bar & Mobile
     getElementById: (id) => {
       if (id === 'ascii-scene-settings-bar') return mockBar;
       if (id === 'ascii-scene-quick-ctrl') return mockQuick;
-      if (id === 'theme-energy-slider') return mockSlider;
-      if (id === 'energy-wave-svg') return mockSvg;
-      if (id === 'phase-gate-1') return { classList: gate1Classes };
-      if (id === 'phase-gate-2') return { classList: gate2Classes };
-      if (id === 'phase-gate-3') return { classList: gate3Classes };
-      if (id === 'energy-wave-mode-title') return mockTitle;
-      if (id === 'theme-subtitle') return mockSubtitle;
-      if (id === 'energy-wave-badge-text') return mockBadgeText;
       return null;
     },
-    querySelector: (sel) => {
-      if (sel === '.energy-wave-title') return mockTitle;
-      if (sel === '.theme-subtitle') return mockSubtitle;
-      return null;
-    },
-    querySelectorAll: (sel) => (sel === '.energy-node-btn' ? nodeBtns : [])
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === '[data-theme-choice]' ? themeButtons : [])
   };
   const mockWin = {
     AsciiBg: {
@@ -679,37 +637,19 @@ test("[L3410] Wave 2o 4-Milestone Energy Slider, Liquid Glass ASCII Bar & Mobile
         this.setThemeCalled = { themeId, opts };
         mockDoc.documentElement._theme = themeId;
         mockWin.AsciiBg.start();
-        this.syncThemeEnergyChamber(themeId, opts);
+        this.syncThemeCardsUI(themeId);
         this.syncAsciiSceneUI();
       },
       triggerThemeWaveTransition(themeId) { this.waveTransitionTheme = themeId; },
       closeAsciiScenePopover() {}
     });
 
-    assert(mockApp._resolveEnergyThemeFromVal(10) === 'violet-rose', '_resolveEnergyThemeFromVal(10) -> violet-rose');
-    assert(mockApp._resolveEnergyThemeFromVal(35) === 'monochrome', '_resolveEnergyThemeFromVal(35) -> monochrome');
-    assert(mockApp._resolveEnergyThemeFromVal(60) === 'white-orange', '_resolveEnergyThemeFromVal(60) -> white-orange');
-    assert(mockApp._resolveEnergyThemeFromVal(90) === 'ascii', '_resolveEnergyThemeFromVal(90) -> ascii');
-    assert(mockApp._getEnergyMilestoneForTheme('violet-rose') === 12.5 &&
-           mockApp._getEnergyMilestoneForTheme('monochrome') === 37.5 &&
-           mockApp._getEnergyMilestoneForTheme('white-orange') === 62.5 &&
-           mockApp._getEnergyMilestoneForTheme('ascii') === 87.5,
-           '_getEnergyMilestoneForTheme returns exact 4-milestone centers (12.5, 37.5, 62.5, 87.5)');
-
-    mockApp.syncThemeEnergyChamber('ascii', {});
-    assert(parseFloat(mockSlider.value) === 87.5 &&
-           gate1Classes.contains('is-passed') && gate2Classes.contains('is-passed') && gate3Classes.contains('is-passed') &&
-           mockBadgeText.textContent === 'Năng lượng • 88%' &&
-           mockTitle.textContent.includes('ASCII 3D') &&
-           nodeBtns[3].classList.contains('active'),
-           'syncThemeEnergyChamber("ascii") lights all 3 gates, sets slider to 87.5%, updates HUD title/badge, and activates ASCII node');
-
-    mockDoc.documentElement._theme = 'white-orange';
-    mockApp.syncThemeEnergyChamber('white-orange', {});
-    assert(parseFloat(mockSlider.value) === 62.5 &&
-           gate1Classes.contains('is-passed') && gate2Classes.contains('is-passed') && !gate3Classes.contains('is-passed') &&
-           mockBadgeText.textContent === 'Năng lượng • 63%',
-           'syncThemeEnergyChamber("white-orange") sets slider to 62.5%, passes gates 1-2 only, and shows 63%');
+    mockApp.syncThemeCardsUI('white-orange');
+    const woCard = themeButtons.find(b => b.classList.contains('m3e-theme-card') && b.getAttribute('data-theme-choice') === 'white-orange');
+    const woIcon = themeButtons.find(b => b.classList.contains('theme-icon-btn') && b.getAttribute('data-theme-choice') === 'white-orange');
+    assert(woCard.classList.contains('active') && woCard.getAttribute('aria-checked') === 'true' &&
+           woIcon.classList.contains('active') && woIcon.getAttribute('aria-pressed') === 'true',
+           'syncThemeCardsUI("white-orange") activates matching M3E card and top-right icon button');
 
     mockApp.setAsciiScenePreset('cat');
     assert(presetSelected === 'cat', 'setAsciiScenePreset("cat") forwards chosen scene to AsciiBg');
@@ -800,7 +740,7 @@ test("[L3966] Wave 2q Full Mobile Audit (Portrait & Landscape) & ASCII Mobile En
   assert(indexHtml.includes('class="settings-option-row"') &&
          phase2qCss.includes('#lofi-track-dropdown-wrap') &&
          phase2qCss.includes('min-width: 0;') &&
-         phase2qCss.includes('.energy-node-btn') &&
+         phase2qCss.includes('.m3e-theme-card') &&
          phase2qCss.includes('word-break: keep-all;'),
          'Settings controls stay >= 40px, prevent mid-word ASCII pill breaks, and avoid min-width overflow');
 
@@ -949,15 +889,14 @@ test("[L3966] Wave 2q Full Mobile Audit (Portrait & Landscape) & ASCII Mobile En
     global.requestAnimationFrame = prevRaf2;
   }
 
-  // 9. Wave 2q Polish — Settings flattened boxes (<= 640px), Landscape dock safe-centering & Mobile S (<= 360px) HUD centering
+  // 9. Wave 2q Polish — Settings flattened ASCII container (<= 640px), Landscape dock safe-centering & Mobile S (<= 360px) HUD centering
   const phase2qPolishCss = styleCss.slice(styleCss.indexOf('PHASE 2Q: FULL MOBILE AUDIT')).replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(
-    phase2qPolishCss.includes('html body #theme-energy-chamber .energy-slider-control-wrap') &&
-    phase2qPolishCss.includes('html body #theme-energy-chamber .ascii-scene-settings-bar') &&
+    phase2qPolishCss.includes('html body #view-settings .ascii-scene-settings-bar') &&
     phase2qPolishCss.includes('border: none;') &&
     phase2qPolishCss.includes('box-shadow: none;') &&
     phase2qPolishCss.includes('border-top: 1px solid var(--border-subtle'),
-    'Settings flattens nested energy slider & ASCII scene containers under <= 640px with a single top divider'
+    'Settings flattens nested ASCII scene container under <= 640px with a single top divider'
   );
   assert(
     phase2qPolishCss.includes('justify-content: safe center;') &&

@@ -1,31 +1,32 @@
 export const settingsModule = {
   _perfTierListenersBound: false,
-  _sliderAnimRafId: null,
-  _waveDomCache: null,
-  _lastWaveAppliedZone: null,
-  _waveLUT: (() => {
-    const steps = 160;
-    const width = 800;
-    const u = new Float32Array(steps + 1);
-    const x = new Float32Array(steps + 1);
-    const baseEnv = new Float32Array(steps + 1);
-    for (let i = 0; i <= steps; i++) {
-      const ui = i / steps;
-      u[i] = ui;
-      x[i] = ui * width;
-      baseEnv[i] = Math.pow(Math.sin(Math.PI * ui), 0.65);
-    }
-    return { u, x, baseEnv, steps, width };
-  })(),
+  _autoFpsListenersBound: false,
+  _fpsAutoDowngraded: false,
+  _fpsMonitor: null,
+  _lastAutoFps: null,
 
   applyPerfTier(modeOverride) {
     if (typeof document === 'undefined' || !document.body || !document.body.classList) return 'full';
+    const pref = (typeof PERF_CONFIG !== 'undefined' && typeof PERF_CONFIG.getPerfTierPreference === 'function')
+      ? PERF_CONFIG.getPerfTierPreference()
+      : 'auto';
+    if (modeOverride === 'full' || modeOverride === 'lite' || (!modeOverride && (pref === 'full' || pref === 'lite'))) {
+      this._fpsAutoDowngraded = false;
+      this._fpsMonitor?.stop();
+    }
+    const detectArg = typeof modeOverride === 'string'
+      ? { mode: modeOverride, fpsDowngraded: this._fpsAutoDowngraded }
+      : (modeOverride && typeof modeOverride === 'object')
+        ? { ...modeOverride, fpsDowngraded: modeOverride.fpsDowngraded ?? this._fpsAutoDowngraded }
+        : { fpsDowngraded: this._fpsAutoDowngraded };
+
     const resolved = (typeof PERF_CONFIG !== 'undefined' && typeof PERF_CONFIG.detectPerfTier === 'function')
-      ? PERF_CONFIG.detectPerfTier(modeOverride)
+      ? PERF_CONFIG.detectPerfTier(detectArg)
       : 'full';
     if (resolved === 'lite') {
       document.body.classList.add('perf-lite');
       document.body.classList.add('disable-backdrop-blur');
+      this._fpsMonitor?.stop();
     } else {
       document.body.classList.remove('perf-lite');
       document.body.classList.remove('disable-backdrop-blur');
@@ -44,6 +45,8 @@ export const settingsModule = {
 
   setPerfTier(mode = 'auto') {
     const normalized = (mode === 'lite' || mode === 'full') ? mode : 'auto';
+    this._fpsAutoDowngraded = false;
+    this._lastAutoFps = null;
     if (typeof PERF_CONFIG !== 'undefined' && typeof PERF_CONFIG.setPerfTierPreference === 'function') {
       PERF_CONFIG.setPerfTierPreference(normalized);
     } else {
@@ -53,25 +56,66 @@ export const settingsModule = {
         }
       } catch (_) {}
     }
+    if (normalized === 'auto') {
+      this._fpsMonitor?.reset();
+    } else {
+      this._fpsMonitor?.stop();
+    }
     return this.applyPerfTier();
   },
 
-  setupPerfTierListeners() {
-    if (this._perfTierListenersBound || typeof window === 'undefined') return;
-    this._perfTierListenersBound = true;
+  setupAutoFpsMonitor() {
+    if (this._autoFpsListenersBound || typeof window === 'undefined') return;
+    if (typeof PERF_CONFIG === 'undefined' || typeof PERF_CONFIG.createAutoFpsMonitor !== 'function') return;
+    this._autoFpsListenersBound = true;
+
+    this._fpsMonitor = PERF_CONFIG.createAutoFpsMonitor({
+      getMode: () => PERF_CONFIG.getPerfTierPreference(),
+      onDowngrade: ({ fps }) => {
+        if (PERF_CONFIG.getPerfTierPreference() !== 'auto') return;
+        this._fpsAutoDowngraded = true;
+        this._lastAutoFps = fps;
+        this.applyPerfTier();
+      }
+    });
+
+    const onInteraction = () => {
+      if (this._fpsAutoDowngraded) return;
+      if (PERF_CONFIG.getPerfTierPreference() !== 'auto') return;
+      if (typeof document !== 'undefined' && document.body?.classList?.contains('perf-lite')) return;
+      this._fpsMonitor?.notifyInteraction();
+    };
+
     if (typeof window.addEventListener === 'function') {
-      window.addEventListener('storage', (e) => {
-        if (!e || !e.key || e.key === 'tinhminh_perf_tier') {
-          this.applyPerfTier();
-        }
+      ['scroll', 'wheel', 'touchmove', 'pointerdown', 'keydown'].forEach((evt) => {
+        window.addEventListener(evt, onInteraction, { passive: true });
       });
     }
-    const mm = typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)')
-      : null;
-    if (mm && typeof mm.addEventListener === 'function') {
-      mm.addEventListener('change', () => this.applyPerfTier());
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) this._fpsMonitor?.stop();
+      });
     }
+  },
+
+  setupPerfTierListeners() {
+    if (!this._perfTierListenersBound && typeof window !== 'undefined') {
+      this._perfTierListenersBound = true;
+      if (typeof window.addEventListener === 'function') {
+        window.addEventListener('storage', (e) => {
+          if (!e || !e.key || e.key === 'tinhminh_perf_tier') {
+            this.applyPerfTier();
+          }
+        });
+      }
+      const mm = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+      if (mm && typeof mm.addEventListener === 'function') {
+        mm.addEventListener('change', () => this.applyPerfTier());
+      }
+    }
+    this.setupAutoFpsMonitor();
   },
 
   syncPerfTierUI(resolvedTier) {
@@ -97,9 +141,13 @@ export const settingsModule = {
 
     const badge = document.getElementById('perf-tier-resolved-badge');
     if (badge) {
-      badge.textContent = resolved === 'lite'
-        ? 'Đang áp dụng: Siêu mượt (Lite)'
-        : 'Đang áp dụng: Đầy đủ (Full)';
+      if (pref === 'auto' && resolved === 'lite' && this._fpsAutoDowngraded) {
+        badge.textContent = 'Đang áp dụng: Siêu mượt (Tự động hạ do FPS thấp)';
+      } else {
+        badge.textContent = resolved === 'lite'
+          ? 'Đang áp dụng: Siêu mượt (Lite)'
+          : 'Đang áp dụng: Đầy đủ (Full)';
+      }
       badge.classList?.toggle('is-lite', resolved === 'lite');
     }
   },
@@ -111,6 +159,13 @@ export const settingsModule = {
   renderSettingsView() {
     const resolved = this.applyPerfTier();
     this.syncPerfTierUI(resolved);
+    const activeTheme = (typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-theme')) || 'violet-rose';
+    if (typeof this.syncThemeCardsUI === 'function') {
+      this.syncThemeCardsUI(activeTheme);
+    }
+    if (typeof this.syncAsciiSceneUI === 'function') {
+      this.syncAsciiSceneUI();
+    }
     if (typeof this.syncAnimSpeedUI === 'function') {
       this.syncAnimSpeedUI();
     }
@@ -414,17 +469,7 @@ export const settingsModule = {
       }
     }
 
-    const themeBtns = document.querySelectorAll('[data-theme-choice]');
-    themeBtns.forEach(btn => {
-      const isActive = btn.getAttribute('data-theme-choice') === theme;
-      btn.classList.toggle('active', isActive);
-      if (isActive) {
-        btn.classList.add('is-morphing');
-        setTimeout(() => btn.classList.remove('is-morphing'), 340);
-      }
-    });
-
-    this.syncThemeEnergyChamber(theme, options);
+    this.syncThemeCardsUI(theme);
     this.syncAsciiSceneUI();
     this.updateHeroQuote();
 
@@ -633,7 +678,27 @@ export const settingsModule = {
     });
   },
 
-  // --- INTERACTIVE RESONANCE ENERGY WAVE TUNER ---
+  // --- M3E THEME CARDS & TOPBAR SWITCHER SYNC ---
+  syncThemeCardsUI(themeKey) {
+    if (typeof document === 'undefined') return;
+    const validThemes = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
+    const theme = validThemes.includes(themeKey) ? themeKey : 'violet-rose';
+
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      const isActive = btn.getAttribute('data-theme-choice') === theme;
+      btn.classList.toggle('active', isActive);
+      if (btn.classList.contains('m3e-theme-card') || btn.getAttribute('role') === 'radio') {
+        btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+      } else {
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      }
+      if (isActive && btn.classList.contains('theme-icon-btn')) {
+        btn.classList.add('is-morphing');
+        setTimeout(() => btn.classList.remove('is-morphing'), 360);
+      }
+    });
+  },
+
   syncRangeSliderVisual(sliderEl) {
     if (!sliderEl) return;
     const min = parseFloat(sliderEl.min) || 0;
@@ -641,362 +706,6 @@ export const settingsModule = {
     const val = parseFloat(sliderEl.value) || 0;
     const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
     sliderEl.style.setProperty('--slider-pct', `${pct.toFixed(1)}%`);
-  },
-
-  _resolveEnergyThemeFromVal(val) {
-    const n = Math.max(0, Math.min(100, parseFloat(val) || 0));
-    if (n < 25) return 'violet-rose';
-    if (n < 50) return 'monochrome';
-    if (n < 75) return 'white-orange';
-    return 'ascii';
-  },
-
-  _getEnergyMilestoneForTheme(theme) {
-    if (theme === 'ascii') return 87.5;
-    if (theme === 'white-orange') return 62.5;
-    if (theme === 'monochrome' || theme === 'bw-dark') return 37.5;
-    return 12.5;
-  },
-
-  syncThemeEnergyChamber(themeKey, options = {}) {
-    const theme = (themeKey === 'ascii') ? 'ascii'
-                : (themeKey === 'purple-pink' || themeKey === 'violet-rose' || themeKey === 'dark') ? 'violet-rose'
-                : (themeKey === 'monochrome' || themeKey === 'bw-dark') ? 'monochrome'
-                : 'white-orange';
-
-    this._lastEnergyZone = theme;
-
-    const slider = document.getElementById('theme-energy-slider');
-    let sliderVal = this._getEnergyMilestoneForTheme(theme);
-
-    if (!options || !options.fromEnergySlider) {
-      try {
-        const savedVal = localStorage.getItem('tinhminhlakey_energy_slider_val');
-        if (savedVal !== null) {
-          const parsed = parseFloat(savedVal);
-          if (!Number.isNaN(parsed) && this._resolveEnergyThemeFromVal(parsed) === theme) {
-            sliderVal = parsed;
-          }
-        }
-      } catch (_) {}
-      if (slider) slider.value = String(sliderVal);
-    } else if (slider) {
-      const parsedCur = parseFloat(slider.value);
-      if (!Number.isNaN(parsedCur)) sliderVal = parsedCur;
-    }
-
-    if (slider) {
-      this.syncRangeSliderVisual(slider);
-    }
-
-    const forcedZone = theme === 'violet-rose' ? 'purple-pink' : theme;
-    this._updateEnergyWaveVisuals(sliderVal, forcedZone);
-  },
-
-  _getWaveDomCache() {
-    if (this._waveDomCache && (this._waveDomCache.svgEl?.isConnected || this._waveDomCache.slider?.isConnected)) {
-      return this._waveDomCache;
-    }
-    this._lastWaveAppliedZone = null;
-    this._waveDomCache = {
-      corePath: document.getElementById('wave-primary-core') || document.getElementById('energy-wave-main-path'),
-      glowPath: document.getElementById('wave-primary-glow'),
-      harm1Path: document.getElementById('wave-harmonic-1') || document.getElementById('energy-wave-harmonic-path'),
-      harm2Path: document.getElementById('wave-harmonic-2'),
-      areaPriPath: document.getElementById('wave-area-primary') || document.getElementById('energy-wave-bg-path'),
-      areaSecPath: document.getElementById('wave-area-secondary'),
-      legacyMain: document.getElementById('energy-wave-main-path'),
-      legacyHarm: document.getElementById('energy-wave-harmonic-path'),
-      legacyBg: document.getElementById('energy-wave-bg-path'),
-      cursorBeam: document.getElementById('wave-cursor-beam'),
-      cursorHalo: document.getElementById('wave-cursor-halo'),
-      cursorOrb: document.getElementById('wave-cursor-orb'),
-      gate1: document.getElementById('phase-gate-1'),
-      gate2: document.getElementById('phase-gate-2'),
-      gate3: document.getElementById('phase-gate-3'),
-      badgeEl: document.getElementById('energy-wave-mode-badge'),
-      badgeTextEl: document.getElementById('energy-wave-badge-text'),
-      stop1: document.getElementById('ew-stop-1'),
-      stop2: document.getElementById('ew-stop-2'),
-      stop3: document.getElementById('ew-stop-3'),
-      areaTop: document.getElementById('ew-area-top'),
-      areaMid: document.getElementById('ew-area-mid'),
-      areaBot: document.getElementById('ew-area-bot'),
-      titleEl: document.querySelector('.energy-wave-title') || document.getElementById('energy-wave-mode-title'),
-      subtitleEl: document.querySelector('.theme-subtitle') || document.getElementById('theme-subtitle'),
-      pillEl: document.querySelector('.energy-level-pill') || document.getElementById('energy-wave-mode-badge'),
-      liveDot: document.querySelector('.theme-live-dot'),
-      svgEl: document.getElementById('energy-wave-svg'),
-      slider: document.getElementById('theme-energy-slider'),
-      nodeBtns: Array.from(document.querySelectorAll('.energy-node-btn'))
-    };
-    return this._waveDomCache;
-  },
-
-  onThemeEnergySliderInput(rawVal) {
-    if (this._sliderAnimRafId) {
-      cancelAnimationFrame(this._sliderAnimRafId);
-      this._sliderAnimRafId = null;
-    }
-    const val = parseFloat(rawVal) || 0;
-    const dom = this._getWaveDomCache();
-    if (dom.slider) {
-      this.syncRangeSliderVisual(dom.slider);
-    }
-
-    this._pendingWaveVal = val;
-    if (!this._waveRafPending) {
-      this._waveRafPending = true;
-      requestAnimationFrame(() => {
-        this._waveRafPending = false;
-        if (this._pendingWaveVal !== undefined) {
-          this._updateEnergyWaveVisuals(this._pendingWaveVal);
-        }
-      });
-    }
-
-    const targetTheme = this._resolveEnergyThemeFromVal(val);
-    if (!this._lastEnergyZone) {
-      let cur = document.documentElement.getAttribute('data-theme') || 'violet-rose';
-      if (cur === 'dark' || cur === 'purple-pink') cur = 'violet-rose';
-      this._lastEnergyZone = cur;
-    }
-
-    if (targetTheme !== this._lastEnergyZone) {
-      this._lastEnergyZone = targetTheme;
-      this.triggerThemeWaveTransition(targetTheme);
-      this.setTheme(targetTheme, { fromEnergySlider: true, syncDefaultBg: targetTheme !== 'ascii' });
-    }
-  },
-
-  onThemeEnergySliderCommit(rawVal) {
-    const val = parseFloat(rawVal) || 0;
-    try {
-      localStorage.setItem('tinhminhlakey_energy_slider_val', String(val));
-    } catch (_) {}
-    const targetTheme = this._resolveEnergyThemeFromVal(val);
-    if (targetTheme !== this._lastEnergyZone) {
-      this._lastEnergyZone = targetTheme;
-      this.triggerThemeWaveTransition(targetTheme);
-      this.setTheme(targetTheme, { fromEnergySlider: true, syncDefaultBg: targetTheme !== 'ascii' });
-    }
-    this._updateEnergyWaveVisuals(val);
-  },
-
-  selectThemeViaEnergyWave(themeName) {
-    if (this._sliderAnimRafId) {
-      cancelAnimationFrame(this._sliderAnimRafId);
-      this._sliderAnimRafId = null;
-    }
-    const normTheme = (themeName === 'purple-pink' || themeName === 'violet-rose') ? 'violet-rose' : themeName;
-    const targetVal = this._getEnergyMilestoneForTheme(normTheme);
-    const forcedZone = normTheme === 'violet-rose' ? 'purple-pink' : normTheme;
-    const slider = document.getElementById('theme-energy-slider');
-    const startVal = slider ? parseFloat(slider.value) || 0 : targetVal;
-    this._lastEnergyZone = normTheme;
-    try {
-      localStorage.setItem('tinhminhlakey_energy_slider_val', String(targetVal));
-    } catch (_) {}
-    this.triggerThemeWaveTransition(normTheme);
-    this.setTheme(normTheme, { fromEnergySlider: true, syncDefaultBg: normTheme !== 'ascii' });
-
-    const duration = 320;
-    const startTime = performance.now();
-    const animateSlider = (now) => {
-      const t = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const cur = t >= 1 ? targetVal : (startVal + (targetVal - startVal) * eased);
-      if (slider) {
-        slider.value = String(cur);
-        this.syncRangeSliderVisual(slider);
-      }
-      this._updateEnergyWaveVisuals(cur, forcedZone);
-      if (t < 1) {
-        this._sliderAnimRafId = requestAnimationFrame(animateSlider);
-      } else {
-        this._sliderAnimRafId = null;
-      }
-    };
-    this._sliderAnimRafId = requestAnimationFrame(animateSlider);
-  },
-
-  _updateEnergyWaveVisuals(val, forcedTheme = null) {
-    const pct = Math.max(0, Math.min(100, parseFloat(val) || 0));
-    const t = pct / 100;
-    const cycles = 2.2 + t * 3.8;
-    void cycles;
-
-    const lut = this._waveLUT;
-    const width = lut.width;
-    const baseY = 82;
-    const maxAmp = 32;
-    const steps = lut.steps;
-    const f = 2.4 + t * 4.2;
-    const phase = t * Math.PI * 6;
-
-    if (!this._wavePathBufPrimary || this._wavePathBufPrimary.length !== steps + 1) {
-      this._wavePathBufPrimary = new Array(steps + 1);
-      this._wavePathBufHarm1 = new Array(steps + 1);
-      this._wavePathBufHarm2 = new Array(steps + 1);
-    }
-    const bufPrimary = this._wavePathBufPrimary;
-    const bufHarm1 = this._wavePathBufHarm1;
-    const bufHarm2 = this._wavePathBufHarm2;
-
-    const uArr = lut.u;
-    const xArr = lut.x;
-    const envArr = lut.baseEnv;
-
-    for (let i = 0; i <= steps; i++) {
-      const u = uArr[i];
-      const x = xArr[i];
-      const diff = u - t;
-      const envelope = envArr[i] * (0.42 + 0.58 * Math.exp(-(diff * diff) / 0.045));
-
-      const y1 = baseY - Math.sin(2 * Math.PI * f * u - phase) * (maxAmp * envelope);
-      const y2 = baseY - Math.sin(2 * Math.PI * f * 1.18 * u - phase + 2.094) * (maxAmp * 0.68 * envelope);
-      const y3 = baseY - Math.sin(2 * Math.PI * f * 0.82 * u - phase - 1.57) * (maxAmp * 0.45 * envelope);
-
-      const cmd = i === 0 ? 'M' : 'L';
-      const xStr = x.toFixed(1);
-      bufPrimary[i] = `${cmd} ${xStr} ${y1.toFixed(1)}`;
-      bufHarm1[i] = `${cmd} ${xStr} ${y2.toFixed(1)}`;
-      bufHarm2[i] = `${cmd} ${xStr} ${y3.toFixed(1)}`;
-    }
-
-    const dPrimary = bufPrimary.join(' ');
-    const dHarm1 = bufHarm1.join(' ');
-    const dHarm2 = bufHarm2.join(' ');
-    const dAreaPrimary = `${dPrimary} L ${width} 135 L 0 135 Z`;
-    const dAreaSecondary = `${dHarm1} L ${width} 135 L 0 135 Z`;
-
-    const dom = this._getWaveDomCache();
-
-    if (dom.corePath) dom.corePath.setAttribute('d', dPrimary);
-    if (dom.glowPath) dom.glowPath.setAttribute('d', dPrimary);
-    if (dom.harm1Path) dom.harm1Path.setAttribute('d', dHarm1);
-    if (dom.harm2Path) dom.harm2Path.setAttribute('d', dHarm2);
-    if (dom.areaPriPath) dom.areaPriPath.setAttribute('d', dAreaPrimary);
-    if (dom.areaSecPath) dom.areaSecPath.setAttribute('d', dAreaSecondary);
-    if (dom.legacyMain) dom.legacyMain.setAttribute('d', dPrimary);
-    if (dom.legacyHarm) dom.legacyHarm.setAttribute('d', dHarm1);
-    if (dom.legacyBg) dom.legacyBg.setAttribute('d', dAreaPrimary);
-
-    const xc = t * width;
-    const clampedT = Math.max(0.001, Math.min(0.999, t));
-    const envC = Math.pow(Math.sin(Math.PI * clampedT), 0.65);
-    const yc = baseY - Math.sin(2 * Math.PI * f * t - phase) * (maxAmp * envC);
-    const xcStr = xc.toFixed(1);
-    const ycStr = yc.toFixed(1);
-
-    if (dom.cursorBeam) {
-      dom.cursorBeam.setAttribute('x1', xcStr);
-      dom.cursorBeam.setAttribute('y1', ycStr);
-      dom.cursorBeam.setAttribute('x2', xcStr);
-      dom.cursorBeam.setAttribute('y2', '135');
-    }
-    if (dom.cursorHalo) {
-      dom.cursorHalo.setAttribute('cx', xcStr);
-      dom.cursorHalo.setAttribute('cy', ycStr);
-    }
-    if (dom.cursorOrb) {
-      dom.cursorOrb.setAttribute('cx', xcStr);
-      dom.cursorOrb.setAttribute('cy', ycStr);
-    }
-
-    const numericVal = pct;
-    if (dom.gate1) {
-      dom.gate1.classList.toggle('active', numericVal >= 25);
-      dom.gate1.classList.toggle('is-passed', numericVal >= 25);
-    }
-    if (dom.gate2) {
-      dom.gate2.classList.toggle('active', numericVal >= 50);
-      dom.gate2.classList.toggle('is-passed', numericVal >= 50);
-    }
-    if (dom.gate3) {
-      dom.gate3.classList.toggle('active', numericVal >= 75);
-      dom.gate3.classList.toggle('is-passed', numericVal >= 75);
-    }
-
-    const energyLabel = `Năng lượng • ${Math.round(pct)}%`;
-    if (dom.badgeTextEl) {
-      dom.badgeTextEl.textContent = energyLabel;
-    } else if (dom.pillEl) {
-      dom.pillEl.textContent = energyLabel;
-    }
-
-    if (dom.slider) {
-      const pctStr = `${pct.toFixed(1)}%`;
-      dom.slider.style.setProperty('--slider-pct', pctStr);
-      dom.slider.style.setProperty('--energy-clip-pct', pctStr);
-    }
-
-    const normalizedForced = forcedTheme === 'violet-rose' ? 'purple-pink' : forcedTheme;
-    const activeZone = normalizedForced
-      || (pct < 25 ? 'purple-pink' : (pct < 50 ? 'monochrome' : (pct < 75 ? 'white-orange' : 'ascii')));
-    if (activeZone !== this._lastWaveAppliedZone) {
-      this._lastWaveAppliedZone = activeZone;
-      let themeName = '';
-      let themeSubtitle = '';
-      let dotColor = '#ec4899';
-      let glowColor = 'rgba(168, 85, 247, 0.55)';
-
-      if (activeZone === 'ascii') {
-        themeName = 'ASCII 3D (Terminal Matrix)';
-        themeSubtitle = 'Hoạt ảnh ASCII 3D & kính khói trong suốt';
-        dotColor = '#34d399';
-        if (dom.stop1) dom.stop1.setAttribute('stop-color', '#34d399');
-        if (dom.stop2) dom.stop2.setAttribute('stop-color', '#10b981');
-        if (dom.stop3) dom.stop3.setAttribute('stop-color', '#fbbf24');
-        if (dom.areaTop) dom.areaTop.setAttribute('stop-color', '#34d399');
-        if (dom.areaMid) dom.areaMid.setAttribute('stop-color', 'rgba(16, 185, 129, 0.22)');
-        if (dom.areaBot) dom.areaBot.setAttribute('stop-color', '#052e16');
-        glowColor = 'rgba(52, 211, 153, 0.65)';
-      } else if (activeZone === 'purple-pink') {
-        themeName = 'Tím Hồng (Cyber Violet)';
-        themeSubtitle = 'Kính tím khói mộng mơ';
-        dotColor = '#ec4899';
-        if (dom.stop1) dom.stop1.setAttribute('stop-color', '#8b5cf6');
-        if (dom.stop2) dom.stop2.setAttribute('stop-color', '#ec4899');
-        if (dom.stop3) dom.stop3.setAttribute('stop-color', '#f472b6');
-        if (dom.areaTop) dom.areaTop.setAttribute('stop-color', '#d946ef');
-        if (dom.areaMid) dom.areaMid.setAttribute('stop-color', 'rgba(126, 34, 206, 0.20)');
-        if (dom.areaBot) dom.areaBot.setAttribute('stop-color', '#100b1c');
-        glowColor = 'rgba(192, 132, 252, 0.65)';
-      } else if (activeZone === 'monochrome') {
-        themeName = 'Trắng Đen (Monochrome Laser)';
-        themeSubtitle = 'Tối giản đơn sắc công nghệ';
-        dotColor = '#ffffff';
-        if (dom.stop1) dom.stop1.setAttribute('stop-color', '#ffffff');
-        if (dom.stop2) dom.stop2.setAttribute('stop-color', '#e4e4e7');
-        if (dom.stop3) dom.stop3.setAttribute('stop-color', '#a1a1aa');
-        if (dom.areaTop) dom.areaTop.setAttribute('stop-color', '#ffffff');
-        if (dom.areaMid) dom.areaMid.setAttribute('stop-color', 'rgba(161, 161, 170, 0.12)');
-        if (dom.areaBot) dom.areaBot.setAttribute('stop-color', '#09090b');
-        glowColor = 'rgba(255, 255, 255, 0.55)';
-      } else {
-        themeName = 'Trắng Cam (Solar Amber)';
-        themeSubtitle = 'Ấm áp tràn đầy năng lượng';
-        dotColor = '#f97316';
-        if (dom.stop1) dom.stop1.setAttribute('stop-color', '#f97316');
-        if (dom.stop2) dom.stop2.setAttribute('stop-color', '#fb923c');
-        if (dom.stop3) dom.stop3.setAttribute('stop-color', '#ea580c');
-        if (dom.areaTop) dom.areaTop.setAttribute('stop-color', '#f97316');
-        if (dom.areaMid) dom.areaMid.setAttribute('stop-color', 'rgba(251, 146, 60, 0.20)');
-        if (dom.areaBot) dom.areaBot.setAttribute('stop-color', '#fff7ed');
-        glowColor = 'rgba(249, 115, 22, 0.75)';
-      }
-
-      if (dom.titleEl) dom.titleEl.textContent = themeName;
-      if (dom.subtitleEl) dom.subtitleEl.textContent = themeSubtitle;
-      if (dom.liveDot) dom.liveDot.style.backgroundColor = dotColor;
-      if (dom.svgEl) dom.svgEl.style.filter = `drop-shadow(0 4px 18px ${glowColor})`;
-
-      for (let idx = 0; idx < dom.nodeBtns.length; idx++) {
-        const btn = dom.nodeBtns[idx];
-        btn.classList.toggle('active', btn.getAttribute('data-theme-opt') === activeZone);
-      }
-    }
   },
 
   triggerThemeWaveTransition(targetTheme) {

@@ -1210,8 +1210,8 @@ test("[L2824] Phase 2i Performance & Architecture Audit Wave 1", async () => {
   assert(appJs.includes('lightCards') && appJs.includes('statsWorkerRes?.topicStats') && appJs.includes('statsWorkerRes?.subjectStats'), 'renderStatsView projects lightweight cards and reuses worker outputs');
   assert(dbJs.includes('_formatLocalDateKey') && appJs.includes('_formatLocalDateKey'), 'Heatmap uses consistent local YYYY-MM-DD date keys');
 
-  // #8: Energy Wave DOM cache & cancelable RAF
-  assert(appJs.includes('_getWaveDomCache()') && appJs.includes('cancelAnimationFrame(this._sliderAnimRafId)'), 'Energy wave caches DOM nodes and cancels overlapping slider RAF');
+  // #8: Dead Energy Wave DOM cache & LUT removed cleanly in favor of M3E Theme Cards
+  assert(!appJs.includes('_waveLUT') && !appJs.includes('_getWaveDomCache') && typeof App.syncThemeCardsUI === 'function', 'Dead Energy Wave LUT/RAF loop cleaned up in favor of syncThemeCardsUI');
 
   // #10: Parser bounded repair & O(N) Map merge
   const badBraces = '{' + '"a":1}'.repeat(500);
@@ -2170,8 +2170,8 @@ test("[L4479] Wave 2s Audit P2/P3 Polish, Keyboard A11y, Empty States & Hygiene"
 
   // 3. [P2-6] Minimum font sizes >= 0.75rem, restore banner close button >= 36px, modal dropdown clipping fix
   const popoverSubBlock = styleCss.slice(styleCss.indexOf('.ascii-popover-sub {'), styleCss.indexOf('.ascii-popover-sub {') + 140).replace(/\s*!important/g, '');
-  assert(popoverSubBlock.includes('font-size: 0.75rem;') && styleCss.includes('#energy-wave-badge-text'),
-    '[P2-6] .ascii-popover-sub and #energy-wave-badge-text enforce >= 0.75rem (12px) minimum font size');
+  assert(popoverSubBlock.includes('font-size: 0.75rem;') && styleCss.includes('.m3e-theme-subtitle'),
+    '[P2-6] .ascii-popover-sub and .m3e-theme-subtitle enforce >= 0.75rem typography');
   assert(
     indexHtml.includes('width: 36px; height: 36px; min-width: 36px; min-height: 36px;') &&
     styleCss.includes('#session-restore-banner .icon-btn'),
@@ -2213,9 +2213,9 @@ test("[L4479] Wave 2s Audit P2/P3 Polish, Keyboard A11y, Empty States & Hygiene"
     '[P3-1] Skewed 4px left border removed from .quiz-explanation-box'
   );
   assert(
-    styleCss.includes('html body #theme-energy-chamber .energy-slider-control-wrap') &&
-    styleCss.includes('html body #theme-energy-chamber .ascii-scene-settings-bar'),
-    '[P3-1] Desktop Settings flattens nested Energy Wave & ASCII containers like Mobile Wave 2q'
+    indexHtml.includes('id="settings-theme-grid"') &&
+    styleCss.includes('html body #view-settings .ascii-scene-settings-bar'),
+    '[P3-1] Desktop & Mobile Settings render flat M3E Theme Cards and ASCII scene bar without nested wave chamber'
   );
   assert(
     productMd.includes('4 Theme') &&
@@ -2239,7 +2239,7 @@ test("[L4705] Wave 2t Final Audit Polish", async () => {
   assert(themeRangeIdx !== -1 && !themeRangeBlock.includes('outline: none'),
     '[Wave 2t-1] css/theme.css removes outline: none from range slider base rule');
 
-  const styleRangeIdx = styleCss.indexOf('html body #theme-energy-slider');
+  const styleRangeIdx = styleCss.indexOf('html body #lofi-volume-slider');
   const styleRangeBlock = styleCss.slice(styleRangeIdx, styleRangeIdx + 550);
   assert(styleRangeIdx !== -1 && !styleRangeBlock.includes('outline: none'),
     '[Wave 2t-1] css/style.css removes outline: none from range slider base rule');
@@ -2247,7 +2247,7 @@ test("[L4705] Wave 2t Final Audit Polish", async () => {
   const styleClean2t = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   assert(
     styleClean2t.includes('html body input[type="range"]:focus-visible') &&
-    styleClean2t.includes('html body #theme-energy-slider:focus-visible') &&
+    styleClean2t.includes('html body #lofi-volume-slider:focus-visible') &&
     styleClean2t.includes('html body #view-settings input[type="range"]:focus-visible') &&
     styleClean2t.includes('outline: 2px solid var(--accent);') &&
     styleClean2t.includes('box-shadow: var(--focus-ring,'),
@@ -2315,10 +2315,8 @@ test("[L4705] Wave 2t Final Audit Polish", async () => {
     '[Wave 2t-4] prefers-reduced-motion exempts .btn-spinner and preserves 120ms opacity/border-color transitions'
   );
 
-  const waveSvgStart = styleCss.indexOf('.energy-wave-svg {');
-  const waveSvgBlock = styleCss.slice(waveSvgStart, styleCss.indexOf('}', waveSvgStart) + 1);
-  assert(!waveSvgBlock.includes('transition: filter'),
-    '[Wave 2t-4] Unused transition: filter removed from .energy-wave-svg');
+  assert(!styleCss.includes('.energy-wave-svg'),
+    '[Wave 2t-4] Obsolete .energy-wave-svg removed from css/style.css');
 
   assert(
     !('PRE_BLURRED_BG' in perfConfig) &&

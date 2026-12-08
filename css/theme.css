@@ -3770,8 +3770,8 @@
     border: 1px solid rgba(234, 88, 12, 0.30);
   }
   html[data-theme="white-orange"] .hero-title .hero-title-main, html[data-theme="white-orange"] .hero-title .hero-title-sub {
-    font-family: 'Playfair Display', 'Newsreader', 'Noto Serif Display', Georgia, serif;
-    font-weight: 700;
+    font-family: 'Montserrat', 'Plus Jakarta Sans', 'Arial Black', sans-serif;
+    font-weight: 900;
     font-style: normal;
     letter-spacing: -0.035em;
     color: #1c1917;
@@ -3781,19 +3781,19 @@
     color: #ea580c;
   }
   html[data-theme="white-orange"] .hero-title-main, html[data-theme="white-orange"] .hero-title-sub {
-    font-family: 'Newsreader', 'PT Serif', 'Georgia', serif;
+    font-family: 'Montserrat', 'Plus Jakarta Sans', 'Arial Black', sans-serif;
     font-style: normal;
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    font-weight: 900;
+    letter-spacing: -0.035em;
     color: #1c1917;
     text-shadow: none;
     filter: none;
   }
   html[data-theme="white-orange"] .hero-title-accent {
-    font-family: 'Playfair Display', 'Instrument Serif', Georgia, serif;
+    font-family: 'Playfair Display', 'Newsreader', Georgia, serif;
     font-style: italic;
-    font-weight: 400;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: #ea580c;
     text-shadow: none;
     filter: none;
@@ -3836,28 +3836,28 @@
   }
   html[data-theme="white-orange"] #hero-title {
     font-style: normal;
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-weight: 800;
+    font-family: 'Montserrat', 'Plus Jakarta Sans', 'Arial Black', sans-serif;
+    font-weight: 900;
     letter-spacing: -0.035em;
     color: #1c1917;
   }
   html[data-theme="white-orange"] .hero-title, html[data-theme="white-orange"] #hero-title .hero-title-main, html[data-theme="white-orange"] #hero-title .hero-title-sub, html[data-theme="white-orange"] .hero-title span:not(.hero-title-accent) {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-weight: 800;
+    font-family: 'Montserrat', 'Plus Jakarta Sans', 'Arial Black', sans-serif;
+    font-weight: 900;
     font-style: normal;
     letter-spacing: -0.035em;
     color: #1c1917;
   }
   html[data-theme="white-orange"] #hero-title .hero-title-accent {
-    font-family: 'Playfair Display', 'Newsreader', 'Instrument Serif', Georgia, serif;
-    font-weight: 400;
+    font-family: 'Playfair Display', 'Newsreader', Georgia, serif;
+    font-weight: 600;
     font-style: italic;
     color: #ea580c;
     letter-spacing: -0.01em;
   }
   html[data-theme="white-orange"] .hero-title .hero-title-accent {
-    font-family: 'Playfair Display', 'Newsreader', 'Instrument Serif', Georgia, serif;
-    font-weight: 400;
+    font-family: 'Playfair Display', 'Newsreader', Georgia, serif;
+    font-weight: 600;
     font-style: italic;
     letter-spacing: -0.01em;
     color: #ea580c;

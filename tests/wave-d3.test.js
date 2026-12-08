@@ -680,7 +680,7 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     '[D3-UI-5] @layer perf preserves backdrop-filter: none and content-visibility: auto on cards/lists'
   );
 
-  // 3. Bold Display Hero typography for dark themes, editorial Playfair italic accent for white-orange, tight stage & non-wrapping energy pill
+  // 3. Bold Display Hero typography for dark themes, Montserrat 900 + Playfair italic 600 accent for white-orange, tight stage & M3E theme cards
   const baseHeroAccent = (styleCss.match(/\n\s*\.hero-title-accent\s*\{[\s\S]*?\}/) || [''])[0];
   const darkHeroAccent = (styleCss.match(/html\[data-theme="(?:violet-rose|monochrome)"\][^\{]*\.hero-title-accent[\s\S]*?\}/g) || []).join('\n');
   assert(
@@ -692,13 +692,16 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     !darkHeroAccent.includes('font-style: italic;') &&
     themeCss.includes('--hero-accent-color: #f472b6;') &&
     themeCss.includes('--hero-accent-bg: #ffffff;') &&
-    /html\[data-theme="white-orange"\] #hero-title \.hero-title-accent[\s\S]{0,200}Playfair Display[\s\S]{0,120}font-style:\s*italic;/.test(themeCss) &&
+    /html\[data-theme="white-orange"\] \.hero-title,[\s\S]{0,120}#hero-title \.hero-title-main[\s\S]{0,260}Montserrat[\s\S]{0,120}font-weight:\s*900;/.test(themeCss) &&
+    /html\[data-theme="white-orange"\] #hero-title \.hero-title-accent[\s\S]{0,200}Playfair Display[\s\S]{0,120}font-weight:\s*600;[\s\S]{0,80}font-style:\s*italic;/.test(themeCss) &&
     !styleCss.includes('min-height: calc(100dvh - 108px);'),
-    '[D3-UI-6] Hero uses bold Display (900) on dark themes, editorial italic serif on white-orange, and tight above-the-fold layout'
+    '[D3-UI-6] Hero uses bold Display (900) on dark themes, Montserrat 900 + Playfair italic 600 on white-orange, and tight above-the-fold layout'
   );
   assert(
-    /html body #theme-energy-chamber \.energy-wave-hud \.energy-level-pill[\s\S]{0,220}white-space:\s*nowrap;[\s\S]{0,80}flex-shrink:\s*0;/.test(styleCss),
-    '[D3-UI-6b] Settings Năng lượng pill enforces white-space: nowrap and flex-shrink: 0'
+    styleCss.includes('.m3e-theme-grid') &&
+    styleCss.includes('.m3e-theme-card') &&
+    !styleCss.includes('#theme-energy-chamber'),
+    '[D3-UI-6b] Settings replaces Energy Wave chamber with full-bleed M3E Theme Cards'
   );
   assert(
     styleCss.includes('font-variant-numeric: tabular-nums;') &&
@@ -712,4 +715,230 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
   assert(totalImportant <= 67, `[D3-UI-8] Total !important stays <= 67 (actual: ${totalImportant})`);
   assert(!/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) && !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss),
     '[D3-UI-9] Zero z-index >= 999');
+});
+
+test('[Wave D3-8] Final M3E Polish (White-Orange Montserrat 900, 4 M3E Theme Cards + 7-Shape Morph, Topbar Squircle Toggle, Auto-FPS Hysteresis & Manual Lock)', () => {
+  const indexHtml = readProjectFile('index.html');
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+  const settingsJs = readProjectFile('js/modules/settings.js');
+  const eventsJs = readProjectFile('js/modules/events.js');
+  const perfCfg = require(path.join(ROOT_DIR, 'js/perf-config.js'));
+
+  // 1. White-orange black hero text -> Montserrat 900 + Playfair Display italic 600 orange accent
+  assert(
+    /html\[data-theme="white-orange"\] \.editorial-hero-stage \.hero-title-main,[\s\S]{0,220}Montserrat[\s\S]{0,120}font-weight:\s*900;/.test(styleCss) &&
+    /html\[data-theme="white-orange"\] \.editorial-hero-stage \.hero-title-accent,[\s\S]{0,220}Playfair Display[\s\S]{0,120}font-style:\s*italic;[\s\S]{0,80}font-weight:\s*600;/.test(styleCss) &&
+    /html\[data-theme="white-orange"\] \.hero-title-main, html\[data-theme="white-orange"\] \.hero-title-sub[\s\S]{0,220}Montserrat[\s\S]{0,120}font-weight:\s*900;/.test(themeCss),
+    '[D3-M3E-1] white-orange hero base text uses Montserrat 900 while accent keeps Playfair Display italic 600'
+  );
+
+  // 2. Verbatim M3E spring tokens & @supports fallback inside @layer tokens
+  const tokensBlock = styleCss.slice(styleCss.indexOf('@layer tokens'), styleCss.indexOf('@layer base'));
+  assert(
+    tokensBlock.includes('--md-spring-fast-spatial-dur: 360ms;') &&
+    tokensBlock.includes('--md-spring-default-spatial-dur: 435ms;') &&
+    tokensBlock.includes('--md-spring-fast-effects-dur: 150ms;') &&
+    tokensBlock.includes('1.0944 39.5%') &&
+    tokensBlock.includes('1.0147 64.8%') &&
+    tokensBlock.includes('0.9953 99.8%') &&
+    tokensBlock.includes('--md-loading-step-rot-ease: cubic-bezier(0.24, 0, 0.68, 0.91);') &&
+    tokensBlock.includes('@supports not (animation-timing-function: linear(0, 1))') &&
+    tokensBlock.includes('cubic-bezier(0.42, 1.67, 0.21, 0.90)'),
+    '[D3-M3E-2] Verbatim M3E spring tokens and @supports fallback live inside @layer tokens'
+  );
+
+  // 3. 4 Full-bleed M3E theme cards with unified SoftBurst resting shape & 7-shape morph only on active/hover
+  const cardShapeMatches = indexHtml.match(/<path class="m3-loading-shape" d="([^"]+)"/g) || [];
+  assert.strictEqual(cardShapeMatches.length, 4, '[D3-M3E-3] All 4 theme cards render 44x44 M3E morphing SVG emblem');
+  assert(cardShapeMatches.every(m => m === cardShapeMatches[0]) && cardShapeMatches[0].includes('M24.0 10.5 C25.0 10.5 25.9 8.2'),
+    '[D3-M3E-4] All 4 M3E theme cards rest on identical 0% SoftBurst path');
+  assert(
+    !indexHtml.includes('theme-energy-wave-chamber') &&
+    !indexHtml.includes('theme-energy-slider') &&
+    !settingsJs.includes('_waveLUT') &&
+    !eventsJs.includes('select-theme-wave') &&
+    styleCss.includes('border-radius: 18px;') &&
+    styleCss.includes('border-radius: 24px;') &&
+    styleCss.includes('border-radius: 30px;') &&
+    styleCss.includes('.m3e-theme-card.active .m3-loading-shape,') &&
+    styleCss.includes('.m3e-theme-card:hover .m3-loading-shape {') &&
+    styleCss.includes('animation: m3-spin-global 4666ms linear infinite;') &&
+    styleCss.includes('animation: m3-step-rot 2600ms var(--md-loading-step-rot-ease) infinite;') &&
+    styleCss.includes('animation: m3-morph-7 4550ms var(--md-loading-morph-ease) infinite;'),
+    '[D3-M3E-5] Energy Wave canvas/LUT removed; 7-shape morph activates strictly on active or :hover'
+  );
+
+  // Check all 7 stops in @keyframes m3-morph-7 verbatim
+  const morphStart = styleCss.indexOf('@keyframes m3-morph-7');
+  const morphBlock = styleCss.slice(morphStart);
+  ['0%, 100%', '14.286%', '28.571%', '42.857%', '57.143%', '71.429%', '85.714%'].forEach(stop => {
+    assert(morphBlock.includes(stop), `[D3-M3E-6] @keyframes m3-morph-7 includes verbatim ${stop} stop`);
+  });
+  assert(
+    styleCss.includes('body.perf-lite .m3-loading-shape') &&
+    styleCss.includes('html[data-anim="off"] .m3-loading-shape') &&
+    /\.m3-loading-spin,\s*\.m3-loading-step-rot,\s*\.m3-loading-shape\s*\{\s*animation:\s*none;/.test(styleCss),
+    '[D3-M3E-7] Reduced motion, perf-lite, and data-anim="off" stop M3E 7-shape morph'
+  );
+
+  // 4. Top-right .theme-icon-btn circle -> squircle spring morph
+  const iconBtnStart = styleCss.search(/\r?\n\s*\.theme-icon-btn\s*\{/);
+  const iconBtnRule = styleCss.slice(iconBtnStart, styleCss.indexOf('.theme-icon-btn:hover', iconBtnStart));
+  const iconBtnActiveRule = styleCss.slice(styleCss.indexOf('.theme-icon-btn.active {', iconBtnStart), styleCss.indexOf('.theme-icon-btn svg', iconBtnStart));
+  assert(
+    iconBtnRule.includes('border-radius: calc(var(--btn-h) / 2);') &&
+    !iconBtnRule.includes('9999px') &&
+    iconBtnRule.includes('--md-spring-fast-spatial-dur') &&
+    iconBtnActiveRule.includes('border-radius: 10px;'),
+    '[D3-M3E-8] Top-right .theme-icon-btn morphs from calc(var(--btn-h) / 2) circle to 10px squircle via M3E fast spatial spring'
+  );
+
+  // 5. FPS-Threshold Adaptive Auto Performance Mode (default auto, 0 idle rAF, hysteresis, manual lock)
+  assert(
+    perfCfg.FPS_GOOD_THRESHOLD === 50 &&
+    perfCfg.FPS_LOW_THRESHOLD === 40 &&
+    perfCfg.FPS_LOW_CONSECUTIVE_WINDOWS === 2,
+    '[D3-FPS-1] Auto-FPS thresholds match >=50 good, <40 low, 2 consecutive windows'
+  );
+
+  // 5a. Interaction-only sampling: 0 idle rAF + burst auto-stops after idle timeout
+  let rafQueue = new Map();
+  let nextRafId = 1;
+  let fakeNow = 1000;
+  let mode = 'auto';
+  let downgradeCalls = [];
+  const monitor = perfCfg.createAutoFpsMonitor({
+    getMode: () => mode,
+    onDowngrade: (info) => downgradeCalls.push(info),
+    requestAnimationFrame: (cb) => { const id = nextRafId++; rafQueue.set(id, cb); return id; },
+    cancelAnimationFrame: (id) => { rafQueue.delete(id); },
+    now: () => fakeNow,
+    isHidden: () => false,
+    windowMs: 400,
+    interactionBurstMs: 500,
+    minSamplesPerWindow: 4
+  });
+
+  assert.strictEqual(rafQueue.size, 0, '[D3-FPS-2] Zero idle rAF loops before user interaction');
+  assert.strictEqual(monitor.notifyInteraction(1000), true, '[D3-FPS-3] Interaction starts FPS burst');
+  assert.strictEqual(rafQueue.size, 1, '[D3-FPS-4] One rAF callback queued on active interaction');
+
+  // Advance past interactionBurstMs without further interaction -> loop stops cleanly
+  const firstCb = Array.from(rafQueue.values())[0];
+  rafQueue.clear();
+  fakeNow = 1650;
+  firstCb(1650);
+  assert.strictEqual(rafQueue.size, 0, '[D3-FPS-5] FPS sampler stops itself when interaction burst goes idle');
+  assert.strictEqual(monitor.getState().running, false, '[D3-FPS-6] Monitor running=false at idle');
+
+  // 5b. Hysteresis: >= 50 FPS stays full; single < 40 FPS window + recovery does NOT downgrade; 2 consecutive < 40 FPS windows downgrades
+  let r = monitor.recordWindowFps(58);
+  assert(!r.downgraded && r.lowStreak === 0, '[D3-FPS-7] >=50 FPS stays in full quality');
+  r = monitor.recordWindowFps(34);
+  assert(!r.downgraded && r.lowStreak === 1 && downgradeCalls.length === 0, '[D3-FPS-8] Single <40 FPS window does not flap to lite');
+  r = monitor.recordWindowFps(52);
+  assert(!r.downgraded && r.lowStreak === 0 && downgradeCalls.length === 0, '[D3-FPS-9] Recovery >=50 FPS resets lowStreak');
+  monitor.recordWindowFps(35);
+  r = monitor.recordWindowFps(32);
+  assert(r.downgraded && downgradeCalls.length === 1 && monitor.getState().autoDowngraded === true,
+    '[D3-FPS-10] 2 consecutive <40 FPS windows triggers auto-downgrade');
+  assert.strictEqual(monitor.notifyInteraction(2000), false, '[D3-FPS-11] Once downgraded, sampler stays idle (0 rAF)');
+
+  // 5c. Tab-pause > 250ms delta does not count as low FPS
+  monitor.reset();
+  rafQueue.clear();
+  fakeNow = 3000;
+  monitor.notifyInteraction(3000);
+  const stepFrame = (t) => {
+    fakeNow = t;
+    const entries = Array.from(rafQueue.entries());
+    rafQueue.clear();
+    entries.forEach(([, cb]) => cb(t));
+  };
+  stepFrame(3000);
+  stepFrame(3020);
+  // Long tab switch gap (400ms > 250ms maxFrameDtMs) resets window cleanly
+  monitor.notifyInteraction(3420);
+  stepFrame(3420);
+  assert.strictEqual(monitor.getState().lowStreak, 0, '[D3-FPS-12] Long >250ms frame gap ignored without incrementing lowStreak');
+  monitor.stop();
+
+  // 5d. Manual lock ('full' / 'lite') in Settings prevents auto-downgrade
+  const savedDoc = global.document;
+  const savedWin = global.window;
+  const savedLS = global.localStorage;
+  const savedPerfCfg = global.PERF_CONFIG;
+  try {
+    const store = new Map();
+    const bodyClasses = new Set();
+    const badgeEl = createMockElement('span', 'perf-tier-resolved-badge');
+    const mockBtns = ['auto', 'full', 'lite'].map(t => {
+      const b = createMockElement('button');
+      b.classList.add('perf-tier-btn');
+      b.dataset.tier = t;
+      return b;
+    });
+    global.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v))
+    };
+    global.document = {
+      documentElement: createMockElement('html'),
+      body: {
+        dataset: {},
+        classList: {
+          add: (...cs) => cs.forEach(c => bodyClasses.add(c)),
+          remove: (...cs) => cs.forEach(c => bodyClasses.delete(c)),
+          contains: (c) => bodyClasses.has(c)
+        }
+      },
+      getElementById: (id) => (id === 'perf-tier-resolved-badge' ? badgeEl : null),
+      querySelectorAll: (sel) => (sel === '.perf-tier-btn[data-tier]' ? mockBtns : []),
+      addEventListener() {}
+    };
+    global.window = { matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {} };
+    global.PERF_CONFIG = perfCfg;
+
+    // Default auto on high-spec -> full
+    const fpsApp = Object.create(App);
+    fpsApp._perfTierListenersBound = false;
+    fpsApp._autoFpsListenersBound = false;
+    fpsApp._fpsAutoDowngraded = false;
+    fpsApp._fpsMonitor = null;
+    fpsApp.syncAnimSpeedUI = () => {};
+    Object.defineProperty(global, 'navigator', { value: { hardwareConcurrency: 8, deviceMemory: 16 }, configurable: true });
+    assert.strictEqual(fpsApp.applyPerfTier(), 'full', '[D3-FPS-13] Default auto mode on strong hardware resolves to full');
+
+    // Simulate manual lock to 'full' -> auto FPS monitor refuses to downgrade
+    fpsApp.setPerfTier('full');
+    const lockedMonitor = perfCfg.createAutoFpsMonitor({
+      getMode: () => perfCfg.getPerfTierPreference(),
+      onDowngrade: () => { fpsApp._fpsAutoDowngraded = true; fpsApp.applyPerfTier(); },
+      requestAnimationFrame: () => 1
+    });
+    assert.strictEqual(lockedMonitor.notifyInteraction(5000), false, '[D3-FPS-14] Manual "full" lock disables interaction FPS rAF');
+    lockedMonitor.recordWindowFps(20);
+    const lockRes = lockedMonitor.recordWindowFps(15);
+    assert(lockRes.locked && !lockRes.downgraded && !bodyClasses.has('perf-lite'),
+      '[D3-FPS-15] Manual "full" lock cannot be auto-downgraded by low FPS');
+
+    // Switch back to 'auto', simulate 2 low-FPS windows -> downgrades to perf-lite and updates Settings badge
+    fpsApp.setPerfTier('auto');
+    lockedMonitor.reset();
+    lockedMonitor.recordWindowFps(30);
+    lockedMonitor.recordWindowFps(28);
+    assert(bodyClasses.has('perf-lite') && badgeEl.textContent.includes('Tự động hạ do FPS thấp'),
+      '[D3-FPS-16] Auto mode downgrades to perf-lite after 2 low-FPS windows and updates Settings badge');
+
+    // Manual 'lite' lock stays lite
+    fpsApp.setPerfTier('lite');
+    assert(bodyClasses.has('perf-lite') && store.get('tinhminh_perf_tier') === 'lite',
+      '[D3-FPS-17] Manual "lite" lock enforces perf-lite');
+  } finally {
+    global.document = savedDoc;
+    global.window = savedWin;
+    global.localStorage = savedLS;
+    global.PERF_CONFIG = savedPerfCfg;
+  }
 });
