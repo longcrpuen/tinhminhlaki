@@ -680,17 +680,23 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     assert(themesLayer.includes(sel), `[D3-UI-3] Tonal surface rules cover ${sel}`);
   }
   assert(
-    themesLayer.includes('rgba(32, 24, 56, 0.64)') &&
-    themesLayer.includes('rgba(42, 31, 72, 0.40)') &&
-    themesLayer.includes('rgba(26, 26, 31, 0.64)') &&
-    themesLayer.includes('rgba(36, 36, 44, 0.40)') &&
-    themesLayer.includes('rgba(255, 252, 247, 0.78)') &&
-    themesLayer.includes('rgba(255, 253, 250, 0.56)') &&
-    themesLayer.includes('rgba(18, 23, 28, 0.64)') &&
-    themesLayer.includes('rgba(24, 31, 36, 0.40)') &&
-    themesLayer.includes('rgba(180, 115, 68, 0.18)') &&
-    themesLayer.includes('inset 0 1px 0 rgba(255, 255, 255, 0.08)'),
-    '[D3-UI-4] Resting cards (0.58-0.64 dark, 0.72-0.78 light) become MORE transparent on hover (0.34-0.40 dark, 0.48-0.56 light) across all 4 themes'
+    themesLayer.includes('rgba(24, 18, 44, 0.80)') &&
+    themesLayer.includes('rgba(24, 16, 44, 0.18)') &&
+    themesLayer.includes('rgba(216, 180, 254, 0.52)') &&
+    themesLayer.includes('rgba(18, 18, 22, 0.80)') &&
+    themesLayer.includes('rgba(20, 20, 26, 0.18)') &&
+    themesLayer.includes('rgba(255, 255, 255, 0.48)') &&
+    themesLayer.includes('rgba(14, 18, 22, 0.80)') &&
+    themesLayer.includes('rgba(12, 18, 18, 0.18)') &&
+    themesLayer.includes('rgba(52, 211, 153, 0.48)') &&
+    themesLayer.includes('rgba(255, 251, 247, 0.92)') &&
+    themesLayer.includes('rgba(180, 115, 68, 0.14)') &&
+    themesLayer.includes('isolation: isolate;') &&
+    themesLayer.includes('linear-gradient(to top, #f95716 0%, #fb7c3c 36%, rgba(251, 146, 60, 0.28) 68%, rgba(255, 255, 255, 0) 100%)') &&
+    themesLayer.includes('transform: translateY(14%);') &&
+    themesLayer.includes('rgba(249, 87, 22, 0.12)') &&
+    themesLayer.includes('color: #ffffff;'),
+    '[D3-UI-4] Dark themes rest matte (0.76-0.80) and pop luminous clear-glass on hover (0.16-0.22); white-orange uses Modulify bottom-rise ::before gradient with white hover text and restrained reading-card glow'
   );
   const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
   assert(
