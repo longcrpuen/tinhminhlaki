@@ -649,10 +649,13 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
   assert(baseAfterMatch && baseAfterMatch[0].includes('background: transparent;'),
     '[D3-UI-1] Unscoped #bg-layer::after remains transparent to prevent purple FOUC');
   assert(
-    styleCss.includes('radial-gradient(ellipse 85% 65% at 50% 8%, rgba(16, 11, 28, 0.44) 0%, rgba(10, 7, 18, 0.80) 72%, rgba(8, 5, 15, 0.90) 100%)') &&
-    styleCss.includes('radial-gradient(ellipse 85% 65% at 50% 8%, rgba(10, 10, 12, 0.50) 0%, rgba(7, 7, 9, 0.84) 75%, rgba(5, 5, 7, 0.92) 100%)') &&
-    styleCss.includes('linear-gradient(180deg, rgba(252, 248, 244, 0.68) 0%, rgba(248, 242, 236, 0.86) 100%)'),
-    '[D3-UI-2] Theme-scoped atmospheric scrims configured for violet-rose, monochrome, and white-orange'
+    styleCss.includes('radial-gradient(ellipse 85% 65% at 50% 8%, rgba(16, 11, 28, 0.24) 0%, rgba(10, 7, 18, 0.54) 62%, rgba(8, 5, 15, 0.68) 100%)') &&
+    styleCss.includes('radial-gradient(ellipse 85% 65% at 50% 8%, rgba(10, 10, 12, 0.28) 0%, rgba(7, 7, 9, 0.58) 64%, rgba(5, 5, 7, 0.72) 100%)') &&
+    styleCss.includes('linear-gradient(180deg, rgba(252, 248, 244, 0.55) 0%, rgba(248, 242, 236, 0.78) 100%)') &&
+    styleCss.includes('linear-gradient(145deg, rgba(28, 20, 50, 0.44) 0%, rgba(18, 13, 34, 0.38) 100%)') &&
+    styleCss.includes('linear-gradient(145deg, rgba(22, 22, 26, 0.44) 0%, rgba(12, 12, 16, 0.38) 100%)') &&
+    styleCss.includes('linear-gradient(145deg, rgba(255, 253, 250, 0.74) 0%, rgba(252, 245, 237, 0.68) 100%)'),
+    '[D3-UI-2] Theme-scoped breathing atmospheric scrims and luminous hero glass configured for violet-rose, monochrome, and white-orange'
   );
 
   // 2. High-opacity tonal study surfaces & 144Hz scroll perf guard
@@ -677,15 +680,23 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     '[D3-UI-5] @layer perf preserves backdrop-filter: none and content-visibility: auto on cards/lists'
   );
 
-  // 3. Editorial Hero typography & stat hierarchy
+  // 3. Bold Display Hero typography, tight above-the-fold stage, stat hierarchy & non-wrapping energy pill
+  const heroAccentBlocks = (styleCss.match(/\.hero-title-accent\s*\{[\s\S]*?\}/g) || []).join('\n') +
+    '\n' + (themeCss.match(/\.hero-title-accent\s*\{[\s\S]*?\}/g) || []).join('\n');
   assert(
-    styleCss.includes('font-size: clamp(2.25rem, 4.2vw, 3.75rem);') &&
-    styleCss.includes('letter-spacing: -0.032em;') &&
-    styleCss.includes('line-height: 1.08;') &&
-    styleCss.includes("font-family: 'Playfair Display', 'Newsreader', Georgia, serif;") &&
-    styleCss.includes('font-style: italic;') &&
-    styleCss.includes('font-weight: 600;'),
-    '[D3-UI-6] Hero uses fluid Plus Jakarta Sans headline with Playfair Display italic serif accent'
+    styleCss.includes('font-family: var(--font-poster);') &&
+    styleCss.includes('font-weight: 900;') &&
+    !heroAccentBlocks.includes('Playfair Display') &&
+    !heroAccentBlocks.includes('font-style: italic;') &&
+    themeCss.includes('--hero-accent-color: #f472b6;') &&
+    themeCss.includes('--hero-accent-bg: #ffffff;') &&
+    themeCss.includes('--hero-accent-color: #ea580c;') &&
+    !styleCss.includes('min-height: calc(100dvh - 108px);'),
+    '[D3-UI-6] Hero uses bold Display typography (900) with crisp theme accent highlights, no Playfair italic, and tight above-the-fold layout'
+  );
+  assert(
+    /html body #theme-energy-chamber \.energy-wave-hud \.energy-level-pill[\s\S]{0,220}white-space:\s*nowrap;[\s\S]{0,80}flex-shrink:\s*0;/.test(styleCss),
+    '[D3-UI-6b] Settings Năng lượng pill enforces white-space: nowrap and flex-shrink: 0'
   );
   assert(
     styleCss.includes('font-variant-numeric: tabular-nums;') &&

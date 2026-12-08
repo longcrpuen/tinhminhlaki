@@ -58,7 +58,7 @@ async function main() {
     }
   });
 
-  // 2. Launch Chrome Headless (bind/connect 127.0.0.1 directly to avoid Windows ::1 SYN retry delay)
+  // 2. Launch Chrome Headless on about:blank so CDP domains attach before document navigation starts
   console.log(`🌐 Launching Chrome Headless with remote debugging on port ${DEBUG_PORT}...`);
   const chromeProcess = spawn(CHROME_PATH, [
     `--remote-debugging-port=${DEBUG_PORT}`,
@@ -68,7 +68,7 @@ async function main() {
     '--no-default-browser-check',
     '--headless=new',
     '--window-size=1280,900',
-    `http://127.0.0.1:${PROD_PORT}/`
+    'about:blank'
   ]);
 
   if (chromeProcess.stderr) chromeProcess.stderr.on('data', () => {});
@@ -132,25 +132,56 @@ async function main() {
       }
     });
 
+    function waitForLoadEvent(timeoutMs = 10000) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          ws.removeEventListener('message', onMsg);
+          reject(new Error(`Timed out waiting for Page.loadEventFired after ${timeoutMs}ms`));
+        }, timeoutMs);
+        const onMsg = (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg.method === 'Page.loadEventFired') {
+            clearTimeout(timer);
+            ws.removeEventListener('message', onMsg);
+            resolve();
+          }
+        };
+        ws.addEventListener('message', onMsg);
+      });
+    }
+
+    async function waitForCondition(expression, timeoutMs = 10000) {
+      const deadline = Date.now() + timeoutMs;
+      let lastValue = null;
+      while (Date.now() < deadline) {
+        try {
+          const res = await send('Runtime.evaluate', { expression, returnByValue: true });
+          lastValue = res && res.result ? res.result.value : null;
+          if (lastValue) return lastValue;
+        } catch (err) {
+          const msg = String(err && err.message ? err.message : err);
+          if (!msg.includes('Execution context was destroyed') && !msg.includes('Cannot find context')) {
+            throw err;
+          }
+        }
+        await new Promise(r => setTimeout(r, 60));
+      }
+      return lastValue;
+    }
+
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Log.enable');
 
-    // Wait deterministically for ES Module graph + IndexedDB sample-deck boot + initial Dashboard render
-    await send('Runtime.evaluate', {
-      expression: `(async () => {
-        const deadline = Date.now() + 8000;
-        while (Date.now() < deadline) {
-          if (typeof window.App !== 'undefined' && window.App._viewRendered && window.App._viewRendered.dashboard) {
-            return true;
-          }
-          await new Promise(r => setTimeout(r, 60));
-        }
-        return false;
-      })()`,
-      returnByValue: true,
-      awaitPromise: true
-    });
+    // Navigate after CDP listeners are active and wait for load + Dashboard boot
+    const initialLoad = waitForLoadEvent(10000);
+    await send('Page.navigate', { url: `http://127.0.0.1:${PROD_PORT}/` });
+    await initialLoad;
+    const bootReady = await waitForCondition(
+      `Boolean(typeof window.App !== 'undefined' && window.App._viewRendered && window.App._viewRendered.dashboard)`,
+      10000
+    );
+    assert(bootReady, 'Dashboard must finish booting before running smoke tests');
 
     console.log('\n--- Test 1: Navigation Tabs (7 Core Views) ---');
     const navResult = await send('Runtime.evaluate', {
@@ -300,28 +331,17 @@ async function main() {
     check('Background sets successfully in session', wpResult.result.value.styleBefore.includes('bg-starry-garden.webp'));
 
     // Reload page to verify IndexedDB persistence
+    const reloadLoad = waitForLoadEvent(10000);
     await send('Page.reload');
-    await new Promise(r => setTimeout(r, 300));
+    await reloadLoad;
 
-    const reloadResult = await send('Runtime.evaluate', {
-      expression: `(async () => {
-        const deadline = Date.now() + 8000;
-        while (Date.now() < deadline) {
-          const bgLayer = document.getElementById('bg-layer');
-          const bgStyle = bgLayer ? bgLayer.style.backgroundImage : '';
-          if (typeof window.App !== 'undefined' && window.App._viewRendered?.dashboard && bgStyle) {
-            return bgStyle;
-          }
-          await new Promise(r => setTimeout(r, 60));
-        }
-        const bgLayerAfter = document.getElementById('bg-layer');
-        return bgLayerAfter ? bgLayerAfter.style.backgroundImage : '';
-      })()`,
-      returnByValue: true,
-      awaitPromise: true
-    });
+    const reloadedBgStyle = await waitForCondition(`(() => {
+      const bgLayer = document.getElementById('bg-layer');
+      const bgStyle = bgLayer ? bgLayer.style.backgroundImage : '';
+      return (typeof window.App !== 'undefined' && window.App._viewRendered?.dashboard && bgStyle) ? bgStyle : '';
+    })()`, 10000);
 
-    check('Background persists after page reload from IndexedDB', (reloadResult.result.value || '').includes('bg-starry-garden.webp'));
+    check('Background persists after page reload from IndexedDB', String(reloadedBgStyle || '').includes('bg-starry-garden.webp'));
 
     console.log('\n--- Test 6: Responsive Breakpoints (Desktop & Mobile) ---');
     // Desktop check

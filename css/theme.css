@@ -2216,14 +2216,14 @@
     --dropdown-menu-bg: rgba(20, 16, 34, 0.96);
     --dropdown-menu-border: var(--accent-border);
     --dropdown-menu-shadow: 0 20px 44px rgba(0, 0, 0, 0.85);
-    --hero-stage-bg: radial-gradient(ellipse 64% 58% at 22% 28%, rgba(196, 168, 255, 0.12) 0%, rgba(164, 132, 232, 0.04) 48%, transparent 76%), linear-gradient(155deg, rgba(22, 16, 40, 0.77) 0%, rgba(14, 10, 26, 0.73) 100%);
-    --hero-title-color: #f8f6ff;
-    --hero-title-shadow: 0 2px 18px rgba(6, 4, 14, 0.45);
-    --hero-accent-color: #e4d8ff;
-    --hero-accent-stroke: transparent;
-    --hero-border-color: rgba(255, 255, 255, 0.09);
-    --hero-border-hover: rgba(216, 180, 254, 0.30);
-    --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 48px -18px rgba(4, 2, 12, 0.66);
+    --hero-stage-bg: linear-gradient(145deg, rgba(28, 20, 50, 0.44) 0%, rgba(18, 13, 34, 0.38) 100%);
+    --hero-title-color: #ffffff;
+    --hero-title-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --hero-accent-color: #f472b6;
+    --hero-accent-stroke: #f472b6;
+    --hero-border-color: rgba(216, 180, 254, 0.28);
+    --hero-border-hover: rgba(244, 114, 182, 0.55);
+    --hero-shadow: 0 16px 40px rgba(4, 2, 12, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18);
     --selection-bg: rgba(244, 114, 182, 0.35);
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.25);
@@ -2415,14 +2415,14 @@
     --dropdown-menu-bg: rgba(20, 16, 34, 0.96);
     --dropdown-menu-border: var(--accent-border);
     --dropdown-menu-shadow: 0 20px 44px rgba(0, 0, 0, 0.85);
-    --hero-stage-bg: radial-gradient(ellipse 64% 58% at 22% 28%, rgba(196, 168, 255, 0.12) 0%, rgba(164, 132, 232, 0.04) 48%, transparent 76%), linear-gradient(155deg, rgba(22, 16, 40, 0.77) 0%, rgba(14, 10, 26, 0.73) 100%);
-    --hero-title-color: #f8f6ff;
-    --hero-title-shadow: 0 2px 18px rgba(6, 4, 14, 0.45);
-    --hero-accent-color: #e4d8ff;
-    --hero-accent-stroke: transparent;
-    --hero-border-color: rgba(255, 255, 255, 0.09);
-    --hero-border-hover: rgba(216, 180, 254, 0.30);
-    --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 48px -18px rgba(4, 2, 12, 0.66);
+    --hero-stage-bg: linear-gradient(145deg, rgba(28, 20, 50, 0.44) 0%, rgba(18, 13, 34, 0.38) 100%);
+    --hero-title-color: #ffffff;
+    --hero-title-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --hero-accent-color: #f472b6;
+    --hero-accent-stroke: #f472b6;
+    --hero-border-color: rgba(216, 180, 254, 0.28);
+    --hero-border-hover: rgba(244, 114, 182, 0.55);
+    --hero-shadow: 0 16px 40px rgba(4, 2, 12, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.18);
     --selection-bg: rgba(244, 114, 182, 0.35);
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.25);
@@ -2812,17 +2812,17 @@
     --dropdown-menu-bg: rgba(18, 18, 22, 0.94);
     --dropdown-menu-border: var(--accent-border);
     --dropdown-menu-shadow: 0 20px 44px rgba(0, 0, 0, 0.90);
-    --hero-stage-bg: radial-gradient(ellipse 64% 58% at 22% 28%, rgba(255, 255, 255, 0.07) 0%, rgba(228, 228, 231, 0.025) 48%, transparent 76%), linear-gradient(155deg, rgba(19, 19, 23, 0.78) 0%, rgba(11, 11, 14, 0.74) 100%);
-    --hero-title-color: #fafafa;
-    --hero-title-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
-    --hero-accent-color: #e4e4e7;
-    --hero-accent-stroke: transparent;
-    --hero-accent-bg: transparent;
-    --hero-accent-padding: 0 0.04em 0 0.01em;
-    --hero-accent-radius: 0;
-    --hero-border-color: rgba(255, 255, 255, 0.09);
-    --hero-border-hover: rgba(255, 255, 255, 0.26);
-    --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 48px -18px rgba(0, 0, 0, 0.74);
+    --hero-stage-bg: linear-gradient(145deg, rgba(22, 22, 26, 0.44) 0%, rgba(12, 12, 16, 0.38) 100%);
+    --hero-title-color: #ffffff;
+    --hero-title-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    --hero-accent-color: #000000;
+    --hero-accent-stroke: #000000;
+    --hero-accent-bg: #ffffff;
+    --hero-accent-padding: 0 12px;
+    --hero-accent-radius: 8px;
+    --hero-border-color: rgba(255, 255, 255, 0.22);
+    --hero-border-hover: rgba(255, 255, 255, 0.50);
+    --hero-shadow: 0 16px 40px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.20);
     --selection-bg: #ffffff;
     --selection-text: #000000;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.45);
@@ -3015,17 +3015,17 @@
     --dropdown-menu-bg: rgba(18, 18, 22, 0.94);
     --dropdown-menu-border: var(--accent-border);
     --dropdown-menu-shadow: 0 20px 44px rgba(0, 0, 0, 0.90);
-    --hero-stage-bg: radial-gradient(ellipse 64% 58% at 22% 28%, rgba(255, 255, 255, 0.07) 0%, rgba(228, 228, 231, 0.025) 48%, transparent 76%), linear-gradient(155deg, rgba(19, 19, 23, 0.78) 0%, rgba(11, 11, 14, 0.74) 100%);
-    --hero-title-color: #fafafa;
-    --hero-title-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
-    --hero-accent-color: #e4e4e7;
-    --hero-accent-stroke: transparent;
-    --hero-accent-bg: transparent;
-    --hero-accent-padding: 0 0.04em 0 0.01em;
-    --hero-accent-radius: 0;
-    --hero-border-color: rgba(255, 255, 255, 0.09);
-    --hero-border-hover: rgba(255, 255, 255, 0.26);
-    --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 48px -18px rgba(0, 0, 0, 0.74);
+    --hero-stage-bg: linear-gradient(145deg, rgba(22, 22, 26, 0.44) 0%, rgba(12, 12, 16, 0.38) 100%);
+    --hero-title-color: #ffffff;
+    --hero-title-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    --hero-accent-color: #000000;
+    --hero-accent-stroke: #000000;
+    --hero-accent-bg: #ffffff;
+    --hero-accent-padding: 0 12px;
+    --hero-accent-radius: 8px;
+    --hero-border-color: rgba(255, 255, 255, 0.22);
+    --hero-border-hover: rgba(255, 255, 255, 0.50);
+    --hero-shadow: 0 16px 40px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.20);
     --selection-bg: #ffffff;
     --selection-text: #000000;
     --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.45);
@@ -3441,17 +3441,17 @@
     --dropdown-menu-bg: rgba(255, 252, 248, 0.95);
     --dropdown-menu-border: var(--accent-border);
     --dropdown-menu-shadow: 0 20px 44px rgba(234, 88, 12, 0.12), 0 0 16px rgba(249, 115, 22, 0.10);
-    --hero-stage-bg: radial-gradient(ellipse 64% 58% at 22% 28%, rgba(194, 65, 12, 0.085) 0%, rgba(234, 88, 12, 0.03) 48%, transparent 76%), linear-gradient(155deg, rgba(255, 253, 250, 0.87) 0%, rgba(251, 245, 238, 0.85) 100%);
-    --hero-title-color: #18120e;
-    --hero-title-shadow: none;
-    --hero-accent-color: #b43c0c;
-    --hero-accent-stroke: transparent;
+    --hero-stage-bg: linear-gradient(145deg, rgba(255, 253, 250, 0.74) 0%, rgba(252, 245, 237, 0.68) 100%);
+    --hero-title-color: #1c1410;
+    --hero-title-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    --hero-accent-color: #ea580c;
+    --hero-accent-stroke: #ea580c;
     --hero-accent-bg: transparent;
-    --hero-accent-padding: 0 0.04em 0 0.01em;
+    --hero-accent-padding: 0;
     --hero-accent-radius: 0;
-    --hero-border-color: rgba(150, 110, 80, 0.15);
-    --hero-border-hover: rgba(194, 65, 12, 0.34);
-    --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 18px 42px -16px rgba(120, 62, 28, 0.11);
+    --hero-border-color: rgba(234, 88, 12, 0.22);
+    --hero-border-hover: rgba(234, 88, 12, 0.45);
+    --hero-shadow: 0 12px 32px rgba(154, 52, 18, 0.08), inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
     --selection-bg: #f97316;
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(154, 52, 18, 0.08);
@@ -3639,17 +3639,17 @@
     --dropdown-menu-bg: rgba(255, 252, 248, 0.95);
     --dropdown-menu-border: var(--accent-border);
     --dropdown-menu-shadow: 0 20px 44px rgba(234, 88, 12, 0.12), 0 0 16px rgba(249, 115, 22, 0.10);
-    --hero-stage-bg: radial-gradient(ellipse 64% 58% at 22% 28%, rgba(194, 65, 12, 0.085) 0%, rgba(234, 88, 12, 0.03) 48%, transparent 76%), linear-gradient(155deg, rgba(255, 253, 250, 0.87) 0%, rgba(251, 245, 238, 0.85) 100%);
-    --hero-title-color: #18120e;
-    --hero-title-shadow: none;
-    --hero-accent-color: #b43c0c;
-    --hero-accent-stroke: transparent;
+    --hero-stage-bg: linear-gradient(145deg, rgba(255, 253, 250, 0.74) 0%, rgba(252, 245, 237, 0.68) 100%);
+    --hero-title-color: #1c1410;
+    --hero-title-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    --hero-accent-color: #ea580c;
+    --hero-accent-stroke: #ea580c;
     --hero-accent-bg: transparent;
-    --hero-accent-padding: 0 0.04em 0 0.01em;
+    --hero-accent-padding: 0;
     --hero-accent-radius: 0;
-    --hero-border-color: rgba(150, 110, 80, 0.15);
-    --hero-border-hover: rgba(194, 65, 12, 0.34);
-    --hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 18px 42px -16px rgba(120, 62, 28, 0.11);
+    --hero-border-color: rgba(234, 88, 12, 0.22);
+    --hero-border-hover: rgba(234, 88, 12, 0.45);
+    --hero-shadow: 0 12px 32px rgba(154, 52, 18, 0.08), inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
     --selection-bg: #f97316;
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(154, 52, 18, 0.08);
@@ -3770,32 +3770,32 @@
     border: 1px solid rgba(234, 88, 12, 0.30);
   }
   html[data-theme="white-orange"] .hero-title .hero-title-main, html[data-theme="white-orange"] .hero-title .hero-title-sub {
-    font-family: 'Playfair Display', 'Newsreader', 'Noto Serif Display', Georgia, serif;
-    font-weight: 700;
+    font-family: var(--font-poster);
+    font-weight: 900;
     font-style: normal;
     letter-spacing: -0.035em;
-    color: #1c1917;
+    color: #1c1410;
   }
   html[data-theme="white-orange"] .bottom-nav-item.active {
     background: rgba(234, 88, 12, 0.16);
     color: #ea580c;
   }
   html[data-theme="white-orange"] .hero-title-main, html[data-theme="white-orange"] .hero-title-sub {
-    font-family: 'Newsreader', 'PT Serif', 'Georgia', serif;
+    font-family: var(--font-poster);
     font-style: normal;
-    font-weight: 600;
-    letter-spacing: -0.025em;
-    color: #1c1917;
-    text-shadow: none;
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    color: #1c1410;
+    text-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
     filter: none;
   }
   html[data-theme="white-orange"] .hero-title-accent {
-    font-family: 'Playfair Display', 'Instrument Serif', Georgia, serif;
-    font-style: italic;
-    font-weight: 400;
-    letter-spacing: -0.02em;
+    font-family: var(--font-poster);
+    font-style: normal;
+    font-weight: 900;
+    letter-spacing: -0.035em;
     color: #ea580c;
-    text-shadow: none;
+    text-shadow: 0 4px 16px rgba(234, 88, 12, 0.16);
     filter: none;
   }
   html[data-theme="white-orange"] .study-mode-card, html[data-theme="white-orange"] .mode-card, html[data-theme="white-orange"] .deck-card, html[data-theme="white-orange"] .stat-card .stat-num, html[data-theme="white-orange"] .study-mode-title, html[data-theme="white-orange"] .editorial-stage-footer .stat-card:hover *, html[data-theme="white-orange"] .editorial-stats-grid .stat-card:hover *, html[data-theme="white-orange"] .stat-card:hover *, html[data-theme="white-orange"] #view-dashboard .stat-card:hover *, html[data-theme="white-orange"] .stats-grid > div:hover * {
@@ -3836,25 +3836,25 @@
   }
   html[data-theme="white-orange"] #hero-title {
     font-style: normal;
-    font-family: var(--font-body);
-    font-weight: 800;
-    letter-spacing: -0.032em;
-    color: #18120e;
+    font-family: var(--font-poster);
+    font-weight: 900;
+    letter-spacing: -0.035em;
+    color: #1c1410;
   }
   html[data-theme="white-orange"] .hero-title, html[data-theme="white-orange"] #hero-title .hero-title-main, html[data-theme="white-orange"] #hero-title .hero-title-sub, html[data-theme="white-orange"] .hero-title span:not(.hero-title-accent) {
-    font-family: var(--font-body);
-    font-weight: 800;
+    font-family: var(--font-poster);
+    font-weight: 900;
     font-style: normal;
-    letter-spacing: -0.032em;
-    color: #18120e;
+    letter-spacing: -0.035em;
+    color: #1c1410;
   }
   html[data-theme="white-orange"] #hero-title .hero-title-accent,
   html[data-theme="white-orange"] .hero-title .hero-title-accent {
-    font-family: 'Playfair Display', 'Newsreader', Georgia, serif;
-    font-weight: 600;
-    font-style: italic;
-    color: #b43c0c;
-    letter-spacing: -0.015em;
+    font-family: var(--font-poster);
+    font-weight: 900;
+    font-style: normal;
+    color: #ea580c;
+    letter-spacing: -0.035em;
   }
   html[data-color-mode="white-orange"] .subject-group .subject-group-header, html[data-theme="white-orange"] .subject-group .subject-group-header {
     background: linear-gradient(135deg, rgba(255, 255, 254, 0.74) 0%, rgba(255, 244, 232, 0.64) 100%);
