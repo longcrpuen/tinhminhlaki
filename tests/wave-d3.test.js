@@ -638,3 +638,65 @@ test('[Wave D3-6] Visual & Motion Root-Cause Guards (Anti-FOUC, Smooth Arrive, C
   assert(styleCss.includes('.modal-overlay input[type="radio"]') && styleCss.includes('.modal-overlay input[type="checkbox"]:not(.cram-mode-switch)'),
     '[D3-Fix-10] style.css themes modal checkboxes and radios with active theme accent tokens');
 });
+
+test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typography Hierarchy', () => {
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+
+  // 1. Theme-scoped atmospheric wallpaper scrims with transparent unscoped base (zero purple FOUC)
+  const baseLayer = styleCss.slice(styleCss.indexOf('@layer base'), styleCss.indexOf('@layer layout'));
+  const baseAfterMatch = baseLayer.match(/#bg-layer::after\s*\{[\s\S]*?\}/);
+  assert(baseAfterMatch && baseAfterMatch[0].includes('background: transparent;'),
+    '[D3-UI-1] Unscoped #bg-layer::after remains transparent to prevent purple FOUC');
+  assert(
+    styleCss.includes('radial-gradient(ellipse 85% 65% at 50% 8%, rgba(16, 11, 28, 0.44) 0%, rgba(10, 7, 18, 0.80) 72%, rgba(8, 5, 15, 0.90) 100%)') &&
+    styleCss.includes('radial-gradient(ellipse 85% 65% at 50% 8%, rgba(10, 10, 12, 0.50) 0%, rgba(7, 7, 9, 0.84) 75%, rgba(5, 5, 7, 0.92) 100%)') &&
+    styleCss.includes('linear-gradient(180deg, rgba(252, 248, 244, 0.68) 0%, rgba(248, 242, 236, 0.86) 100%)'),
+    '[D3-UI-2] Theme-scoped atmospheric scrims configured for violet-rose, monochrome, and white-orange'
+  );
+
+  // 2. High-opacity tonal study surfaces & 144Hz scroll perf guard
+  const themesLayer = styleCss.slice(styleCss.indexOf('@layer themes'), styleCss.indexOf('@layer perf'));
+  for (const sel of ['.deck-card', '.mode-card', '.bank-card', '.bank-card-item', '.import-card', '.stats-card', '.settings-card', '.editorial-stat-card']) {
+    assert(themesLayer.includes(sel), `[D3-UI-3] Tonal surface rules cover ${sel}`);
+  }
+  assert(
+    themesLayer.includes('rgba(25, 19, 43, 0.88)') &&
+    themesLayer.includes('rgba(21, 21, 25, 0.89)') &&
+    themesLayer.includes('rgba(255, 253, 250, 0.94)') &&
+    themesLayer.includes('rgba(150, 110, 80, 0.14)') &&
+    themesLayer.includes('inset 0 1px 0 rgba(255, 255, 255, 0.06)'),
+    '[D3-UI-4] Dark (0.85-0.89) and light (0.91-0.94) high-opacity tonal cards + crisp hairline borders & top highlight'
+  );
+  const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
+  assert(
+    perfLayer.includes('.import-card') &&
+    perfLayer.includes('.editorial-stat-card') &&
+    perfLayer.includes('backdrop-filter: none;') &&
+    perfLayer.includes('content-visibility: auto;'),
+    '[D3-UI-5] @layer perf preserves backdrop-filter: none and content-visibility: auto on cards/lists'
+  );
+
+  // 3. Editorial Hero typography & stat hierarchy
+  assert(
+    styleCss.includes('font-size: clamp(2.25rem, 4.2vw, 3.75rem);') &&
+    styleCss.includes('letter-spacing: -0.032em;') &&
+    styleCss.includes('line-height: 1.08;') &&
+    styleCss.includes("font-family: 'Playfair Display', 'Newsreader', Georgia, serif;") &&
+    styleCss.includes('font-style: italic;') &&
+    styleCss.includes('font-weight: 600;'),
+    '[D3-UI-6] Hero uses fluid Plus Jakarta Sans headline with Playfair Display italic serif accent'
+  );
+  assert(
+    styleCss.includes('font-variant-numeric: tabular-nums;') &&
+    styleCss.includes('font-size: 0.68rem;') &&
+    styleCss.includes('letter-spacing: 0.09em;'),
+    '[D3-UI-7] Editorial stat cards use tabular-nums KPI numerals and tracked 0.68rem uppercase labels'
+  );
+
+  // 4. CSS governance parity
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `[D3-UI-8] Total !important stays <= 67 (actual: ${totalImportant})`);
+  assert(!/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) && !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss),
+    '[D3-UI-9] Zero z-index >= 999');
+});
