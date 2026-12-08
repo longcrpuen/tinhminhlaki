@@ -525,10 +525,26 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
   }
 });
 
-test('[Wave D3-5] Cold tab switch <16ms active feedback, deferred hydration & SW 67 STATIC_ASSETS parity', () => {
+test('[Wave D3-5] Cold tab switch <16ms active feedback, deferred hydration & SW 63 STATIC_ASSETS parity', () => {
   const { STATIC_ASSETS } = require(path.join(ROOT_DIR, 'sw.js'));
-  assert.strictEqual(STATIC_ASSETS.length, 67, `[D3-SW-1] sw.js STATIC_ASSETS has 67 entries (actual: ${STATIC_ASSETS.length})`);
+  assert.strictEqual(STATIC_ASSETS.length, 63, `[D3-SW-1] sw.js STATIC_ASSETS has 63 entries (actual: ${STATIC_ASSETS.length})`);
   assert(STATIC_ASSETS.includes('./js/modules/arrive.js'), '[D3-SW-2] sw.js precaches ./js/modules/arrive.js');
+  assert(
+    STATIC_ASSETS.includes('./icons/icon-192.png') && STATIC_ASSETS.includes('./icons/icon-512.png'),
+    '[D3-SW-3] sw.js precaches ./icons/icon-192.png and ./icons/icon-512.png'
+  );
+  const nonDefaultBgs = [
+    './backgrounds/bg-pixel-meadow.webp',
+    './backgrounds/bg-starry-garden.webp',
+    './backgrounds/bg-lofi-purple.webp',
+    './backgrounds/bg-cyberpunk-teal.webp',
+    './backgrounds/bg-sunset.webp',
+    './backgrounds/bg-alol.webp'
+  ];
+  assert(
+    nonDefaultBgs.every(bg => !STATIC_ASSETS.includes(bg)),
+    '[D3-SW-4] sw.js excludes non-default backgrounds/*.webp from eager STATIC_ASSETS precache'
+  );
 
   const savedDoc = global.document;
   const savedWin = global.window;

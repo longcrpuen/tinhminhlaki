@@ -7,6 +7,8 @@ const STATIC_ASSETS = [
   './assets/cat-knight.jpg',
   './quotes.js',
   './manifest.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './css/theme.css',
   './css/fonts.css',
   './css/style.css',
@@ -59,12 +61,6 @@ const STATIC_ASSETS = [
   './js/modules/dedup.js',
   './js/modules/arrive.js',
   './data/sample-deck.json',
-  './backgrounds/bg-pixel-meadow.webp',
-  './backgrounds/bg-starry-garden.webp',
-  './backgrounds/bg-lofi-purple.webp',
-  './backgrounds/bg-cyberpunk-teal.webp',
-  './backgrounds/bg-sunset.webp',
-  './backgrounds/bg-alol.webp',
   './backgrounds/bg-2.webp',
   './backgrounds/bg-noir-mono.webp',
   './backgrounds/bg-white-orange.webp'
@@ -182,8 +178,9 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
           return networkResponse;
         }).catch(() => {
           if (event.request.headers?.get?.('accept')?.includes('text/html')) {
-            return caches.match('./index.html');
+            return caches.match('./index.html').then((indexRes) => indexRes || Response.error());
           }
+          return Response.error();
         });
       })
     );

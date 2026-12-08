@@ -2025,7 +2025,7 @@ test("[L4479] Wave 2s Audit P2/P3 Polish, Keyboard A11y, Empty States & Hygiene"
 
   assert(
     appJs.includes('<div class="subject-group-header" role="button" tabindex="0" aria-expanded=') &&
-    appJs.includes('aria-controls="subject-body-${s.id}"'),
+    appJs.includes('aria-controls="subject-body-${this._escapeHtml(s.id)}"'),
     '[P1-4] .subject-group-header renders with role="button", tabindex="0", aria-expanded, and aria-controls'
   );
 

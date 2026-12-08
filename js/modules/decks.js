@@ -173,18 +173,16 @@ export const decksModule = {
     const expandedDeckQueue = [];
     this._pendingCollapsedSubjectDecks = new Map();
 
-    for (const rawSubj of summaries) {
-      if (rawSubj.id === 'subj_unassigned' && rawSubj.decks.length === 0 && summaries.length > 1) {
+    for (const s of summaries) {
+      if (s.id === 'subj_unassigned' && s.decks.length === 0 && summaries.length > 1) {
         continue;
       }
 
-      const isCollapsed = this.collapsedSubjectIds.has(rawSubj.id);
-      const safeSubjIdAttr = this._escapeHtml(rawSubj.id);
-      const s = { ...rawSubj, id: safeSubjIdAttr };
+      const isCollapsed = this.collapsedSubjectIds.has(s.id);
 
       html += `
-        <div class="subject-group" data-subject-id="${s.id}">
-          <div class="subject-group-header" role="button" tabindex="0" aria-expanded="${!isCollapsed ? 'true' : 'false'}" aria-controls="subject-body-${s.id}" data-action="toggle-subject-collapse" data-subject-id="${s.id}">
+        <div class="subject-group" data-subject-id="${this._escapeHtml(s.id)}">
+          <div class="subject-group-header" role="button" tabindex="0" aria-expanded="${!isCollapsed ? 'true' : 'false'}" aria-controls="subject-body-${this._escapeHtml(s.id)}" data-action="toggle-subject-collapse" data-subject-id="${this._escapeHtml(s.id)}">
             <div class="subject-group-title">
               <span class="subject-icon">${this.renderSubjectIcon(s.icon)}</span>
               <span class="subject-name">${this._escapeHtml(s.name)}</span>
@@ -194,19 +192,19 @@ export const decksModule = {
             </div>
             <div class="subject-group-actions" data-stop-propagation="true">
               ${s.totalCards > 0 ? `
-                <button class="btn btn-sm btn-primary" data-action="start-subject-session" data-subject-id="${s.id}" data-mode="srs" title="Ôn tập toàn bộ môn này">
+                <button class="btn btn-sm btn-primary" data-action="start-subject-session" data-subject-id="${this._escapeHtml(s.id)}" data-mode="srs" title="Ôn tập toàn bộ môn này">
                   ${this.getMonoSvg('target')} Ôn cả môn
                 </button>
               ` : ''}
-              <button class="btn btn-sm btn-secondary" data-action="open-manage-subject" data-subject-id="${s.id}" title="Chỉnh sửa hoặc xóa môn">
+              <button class="btn btn-sm btn-secondary" data-action="open-manage-subject" data-subject-id="${this._escapeHtml(s.id)}" title="Chỉnh sửa hoặc xóa môn">
                 ${this.getMonoSvg('settings')} Quản lý
               </button>
-              <button type="button" class="icon-btn subject-collapse-btn" data-action="toggle-subject-collapse" data-subject-id="${s.id}" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
+              <button type="button" class="icon-btn subject-collapse-btn" data-action="toggle-subject-collapse" data-subject-id="${this._escapeHtml(s.id)}" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
                 ${this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon')}
               </button>
             </div>
           </div>
-          <div class="subject-group-body ${isCollapsed ? 'collapsed' : ''}" id="subject-body-${s.id}" style="${isCollapsed ? 'display: none;' : ''}">
+          <div class="subject-group-body ${isCollapsed ? 'collapsed' : ''}" id="subject-body-${this._escapeHtml(s.id)}" style="${isCollapsed ? 'display: none;' : ''}">
       `;
 
       if (s.decks.length === 0) {
@@ -214,21 +212,21 @@ export const decksModule = {
           icon: 'folder',
           title: 'Chưa có bộ thẻ nào trong môn này',
           desc: 'Thêm bộ câu hỏi vào môn để bắt đầu ôn tập.',
-          actions: [{ label: '+ Thêm bộ thẻ vào môn', action: 'navigate', attrs: { 'data-view': 'import', 'data-subject-id': rawSubj.id }, variant: 'secondary btn-sm' }],
+          actions: [{ label: '+ Thêm bộ thẻ vào môn', action: 'navigate', attrs: { 'data-view': 'import', 'data-subject-id': s.id }, variant: 'secondary btn-sm' }],
           compact: true
         });
       } else {
-        html += `<div class="decks-grid" data-subject-grid="${s.id}"></div>`;
+        html += `<div class="decks-grid" data-subject-grid="${this._escapeHtml(s.id)}"></div>`;
         if (isCollapsed) {
-          this._pendingCollapsedSubjectDecks.set(rawSubj.id, {
-            rawSubj,
+          this._pendingCollapsedSubjectDecks.set(s.id, {
+            rawSubj: s,
             items: s.decks.slice()
           });
         } else {
           for (const item of s.decks) {
             expandedDeckQueue.push({
-              subjectId: rawSubj.id,
-              html: this._createDeckCardHtml(item.deck, item.count, item.due, rawSubj, { showDelete: true })
+              subjectId: s.id,
+              html: this._createDeckCardHtml(item.deck, item.count, item.due, s, { showDelete: true })
             });
           }
         }

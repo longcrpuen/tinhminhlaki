@@ -1049,3 +1049,194 @@ test('[Wave C3] MindSparksSecurity media:<id> strict allowlist and CSP headers',
   );
 });
 
+test('[Pre-Release Hardening] decks.js s.id escaping, sw.js Response.error & runtime .webp caching, server.js .txt MIME, package.json engines', async () => {
+  const vm = require('vm');
+  const http = require('http');
+  const rootDir = path.resolve(__dirname, '..');
+
+  // 1. decks.js escapes s.id with _escapeHtml(s.id) in subject group & action attributes (and renders safely)
+  const decksSrc = readProjectFile('js/modules/decks.js');
+  assert(
+    decksSrc.includes('data-subject-id="${this._escapeHtml(s.id)}"') &&
+    decksSrc.includes('aria-controls="subject-body-${this._escapeHtml(s.id)}"') &&
+    decksSrc.includes('id="subject-body-${this._escapeHtml(s.id)}"') &&
+    decksSrc.includes('data-subject-grid="${this._escapeHtml(s.id)}"'),
+    'decks.js escapes s.id via this._escapeHtml(s.id) in all subject group HTML attributes'
+  );
+
+  // Runtime renderDecks() check with XSS payload in subject id
+  const { App } = require(path.join(rootDir, 'js/app.js'));
+  const savedDoc = global.document;
+  const savedDb = global.db;
+  try {
+    const els = new Map();
+    const makeNode = (id = '') => ({
+      id,
+      innerHTML: '',
+      style: { display: '' },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      appendChild() {},
+      remove() {}
+    });
+    const container = makeNode('decks-list-container');
+    const quickbar = makeNode('decks-subject-quickbar');
+    els.set('decks-list-container', container);
+    els.set('decks-subject-quickbar', quickbar);
+
+    global.document = {
+      activeElement: null,
+      getElementById: (id) => els.get(id) || null,
+      querySelectorAll: () => [],
+      createElement: () => makeNode('div'),
+      createDocumentFragment: () => makeNode('frag')
+    };
+    const maliciousSubj = {
+      id: 'subj" onclick="alert(1)',
+      name: 'Toán',
+      icon: 'book',
+      decks: [],
+      decksCount: 0,
+      totalCards: 3,
+      dueCards: 1
+    };
+    const secondSubj = {
+      id: 'subj_2',
+      name: 'Anh',
+      icon: 'book',
+      decks: [],
+      decksCount: 0,
+      totalCards: 0,
+      dueCards: 0
+    };
+    global.db = {
+      revision: 1,
+      getSubjectSummaries: async () => [maliciousSubj, secondSubj]
+    };
+    const testApp = Object.create(App);
+    testApp.collapsedSubjectIds = new Set();
+    testApp._selectedDecksSubjectId = 'all';
+    testApp._decksSearchQuery = '';
+    testApp._viewRendered = { decks: false };
+    testApp._renderedViewRevision = { decks: 0 };
+    testApp.observeUnrevealedItems = () => {};
+    testApp.observeArriveGroups = () => {};
+    await testApp.renderDecks();
+    assert(
+      !container.innerHTML.includes('" onclick="alert(1)') &&
+      !quickbar.innerHTML.includes('" onclick="alert(1)') &&
+      container.innerHTML.includes('data-subject-id="subj&quot; onclick=&quot;alert(1)"') &&
+      container.innerHTML.includes('aria-controls="subject-body-subj&quot; onclick=&quot;alert(1)"'),
+      'renderDecks() escapes malicious quotes inside s.id attributes without attribute breakout'
+    );
+  } finally {
+    global.document = savedDoc;
+    global.db = savedDb;
+  }
+
+  // 2. sw.js returns Response.error() on non-HTML offline cache miss & caches non-default .webp on-demand (Cache-First)
+  const swCode = readProjectFile('sw.js');
+  assert(swCode.includes('return Response.error();'), 'sw.js non-core .catch() returns Response.error()');
+
+  const listeners = {};
+  const cacheStore = new Map();
+  let fetchCalls = 0;
+  let nextFetch = async () => ({ status: 200, ok: true, type: 'basic', body: 'WEBP_BYTES', clone() { return { ...this }; } });
+  const swSandbox = {
+    URL,
+    Promise,
+    Response: { error: () => ({ status: 0, ok: false, type: 'error' }) },
+    self: {
+      location: { origin: 'http://127.0.0.1' },
+      navigator: { onLine: true },
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      skipWaiting: () => {},
+      clients: { claim: () => Promise.resolve() }
+    },
+    caches: {
+      open: async () => ({
+        addAll: async () => {},
+        put: async (req, res) => { cacheStore.set(typeof req === 'string' ? req : req.url, res); }
+      }),
+      match: async (req) => cacheStore.get(typeof req === 'string' ? req : req.url),
+      keys: async () => [],
+      delete: async () => true
+    },
+    fetch: async () => { fetchCalls++; return nextFetch(); }
+  };
+  vm.runInNewContext(swCode, swSandbox, { filename: 'sw.js' });
+
+  const dispatchSwFetch = async (url, accept = '*/*') => {
+    let responded = null;
+    const pending = [];
+    listeners.fetch({
+      request: {
+        method: 'GET',
+        url,
+        mode: 'no-cors',
+        headers: { get: (h) => (h.toLowerCase() === 'accept' ? accept : null) }
+      },
+      respondWith: (p) => { responded = p; },
+      waitUntil: (p) => { pending.push(p); }
+    });
+    const res = await responded;
+    await Promise.all(pending);
+    return res;
+  };
+
+  // First request to non-default wallpaper caches it on-demand
+  const bgUrl = 'http://127.0.0.1/backgrounds/bg-pixel-meadow.webp';
+  const bgOnlineRes = await dispatchSwFetch(bgUrl);
+  assert.strictEqual(bgOnlineRes.body, 'WEBP_BYTES', 'sw.js fetches non-default .webp on first request');
+  assert.strictEqual(fetchCalls, 1, 'sw.js made 1 network fetch for uncached .webp');
+  assert(cacheStore.has(bgUrl), 'sw.js cached non-default .webp on-demand');
+
+  // Subsequent offline request serves Cache-First with zero network calls
+  swSandbox.self.navigator.onLine = false;
+  nextFetch = async () => { throw new Error('Offline'); };
+  const bgOfflineRes = await dispatchSwFetch(bgUrl);
+  assert.strictEqual(bgOfflineRes.body, 'WEBP_BYTES', 'sw.js serves cached .webp Cache-First offline');
+  assert.strictEqual(fetchCalls, 1, 'sw.js triggered zero network fetches for cached .webp');
+
+  // Uncached non-HTML offline request returns Response.error() (never undefined)
+  const uncachedErrRes = await dispatchSwFetch('http://127.0.0.1/backgrounds/bg-sunset.webp');
+  assert(
+    uncachedErrRes && uncachedErrRes.type === 'error' && uncachedErrRes.status === 0,
+    'sw.js non-core offline cache miss returns Response.error() instead of undefined'
+  );
+
+  // 3. server.js serves .txt files with text/plain; charset=utf-8
+  const serverSrc = readProjectFile('server.js');
+  assert(
+    serverSrc.includes("'.txt': 'text/plain; charset=utf-8'"),
+    "server.js MIME_TYPES maps '.txt' to 'text/plain; charset=utf-8'"
+  );
+  delete require.cache[require.resolve(path.join(rootDir, 'server.js'))];
+  const savedArgv = process.argv;
+  process.argv = [process.execPath, path.join(rootDir, 'server.js')];
+  const { server: rootSrv } = require(path.join(rootDir, 'server.js'));
+  process.argv = savedArgv;
+  await new Promise((resolve, reject) => rootSrv.listen(0, '127.0.0.1', (err) => (err ? reject(err) : resolve())));
+  try {
+    const port = rootSrv.address().port;
+    const txtRes = await new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, method: 'GET', path: '/robots.txt' }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => resolve({ status: res.statusCode, contentType: res.headers['content-type'], body }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.strictEqual(txtRes.status, 200, 'server.js serves /robots.txt with 200');
+    assert.strictEqual(txtRes.contentType, 'text/plain; charset=utf-8', 'server.js serves /robots.txt with text/plain; charset=utf-8');
+  } finally {
+    await new Promise((resolve) => rootSrv.close(resolve));
+  }
+
+  // 4. package.json locks Node runtime engines >= 22.12.0
+  const pkg = JSON.parse(readProjectFile('package.json'));
+  assert.strictEqual(pkg.engines?.node, '>=22.12.0', 'package.json declares engines.node >=22.12.0');
+});
+

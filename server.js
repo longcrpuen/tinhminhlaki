@@ -17,6 +17,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=UTF-8',
   '.json': 'application/json; charset=UTF-8',
   '.webmanifest': 'application/manifest+json; charset=UTF-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
