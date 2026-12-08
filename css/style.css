@@ -6378,14 +6378,13 @@
     background: #ef4444;
     animation: starPop var(--dur-norm) var(--ease-spring);
     box-shadow: 0 4px 14px rgba(239, 68, 68, 0.40);
+    transform: scale(1.06);
   }
   .btn-card-action-danger:hover,
   .btn-card-action-danger:focus-visible {
     color: #ef4444;
     border-color: rgba(239, 68, 68, 0.48);
     background: rgba(239, 68, 68, 0.14);
-  }
-    transform: scale(1.06);
   }
   .modal-box .cyber-dropdown-trigger:hover {
     outline: none;

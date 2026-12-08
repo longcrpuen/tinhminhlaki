@@ -2045,3 +2045,139 @@ test("[Wave D1] Zero-FOUC Boot Hydration, Purple Purge, Progressive Scroll & CSS
     '[D1-Scroll-2] GPU-only 180ms bankCardReveal animation + reduced-motion disable rule present'
   );
 });
+
+test("[Wave D1-Fix] Structural CSS Syntax & @layer Integrity (raw css/*.css & dist/css/*.css)", () => {
+  const { minifyCss } = require(path.join(ROOT_DIR, 'scripts/build.js'));
+  const EXPECTED_LAYER_ORDER = [
+    'reset', 'tokens', 'base', 'layout', 'components', 'views', 'themes', 'perf', 'utilities'
+  ];
+
+  function validateCssStructure(label, css) {
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let inString = null;
+    let inComment = false;
+    let line = 1;
+    let tokenStart = 0;
+    const errors = [];
+    const topLayers = [];
+
+    const extractPrelude = (from, to) =>
+      css.slice(from, to).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim();
+
+    for (let i = 0; i < css.length; i++) {
+      const ch = css[i];
+      const next = css[i + 1];
+      if (ch === '\n') line++;
+
+      if (inComment) {
+        if (ch === '*' && next === '/') {
+          inComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (inString) {
+        if (ch === '\\') {
+          i++;
+          continue;
+        }
+        if (ch === inString) inString = null;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        inComment = true;
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inString = ch;
+        continue;
+      }
+
+      if (ch === '(') {
+        parenDepth++;
+      } else if (ch === ')') {
+        parenDepth--;
+        if (parenDepth < 0) {
+          errors.push(`unmatched ')' at line ${line}`);
+          parenDepth = 0;
+        }
+      } else if (ch === '{') {
+        if (braceDepth === 0) {
+          const prelude = extractPrelude(tokenStart, i);
+          const layerMatch = prelude.match(/^@layer\s+([a-z-]+)$/);
+          const isKeyframes = /^@(?:-webkit-)?keyframes\s+[\w-]+$/.test(prelude);
+          const isFontFace = prelude === '@font-face';
+          if (layerMatch) {
+            if (!EXPECTED_LAYER_ORDER.includes(layerMatch[1])) {
+              errors.push(`unknown top-level @layer "${layerMatch[1]}" at line ${line}`);
+            }
+            topLayers.push(layerMatch[1]);
+          } else if (!isKeyframes && !isFontFace) {
+            errors.push(`unexpected top-level block "${prelude.slice(0, 60)}" at line ${line}`);
+          }
+        }
+        braceDepth++;
+      } else if (ch === '}') {
+        braceDepth--;
+        if (braceDepth < 0) {
+          errors.push(`unmatched '}' at line ${line}`);
+          braceDepth = 0;
+        }
+        if (braceDepth === 0) {
+          tokenStart = i + 1;
+        }
+      } else if (ch === ';' && braceDepth === 0) {
+        const stmt = extractPrelude(tokenStart, i);
+        if (stmt && !/^@(?:layer|charset|import)\b/.test(stmt)) {
+          errors.push(`stray top-level statement "${stmt.slice(0, 60)}" at line ${line}`);
+        }
+        tokenStart = i + 1;
+      }
+    }
+
+    if (inComment) errors.push('unclosed /* comment */');
+    if (inString) errors.push(`unclosed ${inString} string`);
+    if (braceDepth !== 0) errors.push(`unbalanced braces (remaining depth=${braceDepth})`);
+    if (parenDepth !== 0) errors.push(`unbalanced parentheses (remaining depth=${parenDepth})`);
+
+    assert.strictEqual(errors.length, 0, `${label} structural CSS errors: ${errors.slice(0, 5).join('; ')}`);
+    return topLayers;
+  }
+
+  const expectedByFile = {
+    'style.css': EXPECTED_LAYER_ORDER,
+    'theme.css': ['reset', 'tokens', 'base', 'layout', 'components', 'views', 'themes', 'perf'],
+    'fonts.css': ['tokens']
+  };
+
+  for (const [fileName, expectedLayers] of Object.entries(expectedByFile)) {
+    const rawCss = readProjectFile(`css/${fileName}`);
+    const rawLayers = validateCssStructure(`css/${fileName}`, rawCss);
+    assert.deepStrictEqual(
+      rawLayers,
+      expectedLayers,
+      `css/${fileName} preserves exact top-level @layer sequence`
+    );
+
+    const minCss = minifyCss(rawCss);
+    const minLayers = validateCssStructure(`minifyCss(css/${fileName})`, minCss);
+    assert.deepStrictEqual(
+      minLayers,
+      expectedLayers,
+      `minifyCss(css/${fileName}) preserves exact top-level @layer sequence`
+    );
+
+    const distPath = path.join(ROOT_DIR, 'dist', 'css', fileName);
+    if (fs.existsSync(distPath)) {
+      const distCss = fs.readFileSync(distPath, 'utf8');
+      const distLayers = validateCssStructure(`dist/css/${fileName}`, distCss);
+      assert.deepStrictEqual(
+        distLayers,
+        expectedLayers,
+        `dist/css/${fileName} preserves exact top-level @layer sequence`
+      );
+    }
+  }
+});
