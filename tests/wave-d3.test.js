@@ -763,7 +763,8 @@ test('[Wave D3-8] Final M3E Polish (White-Orange Montserrat 900, 4 M3E Theme Car
     styleCss.includes('border-radius: 24px;') &&
     styleCss.includes('border-radius: 30px;') &&
     styleCss.includes('.m3e-theme-card.active .m3-loading-shape,') &&
-    styleCss.includes('.m3e-theme-card:hover .m3-loading-shape {') &&
+    styleCss.includes('.m3e-theme-card:hover .m3-loading-shape,') &&
+    styleCss.includes('.m3e-theme-card:focus-visible .m3-loading-shape {') &&
     styleCss.includes('animation: m3-spin-global 4666ms linear infinite;') &&
     styleCss.includes('animation: m3-step-rot 2600ms var(--md-loading-step-rot-ease) infinite;') &&
     styleCss.includes('animation: m3-morph-7 4550ms var(--md-loading-morph-ease) infinite;'),
@@ -977,9 +978,15 @@ test('[Wave D3-9] Final 4-Point UI Polish (Full-Width Settings + 4-Col Theme Gri
     styleCss.includes('.m3e-theme-emblem-icon {') &&
     styleCss.includes('z-index: 2;') &&
     styleCss.includes('.m3e-theme-card.active .m3e-theme-emblem,') &&
-    styleCss.includes('.m3e-theme-card:hover .m3e-theme-emblem {') &&
-    styleCss.includes('body.perf-lite .m3e-theme-card.active .m3e-theme-emblem-wrap::before'),
-    '[D3-Polish-5] Theme emblem rests as clean circle + upright icon and cross-fades 7-shape morph behind icon on active/hover with perf-lite/reduced-motion bypass'
+    styleCss.includes('.m3e-theme-card:hover .m3e-theme-emblem,') &&
+    styleCss.includes('.m3e-theme-card:focus-visible .m3e-theme-emblem {') &&
+    styleCss.includes('transform: scale(1) rotate(0deg);') &&
+    styleCss.includes('var(--md-spring-fast-spatial-dur, 360ms) var(--md-spring-fast-spatial-ease) 60ms') &&
+    styleCss.includes('transform: scale(0.35) rotate(-25deg);') &&
+    styleCss.includes('var(--md-spring-fast-effects-dur, 150ms) var(--md-spring-fast-effects-ease) 0ms') &&
+    styleCss.includes('body.perf-lite .m3e-theme-card.active .m3e-theme-emblem-wrap::before') &&
+    styleCss.includes('body.perf-lite .m3e-theme-card.active .m3e-theme-emblem-icon,'),
+    '[D3-Polish-5] Theme emblem rests as clean circle + upright icon and implodes icon with micro-twist on active/hover/focus-visible while morphing 7-shape badge, with perf-lite/reduced-motion bypass'
   );
 
   // 3. Full-viewport centered Hero Stage across all themes
