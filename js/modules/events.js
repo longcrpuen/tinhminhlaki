@@ -126,6 +126,45 @@ export const eventsModule = {
         case 'start-session-from-bank':
           this.startSessionFromBank();
           break;
+        case 'start-cram-from-bank':
+          this.startSessionFromBank({ cramMode: true });
+          break;
+        case 'open-duplicate-scanner':
+          this.openDuplicateScannerModal();
+          break;
+        case 'toggle-dedup-scope-dd':
+          this.toggleDedupScopeDropdown(e);
+          break;
+        case 'select-dedup-scope':
+          this.selectDedupScope(ds.scope || 'library');
+          break;
+        case 'toggle-dedup-subject-dd':
+          this.toggleDedupSubjectDropdown(e);
+          break;
+        case 'select-dedup-subject':
+          this.selectDedupSubject(ds.subjectId ?? 'all', ds.label || '');
+          break;
+        case 'dedup-select-recommended':
+          this.dedupSelectRecommended();
+          break;
+        case 'dedup-clear-selection':
+          this.dedupClearSelection();
+          break;
+        case 'select-dedup-filter':
+          this.setDedupFilter(ds.filter || 'all');
+          break;
+        case 'select-dedup-cluster':
+          if (ds.clusterId) this.selectDedupCluster(ds.clusterId);
+          break;
+        case 'dedup-prev-cluster':
+          this.navigateDedupCluster(-1);
+          break;
+        case 'dedup-next-cluster':
+          this.navigateDedupCluster(1);
+          break;
+        case 'execute-dedup-delete':
+          this.executeDedupDelete();
+          break;
         case 'toggle-bank-subject-dd':
           this.toggleBankSubjectDropdown(e);
           break;
@@ -242,6 +281,21 @@ export const eventsModule = {
         case 'toggle-exam-count-dd':
           this.toggleExamCountDropdown(e);
           break;
+        case 'toggle-exam-subject-dd':
+          this.toggleExamSubjectDropdown(e);
+          break;
+        case 'select-exam-subject':
+          this.selectExamSubject(ds.subjectId ?? 'all', ds.label || '');
+          break;
+        case 'set-exam-scope':
+          this.setExamScope(ds.scope || 'subject');
+          break;
+        case 'toggle-exam-deck':
+          if (ds.deckId) this.toggleExamDeck(ds.deckId);
+          break;
+        case 'toggle-all-exam-decks':
+          this.toggleAllExamDecks();
+          break;
         case 'select-exam-count':
           if (ds.val !== undefined) {
             const val = (ds.val === 'all' || ds.val === 'custom') ? ds.val : parseInt(ds.val, 10);
@@ -263,6 +317,15 @@ export const eventsModule = {
         case 'select-sprint-subject':
           this.selectSprintSubject(ds.subjectId ?? 'all', ds.label || '');
           break;
+        case 'set-sprint-scope':
+          this.setSprintScope(ds.scope || 'subject');
+          break;
+        case 'toggle-sprint-deck':
+          if (ds.deckId) this.toggleSprintDeck(ds.deckId);
+          break;
+        case 'toggle-all-sprint-decks':
+          this.toggleAllSprintDecks();
+          break;
         case 'toggle-sprint-count-dd':
           this.toggleSprintCountDropdown(e);
           break;
@@ -280,6 +343,24 @@ export const eventsModule = {
           break;
         case 'select-blind-subject':
           this.selectBlindSubject(ds.subjectId ?? 'all', ds.label || '');
+          break;
+        case 'set-blind-scope':
+          this.setBlindScope(ds.scope || 'subject');
+          break;
+        case 'toggle-blind-deck':
+          if (ds.deckId) this.toggleBlindDeck(ds.deckId);
+          break;
+        case 'toggle-all-blind-decks':
+          this.toggleAllBlindDecks();
+          break;
+        case 'toggle-blind-count-dd':
+          this.toggleBlindCountDropdown(e);
+          break;
+        case 'select-blind-count':
+          if (ds.val !== undefined) {
+            const val = (ds.val === 'all' || ds.val === 'custom') ? ds.val : parseInt(ds.val, 10);
+            this.selectBlindCardCount(val, ds.label || '');
+          }
           break;
         case 'start-blind-review':
           this.startBlindMode();
@@ -636,6 +717,12 @@ export const eventsModule = {
         case 'bulk-deck-checkbox':
           this.onBulkDeckCheckboxChange(el);
           break;
+        case 'toggle-global-cram-mode':
+          this.toggleGlobalCramMode(el.checked);
+          break;
+        case 'toggle-dedup-card':
+          if (ds.cardId) this.toggleDedupCardSelection(ds.cardId, el.checked);
+          break;
         default:
           break;
       }
@@ -651,6 +738,9 @@ export const eventsModule = {
           break;
         case 'decks-search-input':
           this.onDecksSearchInput(el.value);
+          break;
+        case 'dedup-search-input':
+          this.onDedupSearchInput(el.value);
           break;
         case 'exam-numeric-input':
           this.onExamNumericInput(e);
@@ -1002,6 +1092,28 @@ export const eventsModule = {
           e.stopPropagation();
           this.navigateLightbox(e.key === 'ArrowLeft' ? -1 : 1);
           return;
+        }
+      }
+
+      const dedupModal = document.getElementById('modal-duplicate-scanner');
+      if (dedupModal && (dedupModal.classList.contains('show') || dedupModal.classList.contains('active'))) {
+        const confirmModal = document.getElementById('modal-confirm-dialog');
+        const confirmOpen = confirmModal && (confirmModal.classList.contains('show') || confirmModal.classList.contains('active'));
+        const openDropdown = document.querySelector('.cyber-dropdown.open');
+        const activeEl = document.activeElement;
+        const activeTag = activeEl && activeEl.tagName ? activeEl.tagName.toUpperCase() : '';
+        const inInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || Boolean(activeEl && activeEl.isContentEditable);
+        if (!confirmOpen && !openDropdown && !inInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            this.navigateDedupCluster(-1);
+            return;
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            this.navigateDedupCluster(1);
+            return;
+          }
         }
       }
 

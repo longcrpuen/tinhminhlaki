@@ -394,6 +394,10 @@
                 </div>
                 <p style="color: var(--text-secondary); font-size: 0.85rem;">Tự động phân bổ và tối ưu hóa dựa trên nguồn câu hỏi của bạn</p>
               </div>
+              <label class="dashboard-cram-toggle" for="study-cram-mode-toggle" title="Bật Ôn thi gấp: câu sai lặp lại trong phiên và không đẩy lịch SM-2 sang ngày mai">
+                <input type="checkbox" switch role="switch" id="study-cram-mode-toggle" class="cram-mode-switch" data-change-action="toggle-global-cram-mode">
+                <span>Ôn thi gấp (Cram)</span>
+              </label>
             </div>
 
             <div class="study-modes-grid" id="study-modes-grid">
@@ -540,6 +544,9 @@
               <button class="btn btn-secondary" data-action="open-bulk-reassign" style="font-size: 0.85rem;" title="Gán lại môn học hàng loạt cho nhiều bộ thẻ">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg> Gán lại môn
               </button>
+              <button type="button" class="btn btn-secondary" data-action="open-duplicate-scanner" style="font-size: 0.85rem;" title="Quét và dọn câu hỏi trùng lặp giữa các bộ thẻ">
+                <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Quét câu trùng
+              </button>
               <button class="btn btn-secondary" data-action="navigate" data-view="import-lms" style="font-size: 0.85rem;">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg> Nhập từ LMS
               </button>
@@ -570,8 +577,14 @@
                 <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="open-add-card">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Thêm câu hỏi mới
                 </button>
+                <button type="button" class="btn btn-secondary" style="font-size: 0.85rem;" data-action="open-duplicate-scanner">
+                  <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Quét câu trùng
+                </button>
                 <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="copy-flagged-prompt">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg> Sao chép Prompt AI viết lại
+                </button>
+                <button type="button" id="btn-bank-start-cram" class="btn btn-secondary" style="font-size: 0.85rem;" data-action="start-cram-from-bank">
+                  <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Ôn thi gấp danh sách
                 </button>
                 <button class="btn btn-primary" style="font-size: 0.85rem;" data-action="start-session-from-bank">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Luyện tập câu trong danh sách
@@ -712,6 +725,10 @@
                 <button id="bank-filter-review" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="review" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Cần kiểm tra (<span id="bank-count-review">0</span>)
                 </button>
+                <button type="button" id="bank-filter-cram-preset" class="btn btn-secondary bank-cram-preset-btn" data-action="toggle-bank-filter" data-filter="cram-preset" aria-pressed="false" title="Gom nhanh tất cả câu Sai, Bookmark/Cờ và Đang học trên mọi bộ thẻ của môn hiện tại">
+                  <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  Sai + Bookmark + Đang học (<span id="bank-count-cram-preset">0</span>)
+                </button>
               </div>
             </div>
 
@@ -741,6 +758,10 @@
               <button id="btn-toggle-blind" type="button" class="blind-toggle-pill" data-action="toggle-blind-mode">
                 <svg class="mono-icon" style="width:14px;height:14px;margin-right:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg> Đoán trước: <b id="blind-status-label">Tắt</b>
               </button>
+              <span id="study-cram-badge" class="cram-mode-badge" hidden aria-live="polite" title="Chế độ Ôn thi gấp: câu sai sẽ lặp lại trong phiên và không thay đổi lịch SM-2">
+                <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span id="study-cram-badge-text">Ôn thi gấp</span>
+              </span>
               <button id="btn-quiz-fast-next" class="btn-quiz-fast-next" data-action="next-study-question" style="display: none;">
                 Tiếp theo
               </button>
@@ -1862,6 +1883,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <button type="button" id="btn-backup-import-replace" class="btn btn-danger" data-action="trigger-import-backup" data-mode="replace">
                   Nhập Backup (Ghi đè)
                 </button>
+                <button type="button" id="btn-settings-dedup-scan" class="btn btn-secondary" data-action="open-duplicate-scanner">
+                  Quét câu trùng
+                </button>
                 <input type="file" id="backup-file-input" accept=".json" style="display: none;" data-change-action="backup-file-chosen">
               </div>
             </div>
@@ -1927,6 +1951,34 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình bài thi">✕</button>
       </div>
       <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label" id="exam-subject-label">Chọn môn học:</label>
+          <div class="cyber-dropdown" id="exam-subject-dropdown-wrap" style="width: 100%;">
+            <button type="button" class="cyber-dropdown-trigger" id="exam-subject-dropdown-trigger" data-action="toggle-exam-subject-dd">
+              <span class="cyber-dropdown-icon" id="exam-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+              <span class="cyber-dropdown-label" id="exam-subject-dropdown-label">Tất cả môn học</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu" id="exam-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+          </div>
+          <select id="exam-subject-select" class="form-control" style="display: none;">
+            <option value="all" selected>Tất cả môn học</option>
+          </select>
+          <div id="exam-scope-toggle" class="scope-mode-toggle" role="group" aria-label="Phạm vi bài thi">
+            <button type="button" class="scope-mode-btn active" data-action="set-exam-scope" data-scope="subject" aria-pressed="true">Toàn bộ Môn học</button>
+            <button type="button" class="scope-mode-btn" data-action="set-exam-scope" data-scope="decks" aria-pressed="false">Chọn Bộ thẻ cụ thể</button>
+          </div>
+          <div id="exam-deck-picker-wrap" class="modal-deck-picker-wrap" hidden>
+            <div class="modal-deck-picker-header">
+              <span>Chọn 1 hoặc nhiều bộ thẻ:</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-exam-toggle-all-decks" data-action="toggle-all-exam-decks">Chọn tất cả</button>
+            </div>
+            <div id="exam-deck-chips" class="modal-deck-chips"></div>
+          </div>
+          <div id="exam-available-count" class="modal-subject-meta">Khả dụng: 0 câu hỏi</div>
+        </div>
         <div class="form-group">
           <label class="form-label" id="exam-count-label">Số lượng câu hỏi:</label>
           <div class="cyber-dropdown" id="exam-count-dropdown-wrap" style="width: 100%;">
@@ -2035,7 +2087,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
-        <button type="button" class="btn btn-primary" data-action="start-exam-modal">Bắt đầu làm bài</button>
+        <button type="button" id="btn-exam-start" class="btn btn-primary" data-action="start-exam-modal">Bắt đầu làm bài</button>
       </div>
     </div>
   </div>
@@ -2100,6 +2152,17 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <select id="sprint-subject-select" class="form-control" style="display: none;">
             <option value="all" selected>Tất cả môn học</option>
           </select>
+          <div id="sprint-scope-toggle" class="scope-mode-toggle" role="group" aria-label="Phạm vi ôn nước rút">
+            <button type="button" class="scope-mode-btn active" data-action="set-sprint-scope" data-scope="subject" aria-pressed="true">Toàn bộ Môn học</button>
+            <button type="button" class="scope-mode-btn" data-action="set-sprint-scope" data-scope="decks" aria-pressed="false">Chọn Bộ thẻ cụ thể</button>
+          </div>
+          <div id="sprint-deck-picker-wrap" class="modal-deck-picker-wrap" hidden>
+            <div class="modal-deck-picker-header">
+              <span>Chọn 1 hoặc nhiều bộ thẻ:</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-sprint-toggle-all-decks" data-action="toggle-all-sprint-decks">Chọn tất cả</button>
+            </div>
+            <div id="sprint-deck-chips" class="modal-deck-chips"></div>
+          </div>
           <div id="sprint-available-count" class="modal-subject-meta">Khả dụng: 0 câu hỏi</div>
         </div>
         <div class="form-group">
@@ -2150,10 +2213,14 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <span class="modal-custom-count-hint" id="sprint-custom-count-max-hint">Tối đa 0 câu</span>
           </div>
         </div>
+        <label class="cram-toggle-row" for="sprint-cram-mode-toggle">
+          <input type="checkbox" switch role="switch" id="sprint-cram-mode-toggle" class="cram-mode-switch">
+          <span>Ôn thi gấp (lặp câu sai trong phiên, giữ nguyên lịch SM-2)</span>
+        </label>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
-        <button type="button" class="btn btn-primary" data-action="start-sprint-review">Bắt đầu ôn nước rút</button>
+        <button type="button" id="btn-sprint-start" class="btn btn-primary" data-action="start-sprint-review">Bắt đầu ôn nước rút</button>
       </div>
     </div>
   </div>
@@ -2236,8 +2303,67 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <select id="blind-subject-select" class="form-control" style="display: none;">
             <option value="all" selected>Tất cả môn học</option>
           </select>
+          <div id="blind-scope-toggle" class="scope-mode-toggle" role="group" aria-label="Phạm vi đoán trước đáp án">
+            <button type="button" class="scope-mode-btn active" data-action="set-blind-scope" data-scope="subject" aria-pressed="true">Toàn bộ Môn học</button>
+            <button type="button" class="scope-mode-btn" data-action="set-blind-scope" data-scope="decks" aria-pressed="false">Chọn Bộ thẻ cụ thể</button>
+          </div>
+          <div id="blind-deck-picker-wrap" class="modal-deck-picker-wrap" hidden>
+            <div class="modal-deck-picker-header">
+              <span>Chọn 1 hoặc nhiều bộ thẻ:</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-blind-toggle-all-decks" data-action="toggle-all-blind-decks">Chọn tất cả</button>
+            </div>
+            <div id="blind-deck-chips" class="modal-deck-chips"></div>
+          </div>
           <div id="blind-available-count" class="modal-subject-meta">Khả dụng: 0 câu hỏi</div>
         </div>
+        <div class="form-group">
+          <label class="form-label" id="blind-count-label">Số lượng câu hỏi:</label>
+          <div class="cyber-dropdown" id="blind-count-dropdown-wrap" style="width: 100%;">
+            <button type="button" class="cyber-dropdown-trigger" id="blind-count-dropdown-trigger" data-action="toggle-blind-count-dd">
+              <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
+              <span class="cyber-dropdown-label" id="blind-count-dropdown-label">Tất cả (0 câu)</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu" id="blind-count-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+              <button type="button" class="cyber-dropdown-item" data-action="select-blind-count" data-val="10" data-label="10 câu (Nhanh)">
+                <span>10 câu (Nhanh)</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" data-action="select-blind-count" data-val="20" data-label="20 câu (Tiêu chuẩn)">
+                <span>20 câu (Tiêu chuẩn)</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" data-action="select-blind-count" data-val="30" data-label="30 câu (Toàn diện)">
+                <span>30 câu (Toàn diện)</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item active" id="blind-count-option-all" data-action="select-blind-count" data-val="all" data-label="Tất cả"><span>Tất cả (<span id="blind-all-count-num">0</span> câu)</span></button>
+              <button type="button" class="cyber-dropdown-item" id="blind-count-option-custom" data-action="select-blind-count" data-val="custom" data-label="Tùy chỉnh số câu..."><span>Tùy chỉnh số câu...</span></button>
+            </div>
+          </div>
+          <select id="blind-card-count" class="form-control" style="display: none;">
+            <option value="10">10 câu (Nhanh)</option>
+            <option value="20">20 câu (Tiêu chuẩn)</option>
+            <option value="30">30 câu (Toàn diện)</option>
+            <option value="all" selected>Tất cả</option>
+            <option value="custom">Tùy chỉnh số câu...</option>
+          </select>
+          <div class="modal-custom-count-row" id="blind-custom-count-row" hidden>
+            <div class="m3e-stepper">
+              <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <input type="number" inputmode="numeric" id="blind-custom-count-input" class="m3e-stepper-input" min="1" max="100" step="1" value="20" aria-label="Số lượng câu hỏi tùy chỉnh">
+              <button type="button" class="m3e-stepper-btn m3e-stepper-inc" aria-label="Tăng">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+            </div>
+            <span class="modal-custom-count-hint" id="blind-custom-count-max-hint">Tối đa 0 câu</span>
+          </div>
+        </div>
+        <label class="cram-toggle-row" for="blind-cram-mode-toggle">
+          <input type="checkbox" switch role="switch" id="blind-cram-mode-toggle" class="cram-mode-switch">
+          <span>Ôn thi gấp (lặp câu sai trong phiên, giữ nguyên lịch SM-2)</span>
+        </label>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
@@ -2649,6 +2775,96 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
         <button type="button" class="btn btn-secondary modal-close">Để riêng</button>
         <button type="button" id="btn-execute-merge-duplicate-subjects" class="btn btn-primary">Gộp ngay các môn trùng tên</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Cross-Deck Duplicate Question Scanner — Master-Detail Diff Viewer (Wave D2) -->
+  <div id="modal-duplicate-scanner" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-duplicate-scanner-title">
+    <div class="modal-box dedup-modal-box" tabindex="-1">
+      <div class="modal-header dedup-top-bar">
+        <h3 id="modal-duplicate-scanner-title" class="modal-title dedup-modal-title">Quét Trùng Lặp</h3>
+        <div class="dedup-top-controls">
+          <div class="cyber-dropdown portal-dropdown dedup-compact-dd" id="dedup-scope-dropdown-wrap" data-portal-dropdown="true">
+            <button type="button" class="cyber-dropdown-trigger" id="dedup-scope-dropdown-trigger" data-action="toggle-dedup-scope-dd" aria-expanded="false" aria-controls="dedup-scope-dropdown-menu" aria-label="Phạm vi quét">
+              <span class="cyber-dropdown-icon"><svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+              <span class="cyber-dropdown-label" id="dedup-scope-dropdown-label">Toàn bộ thư viện</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu" id="dedup-scope-dropdown-menu" role="listbox">
+              <button type="button" class="cyber-dropdown-item active" role="option" aria-selected="true" data-action="select-dedup-scope" data-scope="library">
+                <span>Toàn bộ thư viện</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" role="option" aria-selected="false" data-action="select-dedup-scope" data-scope="subject">
+                <span>Theo Môn học</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dedup-subject-wrap" id="dedup-subject-group" hidden>
+            <div class="cyber-dropdown portal-dropdown dedup-compact-dd" id="dedup-subject-dropdown-wrap" data-portal-dropdown="true">
+              <button type="button" class="cyber-dropdown-trigger" id="dedup-subject-dropdown-trigger" data-action="toggle-dedup-subject-dd" aria-expanded="false" aria-controls="dedup-subject-dropdown-menu" aria-label="Chọn môn học">
+                <span class="cyber-dropdown-icon" id="dedup-subject-dropdown-icon"><svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+                <span class="cyber-dropdown-label" id="dedup-subject-dropdown-label">Chọn môn học...</span>
+                <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                </svg>
+              </button>
+              <div class="cyber-dropdown-menu" id="dedup-subject-dropdown-menu" role="listbox"></div>
+            </div>
+            <select id="dedup-subject-select" class="form-control" style="display: none;"></select>
+          </div>
+
+          <div class="dedup-search-wrap">
+            <svg class="dedup-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="dedup-search-input" class="form-control dedup-search-input" data-input-action="dedup-search-input" placeholder="Tìm nhóm trùng theo từ khóa, bộ thẻ..." aria-label="Tìm nhóm trùng theo từ khóa hoặc bộ thẻ" autocomplete="off">
+          </div>
+        </div>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ quét câu hỏi trùng lặp">✕</button>
+      </div>
+
+      <div class="dedup-filter-strip">
+        <div id="dedup-filter-tabs" class="dedup-filter-tabs" role="tablist" aria-label="Phân loại nhóm trùng lặp">
+          <button type="button" class="dedup-filter-tab is-active" role="tab" aria-selected="true" data-action="select-dedup-filter" data-filter="all">
+            Tất cả (<span id="dedup-tab-count-all">0</span>)
+          </button>
+          <button type="button" class="dedup-filter-tab" role="tab" aria-selected="false" data-action="select-dedup-filter" data-filter="exact">
+            Trùng hoàn toàn (<span id="dedup-tab-count-exact">0</span>)
+          </button>
+          <button type="button" class="dedup-filter-tab" role="tab" aria-selected="false" data-action="select-dedup-filter" data-filter="diff_answers">
+            Khác đáp án (<span id="dedup-tab-count-diff">0</span>)
+          </button>
+        </div>
+        <div class="dedup-strip-right">
+          <div id="dedup-summary-bar" class="dedup-summary-bar">Đang quét...</div>
+          <div class="dedup-selection-actions">
+            <button type="button" class="btn btn-secondary btn-xs" data-action="dedup-select-recommended">Chọn theo đề xuất</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-action="dedup-clear-selection">Bỏ chọn hết</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-body dedup-modal-body">
+        <div class="dedup-workspace">
+          <aside class="dedup-master-pane" aria-label="Danh sách nhóm câu hỏi trùng lặp">
+            <div id="dedup-clusters-list" class="dedup-master-list"></div>
+          </aside>
+          <section id="dedup-detail-pane" class="dedup-detail-pane" aria-label="Chi tiết so sánh nhóm trùng lặp"></section>
+        </div>
+      </div>
+
+      <div class="modal-footer dedup-modal-footer">
+        <div class="dedup-footer-nav">
+          <button type="button" id="btn-dedup-prev-cluster" class="btn btn-secondary btn-sm" data-action="dedup-prev-cluster" disabled>← Nhóm trước</button>
+          <span id="dedup-nav-counter" class="dedup-nav-counter">0 / 0</span>
+          <button type="button" id="btn-dedup-next-cluster" class="btn btn-secondary btn-sm" data-action="dedup-next-cluster" disabled>Nhóm sau →</button>
+        </div>
+        <div class="dedup-footer-actions">
+          <button type="button" class="btn btn-secondary modal-close">Đóng</button>
+          <button type="button" id="btn-dedup-delete-selected" class="btn btn-danger" data-action="execute-dedup-delete" disabled>Xóa câu đã chọn</button>
+        </div>
       </div>
     </div>
   </div>

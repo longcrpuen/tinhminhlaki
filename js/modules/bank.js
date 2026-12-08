@@ -7,7 +7,8 @@ export const bankModule = {
     source: '',
     bookmarkOnly: false,
     flagOnly: false,
-    reviewOnly: false
+    reviewOnly: false,
+    cramPreset: false
   },
   currentFilteredBankCards: [],
   _resumeBankInfiniteScroll: null,
@@ -38,6 +39,7 @@ export const bankModule = {
       f.bookmarkOnly ? '1' : '0',
       f.flagOnly ? '1' : '0',
       f.reviewOnly ? '1' : '0',
+      f.cramPreset ? '1' : '0',
       theme,
       perf
     ].join('|');
@@ -339,12 +341,25 @@ export const bankModule = {
     const bookmarkCount = deckScopedCards.filter(isCardBookmarked).length;
     const flagCount = deckScopedCards.filter(isCardFlagged).length;
     const reviewCount = deckScopedCards.filter(c => this.isCardNeedsReview(c)).length;
+    const cramPresetCount = allCards.filter(c => this.isCardInCramPreset(c)).length;
     const bCountEl = document.getElementById('bank-count-bookmark');
     const fCountEl = document.getElementById('bank-count-flag');
     const rCountEl = document.getElementById('bank-count-review');
+    const cpCountEl = document.getElementById('bank-count-cram-preset');
     if (bCountEl) bCountEl.textContent = bookmarkCount;
     if (fCountEl) fCountEl.textContent = flagCount;
     if (rCountEl) rCountEl.textContent = reviewCount;
+    if (cpCountEl) cpCountEl.textContent = cramPresetCount;
+
+    const cpBtnEl = document.getElementById('bank-filter-cram-preset');
+    if (cpBtnEl) {
+      const isCpActive = Boolean(this.bankFilters.cramPreset);
+      cpBtnEl.classList.toggle('active', isCpActive);
+      cpBtnEl.classList.toggle('btn-primary', isCpActive);
+      if (typeof cpBtnEl.setAttribute === 'function') {
+        cpBtnEl.setAttribute('aria-pressed', isCpActive ? 'true' : 'false');
+      }
+    }
 
     const rBtnEl = document.getElementById('bank-filter-review');
     if (rBtnEl) {
@@ -381,6 +396,7 @@ export const bankModule = {
       if (this.bankFilters.bookmarkOnly && !isCardBookmarked(c)) return false;
       if (this.bankFilters.flagOnly && !isCardFlagged(c)) return false;
       if (this.bankFilters.reviewOnly && !this.isCardNeedsReview(c)) return false;
+      if (this.bankFilters.cramPreset && !this.isCardInCramPreset(c)) return false;
 
       if (selectedSource) {
         const cSource = c.source || 'manual';
@@ -992,7 +1008,8 @@ export const bankModule = {
       source: '',
       bookmarkOnly: false,
       flagOnly: false,
-      reviewOnly: false
+      reviewOnly: false,
+      cramPreset: false
     };
     const searchInput = document.getElementById('bank-search-input');
     if (searchInput) searchInput.value = '';
@@ -1004,11 +1021,11 @@ export const bankModule = {
     if (diffSelect) diffSelect.value = '';
     const sourceSelect = document.getElementById('bank-source-filter');
     if (sourceSelect) sourceSelect.value = '';
-    ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review'].forEach(id => {
+    ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review', 'bank-filter-cram-preset'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) {
         btn.classList.remove('btn-primary', 'active');
-        if (id === 'bank-filter-review' && typeof btn.setAttribute === 'function') {
+        if ((id === 'bank-filter-review' || id === 'bank-filter-cram-preset') && typeof btn.setAttribute === 'function') {
           btn.setAttribute('aria-pressed', 'false');
         }
       }
@@ -1016,7 +1033,72 @@ export const bankModule = {
     this.renderQuestionBank();
   },
 
+  isCardInCramPreset(card) {
+    if (!card || typeof card !== 'object') return false;
+    const isWrong = (card.stats?.incorrectCount || 0) > 0 ||
+      ((card.srs?.repetition === 0) && (card.stats?.reviewsCount || 0) > 0);
+    const isBookmarked = Boolean(
+      (typeof card.bookmarked === 'boolean' ? card.bookmarked : false) ||
+      (typeof card.isBookmarked === 'boolean' ? card.isBookmarked : false) ||
+      (typeof card.bookmarked === 'object' && card.bookmarked !== null ? (card.bookmarked.isBookmarked ?? card.bookmarked.bookmarked ?? false) : false)
+    );
+    const isFlagged = Boolean(
+      (typeof card.flagged === 'boolean' ? card.flagged : false) ||
+      (typeof card.isFlagged === 'boolean' ? card.isFlagged : false) ||
+      (typeof card.flagged === 'object' && card.flagged !== null ? (card.flagged.isFlagged ?? card.flagged.flagged ?? false) : false)
+    );
+    const isLearning = card.srs?.state === 'learning';
+    return isWrong || isBookmarked || isFlagged || isLearning;
+  },
+
+  filterCrossDeckCramPresetCards(cards = [], decks = [], subjectId = '__all__') {
+    const list = Array.isArray(cards) ? cards : [];
+    const targetSubj = (!subjectId || subjectId === '__all__' || subjectId === 'all') ? null : subjectId;
+    const scoped = targetSubj
+      ? this._filterCardsBySubject(list, decks || [], targetSubj)
+      : list;
+    return scoped.filter(c => this.isCardInCramPreset(c));
+  },
+
   toggleBankFilter(type) {
+    if (type === 'cram-preset') {
+      const next = !this.bankFilters.cramPreset;
+      this.bankFilters.cramPreset = next;
+      if (next) {
+        this.bankFilters.deckId = '';
+        this.bankFilters.bookmarkOnly = false;
+        this.bankFilters.flagOnly = false;
+        this.bankFilters.reviewOnly = false;
+        const deckSelect = document.getElementById('bank-deck-filter');
+        if (deckSelect) deckSelect.value = '';
+        ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review'].forEach(id => {
+          const b = document.getElementById(id);
+          if (b) {
+            b.classList.remove('btn-primary', 'active');
+            if (id === 'bank-filter-review' && typeof b.setAttribute === 'function') {
+              b.setAttribute('aria-pressed', 'false');
+            }
+          }
+        });
+      }
+      const cpBtn = document.getElementById('bank-filter-cram-preset');
+      if (cpBtn) {
+        cpBtn.classList.toggle('active', next);
+        cpBtn.classList.toggle('btn-primary', next);
+        if (typeof cpBtn.setAttribute === 'function') {
+          cpBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+        }
+      }
+      return this.renderQuestionBank();
+    }
+
+    this.bankFilters.cramPreset = false;
+    const cpBtn = document.getElementById('bank-filter-cram-preset');
+    if (cpBtn) {
+      cpBtn.classList.remove('active', 'btn-primary');
+      if (typeof cpBtn.setAttribute === 'function') cpBtn.setAttribute('aria-pressed', 'false');
+    }
+
     if (type === 'bookmark') {
       this.bankFilters.bookmarkOnly = !this.bankFilters.bookmarkOnly;
       const btn = document.getElementById('bank-filter-bookmark');
@@ -1036,7 +1118,7 @@ export const bankModule = {
         }
       }
     }
-    this.renderQuestionBank();
+    return this.renderQuestionBank();
   },
 
   openBankNeedsReview(subjectId = null) {
@@ -1051,7 +1133,8 @@ export const bankModule = {
       source: '',
       bookmarkOnly: false,
       flagOnly: false,
-      reviewOnly: true
+      reviewOnly: true,
+      cramPreset: false
     };
     const searchInput = document.getElementById('bank-search-input');
     if (searchInput) searchInput.value = '';
@@ -1246,19 +1329,29 @@ export const bankModule = {
     return res;
   },
 
-  startSessionFromBank() {
+  startSessionFromBank({ cramMode = false } = {}) {
     const cards = this.currentFilteredBankCards;
     if (!cards || cards.length === 0) {
       this.showToast('Không có câu hỏi nào trong danh sách lọc để luyện tập!', 'warning');
       return;
     }
 
+    const useCram = Boolean(cramMode || this.cramModeEnabled);
+    const isPreset = Boolean(this.bankFilters?.cramPreset);
     const sessionCards = [...cards];
     this._shuffleArray(sessionCards);
+    const title = useCram
+      ? (isPreset
+          ? `Ôn thi gấp: Sai + Bookmark + Đang học (${sessionCards.length} câu)`
+          : `Ôn thi gấp Ngân Hàng (${sessionCards.length} câu)`)
+      : (isPreset
+          ? `Luyện Tập Nhanh: Sai + Bookmark + Đang học (${sessionCards.length} câu)`
+          : `Luyện Tập Ngân Hàng (${sessionCards.length} câu)`);
+
     this.activeSession = {
       mode: 'free',
       deckId: null,
-      title: `Luyện Tập Ngân Hàng (${sessionCards.length} câu)`,
+      title,
       cards: sessionCards,
       currentIndex: 0,
       score: 0,
@@ -1269,7 +1362,45 @@ export const bankModule = {
       userAnswers: {},
       answeredList: []
     };
+    if (typeof this._initCramSessionMeta === 'function') {
+      this._initCramSessionMeta(this.activeSession, useCram);
+    }
 
     this.navigateTo('study');
+  },
+
+  async startCrossDeckPresetSession(subjectId = null, { cramMode = true } = {}) {
+    const targetSubj = subjectId || this.currentBankSubjectId || '__all__';
+    const [allCards, allDecks] = await Promise.all([
+      db.getAllCards(),
+      typeof db.getAllDecks === 'function' ? db.getAllDecks() : []
+    ]);
+    const pool = this.filterCrossDeckCramPresetCards(allCards, allDecks, targetSubj);
+    if (!pool || pool.length === 0) {
+      this.showToast('Không có câu hỏi Sai, Bookmark hoặc Đang học trong môn đã chọn!', 'info');
+      return null;
+    }
+    const sessionCards = [...pool];
+    this._shuffleArray(sessionCards);
+    this.activeSession = {
+      mode: 'free',
+      deckId: null,
+      subjectId: targetSubj === '__all__' ? 'all' : targetSubj,
+      title: `Ôn thi gấp: Sai + Bookmark + Đang học (${sessionCards.length} câu)`,
+      cards: sessionCards,
+      currentIndex: 0,
+      score: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      blindMode: false,
+      blindRevealed: false,
+      userAnswers: {},
+      answeredList: []
+    };
+    if (typeof this._initCramSessionMeta === 'function') {
+      this._initCramSessionMeta(this.activeSession, cramMode);
+    }
+    this.navigateTo('study');
+    return this.activeSession;
   }
 };
