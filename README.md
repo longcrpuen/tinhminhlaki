@@ -1,81 +1,77 @@
 # TinhMinhLaKey
 
-**TinhMinhLaKey** is a 100% Offline-First Progressive Web App (PWA) for personal quiz mastery, spaced repetition (SuperMemo SM-2), timed exam simulation, and AI/Moodle LMS question bank management.
+**TinhMinhLaKey** is an offline-first, zero-dependency Progressive Web App (PWA) built with vanilla HTML5, CSS3, and ES-module JavaScript for flashcards, spaced-repetition quizzes, and timed practice exams.
 
-Built with vanilla HTML5, CSS3, and JavaScript on IndexedDB (`MindSparksQuizDB`), with [`katex@^0.18.7`](./package.json) vendored locally under [`lib/katex/`](./lib/katex/) for offline math rendering.
+**Live Demo:** [https://tinhminhlakey.tsdr.workers.dev](https://tinhminhlakey.tsdr.workers.dev)
 
-## Key Features
+## Highlights
 
-- **7 Study & Exam Modes**: Spaced Repetition (SM-2), Blind Recall, Flashcards, Topic Drill, Mistake Review, Sprint Timer, and Dual-Mode Mock Exam (single-card & full-scroll LMS palette).
-- **Smart Question Import**: Multi-block AI JSON parser with truncation recovery and citation stripping, plus Moodle LMS paste parser — offloaded to a dedicated Web Worker (`js/worker.js`).
-- **Offline-First Storage & PWA**: Local IndexedDB persistence with atomic backup/restore snapshots, SHA-256 stamped Service Worker precaching (`sw.js`), and installable square/maskable icons (`manifest.json`).
-- **4 Liquid Glass Themes & Procedural Audio**: `violet-rose`, `monochrome`, `white-orange` (light mode), and `ascii` (3D Christmas Tree, Gargantua & Cat Knight canvas), paired with a WebAudio procedural Lofi synth (`js/lofi-music.js`).
+- **IndexedDB v3 Blob Storage**: Persists decks, study logs, and media in `MindSparksQuizDB` with a dedicated `media` Blob store, LRU `ObjectURL` lifecycle management, orphan garbage collection, and portable JSON export/import.
+- **SM-2 Spaced Repetition & 7 Study Modes**: SuperMemo SM-2 scheduling paired with Quiz, 3D Flashcards, Blind Recall, Topic Drill, Mistake Review, Sprint Timer, and Dual-Mode Practice Exams (single-card and full-scroll question palette).
+- **Off-Thread Question Parsing**: Dedicated Web Worker (`js/worker.js`) for AI JSON and Moodle LMS question imports with centralized URL/media allowlist sanitization (`MindSparksSecurity`).
+- **Self-Hosted KaTeX & Vietnamese Typography**: Bundled offline KaTeX (`lib/katex/`) for LaTeX math rendering and self-hosted Latin/Vietnamese `.woff2` fonts (`fonts/`).
+- **4 Themes, M3E Motion & View Transitions**: `violet-rose`, `monochrome`, `white-orange`, and `ascii` (real-time 3D ASCII canvas) featuring Material 3 Expressive motion, circular View Transitions theme reveals, and a procedural WebAudio Lofi synth.
+- **Strict CSP & Offline Service Worker**: Enforces a strict Content Security Policy (`_headers`), layered CSS (`@layer`), and a SHA-256 stamped Service Worker (`sw.js`) precaching core static assets.
 
-## Local Development
+## Requirements
 
-Requires **Node.js 18+**.
+- **Node.js >= 22.12.0** (zero third-party runtime or test dependencies)
+
+## Local Commands
 
 ```bash
-# Start local static dev server at http://127.0.0.1:5173/
+# Start local development server at http://127.0.0.1:5173/
 npm start
 
-# Run full automated regression suite
+# Run automated test suite (node --test tests/*.test.js)
 npm test
 
-# Build production bundle into ./dist (validates JS syntax, stamps sw.js CACHE_NAME, verifies STATIC_ASSETS)
+# Build minified production bundle into ./dist and stamp sw.js
 npm run build
 
-# Preview built ./dist bundle locally
+# Preview production ./dist bundle locally
 npm run preview
 ```
 
-## Deployment (Cloudflare Workers Static Assets)
+## Deployment
 
-Static asset hosting is configured in [`wrangler.jsonc`](./wrangler.jsonc) with response security headers in [`_headers`](./_headers):
-
-- **Worker name**: `tinhminhlakey`
-- **Assets directory**: `./dist` (`html_handling: "auto-trailing-slash"`, `not_found_handling: "single-page-application"`)
-- **Headers**: Strict CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Cache-Control: no-cache` on `/sw.js`.
+Configured for Cloudflare Workers Static Assets via [`wrangler.jsonc`](./wrangler.jsonc) and [`_headers`](./_headers):
 
 ```bash
 npm run build
 npx wrangler deploy
 ```
 
-## Architecture & Documentation
-
-- [`ARCHITECTURE_GRAPH.md`](./ARCHITECTURE_GRAPH.md) — Root-to-branch architecture map, module metrics, cross-view component matrix, and event/data flows.
-- [`DESIGN.md`](./DESIGN.md) — Design tokens, theme specifications, typography, and accessibility guidelines.
-- [`PRODUCT.md`](./PRODUCT.md) — Product scope, feature milestones, and domain invariants.
-
-### Core Directory Structure
+## Project Structure
 
 ```text
-├── index.html             # App shell (8 views + 12 accessible dialogs)
-├── manifest.json          # PWA Web App Manifest (any + maskable square icons)
-├── sw.js                  # Offline-First Service Worker (Network-First code, SWR media)
-├── quotes.js              # Inspirational hero quotes ES module
-├── server.js              # Hardened local Node HTTP dev/preview server
-├── wrangler.jsonc         # Cloudflare Workers Static Assets configuration
-├── _headers               # Edge CSP and cache-control headers
+├── index.html             # Application shell (views & accessible dialogs)
+├── manifest.json          # PWA manifest (192x192 & 512x512 square/maskable icons)
+├── sw.js                  # Offline-first Service Worker precache & routing
+├── server.js              # Local Node static dev/preview server
+├── quotes.js              # Dashboard quote data module
+├── wrangler.jsonc         # Cloudflare Workers Static Assets config
+├── _headers               # Edge CSP & cache-control headers
 ├── css/
-│   ├── theme.css          # 4-theme design tokens & Liquid Glass surfaces
-│   ├── fonts.css          # Offline @font-face declarations
-│   └── style.css          # Layout, components, compositor motion & responsive rules
+│   ├── theme.css          # 4-theme design tokens & glass surfaces
+│   ├── fonts.css          # Self-hosted @font-face declarations
+│   └── style.css          # Layered layout, components, motion & responsive styles
 ├── js/
-│   ├── perf-config.js     # GPU/Worker/KaTeX cache feature switches
-│   ├── worker.js          # Background Web Worker (parsers, SM-2, stats)
-│   ├── db.js              # IndexedDB layer + O(1) revision-guarded memory cache
+│   ├── app.js             # Application controller
+│   ├── boot.js            # Early theme/background bootstrap
+│   ├── db.js              # IndexedDB v3 persistence, Blob media store & GC
+│   ├── parser.js          # AI JSON & Moodle LMS parser + MindSparksSecurity
 │   ├── srs.js             # SuperMemo SM-2 algorithm
-│   ├── parser.js          # AI JSON & Moodle LMS parser + URL/citation sanitizers
-│   ├── audio-config.js    # UI sound effect presets
-│   ├── audio.js           # WebAudio UI synth
-│   ├── confetti.js        # Celebration canvas particles
-│   ├── lofi-music.js      # Procedural WebAudio Lofi player + custom track DB
-│   ├── ascii-bg.js        # 3D ASCII renderer (Tree, Gargantua, Cat Knight)
-│   └── app.js             # Main application controller
-├── icons/                 # Square 192x192 & 512x512 PWA icons (any + maskable)
-├── lib/                   # Offline KaTeX (0.18.7) & local font binaries
+│   ├── worker.js          # Background Web Worker
+│   ├── ascii-bg.js        # 3D ASCII canvas renderer
+│   ├── lofi-music.js      # Procedural WebAudio Lofi player
+│   ├── audio.js           # WebAudio UI feedback synthesizer
+│   └── modules/           # Modular UI & feature ES modules
+├── fonts/                 # Self-hosted Latin & Vietnamese WOFF2 fonts
+├── lib/katex/             # Self-hosted KaTeX bundle & math fonts
+├── backgrounds/           # WebP theme wallpapers
+├── icons/                 # Square & maskable PWA icons
+├── data/                  # Sample deck fixture
 ├── scripts/               # Production build (build.js) & headless smoke test
-└── tests/                 # Unified regression runner (test-runner.js)
+└── tests/                 # Automated node --test regression suites
 ```
