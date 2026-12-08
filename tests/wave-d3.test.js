@@ -702,15 +702,15 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     themesLayer.includes('rgba(14, 18, 22, 0.80)') &&
     themesLayer.includes('rgba(12, 18, 18, 0.18)') &&
     themesLayer.includes('rgba(52, 211, 153, 0.48)') &&
-    themesLayer.includes('rgba(255, 251, 247, 0.92)') &&
+    themesLayer.includes('rgba(255, 251, 247, 0.94)') &&
     themesLayer.includes('rgba(180, 115, 68, 0.14)') &&
     themesLayer.includes('isolation: isolate;') &&
-    themesLayer.includes('linear-gradient(to top, #ea580c 0%, #f97316 40%, rgba(251, 146, 60, 0.58) 70%, rgba(255, 255, 255, 0) 100%)') &&
-    themesLayer.includes('transform: translateY(16%);') &&
+    themesLayer.includes('linear-gradient(to top, rgba(249, 102, 34, 0.68) 0%, rgba(251, 146, 60, 0.26) 30%, rgba(253, 186, 116, 0.06) 55%, rgba(255, 255, 255, 0) 78%)') &&
+    themesLayer.includes('transform: translateY(14%);') &&
     !/\)\s+:/.test(styleCss) &&
     themesLayer.includes('rgba(249, 87, 22, 0.12)') &&
-    themesLayer.includes('color: #ffffff;'),
-    '[D3-UI-4] Dark themes rest matte (0.76-0.80) and pop luminous clear-glass on hover (0.16-0.22); white-orange uses Modulify bottom-rise ::before gradient with white hover text, minifier-safe selectors, and restrained reading-card glow'
+    themesLayer.includes('color: #1c1917;'),
+    '[D3-UI-4] Dark themes rest matte (0.76-0.80) and pop luminous clear-glass on hover (0.16-0.22); white-orange uses airy bottom-rise ::before sunset fade with dark upper text, restored stat-card hover, minifier-safe selectors, and restrained reading-card glow'
   );
   const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
   assert(

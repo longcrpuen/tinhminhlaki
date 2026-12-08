@@ -13562,7 +13562,7 @@
     text-shadow: none;
   }
 
-  /* 3. White-Orange Modulify warm orange bottom-rise hover & restrained reading cards */
+  /* 3. White-Orange soft bottom-rise sunset fade hover & restrained reading cards */
   html[data-theme="white-orange"] body .study-mode-card,
   html[data-theme="white-orange"] body .mode-card,
   html[data-theme="white-orange"] body .deck-card,
@@ -13571,14 +13571,11 @@
   html[data-theme="white-orange"] body #decks-list-container .deck-card,
   html[data-theme="white-orange"] body .subject-group .deck-card,
   html[data-theme="white-orange"] body #view-dashboard .study-mode-card,
-  html[data-theme="white-orange"] body #view-dashboard .mode-card,
-  html[data-theme="white-orange"] body .editorial-stats-grid .stat-card,
-  html[data-theme="white-orange"] body .editorial-stat-card,
-  html[data-theme="white-orange"] body #view-dashboard .stat-card {
-    background: rgba(255, 251, 247, 0.92);
+  html[data-theme="white-orange"] body #view-dashboard .mode-card {
+    background: rgba(255, 251, 247, 0.94);
     border: 1px solid rgba(180, 115, 68, 0.14);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 22px -10px rgba(120, 62, 28, 0.08);
-    color: #18181b;
+    color: #1c1917;
     position: relative;
     overflow: hidden;
     isolation: isolate;
@@ -13589,10 +13586,7 @@
   }
   html[data-theme="white-orange"] .study-mode-card > *,
   html[data-theme="white-orange"] .mode-card > *,
-  html[data-theme="white-orange"] .deck-card > *,
-  html[data-theme="white-orange"] .editorial-stats-grid .stat-card > *,
-  html[data-theme="white-orange"] .editorial-stat-card > *,
-  html[data-theme="white-orange"] #view-dashboard .stat-card > * {
+  html[data-theme="white-orange"] .deck-card > * {
     position: relative;
     z-index: 1;
   }
@@ -13607,10 +13601,7 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card::before,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card::before,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stats-grid .stat-card::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stat-card::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .stat-card::before {
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card::before {
     content: "";
     display: block;
     position: absolute;
@@ -13618,9 +13609,9 @@
     border-radius: inherit;
     z-index: 0;
     pointer-events: none;
-    background: linear-gradient(to top, #ea580c 0%, #f97316 40%, rgba(251, 146, 60, 0.58) 70%, rgba(255, 255, 255, 0) 100%);
+    background: linear-gradient(to top, rgba(249, 102, 34, 0.68) 0%, rgba(251, 146, 60, 0.26) 30%, rgba(253, 186, 116, 0.06) 55%, rgba(255, 255, 255, 0) 78%);
     opacity: 0;
-    transform: translateY(16%);
+    transform: translateY(14%);
     transition: opacity var(--md-spring-default-effects-dur, 231ms) var(--md-spring-default-effects-ease),
                 transform var(--md-spring-fast-spatial-dur, 360ms) var(--md-spring-fast-spatial-ease);
   }
@@ -13631,10 +13622,7 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible)::before,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible)::before,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stats-grid .stat-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stat-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .stat-card:is(:hover, :focus-visible)::before {
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible)::before {
     opacity: 1;
     transform: translateY(0);
   }
@@ -13645,62 +13633,57 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible),
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible),
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible),
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible),
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stats-grid .stat-card:is(:hover, :focus-visible),
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stat-card:is(:hover, :focus-visible),
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .stat-card:is(:hover, :focus-visible) {
-    background: #c2410c;
-    border: 1px solid rgba(234, 88, 12, 0.90);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 16px 36px -12px rgba(234, 88, 12, 0.42);
-    color: #ffffff;
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) {
+    background: rgba(255, 251, 247, 0.94);
+    border: 1px solid rgba(234, 88, 12, 0.36);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 14px 32px -12px rgba(234, 88, 12, 0.20), 0 8px 18px -8px rgba(154, 52, 18, 0.08);
+    color: #1c1917;
     transform: translateY(-3px) translateZ(0);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible) .study-mode-title,
-  html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible) .study-mode-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-title,
-  html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) h3,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible) .study-mode-title,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible) .study-mode-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) .study-mode-title,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) .study-mode-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) h3,
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-name,
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-meta strong,
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .due-highlight,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-name,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-meta strong,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .due-highlight,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-name,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-desc,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-meta strong,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .due-highlight,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-name,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-desc,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-meta strong,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .due-highlight,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stats-grid .stat-card:is(:hover, :focus-visible) .stat-num,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stats-grid .stat-card:is(:hover, :focus-visible) .stat-label,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stat-card:is(:hover, :focus-visible) .stat-num,
-  html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stat-card:is(:hover, :focus-visible) .stat-label,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .stat-card:is(:hover, :focus-visible) .stat-num,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .stat-card:is(:hover, :focus-visible) .stat-label {
-    color: #ffffff;
+  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-meta strong {
+    color: #1c1917;
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible) .study-mode-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible) .study-mode-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) .study-mode-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-desc,
+  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-desc {
+    color: #57534e;
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .due-highlight,
+  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .due-highlight,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .due-highlight,
+  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .due-highlight {
+    color: #c2410c;
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-meta,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-meta,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-meta,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-meta {
-    color: rgba(255, 255, 255, 0.94);
-    border-bottom-color: rgba(255, 255, 255, 0.28);
+    color: #57534e;
+    border-bottom-color: rgba(180, 115, 68, 0.18);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-meta span:not(.due-highlight),
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-meta span:not(.due-highlight),
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-meta span:not(.due-highlight),
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-meta span:not(.due-highlight) {
-    color: rgba(255, 255, 255, 0.94);
+    color: #57534e;
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible) .study-mode-icon,
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-icon,
@@ -13708,7 +13691,7 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) .study-mode-icon {
     background: #fff7ed;
     color: #c2410c;
-    border-color: rgba(255, 255, 255, 0.88);
+    border-color: rgba(234, 88, 12, 0.35);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible) .study-mode-pill-btn,
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-pill-btn,
@@ -13716,9 +13699,9 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) .study-mode-pill-btn {
     background: #ffffff;
     color: #c2410c;
-    border-color: #ffffff;
+    border-color: rgba(234, 88, 12, 0.36);
     font-weight: 700;
-    box-shadow: 0 4px 12px rgba(124, 45, 18, 0.16);
+    box-shadow: 0 4px 12px rgba(154, 52, 18, 0.14);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary,
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study,
@@ -13730,8 +13713,8 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-deck-study {
     background: #ffffff;
     color: #c2410c;
-    border-color: #ffffff;
-    box-shadow: 0 4px 12px rgba(124, 45, 18, 0.18);
+    border-color: rgba(234, 88, 12, 0.36);
+    box-shadow: 0 4px 12px rgba(154, 52, 18, 0.14);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study:hover,
@@ -13743,45 +13726,24 @@
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-deck-study:hover {
     background: #fff7ed;
     color: #9a3412;
+    border-color: rgba(194, 65, 12, 0.55);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-secondary,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-secondary,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-secondary,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-secondary {
-    background: rgba(255, 255, 255, 0.18);
-    color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.56);
-    box-shadow: none;
+    background: rgba(255, 255, 255, 0.92);
+    color: #1c1917;
+    border-color: rgba(180, 115, 68, 0.28);
+    box-shadow: 0 2px 8px rgba(120, 62, 28, 0.08);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-secondary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-secondary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-secondary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.30);
-    color: #ffffff;
-    border-color: #ffffff;
-  }
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-subject-badge,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-subject-badge,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-subject-badge,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-subject-badge {
-    background: rgba(255, 255, 255, 0.20);
-    color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.48);
-  }
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-subject-icon,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-subject-icon,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-subject-icon,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-subject-icon {
-    color: #ffffff;
-  }
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .deck-delete-btn,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .deck-delete-btn,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .deck-delete-btn,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .deck-delete-btn {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.18);
-    border-color: rgba(255, 255, 255, 0.42);
+    background: #ffffff;
+    color: #c2410c;
+    border-color: rgba(234, 88, 12, 0.45);
   }
   html[data-theme="white-orange"] body .bank-card,
   html[data-theme="white-orange"] body .bank-card-item,
@@ -14309,10 +14271,7 @@
     }
     html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card::before,
     html[data-theme="white-orange"] body:not(.perf-lite) .mode-card::before,
-    html[data-theme="white-orange"] body:not(.perf-lite) .deck-card::before,
-    html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stats-grid .stat-card::before,
-    html[data-theme="white-orange"] body:not(.perf-lite) .editorial-stat-card::before,
-    html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .stat-card::before {
+    html[data-theme="white-orange"] body:not(.perf-lite) .deck-card::before {
       transform: none;
     }
   }

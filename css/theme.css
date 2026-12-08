@@ -3806,7 +3806,7 @@
     text-shadow: none;
     filter: none;
   }
-  html[data-theme="white-orange"] .study-mode-card, html[data-theme="white-orange"] .mode-card, html[data-theme="white-orange"] .deck-card, html[data-theme="white-orange"] .stat-card .stat-num, html[data-theme="white-orange"] .study-mode-title {
+  html[data-theme="white-orange"] .study-mode-card, html[data-theme="white-orange"] .mode-card, html[data-theme="white-orange"] .deck-card, html[data-theme="white-orange"] .stat-card .stat-num, html[data-theme="white-orange"] .study-mode-title, html[data-theme="white-orange"] .editorial-stage-footer .stat-card:hover *, html[data-theme="white-orange"] .editorial-stats-grid .stat-card:hover *, html[data-theme="white-orange"] .stat-card:hover *, html[data-theme="white-orange"] #view-dashboard .stat-card:hover *, html[data-theme="white-orange"] .stats-grid > div:hover * {
     color: #1c1917;
   }
   html[data-theme="white-orange"] .stat-card .stat-label, html[data-theme="white-orange"] .study-mode-desc, html[data-theme="white-orange"] .deck-card .deck-meta {
