@@ -25,8 +25,28 @@
       'ascii': 'none'
     };
     var rootEl = document.documentElement;
+    var sidebarCollapsed = false;
+    try {
+      var savedSidebar = localStorage.getItem('mindsparks_sidebar_collapsed');
+      sidebarCollapsed = savedSidebar === '1' || savedSidebar === 'true';
+    } catch (e) {}
     if (rootEl.classList && typeof rootEl.classList.add === 'function') {
       rootEl.classList.add('theme-switching');
+      if (sidebarCollapsed) rootEl.classList.add('sidebar-collapsed');
+    }
+    var perfTierRaw = null;
+    try {
+      perfTierRaw = localStorage.getItem('tinhminh_perf_tier');
+    } catch (e) {}
+    var bootPerfLite = perfTierRaw === 'lite';
+    if (!bootPerfLite && perfTierRaw !== 'full') {
+      try {
+        var cores = typeof navigator !== 'undefined' && navigator ? Number(navigator.hardwareConcurrency) : 0;
+        var mem = typeof navigator !== 'undefined' && navigator ? Number(navigator.deviceMemory) : 0;
+        var saveData = Boolean(typeof navigator !== 'undefined' && navigator && navigator.connection && navigator.connection.saveData);
+        var reducedMotion = Boolean(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+        bootPerfLite = Boolean((cores && cores <= 4) || (mem && mem <= 4) || saveData || reducedMotion);
+      } catch (e) {}
     }
     rootEl.setAttribute('data-theme', theme);
     rootEl.setAttribute('data-color-mode', modeMap[theme] || theme);
@@ -87,6 +107,36 @@
           document.body.dataset.theme = theme;
           document.body.dataset.colorMode = modeMap[theme] || theme;
         }
+        if (bootPerfLite && document.body.classList && typeof document.body.classList.add === 'function') {
+          document.body.classList.add('perf-lite', 'disable-backdrop-blur');
+        }
+      }
+      var sidebarEl = document.getElementById('app-sidebar');
+      var mainEl = typeof document.querySelector === 'function' ? document.querySelector('.app-main') : null;
+      if (sidebarCollapsed) {
+        if (sidebarEl && sidebarEl.classList && typeof sidebarEl.classList.add === 'function') {
+          sidebarEl.classList.add('collapsed');
+        }
+        if (mainEl && mainEl.classList && typeof mainEl.classList.add === 'function') {
+          mainEl.classList.add('sidebar-collapsed');
+        }
+      }
+      if (sidebarEl && typeof MutationObserver === 'function' && !sidebarEl.__bootCollapseObserver) {
+        sidebarEl.__bootCollapseObserver = true;
+        var syncCollapsedStorage = function () {
+          var isCol = Boolean(sidebarEl.classList && sidebarEl.classList.contains('collapsed'));
+          if (rootEl.classList) {
+            if (isCol && typeof rootEl.classList.add === 'function') rootEl.classList.add('sidebar-collapsed');
+            else if (!isCol && typeof rootEl.classList.remove === 'function') rootEl.classList.remove('sidebar-collapsed');
+          }
+          try {
+            localStorage.setItem('mindsparks_sidebar_collapsed', isCol ? '1' : '0');
+          } catch (e) {}
+        };
+        new MutationObserver(syncCollapsedStorage).observe(sidebarEl, {
+          attributes: true,
+          attributeFilter: ['class']
+        });
       }
       var layer = document.getElementById('bg-layer');
       var state = rootEl.getAttribute('data-boot-bg');

@@ -653,6 +653,19 @@ test('[Wave D3-6] Visual & Motion Root-Cause Guards (Anti-FOUC, Smooth Arrive, C
     '[D3-Fix-9] index.html removes undefined var(--primary) from exam modal inputs');
   assert(styleCss.includes('.modal-overlay input[type="radio"]') && styleCss.includes('.modal-overlay input[type="checkbox"]:not(.cram-mode-switch)'),
     '[D3-Fix-10] style.css themes modal checkboxes and radios with active theme accent tokens');
+
+  // 6. Reload anti-FOUC: Hero boot-settled (keeps Easter Egg fallback) + synchronous sidebar-collapsed
+  assert(
+    indexHtml.includes('id="view-dashboard" class="view-section active boot-settled"') &&
+    indexHtml.includes('TÔI') && indexHtml.includes('NGU') && indexHtml.includes('BẠN CŨNG THẾ') &&
+    styleCss.includes('.view-section.active:not(.boot-settled)') &&
+    styleCss.includes('html.sidebar-collapsed .app-sidebar') &&
+    bootJs.includes("rootEl.classList.add('sidebar-collapsed')") &&
+    bootJs.includes('mindsparks_sidebar_collapsed') &&
+    arriveJs.includes("viewEl.classList.remove('boot-settled')") &&
+    arriveJs.includes("container.classList.contains('boot-settled')"),
+    '[D3-Fix-11] Reload anti-FOUC settles initial Hero opacity and collapsed sidebar synchronously while preserving Easter Egg text'
+  );
 });
 
 test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typography Hierarchy', () => {
@@ -692,11 +705,12 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
     themesLayer.includes('rgba(255, 251, 247, 0.92)') &&
     themesLayer.includes('rgba(180, 115, 68, 0.14)') &&
     themesLayer.includes('isolation: isolate;') &&
-    themesLayer.includes('linear-gradient(to top, #f95716 0%, #fb7c3c 36%, rgba(251, 146, 60, 0.28) 68%, rgba(255, 255, 255, 0) 100%)') &&
-    themesLayer.includes('transform: translateY(14%);') &&
+    themesLayer.includes('linear-gradient(to top, #ea580c 0%, #f97316 40%, rgba(251, 146, 60, 0.58) 70%, rgba(255, 255, 255, 0) 100%)') &&
+    themesLayer.includes('transform: translateY(16%);') &&
+    !/\)\s+:/.test(styleCss) &&
     themesLayer.includes('rgba(249, 87, 22, 0.12)') &&
     themesLayer.includes('color: #ffffff;'),
-    '[D3-UI-4] Dark themes rest matte (0.76-0.80) and pop luminous clear-glass on hover (0.16-0.22); white-orange uses Modulify bottom-rise ::before gradient with white hover text and restrained reading-card glow'
+    '[D3-UI-4] Dark themes rest matte (0.76-0.80) and pop luminous clear-glass on hover (0.16-0.22); white-orange uses Modulify bottom-rise ::before gradient with white hover text, minifier-safe selectors, and restrained reading-card glow'
   );
   const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
   assert(

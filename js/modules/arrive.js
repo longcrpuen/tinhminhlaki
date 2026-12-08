@@ -259,6 +259,27 @@ export const arriveModule = {
     const groups = this._collectArriveGroups(container);
     if (groups.length === 0) return 0;
 
+    // Initial boot view already painted above-the-fold Hero & stats at opacity: 1;
+    // avoid re-hiding them into opacity: 0 via arriveFloatIn backwards fill.
+    const isBootSettled = Boolean(container.classList && typeof container.classList.contains === 'function' && container.classList.contains('boot-settled'));
+    if (isBootSettled) {
+      for (let i = 0; i < groups.length; i++) {
+        const { groupEl, items } = groups[i];
+        const isHeroOrHeroChild = Boolean(
+          groupEl.classList?.contains?.('hero-card') ||
+          groupEl.classList?.contains?.('editorial-hero-stage') ||
+          groupEl.classList?.contains?.('stats-grid')
+        );
+        const hasPendingItem = items.some((it) => it && it.classList && it.classList.contains('arrive-pending'));
+        if (isHeroOrHeroChild && !hasPendingItem) {
+          if (groupEl.dataset) groupEl.dataset.arriveGroupState = 'arrived';
+          for (let j = 0; j < items.length; j++) {
+            items[j]?.classList?.remove('arrive-pending', 'is-arriving');
+          }
+        }
+      }
+    }
+
     const disabled = this.isArriveDisabled();
     if (disabled || typeof IntersectionObserver === 'undefined') {
       let triggered = 0;
@@ -305,6 +326,9 @@ export const arriveModule = {
       ? document.getElementById(`view-${viewOrName}`)
       : viewOrName;
     if (!viewEl) return 0;
+    if (viewEl.classList && typeof viewEl.classList.remove === 'function') {
+      viewEl.classList.remove('boot-settled');
+    }
 
     if (this._arriveRafId !== null && this._arriveRafId !== undefined && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this._arriveRafId);
