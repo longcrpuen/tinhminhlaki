@@ -13562,7 +13562,7 @@
     text-shadow: none;
   }
 
-  /* 3. White-Orange soft bottom-rise sunset fade hover & restrained reading cards */
+  /* 3. White-Orange Modulify .feature-flame bottom-edge sunset hover & restrained reading cards */
   html[data-theme="white-orange"] body .study-mode-card,
   html[data-theme="white-orange"] body .mode-card,
   html[data-theme="white-orange"] body .deck-card,
@@ -13579,10 +13579,8 @@
     position: relative;
     overflow: hidden;
     isolation: isolate;
-    transition: transform var(--md-spring-fast-spatial-dur, 360ms) var(--md-spring-fast-spatial-ease, cubic-bezier(0.22, 1, 0.36, 1)),
-                border-color var(--md-spring-default-effects-dur, 231ms) var(--md-spring-default-effects-ease, ease),
-                background-color var(--md-spring-default-effects-dur, 231ms) var(--md-spring-default-effects-ease, ease),
-                color var(--md-spring-default-effects-dur, 231ms) var(--md-spring-default-effects-ease, ease);
+    transition: transform 500ms cubic-bezier(0.22, 0.61, 0.36, 1),
+                border-color 350ms ease;
   }
   html[data-theme="white-orange"] .study-mode-card > *,
   html[data-theme="white-orange"] .mode-card > *,
@@ -13605,26 +13603,39 @@
     content: "";
     display: block;
     position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    z-index: 0;
+    inset: 22% -12% -12%;
+    z-index: -1;
+    border-radius: 0 0 20px 20px;
+    filter: blur(15px);
+    transform-origin: 50% 100%;
     pointer-events: none;
-    background: linear-gradient(to top, rgba(249, 102, 34, 0.68) 0%, rgba(251, 146, 60, 0.26) 30%, rgba(253, 186, 116, 0.06) 55%, rgba(255, 255, 255, 0) 78%);
     opacity: 0;
-    transform: translateY(14%);
-    transition: opacity var(--md-spring-default-effects-dur, 231ms) var(--md-spring-default-effects-ease),
-                transform var(--md-spring-fast-spatial-dur, 360ms) var(--md-spring-fast-spatial-ease);
+    transition: opacity 0.5s ease;
+    background: radial-gradient(86.61% 48.94% at -3.95% 84.11%, rgb(254 50 0 / 0.85), rgb(252 140 4 / 0%)), radial-gradient(33.2% 51.3% at 104.74% 63.93%, rgb(254 50 0 / 0.85), rgb(252 140 4 / 0%) 74.52%), linear-gradient(180deg, rgb(252 140 4 / 0%), rgb(252 140 4 / 0.82)), rgb(245 245 244 / 1);
   }
-  html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible)::before,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible)::before {
+  @media (hover: hover) {
+    html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:hover::before,
+    html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:hover::before {
+      opacity: 1;
+      animation: m3-feature-flame 4.5s ease-in-out infinite;
+    }
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:focus-visible::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:focus-visible::before {
     opacity: 1;
-    transform: translateY(0);
+    animation: m3-feature-flame 4.5s ease-in-out infinite;
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible),
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible),
@@ -13638,7 +13649,7 @@
     border: 1px solid rgba(234, 88, 12, 0.36);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 14px 32px -12px rgba(234, 88, 12, 0.20), 0 8px 18px -8px rgba(154, 52, 18, 0.08);
     color: #1c1917;
-    transform: translateY(-3px) translateZ(0);
+    transform: translateY(-4px) translateZ(0);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card:is(:hover, :focus-visible) .study-mode-title,
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-title,
@@ -13697,53 +13708,28 @@
   html[data-theme="white-orange"] body:not(.perf-lite) .mode-card:is(:hover, :focus-visible) .study-mode-pill-btn,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .study-mode-card:is(:hover, :focus-visible) .study-mode-pill-btn,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-dashboard .mode-card:is(:hover, :focus-visible) .study-mode-pill-btn {
-    background: #ffffff;
-    color: #c2410c;
-    border-color: rgba(234, 88, 12, 0.36);
+    background: rgba(255, 255, 255, 0.82);
+    color: #1c1917;
+    border-color: rgba(234, 88, 12, 0.22);
     font-weight: 700;
-    box-shadow: 0 4px 12px rgba(154, 52, 18, 0.14);
-  }
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary,
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-primary,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-deck-study,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-primary,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-deck-study,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-primary,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-deck-study {
-    background: #ffffff;
-    color: #c2410c;
-    border-color: rgba(234, 88, 12, 0.36);
-    box-shadow: 0 4px 12px rgba(154, 52, 18, 0.14);
-  }
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-primary:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-deck-study:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-primary:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-deck-study:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-primary:hover,
-  html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-deck-study:hover {
-    background: #fff7ed;
-    color: #9a3412;
-    border-color: rgba(194, 65, 12, 0.55);
+    box-shadow: 0 2px 8px rgba(154, 52, 18, 0.08);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-secondary,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-secondary,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-secondary,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-secondary {
-    background: rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.82);
     color: #1c1917;
-    border-color: rgba(180, 115, 68, 0.28);
+    border-color: rgba(234, 88, 12, 0.22);
     box-shadow: 0 2px 8px rgba(120, 62, 28, 0.08);
   }
   html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-secondary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) #dashboard-decks-grid .deck-card:is(:hover, :focus-visible) .btn-secondary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) #view-decks .deck-card:is(:hover, :focus-visible) .btn-secondary:hover,
   html[data-theme="white-orange"] body:not(.perf-lite) #decks-list-container .deck-card:is(:hover, :focus-visible) .btn-secondary:hover {
-    background: #ffffff;
+    background: rgba(255, 255, 255, 0.96);
     color: #c2410c;
-    border-color: rgba(234, 88, 12, 0.45);
+    border-color: rgba(234, 88, 12, 0.42);
   }
   html[data-theme="white-orange"] body .bank-card,
   html[data-theme="white-orange"] body .bank-card-item,
@@ -14272,6 +14258,7 @@
     html[data-theme="white-orange"] body:not(.perf-lite) .study-mode-card::before,
     html[data-theme="white-orange"] body:not(.perf-lite) .mode-card::before,
     html[data-theme="white-orange"] body:not(.perf-lite) .deck-card::before {
+      animation: none;
       transform: none;
     }
   }
@@ -14591,6 +14578,14 @@
 @keyframes m3-spin-global {
   0%   { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
+}
+
+@keyframes m3-feature-flame {
+  0%, 100% { transform: translate(0) scale(1); }
+  20% { transform: translate(-1%, -1.5%) scale(1.03, 1.07); }
+  40% { transform: translate(1.2%, -0.6%) scale(1.05, 1.04); }
+  60% { transform: translate(-0.8%, -2%) scale(1.02, 1.08); }
+  80% { transform: translate(1%, -0.9%) scale(1.04, 1.05); }
 }
 
 @keyframes m3-step-rot {
