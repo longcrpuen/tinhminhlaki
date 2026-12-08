@@ -125,12 +125,18 @@ const App = {
       let savedBg = await db.getMeta('backgroundSrc', null);
       if (savedBg === null || savedBg === undefined || savedBg === '') {
         savedBg = './backgrounds/bg-2.webp';
-        if (typeof this._applyBackgroundLayerImmediate === 'function' && document.documentElement.getAttribute('data-theme') !== 'ascii') {
-          this._applyBackgroundLayerImmediate(savedBg, savedBg);
+        const activeTheme = document.documentElement.getAttribute('data-theme') || 'violet-rose';
+        if (activeTheme !== 'violet-rose' && typeof this.getDefaultWallpaperForTheme === 'function') {
+          savedBg = this.getDefaultWallpaperForTheme(activeTheme);
         }
-        if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage(savedBg);
-        await db.setMeta('backgroundSrc', savedBg);
-        await this.setBackground(savedBg, true);
+        if (activeTheme !== 'ascii' && savedBg && savedBg !== 'none') {
+          if (typeof this._applyBackgroundLayerImmediate === 'function') {
+            this._applyBackgroundLayerImmediate(savedBg, savedBg);
+          }
+          if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage(savedBg);
+          await db.setMeta('backgroundSrc', savedBg);
+          await this.setBackground(savedBg, true);
+        }
       } else if (savedBg === 'none') {
         if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage('none');
         await this.setBackground('none', true);
@@ -161,7 +167,13 @@ const App = {
       if (typeof this._applyBackgroundLayerImmediate === 'function' && document.documentElement.getAttribute('data-theme') !== 'ascii') {
         const layer = document.getElementById('bg-layer');
         if (layer && !layer.classList.contains('active')) {
-          this._applyBackgroundLayerImmediate('./backgrounds/bg-2.webp', './backgrounds/bg-2.webp');
+          const activeTheme = document.documentElement.getAttribute('data-theme') || 'violet-rose';
+          const fallbackBg = typeof this.getDefaultWallpaperForTheme === 'function'
+            ? this.getDefaultWallpaperForTheme(activeTheme)
+            : './backgrounds/bg-2.webp';
+          if (fallbackBg && fallbackBg !== 'none') {
+            this._applyBackgroundLayerImmediate(fallbackBg, fallbackBg);
+          }
         }
       }
     }
@@ -249,8 +261,9 @@ const App = {
       } else if (this.currentView === 'stats') {
         await this.renderStatsView();
       }
-      if (typeof this.arrivePage === 'function') {
-        this.arrivePage(this.currentView);
+      if (typeof this.observeArriveGroups === 'function') {
+        const bootView = document.getElementById(`view-${this.currentView}`);
+        if (bootView) this.observeArriveGroups(bootView);
       }
     } catch (renderErr) {
       console.error('[App.init] Lỗi render Dashboard:', renderErr);

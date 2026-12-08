@@ -25,6 +25,9 @@
       'ascii': 'none'
     };
     var rootEl = document.documentElement;
+    if (rootEl.classList && typeof rootEl.classList.add === 'function') {
+      rootEl.classList.add('theme-switching');
+    }
     rootEl.setAttribute('data-theme', theme);
     rootEl.setAttribute('data-color-mode', modeMap[theme] || theme);
 
@@ -79,6 +82,12 @@
     }
 
     var syncBootBgDom = function () {
+      if (document.body) {
+        if (document.body.dataset) {
+          document.body.dataset.theme = theme;
+          document.body.dataset.colorMode = modeMap[theme] || theme;
+        }
+      }
       var layer = document.getElementById('bg-layer');
       var state = rootEl.getAttribute('data-boot-bg');
       if (state === 'active' && resolvedBg && resolvedBg !== 'none' && resolvedBg !== 'custom_blob') {
@@ -86,9 +95,21 @@
           layer.style.backgroundImage = 'url("' + resolvedBg + '")';
           layer.classList.add('active');
         }
-        if (document.body) {
+        if (document.body && document.body.classList && typeof document.body.classList.add === 'function') {
           document.body.classList.add('has-custom-bg');
         }
+      }
+      var clearBootSwitch = function () {
+        if (rootEl.classList && typeof rootEl.classList.remove === 'function') {
+          rootEl.classList.remove('theme-switching');
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(clearBootSwitch);
+        });
+      } else {
+        clearBootSwitch();
       }
     };
     if (document.getElementById('bg-layer')) {

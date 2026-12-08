@@ -381,15 +381,15 @@ test('[Wave D3-3] CSS containment, zero scroll blur, zero permanent will-change 
 
   const keyframesStart = styleCss.indexOf('@keyframes arriveFloatIn');
   assert(keyframesStart !== -1, '[D3-CSS-6] @keyframes arriveFloatIn defined');
-  const kf = styleCss.slice(keyframesStart, keyframesStart + 500);
+  const kf = styleCss.slice(keyframesStart, keyframesStart + 260);
   assert(
     kf.includes('translate3d(0, 16px, 0)') &&
-    kf.includes('0.082') &&
-    kf.includes('0.369') &&
-    kf.includes('0.791') &&
-    styleCss.includes('animation-timing-function: linear;') &&
+    kf.includes('translate3d(0, 0, 0)') &&
+    !kf.includes('0.16px') &&
+    !kf.includes('85%') &&
+    styleCss.includes('animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);') &&
     styleCss.includes('animation-fill-mode: backwards;'),
-    '[D3-CSS-7] Exact ytm-rs arriveFloatIn stops with linear timing and backwards fill'
+    '[D3-CSS-7] Smooth continuous arriveFloatIn GPU deceleration through 100% with zero premature dead-stop'
   );
 });
 
@@ -598,4 +598,43 @@ test('[Wave D3-5] Cold tab switch <16ms active feedback, deferred hydration & SW
     global.cancelAnimationFrame = savedCancelRaf;
     global.db = savedDb;
   }
+});
+
+test('[Wave D3-6] Visual & Motion Root-Cause Guards (Anti-FOUC, Smooth Arrive, Cram Switch, Slider, Modal Inputs)', () => {
+  const indexHtml = readProjectFile('index.html');
+  const bootJs = readProjectFile('js/boot.js');
+  const arriveJs = readProjectFile('js/modules/arrive.js');
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+
+  // 1. Zero purple FOUC: no unscoped body purple token override & boot suppresses transitions + syncs body dataset
+  const tokensLayer = themeCss.slice(themeCss.indexOf('@layer tokens'), themeCss.indexOf('@layer base'));
+  assert(!/\n\s*body\s*\{\s*--lg-card-rest-bg:/i.test(tokensLayer),
+    '[D3-Fix-1] theme.css @layer tokens has no unscoped body purple --lg-card-rest-bg override');
+  assert(bootJs.includes("rootEl.classList.add('theme-switching')") && bootJs.includes('document.body.dataset.theme = theme'),
+    '[D3-Fix-2] boot.js suppresses initial boot transitions and syncs body.dataset.theme');
+
+  // 2. Zero arrive frame-0 flash & zero animationend class-toggle snap
+  assert(arriveJs.includes("it.classList.add('arrive-item', 'arrive-pending')") && !arriveJs.includes("addEventListener('animationend'"),
+    '[D3-Fix-3] arrive.js hides pending items before first paint and avoids animationend class-toggle layer snap');
+  assert(styleCss.includes('.arrive-item.arrive-pending') && styleCss.includes('.deck-card.arrive-item'),
+    '[D3-Fix-4] style.css defines .arrive-item.arrive-pending and stabilizes content-visibility on arrived cards');
+
+  // 3. Clean .cram-mode-switch without white-orange input clobber
+  assert(styleCss.includes('[data-theme="white-orange"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"])'),
+    '[D3-Fix-5] white-orange input rule excludes checkboxes, radios, and range sliders');
+  assert(styleCss.includes('.cram-mode-switch:checked') && styleCss.includes('var(--accent-primary, var(--accent))'),
+    '[D3-Fix-6] .cram-mode-switch uses clean accent track and elevated white thumb');
+
+  // 4. Separate WebKit/Firefox slider track selectors & centered thumb
+  assert(!/::-webkit-slider-runnable-track[^\{]*::-moz-range-track/.test(styleCss),
+    '[D3-Fix-7] ::-webkit-slider-runnable-track and ::-moz-range-track are never combined in one selector list');
+  assert(styleCss.includes('margin-top: calc((8px - 20px) / 2);'),
+    '[D3-Fix-8] ::-webkit-slider-thumb is mathematically centered on the 8px track');
+
+  // 5. Zero broken var(--primary) / native blue checkboxes & radios in #modal-exam-setup
+  assert(!indexHtml.includes('accent-color: var(--primary)'),
+    '[D3-Fix-9] index.html removes undefined var(--primary) from exam modal inputs');
+  assert(styleCss.includes('.modal-overlay input[type="radio"]') && styleCss.includes('.modal-overlay input[type="checkbox"]:not(.cram-mode-switch)'),
+    '[D3-Fix-10] style.css themes modal checkboxes and radios with active theme accent tokens');
 });

@@ -97,6 +97,12 @@ export const arriveModule = {
       }
     }
 
+    if (normalized === 'off' && typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.arrive-item.arrive-pending, .arrive-item.is-arriving').forEach((el) => {
+        el.classList?.remove('arrive-pending', 'is-arriving');
+      });
+    }
+
     this.syncAnimSpeedUI(normalized);
     return normalized;
   },
@@ -179,11 +185,17 @@ export const arriveModule = {
       if (header) addGroup(header, [header]);
       const quickbar = container.querySelector('#decks-subject-quickbar');
       if (quickbar && quickbar.style?.display !== 'none') addGroup(quickbar, [quickbar]);
+      let deckArriveCount = 0;
       container.querySelectorAll('.subject-group').forEach((grp) => {
         const items = [];
         const grpHead = grp.querySelector('.subject-group-header');
         if (grpHead) items.push(grpHead);
-        grp.querySelectorAll('.deck-card').forEach((card) => items.push(card));
+        grp.querySelectorAll('.deck-card').forEach((card) => {
+          if (deckArriveCount <= ARRIVE_MAX_SEQ) {
+            items.push(card);
+            deckArriveCount++;
+          }
+        });
         addGroup(grp, items.length > 0 ? items : [grp]);
       });
     } else if (viewId === 'view-bank') {
@@ -223,7 +235,7 @@ export const arriveModule = {
     const list = Array.isArray(items) ? items : [];
     if (this.isArriveDisabled()) {
       for (let i = 0; i < list.length; i++) {
-        list[i].classList?.remove('is-arriving');
+        list[i].classList?.remove('arrive-pending', 'is-arriving');
       }
       return;
     }
@@ -236,14 +248,8 @@ export const arriveModule = {
         item.style.setProperty('--arrive-seq', String(seq));
       }
       if (item.classList) {
+        item.classList.remove('arrive-pending');
         item.classList.add('arrive-item', 'is-arriving');
-      }
-      if (typeof item.addEventListener === 'function' && !item.dataset?.arriveAnimBound) {
-        if (item.dataset) item.dataset.arriveAnimBound = '1';
-        item.addEventListener('animationend', (ev) => {
-          if (ev && ev.animationName && ev.animationName !== 'arriveFloatIn') return;
-          item.classList?.remove('is-arriving');
-        }, { once: true });
       }
     }
   },
@@ -306,6 +312,7 @@ export const arriveModule = {
     }
 
     const groups = this._collectArriveGroups(viewEl);
+    const disabled = this.isArriveDisabled();
     for (let i = 0; i < groups.length; i++) {
       const { groupEl, items } = groups[i];
       if (groupEl.dataset) {
@@ -315,7 +322,14 @@ export const arriveModule = {
         try { this._arriveObserver.unobserve(groupEl); } catch (_) {}
       }
       for (let j = 0; j < items.length; j++) {
-        items[j]?.classList?.remove('is-arriving');
+        const it = items[j];
+        if (!it || !it.classList) continue;
+        it.classList.remove('is-arriving');
+        if (!disabled) {
+          it.classList.add('arrive-item', 'arrive-pending');
+        } else {
+          it.classList.remove('arrive-pending');
+        }
       }
     }
 
@@ -323,7 +337,7 @@ export const arriveModule = {
       viewEl.querySelectorAll('.arrive-item.is-arriving').forEach((el) => el.classList.remove('is-arriving'));
     }
 
-    if (this.isArriveDisabled()) {
+    if (disabled) {
       for (let i = 0; i < groups.length; i++) {
         if (groups[i].groupEl.dataset) groups[i].groupEl.dataset.arriveGroupState = 'arrived';
       }

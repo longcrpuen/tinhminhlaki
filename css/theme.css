@@ -37,25 +37,6 @@
 }
 
 @layer tokens {
-  body {
-    --lg-card-rest-bg: linear-gradient(145deg, rgba(38, 28, 66, 0.76) 0%, rgba(22, 16, 40, 0.68) 100%);
-    --lg-card-rest-border: rgba(255, 255, 255, 0.14);
-    --lg-card-rest-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 8px 20px -6px rgba(0, 0, 0, 0.45);
-    --lg-card-hover-bg: rgba(38, 28, 66, 0.14);
-    --lg-card-hover-border: rgba(255, 255, 255, 0.20);
-    --lg-card-hover-shadow: inset 0 2.5px 4px rgba(255, 255, 255, 0.52),
-    inset 0 -3px 8px rgba(192, 132, 252, 0.24),
-    inset 0 0 26px rgba(192, 132, 252, 0.10),
-    0 22px 48px -10px rgba(0, 0, 0, 0.72),
-    0 0 28px -6px rgba(192, 132, 252, 0.22);
-    --glass-block-rest-bg: var(--lg-card-rest-bg);
-    --glass-block-rest-border: var(--lg-card-rest-border);
-    --glass-block-rest-shadow: var(--lg-card-rest-shadow);
-    --glass-block-hover-bg: var(--lg-card-hover-bg);
-    --glass-block-hover-border: var(--lg-card-hover-border);
-    --glass-block-hover-shadow: var(--lg-card-hover-shadow);
-  }
   html[data-color-mode="purple-pink"] .modal-overlay .modal-header::after, html[data-theme="purple-pink"] .modal-overlay .modal-header::after, html[data-theme="violet-rose"] .modal-overlay .modal-header::after {
     --fluted-glow: rgba(216, 180, 254, 0.42);
   }
@@ -2134,7 +2115,7 @@
     height: 8px;
     border-radius: 999px;
     background: var(--range-track-bg);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: none;
     cursor: pointer;
     transition: background-color 0.2s ease;
   }
@@ -2175,7 +2156,7 @@
     --glass-highlight: rgba(255, 255, 255, 0.14);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.18);
     --bg-overlay: rgba(8, 5, 18, 0.86);
-    --bg-overlay-tint: rgba(14, 11, 24, 0.68);
+    --bg-overlay-tint: rgba(14, 11, 24, 0.34);
     --text-primary: #f5f3ff;
     --text-secondary: #cdc4e6;
     --text-muted: #9a8fb8;
@@ -2367,7 +2348,7 @@
     --glass-highlight: rgba(255, 255, 255, 0.14);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.18);
     --bg-overlay: rgba(8, 5, 18, 0.86);
-    --bg-overlay-tint: rgba(14, 11, 24, 0.68);
+    --bg-overlay-tint: rgba(14, 11, 24, 0.34);
     --text-primary: #f5f3ff;
     --text-secondary: #cdc4e6;
     --text-muted: #9a8fb8;
@@ -2756,7 +2737,8 @@
     --glass-highlight: rgba(255, 255, 255, 0.22);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.24);
     --bg-overlay: rgba(0, 0, 0, 0.85);
-    --bg-overlay-tint: rgba(0, 0, 0, 0.45);
+    --bg-overlay-tint: rgba(0, 0, 0, 0.28);
+    --switch-thumb-checked: #111111;
     --text-primary: #ffffff;
     --text-secondary: #b3b3b3;
     --text-muted: #a1a1aa;
@@ -2953,7 +2935,8 @@
     --glass-highlight: rgba(255, 255, 255, 0.22);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.24);
     --bg-overlay: rgba(0, 0, 0, 0.85);
-    --bg-overlay-tint: rgba(0, 0, 0, 0.45);
+    --bg-overlay-tint: rgba(0, 0, 0, 0.28);
+    --switch-thumb-checked: #111111;
     --text-primary: #ffffff;
     --text-secondary: #b3b3b3;
     --text-muted: #a1a1aa;
@@ -3380,7 +3363,7 @@
     --glass-highlight: rgba(255, 255, 255, 0.96);
     --glass-specular: inset 0 1.5px 1px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(234, 88, 12, 0.08);
     --bg-overlay: rgba(28, 20, 16, 0.55);
-    --bg-overlay-tint: rgba(255, 245, 235, 0.25);
+    --bg-overlay-tint: rgba(255, 248, 240, 0.18);
     --text-primary: #1c1410;
     --text-secondary: #524339;
     --text-muted: #7c6a5e;
@@ -3573,7 +3556,7 @@
     --glass-highlight: rgba(255, 255, 255, 0.96);
     --glass-specular: inset 0 1.5px 1px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(234, 88, 12, 0.08);
     --bg-overlay: rgba(28, 20, 16, 0.55);
-    --bg-overlay-tint: rgba(255, 245, 235, 0.25);
+    --bg-overlay-tint: rgba(255, 248, 240, 0.18);
     --text-primary: #1c1410;
     --text-secondary: #524339;
     --text-muted: #7c6a5e;
