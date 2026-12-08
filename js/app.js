@@ -17,6 +17,7 @@ import { importModule } from './modules/import.js';
 import { statsModule } from './modules/stats.js';
 import { settingsModule } from './modules/settings.js';
 import { dedupModule } from './modules/dedup.js';
+import { arriveModule } from './modules/arrive.js';
 
 if (typeof window !== 'undefined') {
   if (typeof window.QUOTE_CASE_MODE === 'undefined') {
@@ -45,6 +46,7 @@ const App = {
   _decksSearchDebounceTimer: null,
   _dbDirty: true,
   _scrollObserver: null,
+  _navHydrateRafId: null,
 
   markDbDirty() {
     this._dbDirty = true;
@@ -222,6 +224,7 @@ const App = {
         if (PERF_CONFIG.CONTENT_VISIBILITY === false) document.body.classList.add('no-content-visibility');
       }
       this.applyPerfTier();
+      if (typeof this.initAnimSpeed === 'function') this.initAnimSpeed();
       this.setupPerfTierListeners();
       this.initWorker();
       this.setupIdleAndVisibilityListeners();
@@ -245,6 +248,9 @@ const App = {
         await this.renderDecks();
       } else if (this.currentView === 'stats') {
         await this.renderStatsView();
+      }
+      if (typeof this.arrivePage === 'function') {
+        this.arrivePage(this.currentView);
       }
     } catch (renderErr) {
       console.error('[App.init] Lỗi render Dashboard:', renderErr);
@@ -375,22 +381,47 @@ const App = {
     const mainEl = document.querySelector('.app-main');
     if (mainEl) mainEl.scrollTop = 0;
 
+    if (this._navHydrateRafId !== null && this._navHydrateRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._navHydrateRafId);
+      this._navHydrateRafId = null;
+    }
     if (this.currentView !== viewName) return;
+    if (!isSameView && targetSection && typeof this.arrivePage === 'function') {
+      this.arrivePage(targetSection);
+    }
+
+    const scheduleColdHydration = (fn) => {
+      const run = () => Promise.resolve(fn()).then(() => {
+        if (this.currentView === viewName && targetSection && typeof this.observeArriveGroups === 'function') {
+          this.observeArriveGroups(targetSection);
+        }
+      });
+      if (typeof requestAnimationFrame === 'function') {
+        this._navHydrateRafId = requestAnimationFrame(() => {
+          this._navHydrateRafId = null;
+          if (this.currentView !== viewName) return;
+          run();
+        });
+      } else {
+        run();
+      }
+    };
+
     const curRev = (typeof db !== 'undefined' && db.revision) ? db.revision : 1;
     if (viewName === 'dashboard') {
       if (!this._viewRendered.dashboard || this._renderedViewRevision?.dashboard !== curRev) this.renderDashboard();
     } else if (viewName === 'decks') {
-      if (!this._viewRendered.decks || this._renderedViewRevision?.decks !== curRev) this.renderDecks();
+      if (!this._viewRendered.decks || this._renderedViewRevision?.decks !== curRev) scheduleColdHydration(() => this.renderDecks());
       else if (typeof this._resumeDecksInfiniteScroll === 'function') this._resumeDecksInfiniteScroll();
     } else if (viewName === 'bank') {
-      if (!this._viewRendered.bank || this._renderedViewRevision?.bank !== curRev) this.renderQuestionBank();
+      if (!this._viewRendered.bank || this._renderedViewRevision?.bank !== curRev) scheduleColdHydration(() => this.renderQuestionBank());
       else if (typeof this._resumeBankInfiniteScroll === 'function') this._resumeBankInfiniteScroll();
     } else if (viewName === 'import') {
       this.setupImportView(params);
     } else if (viewName === 'import-lms') {
       this.setupImportLmsView(params);
     } else if (viewName === 'stats') {
-      if (!this._viewRendered.stats || this._renderedViewRevision?.stats !== curRev) this.renderStatsView();
+      if (!this._viewRendered.stats || this._renderedViewRevision?.stats !== curRev) scheduleColdHydration(() => this.renderStatsView());
     } else if (viewName === 'settings') {
       this.renderSettingsView();
     } else if (viewName === 'study') {
@@ -399,7 +430,7 @@ const App = {
   }
 };
 
-Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule, dedupModule);
+Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule, dedupModule, arriveModule);
 
 (function (root) {
   if (!root) return;

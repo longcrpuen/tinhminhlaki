@@ -99,6 +99,100 @@ export const workerClientModule = {
     });
   },
 
+  async renderKatexBatch(texts = []) {
+    const list = Array.isArray(texts) ? texts : [];
+    const cache = (typeof globalThis !== 'undefined' && globalThis._msFullLatexCache)
+      ? globalThis._msFullLatexCache
+      : null;
+    const stripFn = typeof this.stripCitationArtifacts === 'function'
+      ? (s) => this.stripCitationArtifacts(s)
+      : (s) => String(s || '');
+
+    const coldTexts = [];
+    const seen = new Set();
+    for (let i = 0; i < list.length; i++) {
+      const raw = list[i];
+      if (raw === null || raw === undefined) continue;
+      const str = String(raw);
+      if (!str.trim() || seen.has(str)) continue;
+      seen.add(str);
+      const stripped = stripFn(str);
+      if (cache && cache.has('RT:' + stripped)) continue;
+      coldTexts.push(str);
+    }
+
+    if (coldTexts.length === 0) {
+      return { source: 'cache', count: 0 };
+    }
+
+    const canUseWorker = !this._workerDisabled &&
+      (typeof PERF_CONFIG === 'undefined' || PERF_CONFIG.USE_WEB_WORKER);
+
+    if (canUseWorker) {
+      try {
+        const resPromise = this.callWorker('RENDER_KATEX_BATCH', { texts: coldTexts }, [], 6000);
+        if (resPromise) {
+          const workerRes = await resPromise;
+          if (workerRes && workerRes.katexAvailable) {
+            const entries = Array.isArray(workerRes.entries) && workerRes.entries.length > 0
+              ? workerRes.entries
+              : coldTexts.map((t, idx) => ({
+                  key: t,
+                  html: Array.isArray(workerRes.htmls) ? workerRes.htmls[idx] : undefined
+                }));
+            if (typeof this.seedRichTextCache === 'function') {
+              this.seedRichTextCache(entries);
+            } else if (typeof globalThis !== 'undefined') {
+              if (!globalThis._msFullLatexCache) globalThis._msFullLatexCache = new Map();
+              entries.forEach((entry) => {
+                if (entry && typeof entry.html === 'string' && entry.key !== undefined) {
+                  globalThis._msFullLatexCache.set('RT:' + stripFn(String(entry.key)), entry.html);
+                }
+              });
+            }
+            return { source: 'worker', count: entries.length, entries };
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Graceful main-thread fallback
+    if (typeof this.formatRichText === 'function') {
+      for (let i = 0; i < coldTexts.length; i++) {
+        this.formatRichText(coldTexts[i]);
+      }
+    }
+    return { source: 'main-thread', count: coldTexts.length };
+  },
+
+  async prefetchBankCardsMath(cards = []) {
+    if (!Array.isArray(cards) || cards.length === 0) {
+      return { source: 'empty', count: 0 };
+    }
+    const texts = [];
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      if (!card) continue;
+      if (card.question) texts.push(card.question);
+      const opts = Array.isArray(card.options) ? card.options : [];
+      for (let j = 0; j < opts.length; j++) {
+        let cleanText = '';
+        if (typeof this.getCardRawOptionAt === 'function' && typeof this.cleanOptionText === 'function') {
+          const rawText = this.getCardRawOptionAt(card, j);
+          cleanText = this.cleanOptionText(rawText, j).cleanText;
+        } else {
+          const rawOpt = Array.isArray(card.rawOptions) && card.rawOptions[j] !== undefined ? card.rawOptions[j] : opts[j];
+          cleanText = (typeof rawOpt === 'object' && rawOpt !== null) ? String(rawOpt.text ?? '').trim() : String(rawOpt ?? '').trim();
+          const m = cleanText.match(/^(?:[A-Da-d])[\.\)\:]\s+(.*)$/s);
+          if (m && m[1].trim()) cleanText = m[1].trim();
+        }
+        if (cleanText) texts.push(cleanText);
+      }
+      if (card.explanation) texts.push(card.explanation);
+    }
+    return this.renderKatexBatch(texts);
+  },
+
   // Main-thread fallback matching js/worker.js computeStatsData output parity
   computeStatsData(cards = [], logs = []) {
     const states = { new: 0, learning: 0, review: 0, mastered: 0 };

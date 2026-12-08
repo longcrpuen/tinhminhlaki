@@ -1,0 +1,601 @@
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { test, after } = require('node:test');
+const {
+  ROOT_DIR,
+  readProjectFile,
+  createAssertTracker
+} = require('./helpers/test-env');
+
+const { App } = require(path.join(ROOT_DIR, 'js/app.js'));
+const {
+  ARRIVE_DURATION_MS,
+  ARRIVE_STEP_MS,
+  ARRIVE_MAX_SEQ,
+  ARRIVE_SPEED_STORAGE_KEY,
+  ARRIVE_SPEED_PRESETS,
+  normalizeAnimSpeed,
+  computeArriveDelayMs,
+  isArriveDisabled
+} = require(path.join(ROOT_DIR, 'js/modules/arrive.js'));
+
+const tracker = createAssertTracker();
+const { assert } = tracker;
+
+after(() => {
+  console.log(`[ASSERTION_COUNT] wave-d3.test.js: ${tracker.getCount()}`);
+});
+
+function createMockElement(tag = 'div', id = '') {
+  const attrs = {};
+  const styleMap = new Map();
+  const classSet = new Set();
+  const listeners = new Map();
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    dataset: {},
+    children: [],
+    isConnected: true,
+    _innerHTML: '',
+    textContent: '',
+    style: {
+      setProperty(k, v) { styleMap.set(k, String(v)); },
+      getPropertyValue(k) { return styleMap.get(k) || ''; },
+      removeProperty(k) { styleMap.delete(k); }
+    },
+    classList: {
+      add(...cls) { cls.forEach(c => classSet.add(c)); },
+      remove(...cls) { cls.forEach(c => classSet.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (classSet.has(c)) { classSet.delete(c); return false; }
+          classSet.add(c); return true;
+        }
+        if (force) classSet.add(c); else classSet.delete(c);
+        return Boolean(force);
+      },
+      contains(c) { return classSet.has(c); }
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(ev) {
+      const list = listeners.get(ev.type) || [];
+      list.slice().forEach(fn => fn(ev));
+    },
+    appendChild(child) {
+      if (child && child.__isFragment) {
+        this.children.push(...child.children);
+      } else if (child) {
+        this.children.push(child);
+      }
+      return child;
+    },
+    insertBefore(child, ref) {
+      const idx = this.children.indexOf(ref);
+      const items = (child && child.__isFragment) ? child.children : [child];
+      if (idx === -1) this.children.push(...items);
+      else this.children.splice(idx, 0, ...items);
+      return child;
+    },
+    remove() { this.isConnected = false; },
+    querySelector(sel) {
+      return this.querySelectorAll(sel)[0] || null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const selectors = sel.split(',').map(s => s.trim()).filter(Boolean);
+      const matchEl = (node, s) => {
+        if (s.startsWith('#')) return node.id === s.slice(1);
+        if (s.startsWith('.')) {
+          const parts = s.slice(1).split('.');
+          return parts.every(cls => node.classList?.contains(cls));
+        }
+        if (s === '[data-arrive-group]') return Boolean(node.dataset?.arriveGroup !== undefined || node.getAttribute?.('data-arrive-group') !== null);
+        if (s === '[data-arrive-item]') return Boolean(node.dataset?.arriveItem !== undefined || node.getAttribute?.('data-arrive-item') !== null);
+        return false;
+      };
+      const walk = (node) => {
+        for (const ch of (node.children || [])) {
+          if (selectors.some(s => matchEl(ch, s))) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(this);
+      return out;
+    }
+  };
+  Object.defineProperty(el, 'childElementCount', { get() { return this.children.length; } });
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return this._innerHTML; },
+    set(val) {
+      this._innerHTML = String(val || '');
+      if (!this._innerHTML) { this.children = []; return; }
+      const cardMatches = this._innerHTML.match(/class="bank-card-item/g) || [];
+      if (cardMatches.length > 0) {
+        this.children = cardMatches.map((_, idx) => {
+          const cardNode = createMockElement('div', `bank-card-${idx}`);
+          cardNode.classList.add('bank-card-item');
+          return cardNode;
+        });
+      }
+    }
+  });
+  return el;
+}
+
+test('[Wave D3-1] Off-thread Worker KaTeX batch rendering, XSS safety, LRU cache sync & fallback', async () => {
+  const workerSrc = readProjectFile('js/worker.js');
+  const katexSrc = readProjectFile('lib/katex/katex.min.js');
+
+  const runWorkerSandbox = ({ allowKatex = true } = {}) => {
+    let posted = null;
+    const sandbox = {
+      console,
+      crypto: require('crypto').webcrypto,
+      importScripts(rel) {
+        if (!allowKatex) throw new Error('Network disabled');
+        if (rel.includes('katex.min.js')) {
+          vm.runInContext(katexSrc, sandbox);
+        }
+      },
+      self: {
+        postMessage(msg) { posted = msg; }
+      }
+    };
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(workerSrc, sandbox);
+    return {
+      call(id, action, payload) {
+        posted = null;
+        sandbox.self.onmessage({ data: { id, action, payload } });
+        return posted;
+      }
+    };
+  };
+
+  // 1. Worker loads local KaTeX and renders RENDER_KATEX_BATCH + RENDER_BANK_BATCH cleanly
+  const wOk = runWorkerSandbox({ allowKatex: true });
+  const batchRes = wOk.call(1, 'RENDER_KATEX_BATCH', {
+    texts: [
+      'Tính $x^2 + \\frac{1}{2}$ và <script>alert(1)</script>',
+      'Giá trị `const a = 1` là \\$100'
+    ]
+  });
+  assert(batchRes && batchRes.success === true, '[D3-Worker-1] RENDER_KATEX_BATCH succeeds in worker sandbox');
+  assert(batchRes.result.katexAvailable === true, '[D3-Worker-2] Worker reports katexAvailable: true');
+  assert(batchRes.result.htmls[0].includes('class="katex"'), '[D3-Worker-3] Worker renders real KaTeX HTML');
+  assert(!batchRes.result.htmls[0].includes('<script>') && batchRes.result.htmls[0].includes('&lt;script&gt;'),
+    '[D3-Worker-4] Worker escapes injected HTML tags safely');
+  assert(batchRes.result.htmls[1].includes('<code class="inline-code">const a = 1</code>') && batchRes.result.htmls[1].includes('$100'),
+    '[D3-Worker-5] Worker preserves inline code and escaped currency dollar');
+
+  const bankBatchRes = wOk.call(2, 'RENDER_BANK_BATCH', {
+    cards: [{ id: 'c1', question: 'Tính $\\alpha + \\beta$', options: ['A. $\\alpha$', 'B. $\\beta$'], explanation: 'Do $\\alpha + \\beta$' }]
+  });
+  assert(bankBatchRes.success && bankBatchRes.result.entries.length === 4,
+    '[D3-Worker-6] RENDER_BANK_BATCH deduplicates and renders card fields');
+
+  // 2. Graceful fallback when importScripts fails or in Node env
+  const wFail = runWorkerSandbox({ allowKatex: false });
+  const failRes = wFail.call(3, 'RENDER_KATEX_BATCH', { texts: ['$\\int x dx$'] });
+  assert(failRes.success === true && failRes.result.katexAvailable === false && failRes.result.entries.length === 0,
+    '[D3-Worker-7] Worker returns katexAvailable: false cleanly when KaTeX script cannot be loaded');
+
+  // 3. workerClientModule.renderKatexBatch seeds _msFullLatexCache & falls back to main thread on error
+  globalThis._msFullLatexCache = new Map();
+  const harness = Object.create(App);
+  harness._workerDisabled = false;
+  harness.callWorker = async () => batchRes.result;
+  const resFromWorker = await harness.renderKatexBatch(['Tính $x^2 + \\frac{1}{2}$ và <script>alert(1)</script>']);
+  assert.strictEqual(resFromWorker.source, 'worker', '[D3-Worker-8] Client uses worker output when katexAvailable=true');
+  assert.strictEqual(globalThis._msFullLatexCache.size >= 1, true, '[D3-Worker-9] Worker results seed _msFullLatexCache');
+
+  // Warm cache hit skips worker RPC completely (0ms)
+  let workerCalledOnWarm = 0;
+  harness.callWorker = async () => { workerCalledOnWarm++; return batchRes.result; };
+  const warmRes = await harness.renderKatexBatch(['Tính $x^2 + \\frac{1}{2}$ và <script>alert(1)</script>']);
+  assert(warmRes.source === 'cache' && workerCalledOnWarm === 0,
+    '[D3-Worker-10] Warm cache hit returns immediately without redundant worker RPC');
+
+  // Fallback to main thread when worker rejects or returns katexAvailable: false
+  globalThis._msFullLatexCache.clear();
+  harness.callWorker = async () => { throw new Error('Simulated worker error'); };
+  const fbRes = await harness.renderKatexBatch(['Fallback **bold** $x$']);
+  assert(fbRes.source === 'main-thread' && globalThis._msFullLatexCache.has('RT:Fallback **bold** $x$'),
+    '[D3-Worker-11] Client falls back gracefully to main thread formatRichText and populates cache');
+});
+
+test('[Wave D3-2] Time-sliced <= 4ms rAF Bank commit, stale _bankRenderGen cancellation & zero read-after-write', async () => {
+  const bankSrc = readProjectFile('js/modules/bank.js');
+  assert(
+    bankSrc.includes('FRAME_BUDGET_MS = 4') &&
+    bankSrc.includes('SLICE_MAX_CARDS = 2') &&
+    bankSrc.includes('_bankRenderGen') &&
+    bankSrc.includes("rootMargin: '1400px 0px'"),
+    '[D3-Bank-1] bank.js defines 4ms frame budget, 2-card slice cap, _bankRenderGen, and 1400px prefetch rootMargin'
+  );
+
+  // Runtime test: simulate 18 cards, sentinel intersection, <= 2 cards per slice, and stale _bankRenderGen abort
+  const savedDoc = global.document;
+  const savedDb = global.db;
+  const savedRaf = global.requestAnimationFrame;
+  const savedCancelRaf = global.cancelAnimationFrame;
+  const savedIO = global.IntersectionObserver;
+  const savedPerf = global.performance;
+
+  try {
+    const cards = Array.from({ length: 18 }, (_, i) => ({
+      id: `card_${i + 1}`,
+      deckId: 'd1',
+      subjectId: 's1',
+      question: `Câu ${i + 1}: $x^{${i + 1}}$`,
+      options: ['A', 'B', 'C', 'D'],
+      correct_option_id: 'a'
+    }));
+
+    const ids = [
+      'bank-subject-dropdown-label', 'bank-subject-dropdown-icon', 'bank-subject-filter', 'bank-subject-dropdown-menu',
+      'bank-deck-filter', 'bank-deck-dropdown-label', 'bank-deck-dropdown-menu',
+      'bank-topic-filter', 'bank-topic-dropdown-menu', 'bank-topic-dropdown-label', 'bank-topic-chips',
+      'bank-difficulty-filter', 'bank-diff-dropdown-label', 'bank-diff-count-all', 'bank-diff-count-easy',
+      'bank-diff-count-medium', 'bank-diff-count-hard', 'bank-diff-dropdown-menu',
+      'bank-count-bookmark', 'bank-count-flag', 'bank-count-review', 'bank-filter-review',
+      'bank-count-cram-preset', 'bank-filter-cram-preset',
+      'bank-source-dropdown-label', 'bank-source-dropdown-menu', 'bank-cards-list'
+    ];
+    const elMap = Object.fromEntries(ids.map(id => [id, createMockElement('div', id)]));
+    global.document = {
+      documentElement: { getAttribute: () => 'violet-rose' },
+      body: { classList: { contains: () => false } },
+      getElementById: (id) => elMap[id] || null,
+      querySelectorAll: () => [],
+      createElement: (tag) => createMockElement(tag),
+      createDocumentFragment: () => ({ __isFragment: true, children: [], appendChild(c) { this.children.push(c); } })
+    };
+    global.db = {
+      revision: 1,
+      getAllSubjects: async () => [{ id: 's1', name: 'Toán', icon: 'book' }],
+      getCardsBySubject: async () => cards,
+      getDecksBySubject: async () => [{ id: 'd1', name: 'Deck 1', subjectId: 's1' }]
+    };
+
+    const rafQueue = new Map();
+    let nextRaf = 1;
+    global.requestAnimationFrame = (cb) => { const id = nextRaf++; rafQueue.set(id, cb); return id; };
+    global.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+
+    let ioCallback = null;
+    global.IntersectionObserver = class {
+      constructor(cb) { ioCallback = cb; }
+      observe() {}
+      disconnect() {}
+    };
+
+    let fakeNow = 0;
+    global.performance = { now: () => fakeNow };
+
+    const bankApp = Object.create(App);
+    bankApp.currentView = 'bank';
+    bankApp.currentBankSubjectId = 's1';
+    bankApp.bankFilters = { search: '', deckId: '', topic: '', difficulty: '', source: '', bookmarkOnly: false, flagOnly: false, reviewOnly: false, cramPreset: false };
+    bankApp.observeUnrevealedItems = () => {};
+    bankApp.observeArriveGroups = () => {};
+    bankApp.hydrateMediaImages = () => {};
+
+    let resolveBatch = null;
+    bankApp.prefetchBankCardsMath = () => new Promise(res => { resolveBatch = res; });
+
+    await bankApp.renderQuestionBank();
+    const list = elMap['bank-cards-list'];
+    const countCards = () => list.children.filter(c => c.classList.contains('bank-card-item')).length;
+    assert.strictEqual(countCards(), 4, '[D3-Bank-2] Initial sync paint renders 4 cards');
+
+    // Step initial chunk rAF -> 8 cards
+    const [[id1, cb1]] = Array.from(rafQueue.entries());
+    rafQueue.delete(id1);
+    cb1();
+    assert.strictEqual(countCards(), 8, '[D3-Bank-3] Initial rAF finishes batch to 8 cards');
+
+    // Clear sentinel check rAF without triggering (simulate sentinel far below fold)
+    for (const [rid] of Array.from(rafQueue.entries())) rafQueue.delete(rid);
+
+    // Trigger IntersectionObserver -> does NOT synchronously insert cards; waits for worker promise
+    const sentinelEl = list.querySelector('.bank-lazy-sentinel');
+    ioCallback([{ isIntersecting: true, target: sentinelEl }]);
+    assert.strictEqual(countCards(), 8, '[D3-Bank-4] IntersectionObserver does not synchronously insert cards');
+
+    // Resolve worker prefetch -> queues time-sliced rAF commit
+    resolveBatch({ source: 'worker', count: 8 });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Run 1 commit rAF -> commits at most SLICE_MAX_CARDS = 2 cards
+    const commitEntries = Array.from(rafQueue.entries());
+    assert(commitEntries.length === 1, '[D3-Bank-5] Resolved worker batch schedules time-sliced rAF');
+    const [[cid1, ccb1]] = commitEntries;
+    rafQueue.delete(cid1);
+    ccb1();
+    assert.strictEqual(countCards(), 10, '[D3-Bank-6] Time-sliced rAF commits max 2 cards per frame (8 -> 10)');
+
+    // Now test stale _bankRenderGen cancellation: start another IO prefetch, then change filter before worker resolves
+    for (const [rid] of Array.from(rafQueue.entries())) rafQueue.delete(rid);
+    const genBefore = bankApp._bankRenderGen;
+    let resolveStale = null;
+    bankApp.prefetchBankCardsMath = () => new Promise(res => { resolveStale = res; });
+    bankApp.bankFilters.search = 'Câu 18';
+    await bankApp.renderQuestionBank();
+    assert(bankApp._bankRenderGen > genBefore, '[D3-Bank-7] Re-rendering bank increments _bankRenderGen');
+    if (resolveStale) {
+      resolveStale({ source: 'worker', count: 1 });
+      await Promise.resolve();
+    }
+    assert.strictEqual(countCards(), 1, '[D3-Bank-8] Stale worker completion never corrupts new filtered render');
+  } finally {
+    global.document = savedDoc;
+    global.db = savedDb;
+    global.requestAnimationFrame = savedRaf;
+    global.cancelAnimationFrame = savedCancelRaf;
+    global.IntersectionObserver = savedIO;
+    global.performance = savedPerf;
+  }
+});
+
+test('[Wave D3-3] CSS containment, zero scroll blur, zero permanent will-change & CSS governance', () => {
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `[D3-CSS-1] Total !important stays <= 67 (actual: ${totalImportant})`);
+  assert(
+    !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) &&
+    !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss),
+    '[D3-CSS-2] Zero z-index >= 999'
+  );
+
+  assert(
+    styleCss.includes('content-visibility: auto;') &&
+    styleCss.includes('contain-intrinsic-size: auto 280px;') &&
+    styleCss.includes('contain-intrinsic-size: auto 220px;') &&
+    styleCss.includes('contain: layout style;'),
+    '[D3-CSS-3] .bank-card / .bank-card-item and .deck-card apply content-visibility: auto + contain-intrinsic-size + contain: layout style'
+  );
+
+  const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
+  assert(
+    perfLayer.includes('.bank-list') &&
+    perfLayer.includes('#view-bank') &&
+    perfLayer.includes('#view-decks') &&
+    perfLayer.includes('backdrop-filter: none;'),
+    '[D3-CSS-4] @layer perf enforces backdrop-filter: none on scrolling lists and views'
+  );
+  assert(!/will-change\s*:\s*transform\s*,\s*opacity/i.test(styleCss),
+    '[D3-CSS-5] Zero permanent will-change: transform, opacity on cards');
+
+  const keyframesStart = styleCss.indexOf('@keyframes arriveFloatIn');
+  assert(keyframesStart !== -1, '[D3-CSS-6] @keyframes arriveFloatIn defined');
+  const kf = styleCss.slice(keyframesStart, keyframesStart + 500);
+  assert(
+    kf.includes('translate3d(0, 16px, 0)') &&
+    kf.includes('0.082') &&
+    kf.includes('0.369') &&
+    kf.includes('0.791') &&
+    styleCss.includes('animation-timing-function: linear;') &&
+    styleCss.includes('animation-fill-mode: backwards;'),
+    '[D3-CSS-7] Exact ytm-rs arriveFloatIn stops with linear timing and backwards fill'
+  );
+});
+
+test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydration & reduced-motion bypass', () => {
+  assert.strictEqual(ARRIVE_DURATION_MS, 560, '[D3-Arrive-1] ARRIVE_DURATION_MS = 560');
+  assert.strictEqual(ARRIVE_STEP_MS, 45, '[D3-Arrive-2] ARRIVE_STEP_MS = 45');
+  assert.strictEqual(ARRIVE_MAX_SEQ, 14, '[D3-Arrive-3] ARRIVE_MAX_SEQ = 14');
+  assert.strictEqual(ARRIVE_SPEED_STORAGE_KEY, 'mindsparks_anim_speed', '[D3-Arrive-4] Storage key is mindsparks_anim_speed');
+
+  assert.strictEqual(computeArriveDelayMs(0, '1x'), 0, '[D3-Arrive-5] seq=0 delay is 0ms');
+  assert.strictEqual(computeArriveDelayMs(5, '1x'), 225, '[D3-Arrive-6] seq=5 at 1x is 225ms');
+  assert.strictEqual(computeArriveDelayMs(50, '1x'), 14 * 45, '[D3-Arrive-7] seq=50 clamps to MAX_SEQ=14 (630ms)');
+  assert.strictEqual(computeArriveDelayMs(10, '2x'), 225, '[D3-Arrive-8] 2x halves step to 22.5ms');
+  assert.strictEqual(computeArriveDelayMs(10, '4x'), 112.5, '[D3-Arrive-9] 4x quarters step to 11.25ms');
+  assert.strictEqual(computeArriveDelayMs(10, 'off'), 0, '[D3-Arrive-10] off sets delay to 0ms');
+  assert.strictEqual(normalizeAnimSpeed('invalid'), '1x', '[D3-Arrive-11] Unknown speed normalizes to 1x');
+  assert(ARRIVE_SPEED_PRESETS['2x'].durationMs === 280 && ARRIVE_SPEED_PRESETS['4x'].durationMs === 140,
+    '[D3-Arrive-12] Speed presets scale duration cleanly');
+
+  // Early boot hydration of mindsparks_anim_speed
+  const bootJs = readProjectFile('js/boot.js');
+  const rootProps = {};
+  const rootAttrs = {};
+  vm.runInNewContext(bootJs, {
+    location: { hostname: 'localhost' },
+    navigator: {},
+    localStorage: {
+      getItem: (k) => (k === 'mindsparks_anim_speed' ? '2x' : null)
+    },
+    document: {
+      readyState: 'complete',
+      documentElement: {
+        setAttribute(k, v) { rootAttrs[k] = String(v); },
+        getAttribute(k) { return rootAttrs[k] || null; },
+        style: { setProperty(k, v) { rootProps[k] = String(v); }, removeProperty() {} }
+      },
+      body: { classList: { add() {}, contains: () => false } },
+      querySelector: () => null,
+      getElementById: () => null,
+      addEventListener() {}
+    }
+  });
+  assert.strictEqual(rootAttrs['data-anim'], '2x', '[D3-Arrive-13] boot.js hydrates data-anim="2x" before paint');
+  assert.strictEqual(rootProps['--arrive-duration'], '280ms', '[D3-Arrive-14] boot.js sets --arrive-duration: 280ms');
+  assert.strictEqual(rootProps['--arrive-step'], '22.5ms', '[D3-Arrive-15] boot.js sets --arrive-step: 22.5ms');
+
+  // Reduced motion & perf-lite bypass
+  assert.strictEqual(isArriveDisabled({
+    document: {
+      documentElement: { getAttribute: () => '1x' },
+      body: { classList: { contains: (c) => c === 'perf-lite' } }
+    }
+  }), true, '[D3-Arrive-16] body.perf-lite disables arrive');
+  assert.strictEqual(isArriveDisabled({
+    document: {
+      documentElement: { getAttribute: () => '1x' },
+      body: { classList: { contains: () => false } }
+    },
+    matchMedia: () => ({ matches: true })
+  }), true, '[D3-Arrive-17] prefers-reduced-motion: reduce disables arrive');
+  assert.strictEqual(isArriveDisabled({
+    document: {
+      documentElement: { getAttribute: () => 'off' },
+      body: { classList: { contains: () => false } }
+    },
+    matchMedia: () => ({ matches: false })
+  }), true, '[D3-Arrive-18] data-anim="off" disables arrive');
+
+  // DOM arrivePage reset + no re-trigger on already-arrived groups
+  const savedDoc = global.document;
+  const savedWin = global.window;
+  const savedLS = global.localStorage;
+  const savedIO = global.IntersectionObserver;
+  const savedRaf = global.requestAnimationFrame;
+  try {
+    const store = new Map();
+    const docEl = createMockElement('html');
+    const viewEl = createMockElement('section', 'view-settings');
+    const card1 = createMockElement('div'); card1.classList.add('quiz-card');
+    const card2 = createMockElement('div'); card2.classList.add('quiz-card');
+    viewEl.appendChild(card1);
+    viewEl.appendChild(card2);
+
+    const ioObserved = [];
+    let ioCb = null;
+    global.IntersectionObserver = class {
+      constructor(cb) { ioCb = cb; }
+      observe(el) { ioObserved.push(el); }
+      unobserve() {}
+      disconnect() {}
+    };
+    global.requestAnimationFrame = (cb) => { cb(); return 1; };
+    global.localStorage = {
+      getItem: (k) => store.get(k) || null,
+      setItem: (k, v) => store.set(k, String(v))
+    };
+    global.window = { matchMedia: () => ({ matches: false }), addEventListener() {} };
+    global.document = {
+      documentElement: docEl,
+      body: { classList: { contains: () => false } },
+      getElementById: (id) => (id === 'view-settings' ? viewEl : null),
+      querySelectorAll: () => []
+    };
+
+    const arriveApp = Object.create(App);
+    arriveApp.setAnimSpeed('4x');
+    assert.strictEqual(store.get('mindsparks_anim_speed'), '4x', '[D3-Arrive-19] setAnimSpeed persists to localStorage');
+    assert.strictEqual(docEl.getAttribute('data-anim'), '4x', '[D3-Arrive-20] setAnimSpeed sets html[data-anim]');
+
+    arriveApp.arrivePage(viewEl);
+    assert.strictEqual(ioObserved.length, 2, '[D3-Arrive-21] arrivePage observes view groups via IntersectionObserver');
+    ioCb([{ isIntersecting: true, target: card1 }]);
+    assert(card1.classList.contains('is-arriving') && card1.dataset.arriveGroupState === 'arrived',
+      '[D3-Arrive-22] Intersecting group triggers .is-arriving and marks group arrived');
+
+    // Micro-update calling observeArriveGroups must NOT re-trigger already arrived card1
+    card1.classList.remove('is-arriving');
+    arriveApp.observeArriveGroups(viewEl);
+    assert(!card1.classList.contains('is-arriving'),
+      '[D3-Arrive-23] observeArriveGroups skips already-arrived groups on micro-updates');
+
+    // Tab switch reset via arrivePage replays smoothly
+    arriveApp.arrivePage(viewEl);
+    ioCb([{ isIntersecting: true, target: card1 }]);
+    assert(card1.classList.contains('is-arriving'),
+      '[D3-Arrive-24] arrivePage resets arrived state on tab switch so cascade replays');
+  } finally {
+    global.document = savedDoc;
+    global.window = savedWin;
+    global.localStorage = savedLS;
+    global.IntersectionObserver = savedIO;
+    global.requestAnimationFrame = savedRaf;
+  }
+});
+
+test('[Wave D3-5] Cold tab switch <16ms active feedback, deferred hydration & SW 67 STATIC_ASSETS parity', () => {
+  const { STATIC_ASSETS } = require(path.join(ROOT_DIR, 'sw.js'));
+  assert.strictEqual(STATIC_ASSETS.length, 67, `[D3-SW-1] sw.js STATIC_ASSETS has 67 entries (actual: ${STATIC_ASSETS.length})`);
+  assert(STATIC_ASSETS.includes('./js/modules/arrive.js'), '[D3-SW-2] sw.js precaches ./js/modules/arrive.js');
+
+  const savedDoc = global.document;
+  const savedWin = global.window;
+  const savedRaf = global.requestAnimationFrame;
+  const savedCancelRaf = global.cancelAnimationFrame;
+  const savedDb = global.db;
+  try {
+    const navBank = createMockElement('li'); navBank.dataset.view = 'bank';
+    const navDash = createMockElement('li'); navDash.dataset.view = 'dashboard';
+    const secDash = createMockElement('section', 'view-dashboard'); secDash.classList.add('view-section', 'active');
+    const secBank = createMockElement('section', 'view-bank'); secBank.classList.add('view-section');
+    const titleEl = createMockElement('span');
+
+    global.window = { scrollTo() {}, matchMedia: () => ({ matches: true }) };
+    global.db = { revision: 1 };
+    global.document = {
+      documentElement: createMockElement('html'),
+      body: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
+      querySelectorAll: (sel) => {
+        if (sel === '.nav-item') return [navDash, navBank];
+        if (sel === '.view-section') return [secDash, secBank];
+        return [];
+      },
+      querySelector: (sel) => (sel === '.topbar-title' ? titleEl : null),
+      getElementById: (id) => (id === 'view-bank' ? secBank : id === 'view-dashboard' ? secDash : null)
+    };
+
+    const rafQueue = [];
+    global.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
+    global.cancelAnimationFrame = () => {};
+
+    let bankRenderCount = 0;
+    let resumeCount = 0;
+    const navApp = Object.create(App);
+    navApp.currentView = 'dashboard';
+    navApp._viewRendered = { dashboard: true, decks: false, bank: false, stats: false };
+    navApp._renderedViewRevision = { dashboard: 1, decks: 0, bank: 0, stats: 0 };
+    navApp._disconnectBankObservers = () => {};
+    navApp.arrivePage = () => {};
+    navApp.observeArriveGroups = () => {};
+    navApp.renderQuestionBank = async () => {
+      bankRenderCount++;
+      navApp._viewRendered.bank = true;
+      navApp._renderedViewRevision.bank = 1;
+    };
+    navApp._resumeBankInfiniteScroll = () => { resumeCount++; };
+
+    // Cold switch -> active state & view reveal happen immediately in frame 0 before heavy hydration runs
+    navApp.navigateTo('bank');
+    assert(navBank.classList.contains('active') && secBank.classList.contains('active'),
+      '[D3-Nav-1] Frame-0 updates active sidebar item and shows #view-bank immediately');
+    assert.strictEqual(bankRenderCount, 0,
+      '[D3-Nav-2] Cold tab switch defers heavy renderQuestionBank() to rAF');
+    assert.strictEqual(rafQueue.length, 1, '[D3-Nav-3] 1 hydration rAF queued');
+    rafQueue.shift()();
+    assert.strictEqual(bankRenderCount, 1, '[D3-Nav-4] Deferred rAF hydrates #view-bank');
+
+    // Warm switch back -> resumes infinite scroll synchronously with 0ms re-render
+    navApp.navigateTo('dashboard');
+    navApp.navigateTo('bank');
+    assert.strictEqual(resumeCount, 1, '[D3-Nav-5] Warm re-entry resumes Bank infinite scroll immediately');
+    assert.strictEqual(bankRenderCount, 1, '[D3-Nav-6] Warm re-entry preserves 0ms render cache');
+  } finally {
+    global.document = savedDoc;
+    global.window = savedWin;
+    global.requestAnimationFrame = savedRaf;
+    global.cancelAnimationFrame = savedCancelRaf;
+    global.db = savedDb;
+  }
+});

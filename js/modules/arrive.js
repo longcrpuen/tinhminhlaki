@@ -1,0 +1,342 @@
+/**
+ * MindSparks GPU Motion Cascade (Ported from grapedjuice/ytm-rs src/ui/arrive.rs)
+ * Pure CSS compositor (transform + opacity) with calibrated quint + smoothstep stops,
+ * MAX_SEQ = 14 sibling stagger cap, single shared IntersectionObserver, and speed control.
+ */
+export const ARRIVE_DURATION_MS = 560;
+export const ARRIVE_STEP_MS = 45;
+export const ARRIVE_MAX_SEQ = 14;
+export const ARRIVE_SPEED_STORAGE_KEY = 'mindsparks_anim_speed';
+
+export const ARRIVE_SPEED_PRESETS = {
+  off: { scale: 0, durationMs: 0, stepMs: 0, label: 'Tắt' },
+  '1x': { scale: 1, durationMs: 560, stepMs: 45, label: 'Bình thường (1x)' },
+  '2x': { scale: 2, durationMs: 280, stepMs: 22.5, label: 'Nhanh (2x)' },
+  '4x': { scale: 4, durationMs: 140, stepMs: 11.25, label: 'Siêu nhanh (4x)' }
+};
+
+export function normalizeAnimSpeed(val) {
+  const s = String(val || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ARRIVE_SPEED_PRESETS, s) ? s : '1x';
+}
+
+export function computeArriveDelayMs(seq, speed = '1x') {
+  const normalized = normalizeAnimSpeed(speed);
+  const preset = ARRIVE_SPEED_PRESETS[normalized];
+  const clampedSeq = Math.min(Math.max(0, Math.floor(Number(seq) || 0)), ARRIVE_MAX_SEQ);
+  return clampedSeq * preset.stepMs;
+}
+
+export function isArriveDisabled(env = {}) {
+  const doc = env.document || (typeof document !== 'undefined' ? document : null);
+  const win = env.window || (typeof window !== 'undefined' ? window : null);
+
+  if (doc && doc.documentElement && typeof doc.documentElement.getAttribute === 'function') {
+    if (doc.documentElement.getAttribute('data-anim') === 'off') return true;
+  }
+  if (doc && doc.body && doc.body.classList && typeof doc.body.classList.contains === 'function') {
+    if (doc.body.classList.contains('perf-lite')) return true;
+  }
+  const mm = env.matchMedia || (win && typeof win.matchMedia === 'function' ? win.matchMedia.bind(win) : null);
+  if (mm) {
+    try {
+      const mq = mm('(prefers-reduced-motion: reduce)');
+      if (mq && mq.matches) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
+export const arriveModule = {
+  _animSpeed: '1x',
+  _arriveObserver: null,
+  _arriveRafId: null,
+  _arriveStorageBound: false,
+  _arriveGroupItemsMap: new WeakMap(),
+
+  isArriveDisabled() {
+    return isArriveDisabled();
+  },
+
+  getAnimSpeed() {
+    if (this._animSpeed && Object.prototype.hasOwnProperty.call(ARRIVE_SPEED_PRESETS, this._animSpeed)) {
+      return this._animSpeed;
+    }
+    try {
+      const saved = typeof localStorage !== 'undefined' && localStorage
+        ? localStorage.getItem(ARRIVE_SPEED_STORAGE_KEY)
+        : null;
+      this._animSpeed = normalizeAnimSpeed(saved);
+    } catch (_) {
+      this._animSpeed = '1x';
+    }
+    return this._animSpeed;
+  },
+
+  setAnimSpeed(speed = '1x', { persist = true } = {}) {
+    const normalized = normalizeAnimSpeed(speed);
+    const preset = ARRIVE_SPEED_PRESETS[normalized];
+    this._animSpeed = normalized;
+
+    if (persist) {
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage) {
+          localStorage.setItem(ARRIVE_SPEED_STORAGE_KEY, normalized);
+        }
+      } catch (_) {}
+    }
+
+    if (typeof document !== 'undefined' && document.documentElement) {
+      const rootEl = document.documentElement;
+      if (typeof rootEl.setAttribute === 'function') {
+        rootEl.setAttribute('data-anim', normalized);
+      }
+      if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
+        rootEl.style.setProperty('--arrive-duration', `${preset.durationMs}ms`);
+        rootEl.style.setProperty('--arrive-step', `${preset.stepMs}ms`);
+      }
+    }
+
+    this.syncAnimSpeedUI(normalized);
+    return normalized;
+  },
+
+  initAnimSpeed() {
+    let saved = null;
+    try {
+      saved = typeof localStorage !== 'undefined' && localStorage
+        ? localStorage.getItem(ARRIVE_SPEED_STORAGE_KEY)
+        : null;
+    } catch (_) {}
+    const resolved = this.setAnimSpeed(saved || '1x', { persist: false });
+
+    if (!this._arriveStorageBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._arriveStorageBound = true;
+      window.addEventListener('storage', (e) => {
+        if (!e || !e.key || e.key === ARRIVE_SPEED_STORAGE_KEY) {
+          this.setAnimSpeed(e?.newValue || '1x', { persist: false });
+        }
+      });
+    }
+    return resolved;
+  },
+
+  syncAnimSpeedUI(speed) {
+    if (typeof document === 'undefined') return;
+    const normalized = normalizeAnimSpeed(speed || this.getAnimSpeed());
+    const preset = ARRIVE_SPEED_PRESETS[normalized];
+
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.anim-speed-btn[data-speed]').forEach((btn) => {
+        const isActive = btn.dataset?.speed === normalized;
+        btn.classList?.toggle('active', isActive);
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+        }
+      });
+    }
+
+    const badge = document.getElementById('anim-speed-resolved-badge');
+    if (badge) {
+      const isPerfLite = Boolean(document.body?.classList?.contains?.('perf-lite'));
+      badge.textContent = isPerfLite
+        ? 'Đang tắt (Chế độ Siêu mượt)'
+        : preset.label;
+      badge.classList?.toggle('is-lite', normalized === 'off' || isPerfLite);
+    }
+  },
+
+  _collectArriveGroups(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    const groups = [];
+    const seenGroups = new Set();
+
+    const addGroup = (groupEl, items) => {
+      if (!groupEl || seenGroups.has(groupEl)) return;
+      const validItems = (Array.isArray(items) ? items : Array.from(items || [])).filter(Boolean);
+      if (validItems.length === 0) return;
+      seenGroups.add(groupEl);
+      groups.push({ groupEl, items: validItems });
+    };
+
+    container.querySelectorAll('[data-arrive-group]').forEach((grp) => {
+      const items = grp.querySelectorAll('[data-arrive-item]');
+      addGroup(grp, items.length > 0 ? items : [grp]);
+    });
+
+    const viewId = container.id || '';
+    if (viewId === 'view-dashboard') {
+      const hero = container.querySelector('.hero-card, .editorial-hero-stage');
+      if (hero) addGroup(hero, [hero]);
+      const statsGrid = container.querySelector('.stats-grid');
+      if (statsGrid) addGroup(statsGrid, statsGrid.querySelectorAll('.stat-card'));
+      const modesGrid = container.querySelector('.study-modes-grid');
+      if (modesGrid) addGroup(modesGrid, modesGrid.querySelectorAll('.study-mode-card, .mode-card'));
+      const dashDecks = container.querySelector('#dashboard-decks-grid');
+      if (dashDecks) addGroup(dashDecks, dashDecks.querySelectorAll('.deck-card'));
+    } else if (viewId === 'view-decks') {
+      const header = container.querySelector('.section-title-wrap');
+      if (header) addGroup(header, [header]);
+      const quickbar = container.querySelector('#decks-subject-quickbar');
+      if (quickbar && quickbar.style?.display !== 'none') addGroup(quickbar, [quickbar]);
+      container.querySelectorAll('.subject-group').forEach((grp) => {
+        const items = [];
+        const grpHead = grp.querySelector('.subject-group-header');
+        if (grpHead) items.push(grpHead);
+        grp.querySelectorAll('.deck-card').forEach((card) => items.push(card));
+        addGroup(grp, items.length > 0 ? items : [grp]);
+      });
+    } else if (viewId === 'view-bank') {
+      const header = container.querySelector('.bank-header-wrap');
+      if (header) addGroup(header, [header]);
+      const filterBar = container.querySelector('.bank-filter-bar');
+      if (filterBar) addGroup(filterBar, [filterBar]);
+      const list = container.querySelector('#bank-cards-list');
+      if (list) {
+        const initialCards = Array.from(list.querySelectorAll('.bank-card-item')).slice(0, ARRIVE_MAX_SEQ + 1);
+        if (initialCards.length > 0) addGroup(list, initialCards);
+      }
+    } else if (viewId === 'view-stats') {
+      const statsGrid = container.querySelector('.stats-grid');
+      if (statsGrid) addGroup(statsGrid, statsGrid.querySelectorAll('.stat-card'));
+      const sm2Card = container.querySelector('.sm2-distribution-card');
+      if (sm2Card) addGroup(sm2Card, [sm2Card]);
+      const heatmap = container.querySelector('.heatmap-card');
+      if (heatmap) addGroup(heatmap, [heatmap]);
+      container.querySelectorAll('.quiz-card').forEach((card) => addGroup(card, [card]));
+    } else if (viewId === 'view-settings') {
+      container.querySelectorAll('.quiz-card').forEach((card) => addGroup(card, [card]));
+    } else if (viewId === 'view-import' || viewId === 'view-import-lms') {
+      container.querySelectorAll('.quiz-card, .lms-config-card').forEach((card) => addGroup(card, [card]));
+    }
+
+    return groups;
+  },
+
+  _triggerArriveGroup(groupEl, items) {
+    if (!groupEl) return;
+    if (groupEl.dataset) groupEl.dataset.arriveGroupState = 'arrived';
+    if (this._arriveObserver && typeof this._arriveObserver.unobserve === 'function') {
+      try { this._arriveObserver.unobserve(groupEl); } catch (_) {}
+    }
+
+    const list = Array.isArray(items) ? items : [];
+    if (this.isArriveDisabled()) {
+      for (let i = 0; i < list.length; i++) {
+        list[i].classList?.remove('is-arriving');
+      }
+      return;
+    }
+
+    for (let idx = 0; idx < list.length; idx++) {
+      const item = list[idx];
+      if (!item) continue;
+      const seq = Math.min(idx, ARRIVE_MAX_SEQ);
+      if (item.style && typeof item.style.setProperty === 'function') {
+        item.style.setProperty('--arrive-seq', String(seq));
+      }
+      if (item.classList) {
+        item.classList.add('arrive-item', 'is-arriving');
+      }
+      if (typeof item.addEventListener === 'function' && !item.dataset?.arriveAnimBound) {
+        if (item.dataset) item.dataset.arriveAnimBound = '1';
+        item.addEventListener('animationend', (ev) => {
+          if (ev && ev.animationName && ev.animationName !== 'arriveFloatIn') return;
+          item.classList?.remove('is-arriving');
+        }, { once: true });
+      }
+    }
+  },
+
+  observeArriveGroups(container) {
+    if (!container) return 0;
+    const groups = this._collectArriveGroups(container);
+    if (groups.length === 0) return 0;
+
+    const disabled = this.isArriveDisabled();
+    if (disabled || typeof IntersectionObserver === 'undefined') {
+      let triggered = 0;
+      for (let i = 0; i < groups.length; i++) {
+        const { groupEl, items } = groups[i];
+        if (groupEl.dataset?.arriveGroupState === 'arrived') continue;
+        this._triggerArriveGroup(groupEl, items);
+        triggered++;
+      }
+      return triggered;
+    }
+
+    if (!this._arriveObserver) {
+      this._arriveObserver = new IntersectionObserver((entries) => {
+        for (let i = 0; i < entries.length; i++) {
+          const entry = entries[i];
+          if (!entry || !entry.isIntersecting) continue;
+          const grp = entry.target;
+          if (!grp || grp.dataset?.arriveGroupState === 'arrived') {
+            try { this._arriveObserver?.unobserve(grp); } catch (_) {}
+            continue;
+          }
+          const items = this._arriveGroupItemsMap.get(grp) || [grp];
+          this._triggerArriveGroup(grp, items);
+        }
+      }, { root: null, rootMargin: '0px 0px -24px 0px', threshold: 0.01 });
+    }
+
+    let observed = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const { groupEl, items } = groups[i];
+      if (groupEl.dataset?.arriveGroupState === 'arrived') continue;
+      this._arriveGroupItemsMap.set(groupEl, items);
+      if (groupEl.dataset) groupEl.dataset.arriveGroupState = 'pending';
+      this._arriveObserver.observe(groupEl);
+      observed++;
+    }
+    return observed;
+  },
+
+  arrivePage(viewOrName) {
+    if (typeof document === 'undefined') return 0;
+    const viewEl = typeof viewOrName === 'string'
+      ? document.getElementById(`view-${viewOrName}`)
+      : viewOrName;
+    if (!viewEl) return 0;
+
+    if (this._arriveRafId !== null && this._arriveRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._arriveRafId);
+      this._arriveRafId = null;
+    }
+
+    const groups = this._collectArriveGroups(viewEl);
+    for (let i = 0; i < groups.length; i++) {
+      const { groupEl, items } = groups[i];
+      if (groupEl.dataset) {
+        delete groupEl.dataset.arriveGroupState;
+      }
+      if (this._arriveObserver && typeof this._arriveObserver.unobserve === 'function') {
+        try { this._arriveObserver.unobserve(groupEl); } catch (_) {}
+      }
+      for (let j = 0; j < items.length; j++) {
+        items[j]?.classList?.remove('is-arriving');
+      }
+    }
+
+    if (typeof viewEl.querySelectorAll === 'function') {
+      viewEl.querySelectorAll('.arrive-item.is-arriving').forEach((el) => el.classList.remove('is-arriving'));
+    }
+
+    if (this.isArriveDisabled()) {
+      for (let i = 0; i < groups.length; i++) {
+        if (groups[i].groupEl.dataset) groups[i].groupEl.dataset.arriveGroupState = 'arrived';
+      }
+      return 0;
+    }
+
+    if (typeof requestAnimationFrame === 'function') {
+      this._arriveRafId = requestAnimationFrame(() => {
+        this._arriveRafId = null;
+        this.observeArriveGroups(viewEl);
+      });
+      return groups.length;
+    }
+    return this.observeArriveGroups(viewEl);
+  }
+};

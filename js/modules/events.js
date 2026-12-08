@@ -465,6 +465,11 @@ export const eventsModule = {
         case 'set-perf-tier':
           this.setPerfTier(ds.tier || 'auto');
           break;
+        case 'set-anim-speed':
+          if (typeof this.setAnimSpeed === 'function') {
+            this.setAnimSpeed(ds.speed || '1x');
+          }
+          break;
         case 'export-backup':
           this.exportBackup();
           break;

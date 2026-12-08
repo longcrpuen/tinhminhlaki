@@ -113,6 +113,28 @@
   } catch (e) {}
 
   try {
+    var animSpeedRaw = null;
+    try {
+      animSpeedRaw = localStorage.getItem('mindsparks_anim_speed');
+    } catch (e) {}
+    var animPresets = {
+      off: ['0ms', '0ms'],
+      '1x': ['560ms', '45ms'],
+      '2x': ['280ms', '22.5ms'],
+      '4x': ['140ms', '11.25ms']
+    };
+    var animKey = Object.prototype.hasOwnProperty.call(animPresets, animSpeedRaw) ? animSpeedRaw : '1x';
+    var animRoot = document.documentElement;
+    if (animRoot) {
+      if (typeof animRoot.setAttribute === 'function') animRoot.setAttribute('data-anim', animKey);
+      if (animRoot.style && typeof animRoot.style.setProperty === 'function') {
+        animRoot.style.setProperty('--arrive-duration', animPresets[animKey][0]);
+        animRoot.style.setProperty('--arrive-step', animPresets[animKey][1]);
+      }
+    }
+  } catch (e) {}
+
+  try {
     var activateKatexCss = function () {
       var katexLink = document.getElementById('katex-css-preload');
       if (katexLink && katexLink.rel !== 'stylesheet') {

@@ -404,12 +404,12 @@ test("[L1581] Phase 1s Float-Up Bank Cards, 0% Purple Wave, Active Range Sliders
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
-  // 1. Question Bank Float-Up & Lazy Scroll Reveal with 8-item batches and 1200px prefetch
+  // 1. Question Bank Float-Up & Lazy Scroll Reveal with 8-item batches and 1400px prefetch (Wave D3)
   assert(appJs.includes('INITIAL_BATCH = 8') && appJs.includes('BATCH_SIZE = 8'), 'renderQuestionBank implements INITIAL_BATCH = 8 and BATCH_SIZE = 8');
-  assert(appJs.includes("rootMargin: '1200px 0px'") && appJs.includes('vpH + PREFETCH_MARGIN'), 'renderQuestionBank prefetches 1200px ahead of viewport');
+  assert(appJs.includes("rootMargin: '1400px 0px'") && appJs.includes('vpH + PREFETCH_MARGIN'), 'renderQuestionBank prefetches 1400px ahead of viewport');
   assert(appJs.includes('bank-lazy-sentinel') && appJs.includes('bank-skeleton-card'), 'renderQuestionBank creates skeleton shimmer sentinel on pending batches');
   const styleClean24 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
-  assert(styleClean24.includes('#view-bank .bank-card-item') && styleClean24.includes('content-visibility: visible;'), 'style.css keeps #view-bank .bank-card-item content-visibility: visible to prevent KaTeX blank flashes');
+  assert(styleClean24.includes('#view-bank .bank-card-item') && styleClean24.includes('content-visibility: auto;') && styleClean24.includes('contain-intrinsic-size: auto 280px;'), 'style.css enables content-visibility: auto + contain-intrinsic-size on #view-bank .bank-card-item (Wave D3)');
   assert(styleCss.includes('.bank-card-float-item') && styleCss.includes('@keyframes bankCardReveal'), 'style.css defines crisp bankCardReveal animation without holding cards at opacity: 0');
   assert(styleCss.includes('.bank-skeleton-card') && styleCss.includes('skeletonShimmer'), 'style.css defines skeleton shimmer placeholder animation');
 
@@ -1163,17 +1163,18 @@ test("[L7837] Audit Wave B5 — GPU 120 FPS & Low-End Device Perf", async () => 
     /contain-intrinsic-size\s*:/i.test(r.body) &&
     /contain\s*:\s*[^;]*layout/i.test(r.body)
   );
-  const hasBankAndDeckVisibleContainment = (targetRe) => allRules.some(r =>
+  const hasBankAndDeckAutoContainment = (targetRe) => allRules.some(r =>
     targetRe.test(r.sel) &&
     !/body\.no-content-visibility/.test(r.sel) &&
-    /content-visibility\s*:\s*visible\b/i.test(r.body) &&
+    /content-visibility\s*:\s*auto\b/i.test(r.body) &&
+    /contain-intrinsic-size\s*:/i.test(r.body) &&
     /contain\s*:\s*layout\s+style\b/i.test(r.body)
   );
   assert(
-    hasBankAndDeckVisibleContainment(/\.bank-card-item\b/) &&
-    hasBankAndDeckVisibleContainment(/\.deck-card\b/) &&
+    hasBankAndDeckAutoContainment(/\.bank-card-item\b/) &&
+    hasBankAndDeckAutoContainment(/\.deck-card\b/) &&
     hasContentVisAuto(/\.subject-group\b/),
-    '[Wave B5-b] .bank-card-item and .deck-card keep content-visibility: visible + contain: layout style (no KaTeX blank flash), while .subject-group applies content-visibility: auto'
+    '[Wave B5-b / D3] .bank-card-item, .deck-card, and .subject-group apply content-visibility: auto + contain-intrinsic-size + containment'
   );
 
   const scrollableItemRe = /\.(bank-card|bank-card-item|deck-card|subject-card|subject-group|subject-group-header|stat-card|topic-card|topic-chip|topic-filter-chip|lms-preview-card|exam-lms-item|cyber-dropdown-trigger|cyber-dropdown-item|cyber-dropdown-option)\b/;
@@ -2027,14 +2028,14 @@ test("[Wave D1] Zero-FOUC Boot Hydration, Purple Purge, Progressive Scroll & CSS
   assert(!/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss) && !/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(themeCss),
     '[D1-Gov-2] Zero z-index >= 999');
 
-  // 2: Smooth Bank & Decks Progressive Scroll (6-8 chunks, 1200px prefetch, GPU-only 180ms reveal, reduced motion)
+  // 2: Smooth Bank & Decks Progressive Scroll (8-card chunks, 1400px Bank / 1200px Decks prefetch, GPU-only 180ms reveal, reduced motion)
   assert(
     bankJs.includes('INITIAL_BATCH = 8') &&
     bankJs.includes('BATCH_SIZE = 8') &&
-    bankJs.includes("rootMargin: '1200px 0px'") &&
+    bankJs.includes("rootMargin: '1400px 0px'") &&
     decksJs.includes('DECK_BATCH_SIZE = 8') &&
     decksJs.includes("rootMargin: '1200px 0px'"),
-    '[D1-Scroll-1] Bank and Decks both batch 8 cards per chunk with 1200px prefetch margin'
+    '[D1-Scroll-1] Bank and Decks batch 8 cards per chunk with 1400px/1200px prefetch margins'
   );
   const revealKeyframes = styleCss.slice(styleCss.indexOf('@keyframes bankCardReveal'));
   assert(

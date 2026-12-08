@@ -642,11 +642,55 @@ export const richTextModule = {
     }
   },
 
+  _getFullLatexCache() {
+    if (typeof globalThis === 'undefined') return null;
+    if (!globalThis._msFullLatexCache) {
+      globalThis._msFullLatexCache = new Map();
+    }
+    return globalThis._msFullLatexCache;
+  },
+
+  _setFullLatexCache(key, html) {
+    const cache = this._getFullLatexCache();
+    if (!cache || !key) return;
+    if (cache.size >= 2000) {
+      const firstKey = cache.keys().next().value;
+      cache.delete(firstKey);
+    }
+    cache.set(key, html);
+  },
+
+  seedRichTextCache(entries = []) {
+    if (!Array.isArray(entries) || entries.length === 0) return 0;
+    let seeded = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry || typeof entry.html !== 'string') continue;
+      const rawKey = entry.key !== undefined ? entry.key : entry.text;
+      if (rawKey === undefined || rawKey === null) continue;
+      const stripped = this.stripCitationArtifacts(String(rawKey));
+      if (!stripped.trim()) continue;
+      this._setFullLatexCache('RT:' + stripped, entry.html);
+      if (!stripped.includes('\n') && !stripped.includes('```') && !stripped.includes('`') &&
+          !(stripped.includes('|') && /\|[ \t]*:?-{2,}:?[ \t]*\|/.test(stripped))) {
+        this._setFullLatexCache(stripped, entry.html);
+      }
+      seeded++;
+    }
+    return seeded;
+  },
+
   // --- RICH TEXT & MARKDOWN CODE & MIXED LATEX PARSER & RENDERER ---
   formatRichText(text) {
     if (text === null || text === undefined) return '';
     let str = this.stripCitationArtifacts(String(text));
     if (!str.trim()) return '';
+
+    const cache = this._getFullLatexCache();
+    const cacheKey = 'RT:' + str;
+    if (cache && cache.has(cacheKey)) {
+      return cache.get(cacheKey);
+    }
 
     const nonce = this._makeRichTextNonce();
     const dollarToken = `@@@MS_${nonce}_DOLLAR@@@`;
@@ -736,6 +780,11 @@ export const richTextModule = {
 
     processed = processed.split(dollarToken).join('$');
 
+    this._setFullLatexCache(cacheKey, processed);
+    if (!str.includes('\n') && !str.includes('```') && !str.includes('`') &&
+        !(str.includes('|') && /\|[ \t]*:?-{2,}:?[ \t]*\|/.test(str))) {
+      this._setFullLatexCache(str, processed);
+    }
     return processed;
   },
 

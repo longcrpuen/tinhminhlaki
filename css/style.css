@@ -83,6 +83,8 @@
     --z-popover: 500;
     --z-toast: 600;
     --z-tooltip: 700;
+    --arrive-duration: 560ms;
+    --arrive-step: 45ms;
   }
   @media (max-width: 840px) and (orientation: portrait) {
     :root, html[data-theme="dark"], html[data-theme="purple-pink"] {
@@ -3922,7 +3924,9 @@
     flex-direction: column;
     justify-content: space-between;
     position: relative;
-    content-visibility: visible;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 220px;
+    contain: layout style;
   }
   .deck-card::after {
     content: '';
@@ -5473,7 +5477,8 @@
     padding: 22px;
     margin-bottom: 16px;
     transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
-    content-visibility: visible;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280px;
     contain: layout style;
   }
   .bank-card-header {
@@ -9396,6 +9401,14 @@
       grid-template-columns: 1fr;
     }
   }
+  .anim-speed-segmented {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  @media (max-width: 640px) {
+    .anim-speed-segmented {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   /* Wave D2: Scope Toggle, Multi-Deck Chips, Cram Mode & Cross-Deck Duplicate Scanner */
   .scope-mode-toggle {
     display: grid;
@@ -11732,6 +11745,13 @@
   html body:not(.perf-lite) #view-decks .deck-card.deck-card-reveal {
     animation: bankCardReveal 180ms ease-out var(--bank-float-delay, 0ms) backwards;
   }
+  html:not([data-anim="off"]) body:not(.perf-lite) .arrive-item.is-arriving {
+    animation-name: arriveFloatIn;
+    animation-duration: var(--arrive-duration, 560ms);
+    animation-timing-function: linear;
+    animation-delay: calc(var(--arrive-seq, 0) * var(--arrive-step, 45ms));
+    animation-fill-mode: backwards;
+  }
   html body #view-bank .bank-card-item.bank-card-float-item:hover {
     transform: translate3d(0, -3px, 0) scale(1);
     transition-delay: 0ms;
@@ -13457,7 +13477,7 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .app-main, .content-wrapper, .view-section, #bank-cards-list, #decks-list-container, #dashboard-decks-grid, .decks-grid, .study-modes-grid, #exam-all-questions-list, .bank-card, .bank-card-item, .bank-card-item::before, .bank-card-item::after, .bank-card-item:hover, .deck-card, .deck-card::before, .deck-card::after, .deck-card:hover, .study-mode-card, .study-mode-card::before, .study-mode-card::after, .study-mode-card:hover, .mode-card, .mode-card::before, .mode-card::after, .mode-card:hover, .subject-card, .subject-group, .subject-group-header, .stat-card, .topic-card, .topic-chip, .topic-filter-chip, .lms-preview-card, .exam-lms-item, .cyber-dropdown-trigger, .cyber-dropdown-menu, .cyber-dropdown-item, .cyber-dropdown-option, body.disable-backdrop-blur *, body.disable-backdrop-blur *::before, body.disable-backdrop-blur *::after, body.perf-lite *, body.perf-lite *::before, body.perf-lite *::after {
+  .app-main, .content-wrapper, .view-section, #view-bank, #view-decks, .bank-list, #bank-cards-list, #decks-list-container, #dashboard-decks-grid, .decks-grid, .study-modes-grid, #exam-all-questions-list, .bank-card, .bank-card-item, .bank-card-item::before, .bank-card-item::after, .bank-card-item:hover, .deck-card, .deck-card::before, .deck-card::after, .deck-card:hover, .study-mode-card, .study-mode-card::before, .study-mode-card::after, .study-mode-card:hover, .mode-card, .mode-card::before, .mode-card::after, .mode-card:hover, .subject-card, .subject-group, .subject-group-header, .stat-card, .topic-card, .topic-chip, .topic-filter-chip, .lms-preview-card, .exam-lms-item, .cyber-dropdown-trigger, .cyber-dropdown-menu, .cyber-dropdown-item, .cyber-dropdown-option, body.disable-backdrop-blur *, body.disable-backdrop-blur *::before, body.disable-backdrop-blur *::after, body.perf-lite *, body.perf-lite *::before, body.perf-lite *::after {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -13469,11 +13489,17 @@
     pointer-events: none;
     transition: none;
   }
-  html body #view-bank .bank-card-item, body:not(.no-content-visibility) #view-bank .bank-card-item, body:not(.no-content-visibility) .bank-card-item {
-    content-visibility: visible;
+  html body #view-bank .bank-card, html body #view-bank .bank-card-item, body:not(.no-content-visibility) #view-bank .bank-card-item, body:not(.no-content-visibility) .bank-card, body:not(.no-content-visibility) .bank-card-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280px;
     contain: layout style;
   }
-  .deck-card, #dashboard-decks-grid .deck-card, #view-decks .deck-card, .subject-group .decks-grid .deck-card, body:not(.no-content-visibility) .deck-card, .study-mode-card, .mode-card, #view-dashboard .study-mode-card {
+  .deck-card, #dashboard-decks-grid .deck-card, #view-decks .deck-card, .subject-group .decks-grid .deck-card, body:not(.no-content-visibility) .deck-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 220px;
+    contain: layout style;
+  }
+  .study-mode-card, .mode-card, #view-dashboard .study-mode-card {
     content-visibility: visible;
     contain: layout style;
   }
@@ -13499,7 +13525,13 @@
   }
   body.perf-lite #view-bank .bank-card-item.bank-card-float-item.is-visible,
   body.perf-lite #view-decks .deck-card.deck-card-reveal,
-  body.perf-lite .dedup-detail-stage.is-animating {
+  body.perf-lite .dedup-detail-stage.is-animating,
+  body.perf-lite .arrive-item,
+  body.perf-lite .arrive-item.is-arriving,
+  html[data-anim="off"] .arrive-item,
+  html[data-anim="off"] .arrive-item.is-arriving,
+  html[data-anim="off"] #view-bank .bank-card-item.bank-card-float-item.is-visible,
+  html[data-anim="off"] #view-decks .deck-card.deck-card-reveal {
     animation: none;
   }
   #modal-duplicate-scanner .dedup-modal-box {
@@ -13563,7 +13595,8 @@
       transform: none !important;
     }
     html body #view-bank .bank-card-item.bank-card-float-item.is-visible,
-    html body #view-decks .deck-card.deck-card-reveal {
+    html body #view-decks .deck-card.deck-card-reveal,
+    html body .arrive-item.is-arriving {
       animation: none !important;
     }
     .deck-card::before, .stat-card::before, .quiz-card::before, .bank-card-item::before, .btn::before, .quiz-option-btn::before {
@@ -13854,6 +13887,33 @@
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes arriveFloatIn {
+  0% {
+    transform: translate3d(0, 16px, 0);
+    opacity: 0;
+  }
+  15% {
+    transform: translate3d(0, 7.1px, 0);
+    opacity: 0.082;
+  }
+  35% {
+    transform: translate3d(0, 1.86px, 0);
+    opacity: 0.369;
+  }
+  60% {
+    transform: translate3d(0, 0.16px, 0);
+    opacity: 0.791;
+  }
+  85% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
   }
 }
 

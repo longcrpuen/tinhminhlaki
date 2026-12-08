@@ -1699,6 +1699,22 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="perf-tier-btn" role="radio" aria-checked="false" data-action="set-perf-tier" data-tier="lite">Siêu mượt (Máy yếu)</button>
                 </div>
               </div>
+
+              <div class="settings-perf-tier-block settings-anim-speed-block" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-color);">
+                <div class="settings-perf-tier-header">
+                  <div>
+                    <div style="font-weight: 600;">Tốc độ hiệu ứng</div>
+                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Điều chỉnh nhịp chuyển động nổi thẻ khi chuyển trang hoặc cuộn</div>
+                  </div>
+                  <span id="anim-speed-resolved-badge" class="perf-tier-status-badge">Bình thường (1x)</span>
+                </div>
+                <div id="anim-speed-selector" class="perf-tier-segmented anim-speed-segmented" role="radiogroup" aria-label="Tốc độ hiệu ứng">
+                  <button type="button" class="perf-tier-btn anim-speed-btn" role="radio" aria-checked="false" data-action="set-anim-speed" data-speed="off">Tắt</button>
+                  <button type="button" class="perf-tier-btn anim-speed-btn active" role="radio" aria-checked="true" data-action="set-anim-speed" data-speed="1x">Bình thường (1x)</button>
+                  <button type="button" class="perf-tier-btn anim-speed-btn" role="radio" aria-checked="false" data-action="set-anim-speed" data-speed="2x">Nhanh (2x)</button>
+                  <button type="button" class="perf-tier-btn anim-speed-btn" role="radio" aria-checked="false" data-action="set-anim-speed" data-speed="4x">Siêu nhanh (4x)</button>
+                </div>
+              </div>
             </div>
 
             <!-- Learning Settings -->

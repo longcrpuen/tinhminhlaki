@@ -333,7 +333,6 @@ export const decksModule = {
             removeSentinel();
             return;
           }
-          if (isSentinelNearViewport()) schedulePump();
         };
 
         const schedulePump = () => {
@@ -391,6 +390,9 @@ export const decksModule = {
     }
 
     this.observeUnrevealedItems();
+    if (typeof this.observeArriveGroups === 'function') {
+      this.observeArriveGroups(document.getElementById('view-decks'));
+    }
 
     if (isSearchFocused) {
       const newInput = (activeId && document.getElementById(activeId))

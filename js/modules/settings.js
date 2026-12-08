@@ -36,6 +36,9 @@ export const settingsModule = {
     if (typeof this.syncPerfTierUI === 'function') {
       this.syncPerfTierUI(resolved);
     }
+    if (typeof this.syncAnimSpeedUI === 'function') {
+      this.syncAnimSpeedUI();
+    }
     return resolved;
   },
 
@@ -108,6 +111,9 @@ export const settingsModule = {
   renderSettingsView() {
     const resolved = this.applyPerfTier();
     this.syncPerfTierUI(resolved);
+    if (typeof this.syncAnimSpeedUI === 'function') {
+      this.syncAnimSpeedUI();
+    }
     if (typeof this.refreshSelectiveExportControls === 'function') {
       this.refreshSelectiveExportControls();
     }

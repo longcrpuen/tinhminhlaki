@@ -2568,12 +2568,12 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
   assert(appShellLines <= 500 && typeof ModApp.init === 'function' && typeof ModApp.renderQuestionBank === 'function',
     `[Wave C1-4] js/app.js ES Module shell is ${appShellLines} lines (<= 500) and exposes full App API`);
 
-  // 4. Question Bank batch size 8, 1200px prefetch, and GPU-only reveal animation
+  // 4. Question Bank batch size 8, 1400px prefetch (Wave D3), and GPU-only reveal animation
   assert(
     bankModSrc.includes('INITIAL_BATCH = 8') &&
-      bankModSrc.includes("rootMargin: '1200px 0px'") &&
+      bankModSrc.includes("rootMargin: '1400px 0px'") &&
       bankModSrc.includes('vpH + PREFETCH_MARGIN'),
-    '[Wave C1-5] js/modules/bank.js uses INITIAL_BATCH = 8 and 1200px prefetch buffer'
+    '[Wave C1-5] js/modules/bank.js uses INITIAL_BATCH = 8 and 1400px prefetch buffer'
   );
   assert(
     styleCss.includes('@keyframes bankCardReveal') &&
@@ -2593,11 +2593,11 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
     '[Wave C1-7] Settings Performance Tier 3-option segmented UI is wired to App.setPerfTier & syncPerfTierUI'
   );
 
-  // 6. SW STATIC_ASSETS includes js/boot.js & all js/modules/*.js files (13 Wave C1 + dedup.js Wave D2)
+  // 6. SW STATIC_ASSETS includes js/boot.js & all js/modules/*.js files (13 Wave C1 + dedup.js Wave D2 + arrive.js Wave D3)
   const moduleFiles = fs.readdirSync(path.join(rootDir, 'js/modules')).filter(f => f.endsWith('.js'));
   assert(
     STATIC_ASSETS.includes('./js/boot.js') &&
-      moduleFiles.length === 14 &&
+      moduleFiles.length === 15 &&
       moduleFiles.every(f => STATIC_ASSETS.includes('./js/modules/' + f)),
     `[Wave C1-8] sw.js STATIC_ASSETS includes ./js/boot.js and all ${moduleFiles.length} ./js/modules/*.js files`
   );

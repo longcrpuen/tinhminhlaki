@@ -17,7 +17,9 @@ export const bankModule = {
   _bankLastListEl: null,
   _bankInitialBatchDone: false,
   _bankChunkRafId: null,
+  _bankCommitRafId: null,
   _bankSentinelCheckRafId: null,
+  _bankRenderGen: 0,
 
   _getBankRenderSignature(rev) {
     const f = this.bankFilters || {};
@@ -46,11 +48,18 @@ export const bankModule = {
   },
 
   _disconnectBankObservers() {
+    this._bankRenderGen = (this._bankRenderGen || 0) + 1;
     if (this._bankChunkRafId !== null && this._bankChunkRafId !== undefined) {
       if (typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(this._bankChunkRafId);
       }
       this._bankChunkRafId = null;
+    }
+    if (this._bankCommitRafId !== null && this._bankCommitRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._bankCommitRafId);
+      }
+      this._bankCommitRafId = null;
     }
     if (this._bankSentinelCheckRafId !== null && this._bankSentinelCheckRafId !== undefined) {
       if (typeof cancelAnimationFrame === 'function') {
@@ -432,6 +441,7 @@ export const bankModule = {
     this.currentFilteredBankCards = filtered;
 
     this._disconnectBankObservers();
+    const gen = ++this._bankRenderGen;
     this._resumeBankInfiniteScroll = null;
     this._bankInitialBatchDone = false;
     this._bankLastRenderSig = null;
@@ -452,7 +462,7 @@ export const bankModule = {
           { label: '+ Thêm từ AI', action: 'navigate', attrs: { 'data-view': 'import' }, variant: 'secondary' }
         ]
       });
-      if (seq === this._renderSeq.bank) {
+      if (seq === this._renderSeq.bank && gen === this._bankRenderGen) {
         this._bankLastRenderSig = finalRenderSig;
         this._bankLastListEl = listContainer;
         this._bankInitialBatchDone = true;
@@ -466,39 +476,52 @@ export const bankModule = {
     const FIRST_PAINT_CHUNK = 4;
     const PROGRESSIVE_CHUNK = 4;
     const BATCH_SIZE = 8;
-    const PREFETCH_MARGIN = 1200;
+    const PREFETCH_MARGIN = 1400;
+    const FRAME_BUDGET_MS = 4;
+    const SLICE_MAX_CARDS = 2;
     const initialTarget = Math.min(INITIAL_BATCH, filtered.length);
     let renderedCount = 0;
 
-    const appendNextBankBatch = (batchSize, isInitial = false) => {
-      if (renderedCount >= filtered.length) return;
-      const slice = filtered.slice(renderedCount, renderedCount + batchSize);
-      renderedCount += slice.length;
+    const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
 
+    const appendCardSlice = (slice, isInitial = false, offset = 0) => {
+      if (!slice || slice.length === 0) return;
       const fragment = document.createDocumentFragment();
       const tempWrap = document.createElement('div');
       tempWrap.innerHTML = slice.map((card, idx) =>
-        this._generateBankCardHtml(card, decksMap, isCardBookmarked, isCardFlagged, isInitial ? idx : idx % 4)
+        this._generateBankCardHtml(card, decksMap, isCardBookmarked, isCardFlagged, isInitial ? (offset + idx) : idx % 4)
       ).join('');
 
       const newCards = Array.from(tempWrap.children);
       newCards.forEach((cardEl, localIdx) => {
-        const delayMs = isInitial ? Math.min(localIdx * 18, 90) : 0;
+        const delayMs = isInitial ? Math.min((offset + localIdx) * 18, 90) : 0;
         cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
         // Never hold cards at opacity: 0; mark visible immediately and let CSS animation reveal smoothly
         cardEl.classList.add('bank-card-float-item', 'is-visible');
         fragment.appendChild(cardEl);
       });
 
-      const sentinel = listContainer.querySelector('.bank-lazy-sentinel');
-      if (sentinel) {
-        listContainer.insertBefore(fragment, sentinel);
+      const sentinelEl = listContainer.querySelector('.bank-lazy-sentinel');
+      if (sentinelEl) {
+        listContainer.insertBefore(fragment, sentinelEl);
       } else {
         listContainer.appendChild(fragment);
       }
       if (typeof this.hydrateMediaImages === 'function') {
-        this.hydrateMediaImages(listContainer);
+        for (let i = 0; i < newCards.length; i++) {
+          this.hydrateMediaImages(newCards[i]);
+        }
       }
+    };
+
+    const appendNextBankBatch = (batchSize, isInitial = false) => {
+      if (renderedCount >= filtered.length) return;
+      const startOffset = renderedCount;
+      const slice = filtered.slice(renderedCount, renderedCount + batchSize);
+      renderedCount += slice.length;
+      appendCardSlice(slice, isInitial, startOffset);
     };
 
     listContainer.innerHTML = '';
@@ -531,13 +554,24 @@ export const bankModule = {
     };
 
     const finalizeInitialBatch = () => {
-      if (seq !== this._renderSeq.bank || this.currentFilteredBankCards !== filtered) return;
+      if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentFilteredBankCards !== filtered) return;
 
       if (sentinel) {
         if (renderedCount >= filtered.length) {
           removeSentinel();
         } else if (typeof IntersectionObserver !== 'undefined') {
-          let pumping = false;
+          let prefetchedCount = renderedCount;
+          let prefetchInFlight = false;
+          const commitQueue = [];
+
+          // Warm prefetch of the next chunk off-thread before the user even reaches the sentinel
+          if (this._worker && typeof this.prefetchBankCardsMath === 'function' && prefetchedCount < filtered.length) {
+            const warmSlice = filtered.slice(prefetchedCount, prefetchedCount + BATCH_SIZE);
+            if (warmSlice.length > 0) {
+              Promise.resolve(this.prefetchBankCardsMath(warmSlice)).catch(() => null);
+            }
+          }
+
           const isSentinelNearViewport = () => {
             if (!sentinel || !sentinel.isConnected) return false;
             if (typeof sentinel.getBoundingClientRect !== 'function') return false;
@@ -546,34 +580,66 @@ export const bankModule = {
             return rect.top <= vpH + PREFETCH_MARGIN;
           };
 
-          const pumpStep = () => {
-            pumping = false;
-            if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
-            if (renderedCount >= filtered.length) return;
-
-            appendNextBankBatch(BATCH_SIZE, false);
-            if (renderedCount >= filtered.length) {
-              if (this._bankScrollObserver) {
-                this._bankScrollObserver.disconnect();
-                this._bankScrollObserver = null;
+          const scheduleCommitSlices = () => {
+            if (this._bankCommitRafId !== null && this._bankCommitRafId !== undefined) return;
+            if (commitQueue.length === 0) return;
+            const runCommit = () => {
+              this._bankCommitRafId = null;
+              if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) {
+                commitQueue.length = 0;
+                return;
               }
-              this._resumeBankInfiniteScroll = null;
-              removeSentinel();
-              return;
-            }
-
-            if (isSentinelNearViewport()) {
-              schedulePump();
+              const t0 = nowMs();
+              const sliceBatch = [];
+              while (sliceBatch.length < SLICE_MAX_CARDS && commitQueue.length > 0) {
+                if (sliceBatch.length > 0 && (nowMs() - t0) >= FRAME_BUDGET_MS) break;
+                sliceBatch.push(commitQueue.shift());
+              }
+              if (sliceBatch.length > 0) {
+                renderedCount += sliceBatch.length;
+                appendCardSlice(sliceBatch, false, renderedCount - sliceBatch.length);
+              }
+              if (commitQueue.length > 0) {
+                scheduleCommitSlices();
+              } else if (renderedCount >= filtered.length) {
+                if (this._bankScrollObserver) {
+                  this._bankScrollObserver.disconnect();
+                  this._bankScrollObserver = null;
+                }
+                this._resumeBankInfiniteScroll = null;
+                removeSentinel();
+              }
+            };
+            if (typeof requestAnimationFrame === 'function') {
+              this._bankCommitRafId = requestAnimationFrame(runCommit);
+            } else {
+              while (commitQueue.length > 0) runCommit();
             }
           };
 
-          const schedulePump = () => {
-            if (pumping || renderedCount >= filtered.length) return;
-            pumping = true;
-            if (typeof requestAnimationFrame === 'function') {
-              requestAnimationFrame(pumpStep);
+          const requestNextChunk = () => {
+            if (prefetchInFlight || prefetchedCount >= filtered.length) return;
+            if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+            const nextSlice = filtered.slice(prefetchedCount, prefetchedCount + BATCH_SIZE);
+            if (nextSlice.length === 0) return;
+            prefetchedCount += nextSlice.length;
+            prefetchInFlight = true;
+
+            const enqueueResolved = () => {
+              prefetchInFlight = false;
+              if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) {
+                return;
+              }
+              commitQueue.push(...nextSlice);
+              scheduleCommitSlices();
+            };
+
+            if (typeof this.prefetchBankCardsMath === 'function') {
+              Promise.resolve(this.prefetchBankCardsMath(nextSlice))
+                .catch(() => null)
+                .then(enqueueResolved);
             } else {
-              pumpStep();
+              enqueueResolved();
             }
           };
 
@@ -584,25 +650,25 @@ export const bankModule = {
               }
               this._bankSentinelCheckRafId = requestAnimationFrame(() => {
                 this._bankSentinelCheckRafId = null;
-                if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
-                if (isSentinelNearViewport()) schedulePump();
+                if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+                if (isSentinelNearViewport()) requestNextChunk();
               });
             } else if (isSentinelNearViewport()) {
-              schedulePump();
+              requestNextChunk();
             }
           };
 
           const bindSentinelObserver = () => {
-            if (!sentinel || !sentinel.isConnected || renderedCount >= filtered.length) return;
+            if (!sentinel || !sentinel.isConnected || prefetchedCount >= filtered.length) return;
             if (this._bankScrollObserver) {
               this._bankScrollObserver.disconnect();
             }
             this._bankScrollObserver = new IntersectionObserver((entries) => {
               const entry = entries[0];
               if (!entry || !entry.isIntersecting) return;
-              if (seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
-              schedulePump();
-            }, { root: null, rootMargin: '1200px 0px', threshold: 0 });
+              if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+              requestNextChunk();
+            }, { root: null, rootMargin: '1400px 0px', threshold: 0 });
             this._bankScrollObserver.observe(sentinel);
             if (this.currentView === 'bank') {
               checkSentinelNearAsync();
@@ -613,6 +679,9 @@ export const bankModule = {
             if (this.currentFilteredBankCards !== filtered || renderedCount >= filtered.length || !sentinel || !sentinel.isConnected) {
               this._resumeBankInfiniteScroll = null;
               return;
+            }
+            if (commitQueue.length > 0) {
+              scheduleCommitSlices();
             }
             if (!this._bankScrollObserver) {
               bindSentinelObserver();
@@ -629,7 +698,10 @@ export const bankModule = {
       }
 
       this.observeUnrevealedItems();
-      if (seq === this._renderSeq.bank) {
+      if (typeof this.observeArriveGroups === 'function') {
+        this.observeArriveGroups(document.getElementById('view-bank'));
+      }
+      if (gen === this._bankRenderGen && seq === this._renderSeq.bank) {
         this._bankLastRenderSig = finalRenderSig;
         this._bankLastListEl = listContainer;
         this._bankInitialBatchDone = true;
@@ -641,10 +713,17 @@ export const bankModule = {
     if (renderedCount < initialTarget) {
       const pumpInitialChunks = () => {
         this._bankChunkRafId = null;
-        if (seq !== this._renderSeq.bank || this.currentFilteredBankCards !== filtered) return;
+        if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentFilteredBankCards !== filtered) return;
         const remaining = initialTarget - renderedCount;
         if (remaining > 0) {
-          appendNextBankBatch(Math.min(PROGRESSIVE_CHUNK, remaining), false);
+          const t0 = nowMs();
+          let sliceCount = 0;
+          const maxChunk = Math.min(PROGRESSIVE_CHUNK, remaining);
+          while (sliceCount < maxChunk) {
+            if (sliceCount > 0 && (nowMs() - t0) >= FRAME_BUDGET_MS) break;
+            sliceCount++;
+          }
+          appendNextBankBatch(sliceCount, false);
         }
         if (renderedCount < initialTarget) {
           if (typeof requestAnimationFrame === 'function') {

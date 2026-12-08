@@ -57,6 +57,7 @@ const STATIC_ASSETS = [
   './js/modules/stats.js',
   './js/modules/settings.js',
   './js/modules/dedup.js',
+  './js/modules/arrive.js',
   './data/sample-deck.json',
   './backgrounds/bg-pixel-meadow.webp',
   './backgrounds/bg-starry-garden.webp',
