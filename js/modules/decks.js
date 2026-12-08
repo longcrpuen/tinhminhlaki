@@ -7,6 +7,13 @@ export const decksModule = {
   _resumeDecksInfiniteScroll: null,
   _pendingCollapsedSubjectDecks: null,
 
+  _escapeCssAttr(val) {
+    const str = String(val ?? '');
+    return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(str)
+      : str.replace(/["\\]/g, '\\$&');
+  },
+
   _disconnectDecksObservers() {
     if (this._decksChunkRafId !== null && this._decksChunkRafId !== undefined) {
       if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._decksChunkRafId);
@@ -270,7 +277,7 @@ export const decksModule = {
 
       let globalLocalIdx = 0;
       bySubject.forEach((cardsHtml, sid) => {
-        const grid = gridMap.get(sid) || container.querySelector(`.decks-grid[data-subject-grid="${sid}"]`);
+        const grid = gridMap.get(sid) || container.querySelector(`.decks-grid[data-subject-grid="${this._escapeCssAttr(sid)}"]`);
         if (!grid) return;
         const tempWrap = document.createElement('div');
         tempWrap.innerHTML = cardsHtml.join('');
@@ -473,7 +480,7 @@ export const decksModule = {
     if (this._renderedViewRevision) {
       this._renderedViewRevision = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
     }
-    document.querySelectorAll(`.deck-card[data-deck-id="${deckId}"]`).forEach(el => el.remove());
+    document.querySelectorAll(`.deck-card[data-deck-id="${this._escapeCssAttr(deckId)}"]`).forEach(el => el.remove());
     await Promise.all([
       this.renderDecks(),
       this.renderDashboard(),

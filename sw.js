@@ -72,7 +72,7 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     event.waitUntil(
       caches.open(CACHE_NAME).then((cache) => {
         return cache.addAll(STATIC_ASSETS);
-      }).then(() => self.skipWaiting())
+      })
     );
   });
 

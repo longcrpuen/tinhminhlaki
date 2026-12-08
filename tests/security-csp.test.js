@@ -1235,8 +1235,155 @@ test('[Pre-Release Hardening] decks.js s.id escaping, sw.js Response.error & run
     await new Promise((resolve) => rootSrv.close(resolve));
   }
 
-  // 4. package.json locks Node runtime engines >= 22.12.0
+  // 4. package.json locks Node runtime engines >= 22.12.0 & omits unused katex dependency
   const pkg = JSON.parse(readProjectFile('package.json'));
+  const pkgLock = JSON.parse(readProjectFile('package-lock.json'));
   assert.strictEqual(pkg.engines?.node, '>=22.12.0', 'package.json declares engines.node >=22.12.0');
+  assert(!pkg.dependencies?.katex && !pkg.dependencies, 'package.json removes unused katex dependency');
+  assert(!pkgLock.packages?.['node_modules/katex'], 'package-lock.json removes obsolete katex entry');
+});
+
+test('[Micro-Audit] decks.js CSS attribute selector escaping & sw.js Case A skipWaiting reconciliation', async () => {
+  const vm = require('vm');
+  const rootDir = path.resolve(__dirname, '..');
+  const { App } = require(path.join(rootDir, 'js/app.js'));
+
+  // 1. decks.js escapes special-character sid and deckId in attribute selectors without DOMException
+  const assertSafeCssAttrSelector = (sel) => {
+    // Extract quoted value inside [attr="..."] and reject unescaped quotes
+    const m = sel.match(/\[[a-z-]+="(.*)"\]$/);
+    assert(m, `Expected attribute selector, got: ${sel}`);
+    const inner = m[1];
+    for (let i = 0; i < inner.length; i++) {
+      if (inner[i] === '\\') {
+        i++;
+        continue;
+      }
+      if (inner[i] === '"') {
+        const err = new Error(`Invalid selector: ${sel}`);
+        err.name = 'DOMException';
+        throw err;
+      }
+    }
+  };
+
+  const trickySid = 'subj" [data-x="1"]\\';
+  const trickyDeckId = 'deck" [data-y="2"]\\';
+  const savedDoc = global.document;
+  const savedDb = global.db;
+  const savedCss = global.CSS;
+  try {
+    const queriedSelectors = [];
+    const makeNode = (id = '') => ({
+      id,
+      innerHTML: '',
+      children: [],
+      style: { display: '', setProperty() {} },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      querySelector: (sel) => {
+        queriedSelectors.push(sel);
+        assertSafeCssAttrSelector(sel);
+        return sel.includes('data-subject-grid') ? makeNode('grid') : null;
+      },
+      querySelectorAll: () => [],
+      appendChild(c) { this.children.push(c); return c; },
+      remove() {}
+    });
+    const container = makeNode('decks-list-container');
+    const quickbar = makeNode('decks-subject-quickbar');
+
+    global.document = {
+      activeElement: null,
+      getElementById: (id) => (id === 'decks-list-container' ? container : id === 'decks-subject-quickbar' ? quickbar : null),
+      querySelectorAll: (sel) => {
+        queriedSelectors.push(sel);
+        assertSafeCssAttrSelector(sel);
+        return [];
+      },
+      createElement: () => makeNode('div'),
+      createDocumentFragment: () => makeNode('frag')
+    };
+    global.db = {
+      revision: 1,
+      invalidateSubjectCache() {},
+      deleteDeck: async () => {},
+      getSubjectSummaries: async () => [{
+        id: trickySid,
+        name: 'Toán',
+        icon: 'book',
+        decks: [{ deck: { id: trickyDeckId, name: 'D1' }, count: 1, due: 0 }],
+        decksCount: 1,
+        totalCards: 1,
+        dueCards: 0
+      }]
+    };
+
+    const runChecks = async (modeLabel) => {
+      const app = Object.create(App);
+      app.collapsedSubjectIds = new Set();
+      app._selectedDecksSubjectId = 'all';
+      app._decksSearchQuery = '';
+      app._viewRendered = { decks: false };
+      app._renderedViewRevision = { decks: 0 };
+      app.observeUnrevealedItems = () => {};
+      app.observeArriveGroups = () => {};
+      app._createDeckCardHtml = () => '<div class="deck-card"></div>';
+      app.renderDashboard = async () => {};
+      app.updateGlobalStats = async () => {};
+      app.showToast = () => {};
+
+      await app.renderDecks();
+      await app.executeDeleteDeck(trickyDeckId, 'D1');
+      assert(
+        queriedSelectors.some(s => s.includes('data-subject-grid="')) &&
+        queriedSelectors.some(s => s.includes('data-deck-id="')),
+        `[${modeLabel}] decks.js safely queried escaped [data-subject-grid] and [data-deck-id] without DOMException`
+      );
+    };
+
+    // Case 1: Node environment without global CSS
+    delete global.CSS;
+    await runChecks('no-CSS');
+
+    // Case 2: Browser-like environment with CSS.escape
+    queriedSelectors.length = 0;
+    global.CSS = { escape: (v) => String(v).replace(/(["\\[\]=])/g, '\\$1') };
+    await runChecks('with-CSS.escape');
+  } finally {
+    global.document = savedDoc;
+    global.db = savedDb;
+    if (savedCss === undefined) delete global.CSS;
+    else global.CSS = savedCss;
+  }
+
+  // 2. sw.js Case A: install does not unconditionally call self.skipWaiting(); message SKIP_WAITING does
+  const swCode = readProjectFile('sw.js');
+  const listeners = {};
+  let skipWaitingCalls = 0;
+  const swSandbox = {
+    URL,
+    Promise,
+    Response: { error: () => ({ status: 0, ok: false, type: 'error' }) },
+    self: {
+      location: { origin: 'http://127.0.0.1' },
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      skipWaiting: () => { skipWaitingCalls++; },
+      clients: { claim: () => Promise.resolve() }
+    },
+    caches: {
+      open: async () => ({ addAll: async () => {} }),
+      keys: async () => [],
+      delete: async () => true
+    }
+  };
+  vm.runInNewContext(swCode, swSandbox, { filename: 'sw.js' });
+
+  let installPromise = null;
+  listeners.install({ waitUntil: (p) => { installPromise = p; } });
+  await installPromise;
+  assert.strictEqual(skipWaitingCalls, 0, 'sw.js install waits cleanly without unconditional self.skipWaiting()');
+
+  listeners.message({ data: { type: 'SKIP_WAITING' } });
+  assert.strictEqual(skipWaitingCalls, 1, 'sw.js message SKIP_WAITING triggers self.skipWaiting()');
 });
 

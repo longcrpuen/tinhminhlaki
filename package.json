@@ -11,8 +11,5 @@
     "build": "node scripts/build.js",
     "preview": "node server.js dist",
     "test": "node --test tests/*.test.js"
-  },
-  "dependencies": {
-    "katex": "^0.18.7"
   }
 }
