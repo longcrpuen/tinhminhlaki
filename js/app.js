@@ -16,6 +16,7 @@ import { examModule } from './modules/exam.js';
 import { importModule } from './modules/import.js';
 import { statsModule } from './modules/stats.js';
 import { settingsModule } from './modules/settings.js';
+import { dedupModule } from './modules/dedup.js';
 
 if (typeof window !== 'undefined') {
   if (typeof window.QUOTE_CASE_MODE === 'undefined') {
@@ -398,7 +399,7 @@ const App = {
   }
 };
 
-Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule);
+Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule, dedupModule);
 
 (function (root) {
   if (!root) return;

@@ -1,4 +1,5 @@
 export const studyModule = {
+  cramModeEnabled: false,
   _isCompletingSession: false,
   _batteryCountTimer: null,
   _batterySegTimer: null,
@@ -50,6 +51,7 @@ export const studyModule = {
     }
 
     const blindMode = mode === 'blind';
+    const isCram = Boolean(this.cramModeEnabled);
     if (mode !== 'mistakes' && mode !== 'sprint') {
       this._shuffleArray(sessionCards);
     }
@@ -70,6 +72,7 @@ export const studyModule = {
       startTime: Date.now(),
       timerRemaining: null
     };
+    this._initCramSessionMeta(this.activeSession, isCram);
 
     this.saveActiveSessionState();
     this.navigateTo('study');
@@ -120,8 +123,19 @@ export const studyModule = {
       title = topics.length > 0 ? `5. Ôn Theo Chương: ${topics.join(', ')}` : '5. Ôn Theo Môn & Chương';
     } else if (mode === 'blind') {
       const subjectId = options.subjectId && options.subjectId !== 'all' ? options.subjectId : null;
+      const deckIds = Array.isArray(options.deckIds) && options.deckIds.length > 0 ? options.deckIds.map(String) : null;
       if (deckId) {
         cards = await db.getCardsByDeck(deckId);
+      } else if (deckIds) {
+        const allCards = typeof db.getAllCards === 'function' ? await db.getAllCards() : [];
+        const allDecks = typeof db.getAllDecks === 'function' ? await db.getAllDecks() : [];
+        cards = this._resolveScopedCards({
+          allCards,
+          decks: allDecks,
+          subjectId: subjectId || 'all',
+          scopeMode: 'decks',
+          selectedDeckIds: deckIds
+        });
       } else if (subjectId) {
         cards = (typeof db.getAllCards === 'function')
           ? this._filterCardsBySubject(
@@ -133,12 +147,29 @@ export const studyModule = {
       } else {
         cards = await db.getAllCards();
       }
+      cards = Array.isArray(cards) ? cards.slice() : [];
+      this._shuffleArray(cards);
+      if (options.count && options.count !== 'all') {
+        const targetCount = Math.max(1, Math.min(cards.length, parseInt(options.count, 10) || cards.length));
+        cards = cards.slice(0, targetCount);
+      }
       title = '6. Đoán Trước Khi Xem Đáp Án (Active Recall)';
       blindMode = true;
     } else if (mode === 'sprint') {
       const subjectId = options.subjectId && options.subjectId !== 'all' ? options.subjectId : null;
+      const deckIds = Array.isArray(options.deckIds) && options.deckIds.length > 0 ? options.deckIds.map(String) : null;
       let pool;
-      if (deckId) {
+      if (deckIds) {
+        const allCards = typeof db.getAllCards === 'function' ? await db.getAllCards() : [];
+        const allDecks = typeof db.getAllDecks === 'function' ? await db.getAllDecks() : [];
+        pool = this._resolveScopedCards({
+          allCards,
+          decks: allDecks,
+          subjectId: subjectId || 'all',
+          scopeMode: 'decks',
+          selectedDeckIds: deckIds
+        });
+      } else if (deckId) {
         pool = await db.getCardsByDeck(deckId);
       } else if (subjectId) {
         pool = (typeof db.getAllCards === 'function')
@@ -157,8 +188,9 @@ export const studyModule = {
         : Math.max(1, Math.min(pool.length, parseInt(options.count, 10) || 15));
 
       if (pool.length > 0) {
+        const sprintQueryCount = deckIds ? Math.max(pool.length, targetCount) : targetCount;
         const rawSprint = typeof db.getSprintCards === 'function'
-          ? await db.getSprintCards(targetCount, deckId, subjectId)
+          ? await db.getSprintCards(sprintQueryCount, deckId, subjectId)
           : pool.slice(0, targetCount);
         const allowedIds = new Set(pool.map(c => c.id));
         const seenIds = new Set();
@@ -191,9 +223,11 @@ export const studyModule = {
       return;
     }
 
-    if (mode !== 'mistakes' && mode !== 'sprint') {
+    if (mode !== 'mistakes' && mode !== 'sprint' && mode !== 'blind') {
       this._shuffleArray(cards);
     }
+
+    const isCram = options.cramMode !== undefined ? Boolean(options.cramMode) : Boolean(this.cramModeEnabled);
 
     this.activeSession = {
       mode: mode,
@@ -210,6 +244,7 @@ export const studyModule = {
       userAnswers: {},
       answeredList: []
     };
+    this._initCramSessionMeta(this.activeSession, isCram);
 
     this.navigateTo('study');
   },
@@ -235,6 +270,10 @@ export const studyModule = {
 
     const titleEl = document.getElementById('study-session-title');
     if (titleEl) titleEl.textContent = session.title;
+
+    if (typeof this._syncCramBadgeUI === 'function') {
+      this._syncCramBadgeUI(session);
+    }
 
     const counterEl = document.getElementById('study-counter');
     if (counterEl) counterEl.textContent = `${current} / ${total}`;
@@ -912,23 +951,11 @@ export const studyModule = {
     }
 
     const rating = isCorrect ? 3 : 1;
-    const nextSrs = SRS.calculateNext(card.srs, rating);
-    card.srs = nextSrs;
-    card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
-    if (isCorrect) {
-      card.stats.correctCount = (card.stats.correctCount || 0) + 1;
-    } else {
-      card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
-    }
-    card.stats.lastReviewed = Date.now();
-
-    await db.saveCard(card);
-    await db.logReview({
-      deckId: card.deckId,
-      cardId: card.id,
-      rating: rating,
-      isCorrect: isCorrect,
-      mode: session.mode
+    await this._applyStudyAnswerPersistence(session, card, {
+      isCorrect,
+      rating,
+      mode: session.mode,
+      awaitDb: true
     });
 
     session.answeredList.push({
@@ -1031,23 +1058,11 @@ export const studyModule = {
     }
 
     const rating = isCorrect ? 3 : 1;
-    const nextSrs = SRS.calculateNext(card.srs, rating);
-    card.srs = nextSrs;
-    card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
-    if (isCorrect) {
-      card.stats.correctCount = (card.stats.correctCount || 0) + 1;
-    } else {
-      card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
-    }
-    card.stats.lastReviewed = Date.now();
-
-    await db.saveCard(card);
-    await db.logReview({
-      deckId: card.deckId,
-      cardId: card.id,
-      rating: rating,
-      isCorrect: isCorrect,
-      mode: session.mode
+    await this._applyStudyAnswerPersistence(session, card, {
+      isCorrect,
+      rating,
+      mode: session.mode,
+      awaitDb: true
     });
 
     session.answeredList.push({
@@ -1329,27 +1344,12 @@ export const studyModule = {
       session.incorrectCount++;
     }
 
-    const nextSrs = SRS.calculateNext(card.srs, rating);
-    card.srs = nextSrs;
-    card.stats = card.stats || {};
-    card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
-    if (isCorrect) {
-      card.stats.correctCount = (card.stats.correctCount || 0) + 1;
-    } else {
-      card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
-    }
-    card.stats.lastReviewed = Date.now();
-
-    Promise.all([
-      db.saveCard(card),
-      db.logReview({
-        deckId: card.deckId,
-        cardId: card.id,
-        rating: rating,
-        isCorrect: isCorrect,
-        mode: 'flashcard'
-      })
-    ]).catch(err => console.error('Background SRS save error:', err));
+    this._applyStudyAnswerPersistence(session, card, {
+      isCorrect,
+      rating,
+      mode: 'flashcard',
+      awaitDb: false
+    });
 
     this.saveActiveSessionState();
 
@@ -1383,9 +1383,14 @@ export const studyModule = {
       return;
     }
 
-    const total = session.cards.length;
-    const correct = session.correctCount;
-    const pct = total > 0 ? Math.round((correct / total) * 100) : 0;
+    const isCram = Boolean(session.cramMode);
+    const total = isCram
+      ? (Array.isArray(session.cramUniqueIds) && session.cramUniqueIds.length > 0 ? session.cramUniqueIds.length : session.cards.length)
+      : session.cards.length;
+    const correct = isCram
+      ? (Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds.length : session.correctCount)
+      : session.correctCount;
+    const pct = total > 0 ? Math.min(100, Math.round((correct / total) * 100)) : 0;
 
     sounds.playFanfare();
 
@@ -1426,7 +1431,11 @@ export const studyModule = {
     if (resultPct) resultPct.textContent = '0%';
     if (resultBadge) resultBadge.style.display = 'none';
 
-    if (ratioEl) ratioEl.textContent = `${correct} / ${total} câu đúng`;
+    if (ratioEl) {
+      ratioEl.textContent = isCram
+        ? `${correct} / ${total} câu đã thuộc (Ôn thi gấp)`
+        : `${correct} / ${total} câu đúng`;
+    }
 
     let message = 'Bạn đã hoàn thành phiên ôn tập xuất sắc!';
     if (pct < 60) message = 'Hãy tiếp tục kiên trì! Ôn lại các câu sai để ghi nhớ sâu hơn nhé.';
@@ -1556,7 +1565,7 @@ export const studyModule = {
           </div>
           <div id="topic-picker-subjects" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
         </div>
-        <div class="form-group" style="margin-bottom: 0;">
+        <div class="form-group" style="margin-bottom: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;">
             <label class="form-label" style="margin: 0; font-weight: 700;">2. Chọn Chương / Chủ đề cần ôn:</label>
             <button type="button" class="btn btn-secondary" id="btn-topic-toggle-all" style="padding: 6px 14px; font-size: 0.82rem;">
@@ -1565,6 +1574,10 @@ export const studyModule = {
           </div>
           <div id="topic-picker-chips" class="topic-chips-container" style="max-height: 280px; overflow-y: auto; padding: 10px; border-radius: 16px; border: 1px solid var(--input-box-border, rgba(255,255,255,0.15)); min-height: 72px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start;"></div>
         </div>
+        <label class="cram-toggle-row" for="topic-cram-mode-toggle">
+          <input type="checkbox" switch id="topic-cram-mode-toggle" class="cram-mode-switch" ${this.cramModeEnabled ? 'checked' : ''}>
+          <span>Ôn thi gấp (lặp câu sai trong phiên, giữ nguyên lịch SM-2)</span>
+        </label>
       `;
     }
     if (modalFooter) {
@@ -1734,6 +1747,7 @@ export const studyModule = {
     const sessionCards = [...candidateCards];
     this._shuffleArray(sessionCards);
 
+    const isTopicCram = Boolean(document.getElementById('topic-cram-mode-toggle')?.checked ?? this.cramModeEnabled);
     this.activeSession = {
       mode: 'topic',
       deckId: this.currentDeckIdForTopic || null,
@@ -1751,6 +1765,7 @@ export const studyModule = {
       userAnswers: {},
       answeredList: []
     };
+    this._initCramSessionMeta(this.activeSession, isTopicCram);
 
     this.navigateTo('study');
   },
@@ -1785,21 +1800,308 @@ export const studyModule = {
     return counts;
   },
 
-  _getSprintAvailableCount(subjectId = 'all') {
+  toggleGlobalCramMode(enabled) {
+    const nextVal = Boolean(enabled);
+    this.cramModeEnabled = nextVal;
+    ['study-cram-mode-toggle', 'sprint-cram-mode-toggle', 'blind-cram-mode-toggle', 'topic-cram-mode-toggle'].forEach((id) => {
+      const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
+      if (el) el.checked = nextVal;
+    });
+  },
+
+  _initCramSessionMeta(session, cramMode) {
+    if (!session) return;
+    const isCram = Boolean(cramMode);
+    session.cramMode = isCram;
+    if (isCram) {
+      session.cramUniqueIds = Array.from(new Set((session.cards || []).map(c => c.id)));
+      session.cramMasteredIds = [];
+      session.cramRetryCounts = {};
+      session.maxCramRetries = 5;
+    }
+  },
+
+  _syncCramBadgeUI(session) {
+    if (typeof document === 'undefined') return;
+    const badge = document.getElementById('study-cram-badge');
+    if (!badge) return;
+    const isCram = Boolean(session && session.cramMode);
+    badge.hidden = !isCram;
+    if (isCram) {
+      const textEl = document.getElementById('study-cram-badge-text');
+      const totalUnique = Array.isArray(session.cramUniqueIds) && session.cramUniqueIds.length > 0
+        ? session.cramUniqueIds.length
+        : (session.cards || []).length;
+      const mastered = Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds.length : 0;
+      if (textEl) textEl.textContent = `Ôn thi gấp • ${mastered}/${totalUnique}`;
+    }
+  },
+
+  _requeueCramCard(session, card) {
+    if (!session || !session.cramMode || !card) return false;
+    const cards = session.cards || [];
+    const curIdx = session.currentIndex || 0;
+    for (let i = curIdx + 1; i < cards.length; i++) {
+      if (cards[i] && cards[i].id === card.id) return false;
+    }
+    session.cramRetryCounts = session.cramRetryCounts || {};
+    const retries = session.cramRetryCounts[card.id] || 0;
+    const maxRetries = Number.isFinite(session.maxCramRetries) ? session.maxCramRetries : 5;
+    if (retries >= maxRetries) return false;
+    session.cramRetryCounts[card.id] = retries + 1;
+
+    const insertAt = Math.min(cards.length, curIdx + 3);
+    cards.splice(insertAt, 0, card);
+
+    if (session.userAnswers) {
+      const nextAnswers = {};
+      Object.keys(session.userAnswers).forEach((k) => {
+        const n = parseInt(k, 10);
+        if (Number.isNaN(n)) return;
+        nextAnswers[n >= insertAt ? n + 1 : n] = session.userAnswers[k];
+      });
+      session.userAnswers = nextAnswers;
+    }
+    if (session.cardShuffledOptions) {
+      const nextShuffled = {};
+      Object.keys(session.cardShuffledOptions).forEach((k) => {
+        const n = parseInt(k, 10);
+        if (Number.isNaN(n)) return;
+        nextShuffled[n >= insertAt ? n + 1 : n] = session.cardShuffledOptions[k];
+      });
+      session.cardShuffledOptions = nextShuffled;
+    }
+    if (session.flashcardHistory) {
+      const nextHist = {};
+      Object.keys(session.flashcardHistory).forEach((k) => {
+        const n = parseInt(k, 10);
+        if (Number.isNaN(n)) return;
+        nextHist[n >= insertAt ? n + 1 : n] = session.flashcardHistory[k];
+      });
+      session.flashcardHistory = nextHist;
+    }
+    return true;
+  },
+
+  async _applyStudyAnswerPersistence(session, card, { isCorrect, rating, mode, awaitDb = true } = {}) {
+    if (!session || !card) return;
+    if (session.cramMode) {
+      session.cramUniqueIds = Array.isArray(session.cramUniqueIds)
+        ? session.cramUniqueIds
+        : Array.from(new Set((session.cards || []).map(c => c.id)));
+      if (!session.cramUniqueIds.includes(card.id)) session.cramUniqueIds.push(card.id);
+      session.cramMasteredIds = Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds : [];
+
+      let requeued = false;
+      if (isCorrect) {
+        if (!session.cramMasteredIds.includes(card.id)) {
+          session.cramMasteredIds.push(card.id);
+        }
+      } else {
+        requeued = this._requeueCramCard(session, card);
+      }
+
+      this._syncCramBadgeUI(session);
+      const counterEl = typeof document !== 'undefined' ? document.getElementById('study-counter') : null;
+      if (counterEl) counterEl.textContent = `${(session.currentIndex || 0) + 1} / ${(session.cards || []).length}`;
+      if (requeued && typeof this.showToast === 'function') {
+        this.showToast('Ôn thi gấp: Câu sai sẽ lặp lại sau vài câu nữa (giữ nguyên lịch SM-2).', 'info');
+      }
+
+      // Strict SM-2 isolation: Cram Mode logs activity without mutating card.srs or calling db.saveCard
+      if (typeof db !== 'undefined' && db && typeof db.logReview === 'function') {
+        const logPromise = db.logReview({
+          deckId: card.deckId,
+          cardId: card.id,
+          rating,
+          isCorrect,
+          mode: 'cram',
+          cramMode: true
+        });
+        if (awaitDb) await logPromise;
+        else Promise.resolve(logPromise).catch(err => console.error('Background cram log error:', err));
+      }
+      return;
+    }
+
+    const nextSrs = SRS.calculateNext(card.srs, rating);
+    card.srs = nextSrs;
+    card.stats = card.stats || {};
+    card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
+    if (isCorrect) {
+      card.stats.correctCount = (card.stats.correctCount || 0) + 1;
+    } else {
+      card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
+    }
+    card.stats.lastReviewed = Date.now();
+
+    if (typeof db !== 'undefined' && db) {
+      const tasks = [];
+      if (typeof db.saveCard === 'function') tasks.push(db.saveCard(card));
+      if (typeof db.logReview === 'function') {
+        tasks.push(db.logReview({
+          deckId: card.deckId,
+          cardId: card.id,
+          rating,
+          isCorrect,
+          mode: mode || session.mode
+        }));
+      }
+      if (awaitDb) {
+        await Promise.all(tasks);
+      } else {
+        Promise.all(tasks).catch(err => console.error('Background SRS save error:', err));
+      }
+    }
+  },
+
+  _getDecksForSubject(decks = [], subjectId = 'all') {
+    const list = Array.isArray(decks) ? decks : [];
+    const targetSubj = subjectId || 'all';
+    if (targetSubj === 'all' || targetSubj === '__all__') return list.slice();
+    return list.filter(d => (d.subjectId || 'subj_unassigned') === targetSubj);
+  },
+
+  _resolveScopedCards({
+    allCards = [],
+    decks = [],
+    subjectId = 'all',
+    scopeMode = 'subject',
+    selectedDeckIds = null,
+    lockedDeckId = null
+  } = {}) {
+    const list = Array.isArray(allCards) ? allCards : [];
+    const targetSubj = subjectId || 'all';
+    if (scopeMode === 'decks') {
+      const deckSet = selectedDeckIds instanceof Set
+        ? selectedDeckIds
+        : new Set(Array.isArray(selectedDeckIds) ? selectedDeckIds.map(String) : []);
+      if (deckSet.size === 0) return [];
+      const deckList = Array.isArray(decks) ? decks : [];
+      let allowedDeckIds = deckSet;
+      if (targetSubj !== 'all' && targetSubj !== '__all__' && deckList.length > 0) {
+        const subjDeckIds = new Set(this._getDecksForSubject(deckList, targetSubj).map(d => String(d.id)));
+        allowedDeckIds = new Set([...deckSet].filter(id => subjDeckIds.has(id)));
+      }
+      return list.filter(c => allowedDeckIds.has(String(c.deckId)));
+    }
+    if (lockedDeckId) {
+      return list.filter(c => String(c.deckId) === String(lockedDeckId));
+    }
+    if (targetSubj !== 'all' && targetSubj !== '__all__') {
+      return this._filterCardsBySubject(list, decks || [], targetSubj);
+    }
+    return list.slice();
+  },
+
+  _syncScopeToggleButtons(toggleContainerId, scopeMode) {
+    if (typeof document === 'undefined') return;
+    const wrap = document.getElementById(toggleContainerId);
+    if (!wrap || typeof wrap.querySelectorAll !== 'function') return;
+    wrap.querySelectorAll('.scope-mode-btn').forEach((btn) => {
+      const isMatch = (btn.dataset?.scope || 'subject') === scopeMode;
+      btn.classList.toggle('active', isMatch);
+      if (typeof btn.setAttribute === 'function') {
+        btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+      }
+    });
+  },
+
+  _renderModalDeckChips({
+    containerId,
+    decks = [],
+    allCards = [],
+    subjectId = 'all',
+    selectedDeckIds = new Set(),
+    action = '',
+    toggleAllBtnId = ''
+  } = {}) {
+    const scopedDecks = this._getDecksForSubject(decks, subjectId);
+    const scopedIdSet = new Set(scopedDecks.map(d => String(d.id)));
+    if (selectedDeckIds instanceof Set) {
+      for (const id of Array.from(selectedDeckIds)) {
+        if (!scopedIdSet.has(String(id))) selectedDeckIds.delete(id);
+      }
+    }
+
+    const counts = new Map();
+    (allCards || []).forEach((c) => {
+      const did = String(c.deckId || '');
+      counts.set(did, (counts.get(did) || 0) + 1);
+    });
+
+    const container = typeof document !== 'undefined' ? document.getElementById(containerId) : null;
+    if (container) {
+      if (scopedDecks.length === 0) {
+        container.innerHTML = '<p class="modal-deck-empty">Môn học này chưa có bộ thẻ nào.</p>';
+      } else {
+        const escape = typeof this._escapeHtml === 'function' ? (s) => this._escapeHtml(s) : (s) => String(s || '');
+        container.innerHTML = scopedDecks.map((d) => {
+          const did = String(d.id);
+          const isSel = selectedDeckIds instanceof Set && selectedDeckIds.has(did);
+          const cnt = counts.get(did) || 0;
+          return `
+            <button type="button" class="topic-chip modal-deck-chip ${isSel ? 'selected' : ''}" role="checkbox" aria-checked="${isSel ? 'true' : 'false'}" data-action="${escape(action)}" data-deck-id="${escape(did)}">
+              <span>${escape(d.name || 'Bộ thẻ')}</span>
+              <span class="topic-chip-count">${cnt} câu</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    const toggleAllBtn = toggleAllBtnId && typeof document !== 'undefined' ? document.getElementById(toggleAllBtnId) : null;
+    if (toggleAllBtn) {
+      const allSel = scopedDecks.length > 0 && scopedDecks.every(d => selectedDeckIds instanceof Set && selectedDeckIds.has(String(d.id)));
+      toggleAllBtn.textContent = allSel ? 'Bỏ chọn tất cả' : 'Chọn tất cả';
+      toggleAllBtn.disabled = scopedDecks.length === 0;
+    }
+  },
+
+  _syncStartButtonState(btnId, available) {
+    if (typeof document === 'undefined' || !btnId) return;
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    const isEmpty = (available || 0) <= 0;
+    btn.disabled = isEmpty;
+    if (typeof btn.setAttribute === 'function') {
+      btn.setAttribute('aria-disabled', isEmpty ? 'true' : 'false');
+    }
+  },
+
+  _getSprintAvailableCards() {
     const cache = this._sprintModalCache || {};
-    const cards = this.currentDeckIdForSprint
+    const cards = (this.currentDeckIdForSprint && this.sprintScopeMode !== 'decks')
       ? (cache.deckCards || cache.allCards || [])
       : (cache.allCards || []);
-    const targetSubj = subjectId || 'all';
-    if (targetSubj === 'all') return cards.length;
-    if (cache.countsBySubject instanceof Map && cache.countsBySubject.has(targetSubj)) {
-      return cache.countsBySubject.get(targetSubj) || 0;
+    return this._resolveScopedCards({
+      allCards: cards,
+      decks: cache.decks || [],
+      subjectId: this.selectedSprintSubjectId || 'all',
+      scopeMode: this.sprintScopeMode || 'subject',
+      selectedDeckIds: this.selectedSprintDeckIds,
+      lockedDeckId: this.currentDeckIdForSprint
+    });
+  },
+
+  _getSprintAvailableCount(subjectId = null) {
+    if (subjectId !== null && subjectId !== undefined && this.sprintScopeMode !== 'decks') {
+      const cache = this._sprintModalCache || {};
+      const cards = this.currentDeckIdForSprint
+        ? (cache.deckCards || cache.allCards || [])
+        : (cache.allCards || []);
+      const targetSubj = subjectId || 'all';
+      if (targetSubj === 'all') return cards.length;
+      if (!this.currentDeckIdForSprint && cache.countsBySubject instanceof Map && cache.countsBySubject.has(targetSubj)) {
+        return cache.countsBySubject.get(targetSubj) || 0;
+      }
+      return this._filterCardsBySubject(cards, cache.decks || [], targetSubj).length;
     }
-    return this._filterCardsBySubject(cards, cache.decks || [], targetSubj).length;
+    return this._getSprintAvailableCards().length;
   },
 
   _syncSprintCountUI() {
-    const available = this._getSprintAvailableCount(this.selectedSprintSubjectId || 'all');
+    const available = this._getSprintAvailableCount();
     const maxAllowed = Math.max(1, available);
 
     const availEl = document.getElementById('sprint-available-count');
@@ -1832,6 +2134,57 @@ export const studyModule = {
       const labelEl = document.getElementById('sprint-count-dropdown-label');
       if (labelEl) labelEl.textContent = `Tất cả (${available} câu)`;
     }
+
+    this._syncStartButtonState('btn-sprint-start', available);
+  },
+
+  _getBlindAvailableCards() {
+    const cache = this._blindModalCache || {};
+    return this._resolveScopedCards({
+      allCards: cache.allCards || [],
+      decks: cache.decks || [],
+      subjectId: this.selectedBlindSubjectId || 'all',
+      scopeMode: this.blindScopeMode || 'subject',
+      selectedDeckIds: this.selectedBlindDeckIds
+    });
+  },
+
+  _syncBlindCountUI() {
+    const available = this._getBlindAvailableCards().length;
+    const maxAllowed = Math.max(1, available);
+
+    const availEl = document.getElementById('blind-available-count');
+    if (availEl) availEl.textContent = `Khả dụng: ${available} câu hỏi`;
+
+    const allNumEl = document.getElementById('blind-all-count-num');
+    if (allNumEl) allNumEl.textContent = String(available);
+
+    const optAll = document.getElementById('blind-count-option-all');
+    if (optAll && optAll.dataset) {
+      optAll.dataset.label = 'Tất cả (' + available + ' câu)';
+    }
+
+    const customInput = document.getElementById('blind-custom-count-input');
+    if (customInput) {
+      customInput.min = '1';
+      customInput.max = String(maxAllowed);
+      const parsed = parseInt(customInput.value, 10);
+      const clamped = Number.isFinite(parsed)
+        ? Math.max(1, Math.min(maxAllowed, parsed))
+        : Math.min(maxAllowed, 20);
+      customInput.value = String(clamped);
+      this.syncNumberStepper?.(customInput);
+    }
+
+    const maxHint = document.getElementById('blind-custom-count-max-hint');
+    if (maxHint) maxHint.textContent = `Tối đa ${available} câu`;
+
+    if ((this.selectedBlindCountMode || 'all') === 'all') {
+      const labelEl = document.getElementById('blind-count-dropdown-label');
+      if (labelEl) labelEl.textContent = `Tất cả (${available} câu)`;
+    }
+
+    this._syncStartButtonState('btn-blind-start', available);
   },
 
   // --- BLIND RECALL MODAL (MODE 6) ---
@@ -1856,6 +2209,9 @@ export const studyModule = {
     const countsBySubject = this._buildSubjectCardCounts(allCards, decks);
     this._blindModalCache = { subjects, decks, allCards, countsBySubject };
     this.selectedBlindSubjectId = 'all';
+    this.blindScopeMode = 'subject';
+    this.selectedBlindDeckIds = new Set();
+    this.selectedBlindCountMode = 'all';
 
     this._renderModalSubjectDropdown?.({
       menuId: 'blind-subject-dropdown-menu',
@@ -1869,15 +2225,46 @@ export const studyModule = {
       totalCount: allCards.length
     });
 
-    const availEl = document.getElementById('blind-available-count');
-    if (availEl) availEl.textContent = `Khả dụng: ${allCards.length} câu hỏi`;
+    this._syncScopeToggleButtons('blind-scope-toggle', 'subject');
+    const deckPickerWrap = document.getElementById('blind-deck-picker-wrap');
+    if (deckPickerWrap) deckPickerWrap.hidden = true;
+    this._renderModalDeckChips({
+      containerId: 'blind-deck-chips',
+      decks,
+      allCards,
+      subjectId: 'all',
+      selectedDeckIds: this.selectedBlindDeckIds,
+      action: 'toggle-blind-deck',
+      toggleAllBtnId: 'btn-blind-toggle-all-decks'
+    });
+
+    const countSelect = document.getElementById('blind-card-count');
+    if (countSelect) countSelect.value = 'all';
+    const countMenu = document.getElementById('blind-count-dropdown-menu');
+    if (countMenu) {
+      countMenu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', String(item.dataset.val) === 'all');
+      });
+    }
+    const customRow = document.getElementById('blind-custom-count-row');
+    if (customRow) customRow.hidden = true;
+
+    const cramToggle = document.getElementById('blind-cram-mode-toggle');
+    if (cramToggle) cramToggle.checked = Boolean(this.cramModeEnabled);
+
+    this._syncBlindCountUI();
 
     const modal = document.getElementById('modal-blind-setup');
     if (modal) this._showModal(modal);
+    if (typeof this.initNumberSteppers === 'function' && modal) this.initNumberSteppers(modal);
   },
 
   toggleBlindSubjectDropdown(e) {
-    this._toggleCyberDropdownById('blind-subject-dropdown-wrap', e);
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('blind-subject-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('blind-subject-dropdown-wrap', e);
+    }
   },
 
   selectBlindSubject(subjectId, label) {
@@ -1911,14 +2298,137 @@ export const studyModule = {
       });
     }
 
-    const allCards = cache.allCards || [];
-    const count = targetSubj === 'all'
-      ? allCards.length
-      : (cache.countsBySubject instanceof Map && cache.countsBySubject.has(targetSubj)
-          ? (cache.countsBySubject.get(targetSubj) || 0)
-          : this._filterCardsBySubject(allCards, cache.decks || [], targetSubj).length);
-    const availEl = document.getElementById('blind-available-count');
-    if (availEl) availEl.textContent = `Khả dụng: ${count} câu hỏi`;
+    if (!(this.selectedBlindDeckIds instanceof Set)) this.selectedBlindDeckIds = new Set();
+    this._renderModalDeckChips({
+      containerId: 'blind-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: targetSubj,
+      selectedDeckIds: this.selectedBlindDeckIds,
+      action: 'toggle-blind-deck',
+      toggleAllBtnId: 'btn-blind-toggle-all-decks'
+    });
+
+    this._syncBlindCountUI();
+    this.closeAllCyberDropdowns();
+  },
+
+  setBlindScope(scope) {
+    const nextScope = scope === 'decks' ? 'decks' : 'subject';
+    this.blindScopeMode = nextScope;
+    this._syncScopeToggleButtons('blind-scope-toggle', nextScope);
+    const wrap = document.getElementById('blind-deck-picker-wrap');
+    if (wrap) wrap.hidden = (nextScope !== 'decks');
+    const cache = this._blindModalCache || {};
+    if (!(this.selectedBlindDeckIds instanceof Set)) this.selectedBlindDeckIds = new Set();
+    this._renderModalDeckChips({
+      containerId: 'blind-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedBlindSubjectId || 'all',
+      selectedDeckIds: this.selectedBlindDeckIds,
+      action: 'toggle-blind-deck',
+      toggleAllBtnId: 'btn-blind-toggle-all-decks'
+    });
+    this._syncBlindCountUI();
+  },
+
+  toggleBlindDeck(deckId) {
+    if (!deckId) return;
+    if (!(this.selectedBlindDeckIds instanceof Set)) this.selectedBlindDeckIds = new Set();
+    const key = String(deckId);
+    if (this.selectedBlindDeckIds.has(key)) {
+      this.selectedBlindDeckIds.delete(key);
+    } else {
+      this.selectedBlindDeckIds.add(key);
+    }
+    const cache = this._blindModalCache || {};
+    this._renderModalDeckChips({
+      containerId: 'blind-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedBlindSubjectId || 'all',
+      selectedDeckIds: this.selectedBlindDeckIds,
+      action: 'toggle-blind-deck',
+      toggleAllBtnId: 'btn-blind-toggle-all-decks'
+    });
+    this._syncBlindCountUI();
+  },
+
+  toggleAllBlindDecks() {
+    const cache = this._blindModalCache || {};
+    const scopedDecks = this._getDecksForSubject(cache.decks || [], this.selectedBlindSubjectId || 'all');
+    if (!(this.selectedBlindDeckIds instanceof Set)) this.selectedBlindDeckIds = new Set();
+    const allSelected = scopedDecks.length > 0 && scopedDecks.every(d => this.selectedBlindDeckIds.has(String(d.id)));
+    if (allSelected) {
+      scopedDecks.forEach(d => this.selectedBlindDeckIds.delete(String(d.id)));
+    } else {
+      scopedDecks.forEach(d => this.selectedBlindDeckIds.add(String(d.id)));
+    }
+    this._renderModalDeckChips({
+      containerId: 'blind-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedBlindSubjectId || 'all',
+      selectedDeckIds: this.selectedBlindDeckIds,
+      action: 'toggle-blind-deck',
+      toggleAllBtnId: 'btn-blind-toggle-all-decks'
+    });
+    this._syncBlindCountUI();
+  },
+
+  toggleBlindCountDropdown(e) {
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('blind-count-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('blind-count-dropdown-wrap', e);
+    }
+  },
+
+  selectBlindCardCount(val, label) {
+    const modeVal = String(val);
+    this.selectedBlindCountMode = modeVal;
+
+    const select = document.getElementById('blind-card-count');
+    if (select) select.value = modeVal;
+
+    const menu = document.getElementById('blind-count-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', String(item.dataset.val) === modeVal);
+      });
+    }
+
+    const available = this._getBlindAvailableCards().length;
+    const labelEl = document.getElementById('blind-count-dropdown-label');
+    if (labelEl) {
+      if (modeVal === 'all') {
+        labelEl.textContent = `Tất cả (${available} câu)`;
+      } else if (modeVal === 'custom') {
+        labelEl.textContent = 'Tùy chỉnh số câu...';
+      } else {
+        labelEl.textContent = label || `${modeVal} câu`;
+      }
+    }
+
+    const customRow = document.getElementById('blind-custom-count-row');
+    if (customRow) customRow.hidden = (modeVal !== 'custom');
+
+    if (modeVal === 'custom') {
+      const customInput = document.getElementById('blind-custom-count-input');
+      if (customInput) {
+        const maxAllowed = Math.max(1, available);
+        const parsed = parseInt(customInput.value, 10);
+        const clamped = Number.isFinite(parsed)
+          ? Math.max(1, Math.min(maxAllowed, parsed))
+          : Math.min(maxAllowed, 20);
+        customInput.min = '1';
+        customInput.max = String(maxAllowed);
+        customInput.value = String(clamped);
+        this.syncNumberStepper?.(customInput);
+        customInput.focus?.();
+      }
+    }
 
     this.closeAllCyberDropdowns();
   },
@@ -1926,50 +2436,87 @@ export const studyModule = {
   async startBlindMode(arg = {}) {
     let deckId = null;
     let subjectId = null;
+    let deckIds = null;
+    let count = 'all';
     if (typeof arg === 'string') {
       subjectId = arg;
     } else if (arg && typeof arg === 'object') {
       deckId = arg.deckId ?? null;
       subjectId = arg.subjectId ?? null;
+      deckIds = Array.isArray(arg.deckIds) ? arg.deckIds : null;
+      if (arg.count !== undefined) count = arg.count;
     }
-    if (!deckId && !subjectId) {
+
+    const fromModal = !deckId && (!arg || typeof arg !== 'object' || (arg.subjectId === undefined && arg.deckIds === undefined));
+    if (fromModal) {
+      subjectId = document.getElementById('blind-subject-select')?.value || this.selectedBlindSubjectId || 'all';
+      if (this.blindScopeMode === 'decks') {
+        deckIds = Array.from(this.selectedBlindDeckIds || []);
+      }
+      const available = this._getBlindAvailableCards().length;
+      if (available <= 0) {
+        this.showToast?.('Không có câu hỏi khả dụng! Hãy chọn môn học hoặc ít nhất 1 bộ thẻ có câu hỏi.', 'warning');
+        return;
+      }
+      const rawMode = document.getElementById('blind-card-count')?.value || this.selectedBlindCountMode || 'all';
+      if (rawMode === 'all') {
+        count = 'all';
+      } else if (rawMode === 'custom') {
+        const parsed = parseInt(document.getElementById('blind-custom-count-input')?.value || '', 10);
+        count = Number.isFinite(parsed) ? Math.max(1, Math.min(available, parsed)) : Math.min(available, 20);
+      } else {
+        const parsed = parseInt(rawMode, 10);
+        count = Number.isFinite(parsed) && parsed > 0 ? Math.min(available, parsed) : 'all';
+      }
+    } else if (!deckId && !subjectId) {
       subjectId = document.getElementById('blind-subject-select')?.value || this.selectedBlindSubjectId || 'all';
     }
     if (!subjectId) subjectId = 'all';
 
+    const cramToggle = document.getElementById('blind-cram-mode-toggle');
+    const cramMode = cramToggle ? Boolean(cramToggle.checked) : Boolean(this.cramModeEnabled);
+
     const modal = document.getElementById('modal-blind-setup');
     if (modal) this._closeModal(modal);
-    return this.startSession(deckId, 'blind', { subjectId });
+    return this.startSession(deckId, 'blind', { subjectId, deckIds, count, cramMode });
   },
 
   // --- SPRINT CRAM MODAL (MODE 7) ---
   async openSprintModal(deckId = null) {
     this.currentDeckIdForSprint = deckId;
-    this.selectedSprintSubjectId = 'all';
     this.selectedSprintCountMode = '15';
 
     let subjects = [];
     let decks = [];
     let allCards = [];
     if (typeof db !== 'undefined' && db) {
-      [subjects, decks, allCards] = await Promise.all([
+      const [sRes, dRes, cRes] = await Promise.all([
         typeof db.getAllSubjects === 'function' ? db.getAllSubjects() : [],
         typeof db.getAllDecks === 'function' ? db.getAllDecks() : [],
-        deckId
+        (deckId && typeof db.getAllCards !== 'function')
           ? (typeof db.getCardsByDeck === 'function' ? db.getCardsByDeck(deckId) : [])
           : (typeof db.getAllCards === 'function' ? db.getAllCards() : [])
       ]);
+      subjects = Array.isArray(sRes) ? sRes : [];
+      decks = Array.isArray(dRes) ? dRes : [];
+      allCards = Array.isArray(cRes) ? cRes : [];
+      if (deckId && allCards.length === 0 && typeof db.getCardsByDeck === 'function') {
+        const fallback = await db.getCardsByDeck(deckId);
+        if (Array.isArray(fallback)) allCards = fallback;
+      }
     }
-    subjects = Array.isArray(subjects) ? subjects : [];
-    decks = Array.isArray(decks) ? decks : [];
-    allCards = Array.isArray(allCards) ? allCards : [];
+
+    const targetDeck = deckId ? decks.find(d => String(d.id) === String(deckId)) : null;
+    this.selectedSprintSubjectId = targetDeck?.subjectId || 'all';
+    this.sprintScopeMode = deckId ? 'decks' : 'subject';
+    this.selectedSprintDeckIds = deckId ? new Set([String(deckId)]) : new Set();
 
     const countsBySubject = this._buildSubjectCardCounts(allCards, decks);
     this._sprintModalCache = {
       subjects,
       decks,
       allCards,
-      ...(deckId ? { deckCards: allCards } : {}),
+      ...(deckId ? { deckCards: allCards.filter(c => String(c.deckId) === String(deckId)) } : {}),
       countsBySubject
     };
 
@@ -1981,11 +2528,24 @@ export const studyModule = {
         labelId: 'sprint-subject-dropdown-label',
         action: 'select-sprint-subject',
         subjects,
-        selectedSubjectId: 'all',
+        selectedSubjectId: this.selectedSprintSubjectId,
         countsBySubject,
         totalCount: allCards.length
       });
     }
+
+    this._syncScopeToggleButtons('sprint-scope-toggle', this.sprintScopeMode);
+    const deckPickerWrap = document.getElementById('sprint-deck-picker-wrap');
+    if (deckPickerWrap) deckPickerWrap.hidden = (this.sprintScopeMode !== 'decks');
+    this._renderModalDeckChips({
+      containerId: 'sprint-deck-chips',
+      decks,
+      allCards,
+      subjectId: this.selectedSprintSubjectId,
+      selectedDeckIds: this.selectedSprintDeckIds,
+      action: 'toggle-sprint-deck',
+      toggleAllBtnId: 'btn-sprint-toggle-all-decks'
+    });
 
     const select = document.getElementById('sprint-card-count');
     if (select) select.value = '15';
@@ -2003,6 +2563,9 @@ export const studyModule = {
     const customRow = document.getElementById('sprint-custom-count-row');
     if (customRow) customRow.hidden = true;
 
+    const cramToggle = document.getElementById('sprint-cram-mode-toggle');
+    if (cramToggle) cramToggle.checked = Boolean(this.cramModeEnabled);
+
     this._syncSprintCountUI();
 
     const modal = document.getElementById('modal-sprint-setup');
@@ -2011,7 +2574,11 @@ export const studyModule = {
   },
 
   toggleSprintSubjectDropdown(e) {
-    this._toggleCyberDropdownById('sprint-subject-dropdown-wrap', e);
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('sprint-subject-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('sprint-subject-dropdown-wrap', e);
+    }
   },
 
   selectSprintSubject(subjectId, label) {
@@ -2045,12 +2612,91 @@ export const studyModule = {
       });
     }
 
+    if (!(this.selectedSprintDeckIds instanceof Set)) this.selectedSprintDeckIds = new Set();
+    this._renderModalDeckChips({
+      containerId: 'sprint-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: targetSubj,
+      selectedDeckIds: this.selectedSprintDeckIds,
+      action: 'toggle-sprint-deck',
+      toggleAllBtnId: 'btn-sprint-toggle-all-decks'
+    });
+
     this._syncSprintCountUI();
     this.closeAllCyberDropdowns();
   },
 
+  setSprintScope(scope) {
+    const nextScope = scope === 'decks' ? 'decks' : 'subject';
+    this.sprintScopeMode = nextScope;
+    this._syncScopeToggleButtons('sprint-scope-toggle', nextScope);
+    const wrap = document.getElementById('sprint-deck-picker-wrap');
+    if (wrap) wrap.hidden = (nextScope !== 'decks');
+    const cache = this._sprintModalCache || {};
+    if (!(this.selectedSprintDeckIds instanceof Set)) this.selectedSprintDeckIds = new Set();
+    this._renderModalDeckChips({
+      containerId: 'sprint-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedSprintSubjectId || 'all',
+      selectedDeckIds: this.selectedSprintDeckIds,
+      action: 'toggle-sprint-deck',
+      toggleAllBtnId: 'btn-sprint-toggle-all-decks'
+    });
+    this._syncSprintCountUI();
+  },
+
+  toggleSprintDeck(deckId) {
+    if (!deckId) return;
+    if (!(this.selectedSprintDeckIds instanceof Set)) this.selectedSprintDeckIds = new Set();
+    const key = String(deckId);
+    if (this.selectedSprintDeckIds.has(key)) {
+      this.selectedSprintDeckIds.delete(key);
+    } else {
+      this.selectedSprintDeckIds.add(key);
+    }
+    const cache = this._sprintModalCache || {};
+    this._renderModalDeckChips({
+      containerId: 'sprint-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedSprintSubjectId || 'all',
+      selectedDeckIds: this.selectedSprintDeckIds,
+      action: 'toggle-sprint-deck',
+      toggleAllBtnId: 'btn-sprint-toggle-all-decks'
+    });
+    this._syncSprintCountUI();
+  },
+
+  toggleAllSprintDecks() {
+    const cache = this._sprintModalCache || {};
+    const scopedDecks = this._getDecksForSubject(cache.decks || [], this.selectedSprintSubjectId || 'all');
+    if (!(this.selectedSprintDeckIds instanceof Set)) this.selectedSprintDeckIds = new Set();
+    const allSelected = scopedDecks.length > 0 && scopedDecks.every(d => this.selectedSprintDeckIds.has(String(d.id)));
+    if (allSelected) {
+      scopedDecks.forEach(d => this.selectedSprintDeckIds.delete(String(d.id)));
+    } else {
+      scopedDecks.forEach(d => this.selectedSprintDeckIds.add(String(d.id)));
+    }
+    this._renderModalDeckChips({
+      containerId: 'sprint-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedSprintSubjectId || 'all',
+      selectedDeckIds: this.selectedSprintDeckIds,
+      action: 'toggle-sprint-deck',
+      toggleAllBtnId: 'btn-sprint-toggle-all-decks'
+    });
+    this._syncSprintCountUI();
+  },
+
   toggleSprintCountDropdown(e) {
-    this._toggleCyberDropdownById('sprint-count-dropdown-wrap', e);
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('sprint-count-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('sprint-count-dropdown-wrap', e);
+    }
   },
 
   selectSprintCardCount(val, label) {
@@ -2067,7 +2713,7 @@ export const studyModule = {
       });
     }
 
-    const available = this._getSprintAvailableCount(this.selectedSprintSubjectId || 'all');
+    const available = this._getSprintAvailableCount();
     const labelEl = document.getElementById('sprint-count-dropdown-label');
     if (labelEl) {
       if (modeVal === 'all') {
@@ -2104,25 +2750,33 @@ export const studyModule = {
   async startSprintReview() {
     const subjectId = document.getElementById('sprint-subject-select')?.value || this.selectedSprintSubjectId || 'all';
     const rawMode = document.getElementById('sprint-card-count')?.value || this.selectedSprintCountMode || '15';
-    const available = this._getSprintAvailableCount(subjectId);
+    const available = this._getSprintAvailableCount();
+
+    if (available <= 0) {
+      this.showToast?.('Không có câu hỏi khả dụng! Hãy chọn môn học hoặc ít nhất 1 bộ thẻ có câu hỏi.', 'warning');
+      return;
+    }
 
     let count;
     if (rawMode === 'all') {
       count = 'all';
     } else if (rawMode === 'custom') {
       const parsed = parseInt(document.getElementById('sprint-custom-count-input')?.value || '', 10);
-      if (available > 0) {
-        count = Number.isFinite(parsed) ? Math.max(1, Math.min(available, parsed)) : Math.min(available, 15);
-      } else {
-        count = Number.isFinite(parsed) && parsed > 0 ? parsed : 15;
-      }
+      count = Number.isFinite(parsed) ? Math.max(1, Math.min(available, parsed)) : Math.min(available, 15);
     } else {
-      count = parseInt(rawMode, 10) || 15;
+      const parsed = parseInt(rawMode, 10);
+      count = Number.isFinite(parsed) && parsed > 0 ? Math.min(available, parsed) : Math.min(available, 15);
     }
+
+    const deckIds = this.sprintScopeMode === 'decks'
+      ? Array.from(this.selectedSprintDeckIds || [])
+      : null;
+    const cramToggle = document.getElementById('sprint-cram-mode-toggle');
+    const cramMode = cramToggle ? Boolean(cramToggle.checked) : Boolean(this.cramModeEnabled);
 
     const modal = document.getElementById('modal-sprint-setup');
     if (modal) this._closeModal(modal);
-    return this.startSession(this.currentDeckIdForSprint, 'sprint', { count, subjectId });
+    return this.startSession(this.sprintScopeMode === 'decks' ? null : this.currentDeckIdForSprint, 'sprint', { count, subjectId, deckIds, cramMode });
   },
 
   // --- SECTION 5: CARD ACTIONS & FOCUS MODE ---
@@ -2290,6 +2944,10 @@ export const studyModule = {
         correctCount: s.correctCount || 0,
         incorrectCount: s.incorrectCount || 0,
         blindMode: s.blindMode,
+        cramMode: Boolean(s.cramMode),
+        cramUniqueIds: Array.isArray(s.cramUniqueIds) ? s.cramUniqueIds : null,
+        cramMasteredIds: Array.isArray(s.cramMasteredIds) ? s.cramMasteredIds : null,
+        cramRetryCounts: s.cramRetryCounts || null,
         userAnswers: s.userAnswers || {},
         savedAt: Date.now()
       };
@@ -2346,6 +3004,11 @@ export const studyModule = {
       correctCount: backup.correctCount || 0,
       incorrectCount: backup.incorrectCount || 0,
       blindMode: !!backup.blindMode,
+      cramMode: !!backup.cramMode,
+      cramUniqueIds: Array.isArray(backup.cramUniqueIds) ? backup.cramUniqueIds : cards.map(c => c.id),
+      cramMasteredIds: Array.isArray(backup.cramMasteredIds) ? backup.cramMasteredIds : [],
+      cramRetryCounts: backup.cramRetryCounts || {},
+      maxCramRetries: 5,
       userAnswers: backup.userAnswers || {},
       answeredList: []
     };

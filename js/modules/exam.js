@@ -1,16 +1,27 @@
 export const examModule = {
-  async openExamModal(deckId = null) {
-    this.currentDeckIdForExam = deckId;
-    this.selectedExamCountMode = '10';
-
-    let available = 0;
-    if (typeof db !== 'undefined' && db) {
-      const list = deckId
-        ? (typeof db.getCardsByDeck === 'function' ? await db.getCardsByDeck(deckId) : [])
-        : (typeof db.getAllCards === 'function' ? await db.getAllCards() : []);
-      available = Array.isArray(list) ? list.length : 0;
+  _getExamAvailableCards() {
+    const cache = this._examModalCache;
+    if (!cache) return null;
+    if (typeof this._resolveScopedCards === 'function') {
+      return this._resolveScopedCards({
+        allCards: cache.allCards || [],
+        decks: cache.decks || [],
+        subjectId: this.selectedExamSubjectId || 'all',
+        scopeMode: this.examScopeMode || 'subject',
+        selectedDeckIds: this.selectedExamDeckIds,
+        lockedDeckId: this.examScopeMode !== 'decks' ? this.currentDeckIdForExam : null
+      });
     }
+    return cache.allCards || [];
+  },
+
+  _syncExamCountUI() {
+    const scopedCards = this._getExamAvailableCards();
+    const available = Array.isArray(scopedCards) ? scopedCards.length : (this.currentExamAvailableCount || 0);
     this.currentExamAvailableCount = available;
+
+    const availEl = document.getElementById('exam-available-count');
+    if (availEl) availEl.textContent = `Khả dụng: ${available} câu hỏi`;
 
     const allNumEl = document.getElementById('exam-all-count-num');
     if (allNumEl) allNumEl.textContent = String(available);
@@ -30,10 +41,80 @@ export const examModule = {
         ? Math.max(1, Math.min(maxAllowed, parsed))
         : Math.min(maxAllowed, 10);
       customInput.value = String(clamped);
+      this.syncNumberStepper?.(customInput);
     }
 
     const maxHint = document.getElementById('exam-custom-count-max-hint');
     if (maxHint) maxHint.textContent = `Tối đa ${available} câu`;
+
+    if (this.selectedExamCountMode === 'all') {
+      const labelEl = document.getElementById('exam-count-dropdown-label');
+      if (labelEl) labelEl.textContent = `Tất cả (${available} câu)`;
+    }
+
+    this._syncStartButtonState?.('btn-exam-start', available);
+  },
+
+  async openExamModal(deckId = null) {
+    this.currentDeckIdForExam = deckId;
+    this.selectedExamCountMode = '10';
+
+    let subjects = [];
+    let decks = [];
+    let allCards = [];
+    if (typeof db !== 'undefined' && db) {
+      const [sRes, dRes, cRes] = await Promise.all([
+        typeof db.getAllSubjects === 'function' ? db.getAllSubjects() : [],
+        typeof db.getAllDecks === 'function' ? db.getAllDecks() : [],
+        (deckId && typeof db.getAllCards !== 'function')
+          ? (typeof db.getCardsByDeck === 'function' ? db.getCardsByDeck(deckId) : [])
+          : (typeof db.getAllCards === 'function' ? db.getAllCards() : [])
+      ]);
+      subjects = Array.isArray(sRes) ? sRes : [];
+      decks = Array.isArray(dRes) ? dRes : [];
+      allCards = Array.isArray(cRes) ? cRes : [];
+      if (deckId && allCards.length === 0 && typeof db.getCardsByDeck === 'function') {
+        const fallback = await db.getCardsByDeck(deckId);
+        if (Array.isArray(fallback)) allCards = fallback;
+      }
+    }
+
+    const targetDeck = deckId ? decks.find(d => String(d.id) === String(deckId)) : null;
+    this.selectedExamSubjectId = targetDeck?.subjectId || 'all';
+    this.examScopeMode = deckId ? 'decks' : 'subject';
+    this.selectedExamDeckIds = deckId ? new Set([String(deckId)]) : new Set();
+
+    const countsBySubject = typeof this._buildSubjectCardCounts === 'function'
+      ? this._buildSubjectCardCounts(allCards, decks)
+      : new Map();
+    this._examModalCache = { subjects, decks, allCards, countsBySubject };
+
+    if (typeof this._renderModalSubjectDropdown === 'function') {
+      this._renderModalSubjectDropdown({
+        menuId: 'exam-subject-dropdown-menu',
+        selectId: 'exam-subject-select',
+        iconId: 'exam-subject-dropdown-icon',
+        labelId: 'exam-subject-dropdown-label',
+        action: 'select-exam-subject',
+        subjects,
+        selectedSubjectId: this.selectedExamSubjectId,
+        countsBySubject,
+        totalCount: allCards.length
+      });
+    }
+
+    this._syncScopeToggleButtons?.('exam-scope-toggle', this.examScopeMode);
+    const deckPickerWrap = document.getElementById('exam-deck-picker-wrap');
+    if (deckPickerWrap) deckPickerWrap.hidden = (this.examScopeMode !== 'decks');
+    this._renderModalDeckChips?.({
+      containerId: 'exam-deck-chips',
+      decks,
+      allCards,
+      subjectId: this.selectedExamSubjectId,
+      selectedDeckIds: this.selectedExamDeckIds,
+      action: 'toggle-exam-deck',
+      toggleAllBtnId: 'btn-exam-toggle-all-decks'
+    });
 
     const select = document.getElementById('exam-question-count');
     if (select) select.value = '10';
@@ -51,14 +132,139 @@ export const examModule = {
     const customRow = document.getElementById('exam-custom-count-row');
     if (customRow) customRow.hidden = true;
 
+    this._syncExamCountUI();
+
     const modal = document.getElementById('modal-exam-setup');
     if (modal) this._showModal(modal);
     if (typeof this.initNumberSteppers === 'function') this.initNumberSteppers(modal);
-    if (typeof this.syncNumberStepper === 'function' && customInput) this.syncNumberStepper(customInput);
+  },
+
+  toggleExamSubjectDropdown(e) {
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('exam-subject-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('exam-subject-dropdown-wrap', e);
+    }
+  },
+
+  selectExamSubject(subjectId, label) {
+    const targetSubj = subjectId || 'all';
+    this.selectedExamSubjectId = targetSubj;
+
+    const select = document.getElementById('exam-subject-select');
+    if (select) select.value = targetSubj;
+
+    const cache = this._examModalCache || {};
+    const matchedSubj = (cache.subjects || []).find(s => String(s.id) === String(targetSubj));
+
+    const iconEl = document.getElementById('exam-subject-dropdown-icon');
+    if (iconEl) {
+      iconEl.innerHTML = targetSubj === 'all'
+        ? (typeof this.getMonoSvg === 'function' ? this.getMonoSvg('globe') : '')
+        : (typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(matchedSubj?.icon) : '');
+    }
+
+    const labelEl = document.getElementById('exam-subject-dropdown-label');
+    if (labelEl) {
+      labelEl.textContent = label || matchedSubj?.name || (targetSubj === 'all' ? 'Tất cả môn học' : 'Chưa phân loại');
+    }
+
+    const menu = document.getElementById('exam-subject-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        const isActive = item.dataset.subjectId === targetSubj;
+        item.classList.toggle('active', isActive);
+        item.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+    }
+
+    if (!(this.selectedExamDeckIds instanceof Set)) this.selectedExamDeckIds = new Set();
+    this._renderModalDeckChips?.({
+      containerId: 'exam-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: targetSubj,
+      selectedDeckIds: this.selectedExamDeckIds,
+      action: 'toggle-exam-deck',
+      toggleAllBtnId: 'btn-exam-toggle-all-decks'
+    });
+
+    this._syncExamCountUI();
+    this.closeAllCyberDropdowns();
+  },
+
+  setExamScope(scope) {
+    const nextScope = scope === 'decks' ? 'decks' : 'subject';
+    this.examScopeMode = nextScope;
+    this._syncScopeToggleButtons?.('exam-scope-toggle', nextScope);
+    const wrap = document.getElementById('exam-deck-picker-wrap');
+    if (wrap) wrap.hidden = (nextScope !== 'decks');
+    const cache = this._examModalCache || {};
+    if (!(this.selectedExamDeckIds instanceof Set)) this.selectedExamDeckIds = new Set();
+    this._renderModalDeckChips?.({
+      containerId: 'exam-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedExamSubjectId || 'all',
+      selectedDeckIds: this.selectedExamDeckIds,
+      action: 'toggle-exam-deck',
+      toggleAllBtnId: 'btn-exam-toggle-all-decks'
+    });
+    this._syncExamCountUI();
+  },
+
+  toggleExamDeck(deckId) {
+    if (!deckId) return;
+    if (!(this.selectedExamDeckIds instanceof Set)) this.selectedExamDeckIds = new Set();
+    const key = String(deckId);
+    if (this.selectedExamDeckIds.has(key)) {
+      this.selectedExamDeckIds.delete(key);
+    } else {
+      this.selectedExamDeckIds.add(key);
+    }
+    const cache = this._examModalCache || {};
+    this._renderModalDeckChips?.({
+      containerId: 'exam-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedExamSubjectId || 'all',
+      selectedDeckIds: this.selectedExamDeckIds,
+      action: 'toggle-exam-deck',
+      toggleAllBtnId: 'btn-exam-toggle-all-decks'
+    });
+    this._syncExamCountUI();
+  },
+
+  toggleAllExamDecks() {
+    const cache = this._examModalCache || {};
+    const scopedDecks = typeof this._getDecksForSubject === 'function'
+      ? this._getDecksForSubject(cache.decks || [], this.selectedExamSubjectId || 'all')
+      : (cache.decks || []);
+    if (!(this.selectedExamDeckIds instanceof Set)) this.selectedExamDeckIds = new Set();
+    const allSelected = scopedDecks.length > 0 && scopedDecks.every(d => this.selectedExamDeckIds.has(String(d.id)));
+    if (allSelected) {
+      scopedDecks.forEach(d => this.selectedExamDeckIds.delete(String(d.id)));
+    } else {
+      scopedDecks.forEach(d => this.selectedExamDeckIds.add(String(d.id)));
+    }
+    this._renderModalDeckChips?.({
+      containerId: 'exam-deck-chips',
+      decks: cache.decks || [],
+      allCards: cache.allCards || [],
+      subjectId: this.selectedExamSubjectId || 'all',
+      selectedDeckIds: this.selectedExamDeckIds,
+      action: 'toggle-exam-deck',
+      toggleAllBtnId: 'btn-exam-toggle-all-decks'
+    });
+    this._syncExamCountUI();
   },
 
   toggleExamCountDropdown(e) {
-    this._toggleCyberDropdownById('exam-count-dropdown-wrap', e);
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('exam-count-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('exam-count-dropdown-wrap', e);
+    }
   },
 
   selectExamQuestionCount(val, label) {
@@ -110,7 +316,11 @@ export const examModule = {
   },
 
   toggleExamTimeDropdown(e) {
-    this._toggleCyberDropdownById('exam-time-dropdown-wrap', e);
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('exam-time-dropdown-wrap', e);
+    } else {
+      this._toggleCyberDropdownById('exam-time-dropdown-wrap', e);
+    }
   },
 
   selectExamTimeLimit(val, label) {
@@ -131,17 +341,23 @@ export const examModule = {
     const rawMode = document.getElementById('exam-question-count')?.value || this.selectedExamCountMode || '10';
     const minutes = parseInt(document.getElementById('exam-time-limit')?.value || '10', 10) || 10;
     const timerEnabled = document.getElementById('exam-timer-enabled')?.checked ?? true;
-    const modal = document.getElementById('modal-exam-setup');
-    if (modal) this._closeModal(modal);
 
-    const all = this.currentDeckIdForExam
-      ? await db.getCardsByDeck(this.currentDeckIdForExam)
-      : await db.getAllCards();
+    let all = this._getExamAvailableCards();
+    if (!Array.isArray(all)) {
+      all = this.currentDeckIdForExam
+        ? await db.getCardsByDeck(this.currentDeckIdForExam)
+        : await db.getAllCards();
+    } else {
+      all = all.slice();
+    }
 
     if (!all || all.length === 0) {
-      this.showToast('Không có câu hỏi để bắt đầu bài thi!', 'warning');
+      this.showToast('Không có câu hỏi khả dụng! Hãy chọn môn học hoặc ít nhất 1 bộ thẻ có câu hỏi.', 'warning');
       return;
     }
+
+    const modal = document.getElementById('modal-exam-setup');
+    if (modal) this._closeModal(modal);
 
     let count;
     if (rawMode === 'all') {

@@ -2338,11 +2338,11 @@ test("[L4816] Wave 2u M3E Connected Pill Stepper", async () => {
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
 
-  // 1. HTML structure & preserved attributes on all numeric steppers (3 original + 2 modal custom count steppers)
+  // 1. HTML structure & preserved attributes on all numeric steppers (3 original + 3 modal custom count steppers)
   const stepperBlocks = indexHtml.match(/<div class="m3e-stepper">[\s\S]*?<\/div>/g) || [];
   assert(
-    stepperBlocks.length === 5,
-    `[Wave 2u-1] index.html wraps all 5 numeric inputs in .m3e-stepper (${stepperBlocks.length} found)`
+    stepperBlocks.length === 6,
+    `[Wave 2u-1] index.html wraps all 6 numeric inputs in .m3e-stepper (${stepperBlocks.length} found)`
   );
 
   const requiredIds = [
@@ -2593,11 +2593,11 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
     '[Wave C1-7] Settings Performance Tier 3-option segmented UI is wired to App.setPerfTier & syncPerfTierUI'
   );
 
-  // 6. SW STATIC_ASSETS includes js/boot.js & all 13 js/modules/*.js files
+  // 6. SW STATIC_ASSETS includes js/boot.js & all js/modules/*.js files (13 Wave C1 + dedup.js Wave D2)
   const moduleFiles = fs.readdirSync(path.join(rootDir, 'js/modules')).filter(f => f.endsWith('.js'));
   assert(
     STATIC_ASSETS.includes('./js/boot.js') &&
-      moduleFiles.length === 13 &&
+      moduleFiles.length === 14 &&
       moduleFiles.every(f => STATIC_ASSETS.includes('./js/modules/' + f)),
     `[Wave C1-8] sw.js STATIC_ASSETS includes ./js/boot.js and all ${moduleFiles.length} ./js/modules/*.js files`
   );
