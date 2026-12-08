@@ -13731,6 +13731,57 @@
     color: #c2410c;
     border-color: rgba(234, 88, 12, 0.42);
   }
+  html[data-theme="white-orange"] body .deck-card .btn-primary,
+  html[data-theme="white-orange"] body .deck-card .btn-deck-study {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background: #c2410c;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 8px 20px rgba(194, 65, 12, 0.25), inset 0 1.5px 1px rgba(255, 255, 255, 0.55);
+    transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1), border-color 0.45s ease;
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-primary::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-deck-study::before {
+    content: "";
+    display: block;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(135deg, #1c1917 0%, #292524 58%, #431407 100%);
+    transition: opacity 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary,
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study {
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 16px rgba(28, 25, 23, 0.18);
+    color: #ffffff;
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-primary::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card:is(:hover, :focus-visible) .btn-deck-study::before {
+    opacity: 1;
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-primary:is(:hover, :focus-visible),
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-deck-study:is(:hover, :focus-visible) {
+    transform: translateY(-1px) translateZ(0);
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 18px rgba(28, 25, 23, 0.24);
+    color: #ffffff;
+  }
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-primary:is(:hover, :focus-visible)::before,
+  html[data-theme="white-orange"] body:not(.perf-lite) .deck-card .btn-deck-study:is(:hover, :focus-visible)::before {
+    opacity: 1;
+    background: linear-gradient(125deg, #292524 0%, #431407 52%, #7c2d12 100%);
+  }
+  html[data-theme="white-orange"] body.perf-lite .deck-card .btn-primary::before,
+  html[data-theme="white-orange"] body.perf-lite .deck-card .btn-deck-study::before {
+    display: none;
+    content: none;
+  }
   html[data-theme="white-orange"] body .bank-card,
   html[data-theme="white-orange"] body .bank-card-item,
   html[data-theme="white-orange"] body #view-bank .bank-card-item,
@@ -14212,7 +14263,7 @@
     .m3e-stepper-inc:active:not(:disabled) {
       border-radius: var(--m3e-inc-radius, 4px 20px 20px 4px) !important;
     }
-    .deck-card, .stat-card, .editorial-stat-card, .study-mode-card, .mode-card, .sm2-stage-card, .study-mode-card:hover .study-mode-icon, .study-mode-card:hover .study-mode-pill-btn, .quiz-card, .bank-card-item, .btn, .quiz-option-btn {
+    .deck-card, .stat-card, .editorial-stat-card, .study-mode-card, .mode-card, .sm2-stage-card, .study-mode-card:hover .study-mode-icon, .study-mode-card:hover .study-mode-pill-btn, .quiz-card, .bank-card-item, .btn, .btn-deck-study, .quiz-option-btn {
       transition-property: opacity, border-color !important;
       transition-duration: 120ms !important;
       transform: none !important;
