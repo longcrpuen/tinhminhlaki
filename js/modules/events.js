@@ -80,7 +80,7 @@ export const eventsModule = {
           this.openExamModal(ds.deckId || null);
           break;
         case 'open-topic-picker':
-          this.openTopicPickerModal();
+          this.openTopicPickerModal(ds.deckId || null, ds.subjectId || null);
           break;
         case 'open-sprint-modal':
           this.openSprintModal();

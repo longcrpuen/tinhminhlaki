@@ -3809,3 +3809,136 @@ test('[Wave D1] Single-card delete UI flow & Settings Selective JSON Export port
   }
 });
 
+test('[Hotfix] Per-deck chapter study scopes topic picker and review session to selected deck', async () => {
+  const { App } = require('../js/app.js');
+
+  const cardHtml = App._createDeckCardHtml(
+    { id: 'd1', name: 'Giải Tích 1', description: '' },
+    2,
+    1,
+    { id: 's1', name: 'Toán', icon: 'math' }
+  );
+  assert(
+    cardHtml.includes('data-action="open-topic-picker"') && cardHtml.includes('data-deck-id="d1"'),
+    '[DeckTopic-1] _createDeckCardHtml renders open-topic-picker button with data-deck-id'
+  );
+
+  const prevDoc = global.document;
+  const prevDb = global.db;
+
+  try {
+    const makeEl = (id = '') => {
+      const el = {
+        id,
+        innerHTML: '',
+        textContent: '',
+        checked: false,
+        style: {},
+        classList: {
+          _set: new Set(),
+          add(c) { this._set.add(c); },
+          remove(c) { this._set.delete(c); },
+          contains(c) { return this._set.has(c); }
+        },
+        onclick: null,
+        querySelector(sel) {
+          if (sel === '.modal-body') return elMap['modal-body'];
+          if (sel === '.modal-footer') return elMap['modal-footer'];
+          if (sel === '#btn-topic-clear-deck-scope') return clearDeckBtn;
+          return null;
+        },
+        querySelectorAll() { return []; }
+      };
+      return el;
+    };
+
+    const clearDeckBtn = makeEl('btn-topic-clear-deck-scope');
+    const elMap = {
+      'modal-topic-picker': makeEl('modal-topic-picker'),
+      'modal-body': makeEl('modal-body'),
+      'modal-footer': makeEl('modal-footer'),
+      'topic-picker-subjects': makeEl('topic-picker-subjects'),
+      'topic-picker-chips': makeEl('topic-picker-chips'),
+      'btn-topic-study-whole-subject': makeEl('btn-topic-study-whole-subject'),
+      'btn-topic-toggle-all': makeEl('btn-topic-toggle-all'),
+      'btn-topic-start-now': makeEl('btn-topic-start-now'),
+      'topic-cram-mode-toggle': makeEl('topic-cram-mode-toggle')
+    };
+
+    global.document = {
+      getElementById: (id) => elMap[id] || null
+    };
+
+    global.db = {
+      getAllSubjects: async () => [{ id: 's1', name: 'Toán' }],
+      getAllDecks: async () => [
+        { id: 'd1', name: 'Giải Tích 1', subjectId: 's1' },
+        { id: 'd2', name: 'Đại Số 1', subjectId: 's1' }
+      ],
+      getAllCards: async () => [
+        { id: 'c1', deckId: 'd1', subjectId: 's1', topic: 'Chương 1' },
+        { id: 'c2', deckId: 'd1', subjectId: 's1', topic: 'Chương 2' },
+        { id: 'c3', deckId: 'd2', subjectId: 's1', topic: 'Chương 1' },
+        { id: 'c4', deckId: 'd2', subjectId: 's1', topic: 'Chương 3' }
+      ]
+    };
+
+    const toasts = [];
+    const navigated = [];
+    const Harness = Object.assign(Object.create(null), App, {
+      selectedTopicsForReview: new Set(),
+      _showModal() {},
+      _closeModal() {},
+      _shuffleArray(arr) { return arr; },
+      _initCramSessionMeta() {},
+      navigateTo(view) { navigated.push(view); },
+      showToast(msg, type) { toasts.push({ msg, type }); }
+    });
+
+    await Harness.openTopicPickerModal('d1');
+    assert.strictEqual(Harness.currentDeckIdForTopic, 'd1', '[DeckTopic-2] openTopicPickerModal sets currentDeckIdForTopic');
+    assert.strictEqual(elMap['btn-topic-study-whole-subject'].style.display, 'none', '[DeckTopic-3] Whole-subject button hidden while deck-scoped');
+    assert(
+      elMap['topic-picker-subjects'].innerHTML.includes('Giải Tích 1 (2)') &&
+      elMap['topic-picker-subjects'].innerHTML.includes('Xem tất cả môn'),
+      '[DeckTopic-4] Deck scope indicator and reset button rendered'
+    );
+    assert(
+      elMap['topic-picker-chips'].innerHTML.includes('Chương 1') &&
+      elMap['topic-picker-chips'].innerHTML.includes('Chương 2') &&
+      !elMap['topic-picker-chips'].innerHTML.includes('Chương 3'),
+      '[DeckTopic-5] Topic chips include only chapters from deck d1'
+    );
+
+    // Empty selection validation
+    Harness.selectedTopicsForReview = new Set();
+    await Harness.startTopicReview();
+    assert.strictEqual(navigated.length, 0, '[DeckTopic-6] Empty topic selection does not navigate to study');
+    assert(toasts.some(t => t.msg.includes('Vui lòng chọn ít nhất 1 chương')), '[DeckTopic-7] Empty topic selection shows warning toast');
+
+    // Single chapter scoped to d1 (must exclude d2's Chương 1 card c3)
+    Harness.selectedTopicsForReview = new Set(['Chương 1']);
+    await Harness.startTopicReview();
+    assert.strictEqual(Harness.activeSession.mode, 'topic', '[DeckTopic-8] Session mode is topic');
+    assert.strictEqual(Harness.activeSession.deckId, 'd1', '[DeckTopic-9] Session deckId is d1');
+    assert.deepStrictEqual(Harness.activeSession.cards.map(c => c.id), ['c1'], '[DeckTopic-10] Only deck d1 card c1 included for Chương 1');
+    assert.strictEqual(Harness.activeSession.title, 'Theo Chương • Giải Tích 1: Chương 1 (1 câu)', '[DeckTopic-11] Single-chapter deck title matches format');
+    assert.strictEqual(navigated[0], 'study', '[DeckTopic-12] Navigates to study view');
+
+    // Multiple chapters scoped to d1
+    Harness.selectedTopicsForReview = new Set(['Chương 1', 'Chương 2']);
+    await Harness.startTopicReview();
+    assert.strictEqual(Harness.activeSession.cards.length, 2, '[DeckTopic-13] Multi-chapter selection includes both d1 cards');
+    assert.strictEqual(Harness.activeSession.title, 'Theo Chương • Giải Tích 1 (2 chương • 2 câu)', '[DeckTopic-14] Multi-chapter deck title matches format');
+
+    // Resetting deck scope restores subject-level Mode 5
+    await clearDeckBtn.onclick({ stopPropagation() {} });
+    assert.strictEqual(Harness.currentDeckIdForTopic, null, '[DeckTopic-15] Xem tất cả môn clears currentDeckIdForTopic');
+    assert.strictEqual(elMap['btn-topic-study-whole-subject'].style.display, '', '[DeckTopic-16] Whole-subject button restored in subject mode');
+    assert(elMap['topic-picker-chips'].innerHTML.includes('Chương 3'), '[DeckTopic-17] Subject-level mode restores chapters from all decks');
+  } finally {
+    global.document = prevDoc;
+    global.db = prevDb;
+  }
+});
+

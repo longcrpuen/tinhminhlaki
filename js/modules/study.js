@@ -1624,33 +1624,62 @@ export const studyModule = {
       return deckToSubj.get(String(c.deckId)) || c.subjectId || 'subj_unassigned';
     };
 
-    if (subjContainer) {
-      const subjList = [
-        { id: 'all', name: `Tất cả môn (${allCards.length})` },
-        ...subjects.map(s => {
-          const cnt = allCards.filter(c => getCardSubjectId(c) === s.id).length;
-          return { id: s.id, name: `${s.name} (${cnt})` };
-        })
-      ];
-      subjContainer.innerHTML = subjList.map(s => `
-        <button type="button" class="subject-filter-pill ${String(this.selectedSubjectForTopicPicker) === String(s.id) ? 'active' : ''}" data-subj-id="${this._escapeHtml(String(s.id))}" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">
-          ${this._escapeHtml(s.name)}
-        </button>
-      `).join('');
-
-      subjContainer.querySelectorAll('button[data-subj-id]').forEach(btn => {
-        btn.onclick = async (ev) => {
-          ev.stopPropagation();
-          this.selectedSubjectForTopicPicker = btn.getAttribute('data-subj-id') || 'all';
-          this.selectedTopicsForReview.clear();
-          await this.renderTopicPickerModalContent();
-        };
-      });
+    const wholeSubjBtn = document.getElementById('btn-topic-study-whole-subject');
+    if (wholeSubjBtn) {
+      wholeSubjBtn.style.display = this.currentDeckIdForTopic ? 'none' : '';
     }
 
-    const filteredCards = this.selectedSubjectForTopicPicker === 'all'
-      ? allCards
-      : allCards.filter(c => getCardSubjectId(c) === this.selectedSubjectForTopicPicker);
+    const filteredCards = this.currentDeckIdForTopic
+      ? allCards.filter(c => String(c.deckId) === String(this.currentDeckIdForTopic))
+      : (this.selectedSubjectForTopicPicker === 'all'
+        ? allCards
+        : allCards.filter(c => getCardSubjectId(c) === this.selectedSubjectForTopicPicker));
+
+    if (subjContainer) {
+      if (this.currentDeckIdForTopic) {
+        const activeDeck = allDecks.find(d => String(d.id) === String(this.currentDeckIdForTopic));
+        const deckLabel = activeDeck?.name || 'Bộ thẻ đã chọn';
+        subjContainer.innerHTML = `
+          <span class="subject-filter-pill active" style="padding: 6px 14px; border-radius: 999px;">
+            ${this._escapeHtml(deckLabel)} (${filteredCards.length})
+          </span>
+          <button type="button" class="subject-filter-pill" id="btn-topic-clear-deck-scope" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">
+            Xem tất cả môn
+          </button>
+        `;
+        const clearDeckBtn = subjContainer.querySelector('#btn-topic-clear-deck-scope');
+        if (clearDeckBtn) {
+          clearDeckBtn.onclick = async (ev) => {
+            ev.stopPropagation();
+            this.currentDeckIdForTopic = null;
+            this.selectedTopicsForReview.clear();
+            await this.renderTopicPickerModalContent();
+          };
+        }
+      } else {
+        const subjList = [
+          { id: 'all', name: `Tất cả môn (${allCards.length})` },
+          ...subjects.map(s => {
+            const cnt = allCards.filter(c => getCardSubjectId(c) === s.id).length;
+            return { id: s.id, name: `${s.name} (${cnt})` };
+          })
+        ];
+        subjContainer.innerHTML = subjList.map(s => `
+          <button type="button" class="subject-filter-pill ${String(this.selectedSubjectForTopicPicker) === String(s.id) ? 'active' : ''}" data-subj-id="${this._escapeHtml(String(s.id))}" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">
+            ${this._escapeHtml(s.name)}
+          </button>
+        `).join('');
+
+        subjContainer.querySelectorAll('button[data-subj-id]').forEach(btn => {
+          btn.onclick = async (ev) => {
+            ev.stopPropagation();
+            this.selectedSubjectForTopicPicker = btn.getAttribute('data-subj-id') || 'all';
+            this.selectedTopicsForReview.clear();
+            await this.renderTopicPickerModalContent();
+          };
+        });
+      }
+    }
 
     const topicCounts = new Map();
     filteredCards.forEach(c => {
@@ -1659,7 +1688,10 @@ export const studyModule = {
     });
 
     if (topicCounts.size === 0) {
-      chipsContainer.innerHTML = '<p style="color: var(--text-secondary); margin: 8px 4px;">Môn học này hiện chưa có câu hỏi nào.</p>';
+      const emptyMsg = this.currentDeckIdForTopic
+        ? 'Bộ thẻ này hiện chưa có câu hỏi nào.'
+        : 'Môn học này hiện chưa có câu hỏi nào.';
+      chipsContainer.innerHTML = `<p style="color: var(--text-secondary); margin: 8px 4px;">${emptyMsg}</p>`;
       return;
     }
 
@@ -1722,19 +1754,22 @@ export const studyModule = {
       return deckToSubj.get(String(c.deckId)) || c.subjectId || 'subj_unassigned';
     };
 
-    let candidateCards = this.selectedSubjectForTopicPicker === 'all'
-      ? allCards
-      : allCards.filter(c => getCardSubjectId(c) === this.selectedSubjectForTopicPicker);
+    let candidateCards = this.currentDeckIdForTopic
+      ? allCards.filter(c => String(c.deckId) === String(this.currentDeckIdForTopic))
+      : (this.selectedSubjectForTopicPicker === 'all'
+        ? allCards
+        : allCards.filter(c => getCardSubjectId(c) === this.selectedSubjectForTopicPicker));
 
     const selectedTopics = Array.from(this.selectedTopicsForReview || []);
-    if (selectedTopics.length > 0) {
-      const topicSet = new Set(selectedTopics.map(t => t.trim().toLowerCase()));
-      const byTopic = candidateCards.filter(c => {
-        const ct = String(c.topic || c.tag || 'Chương chung').trim().toLowerCase() || 'chương chung';
-        return topicSet.has(ct);
-      });
-      if (byTopic.length > 0) candidateCards = byTopic;
+    if (selectedTopics.length === 0) {
+      this.showToast('Vui lòng chọn ít nhất 1 chương để ôn tập!', 'warning');
+      return;
     }
+    const topicSet = new Set(selectedTopics.map(t => t.trim().toLowerCase()));
+    candidateCards = candidateCards.filter(c => {
+      const ct = String(c.topic || c.tag || 'Chương chung').trim().toLowerCase() || 'chương chung';
+      return topicSet.has(ct);
+    });
 
     if (!candidateCards || candidateCards.length === 0) {
       this.showToast('Không có câu hỏi nào trong mục đã chọn!', 'warning');
@@ -1747,14 +1782,22 @@ export const studyModule = {
     const sessionCards = [...candidateCards];
     this._shuffleArray(sessionCards);
 
+    const activeDeck = this.currentDeckIdForTopic
+      ? allDecks.find(d => String(d.id) === String(this.currentDeckIdForTopic))
+      : null;
+    const deckName = activeDeck?.name || 'Bộ thẻ';
+    const sessionTitle = this.currentDeckIdForTopic
+      ? (selectedTopics.length === 1
+        ? `Theo Chương • ${deckName}: ${selectedTopics[0]} (${sessionCards.length} câu)`
+        : `Theo Chương • ${deckName} (${selectedTopics.length} chương • ${sessionCards.length} câu)`)
+      : `5. Ôn Theo Chương (${selectedTopics.length} chương • ${sessionCards.length} câu)`;
+
     const isTopicCram = Boolean(document.getElementById('topic-cram-mode-toggle')?.checked ?? this.cramModeEnabled);
     this.activeSession = {
       mode: 'topic',
       deckId: this.currentDeckIdForTopic || null,
       subjectId: this.selectedSubjectForTopicPicker || 'all',
-      title: selectedTopics.length > 0
-        ? `5. Ôn Theo Chương (${selectedTopics.length} chương • ${sessionCards.length} câu)`
-        : `5. Ôn Theo Môn (${sessionCards.length} câu)`,
+      title: sessionTitle,
       cards: sessionCards,
       currentIndex: 0,
       score: 0,

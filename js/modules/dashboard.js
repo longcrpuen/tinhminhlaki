@@ -384,6 +384,7 @@ export const dashboardModule = {
             <button class="btn btn-secondary" data-action="open-exam-modal" data-deck-id="${safeDeckIdAttr}">
               Thi thử
             </button>
+            <button type="button" class="btn btn-secondary" data-action="open-topic-picker" data-deck-id="${safeDeckIdAttr}">Theo chương</button>
             <button class="btn btn-secondary" data-action="open-add-card" data-deck-id="${safeDeckIdAttr}">
               Thêm câu
             </button>
