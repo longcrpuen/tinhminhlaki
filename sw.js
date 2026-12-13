@@ -20,6 +20,8 @@ const STATIC_ASSETS = [
   './fonts/newsreader-latin.woff2',
   './fonts/playfair-display-italic-vietnamese.woff2',
   './fonts/playfair-display-italic-latin.woff2',
+  './fonts/jetbrains-mono-vietnamese.woff2',
+  './fonts/jetbrains-mono-latin.woff2',
   './lib/katex/katex.min.css',
   './lib/katex/katex.min.js',
   './lib/katex/auto-render.min.js',

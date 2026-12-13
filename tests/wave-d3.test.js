@@ -525,9 +525,9 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
   }
 });
 
-test('[Wave D3-5] Cold tab switch <16ms active feedback, deferred hydration & SW 63 STATIC_ASSETS parity', () => {
+test('[Wave D3-5] Cold tab switch <16ms active feedback, deferred hydration & SW 65 STATIC_ASSETS parity', () => {
   const { STATIC_ASSETS } = require(path.join(ROOT_DIR, 'sw.js'));
-  assert.strictEqual(STATIC_ASSETS.length, 63, `[D3-SW-1] sw.js STATIC_ASSETS has 63 entries (actual: ${STATIC_ASSETS.length})`);
+  assert.strictEqual(STATIC_ASSETS.length, 65, `[D3-SW-1] sw.js STATIC_ASSETS has 65 entries (actual: ${STATIC_ASSETS.length})`);
   assert(STATIC_ASSETS.includes('./js/modules/arrive.js'), '[D3-SW-2] sw.js precaches ./js/modules/arrive.js');
   assert(
     STATIC_ASSETS.includes('./icons/icon-192.png') && STATIC_ASSETS.includes('./icons/icon-512.png'),

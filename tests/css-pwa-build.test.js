@@ -315,7 +315,7 @@ test("[L1375] Phase 1n 15 UI/UX Refinements, 135deg Directional Liquid Glass, Mo
 
   // Item 8: Mobile Bottom Nav
   assert(styleClean.includes('.bottom-nav') && styleClean.includes('border-radius: 20px;') && styleClean.includes('backdrop-filter: blur(16px) saturate(190%);'), 'Mobile bottom nav is squircle floating liquid glass capped at 16px blur');
-  assert(styleClean.includes('html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active') && styleClean.includes('color: #ea580c;'), 'White-orange mobile bottom nav active item has vivid deep orange text & icon');
+  assert(styleClean.includes('html[data-theme="white-orange"] .bottom-nav .bottom-nav-item.active') && styleClean.includes('color: #9a3412;'), 'White-orange mobile bottom nav active item has vivid deep orange text & icon');
 
   // Item 9: Mobile centering & 2-column action buttons
   assert(styleClean.includes('padding: 64px 12px 96px 12px;'), 'Content wrapper properly padded for mobile HUD and bottom nav');
@@ -382,7 +382,7 @@ test("[L1445] Phase 1o Free Wave Threshold Switching, Lofi Track Switcher, Modal
 
   // Item 6: Mobile Bottom Nav Portrait Solid Static Backing
   assert(styleCss.includes('@media (max-width: 840px) and (orientation: portrait)'), 'style.css defines mobile portrait bottom nav query');
-  assert(styleCss.includes('--bnav-active-bg: #9333ea;') && styleCss.includes('--bnav-active-bg: #ffffff;') && styleCss.includes('--bnav-active-bg: #f97316;'), 'Theme-specific static solid backing colors defined');
+  assert(styleCss.includes('--bnav-active-bg: #9333ea;') && styleCss.includes('--bnav-active-bg: #ffffff;') && styleCss.includes('--bnav-active-bg: #c2410c;'), 'Theme-specific static solid backing colors defined');
   assert(styleClean.includes('stroke-width: 2.35;'), 'Active bottom nav item has crisp 2.35px stroke width');
 
   // Item 7: Mobile Landscape Ergonomics
@@ -1378,7 +1378,9 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
     './fonts/newsreader-vietnamese.woff2',
     './fonts/newsreader-latin.woff2',
     './fonts/playfair-display-italic-vietnamese.woff2',
-    './fonts/playfair-display-italic-latin.woff2'
+    './fonts/playfair-display-italic-latin.woff2',
+    './fonts/jetbrains-mono-vietnamese.woff2',
+    './fonts/jetbrains-mono-latin.woff2'
   ];
   assert(
     expectedWoff2.every(f => {
@@ -1386,12 +1388,12 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
       if (!fs.existsSync(fp)) return false;
       return fs.readFileSync(fp).subarray(0, 4).toString('ascii') === 'wOF2';
     }),
-    '[Wave C2-8] All 8 self-hosted Vietnamese + Latin .woff2 files exist with valid wOF2 headers'
+    '[Wave C2-8] All 10 self-hosted Vietnamese + Latin .woff2 files exist with valid wOF2 headers'
   );
   assert(
     expectedWoff2.every(f => STATIC_ASSETS.includes(f)) &&
     STATIC_ASSETS.every(a => !a.endsWith('.ttf')),
-    '[Wave C2-9] sw.js STATIC_ASSETS precaches all 8 .woff2 fonts with zero .ttf entries'
+    '[Wave C2-9] sw.js STATIC_ASSETS precaches all 10 .woff2 fonts with zero .ttf entries'
   );
   assert(
     !fs.existsSync(path.join(rootDir, 'lib/fonts')) &&

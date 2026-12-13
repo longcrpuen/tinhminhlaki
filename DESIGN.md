@@ -33,8 +33,8 @@ colors:
   orange-text-primary: "#1c1410"
   orange-text-secondary: "#524339"
   orange-text-muted: "#7c6a5e"
-  orange-accent: "#ea580c"
-  orange-accent-strong: "#c2410c"
+  orange-accent: "#c2410c"
+  orange-accent-strong: "#9a3412"
   orange-accent-neon: "#ff6b2b"
   orange-on-accent: "#ffffff"
   orange-glass-border: "rgba(255, 255, 255, 0.82)"
@@ -235,7 +235,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: TinhMinhLaKey Design System
-Colors: primary: violet-accent #c084fc; secondary: violet-accent-secondary #f472b6; neutral: mono-accent #ffffff; primary: orange-accent #ea580c; primary: ascii-accent #34d399 (+1 more in the sidecar)
+Colors: primary: violet-accent #c084fc; secondary: violet-accent-secondary #f472b6; neutral: mono-accent #ffffff; primary: orange-accent #c2410c; primary: ascii-accent #34d399 (+1 more in the sidecar)
 Fonts: Montserrat (display); Newsreader (quote-serif); Playfair Display (quote-accent); Plus Jakarta Sans (headline, title, body, label); JetBrains Mono (mono)
 Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 20px, 6 24px, 8 32px, 10 40px, 12 48px
 Radius: xs 6px, sm 10px, md 14px, lg 20px, card-sm 18px, card 24px, card-lg 28px, modal 32px, full 9999px

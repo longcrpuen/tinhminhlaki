@@ -3448,8 +3448,8 @@
     --hero-stage-bg: linear-gradient(145deg, rgba(255, 253, 250, 0.74) 0%, rgba(252, 245, 237, 0.68) 100%);
     --hero-title-color: #1c1410;
     --hero-title-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-    --hero-accent-color: #ea580c;
-    --hero-accent-stroke: #ea580c;
+    --hero-accent-color: #c2410c;
+    --hero-accent-stroke: #c2410c;
     --hero-accent-bg: transparent;
     --hero-accent-padding: 0;
     --hero-accent-radius: 0;
@@ -3458,14 +3458,14 @@
     --hero-border-hover: var(--hero-hover-border);
     --hero-shadow: 0 12px 32px rgba(154, 52, 18, 0.08), inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
     --hero-hover-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), 0 18px 42px -12px rgba(234, 88, 12, 0.20), 0 6px 16px -6px rgba(249, 115, 22, 0.12);
-    --selection-bg: #f97316;
+    --selection-bg: #c2410c;
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(154, 52, 18, 0.08);
     --shadow-sm: 0 2px 6px rgba(154, 52, 18, 0.10);
     --shadow-md: 0 4px 14px rgba(154, 52, 18, 0.12);
     --shadow-lg: 0 12px 28px rgba(154, 52, 18, 0.15);
     --shadow-glow: 0 0 12px var(--accent-glow);
-    --streak-color: #ea580c;
+    --streak-color: #c2410c;
     --success: #059669;
     --success-text: #047857;
     --success-bg: rgba(16, 185, 129, 0.22);
@@ -3505,10 +3505,10 @@
     --battery-box-border: rgba(234, 88, 12, 0.42);
     --battery-box-glow: rgba(234, 88, 12, 0.14);
     --battery-segment-bg: rgba(234, 88, 12, 0.14);
-    --battery-segment-active-bg: #ea580c;
+    --battery-segment-active-bg: #c2410c;
     --battery-segment-active-glow: rgba(234, 88, 12, 0.35);
     --battery-label-color: #9a3412;
-    --battery-badge-color: #ea580c;
+    --battery-badge-color: #c2410c;
     --card-glass-bg: rgba(34, 27, 22, 0.72);
     --card-glass-hover-bg: rgba(48, 36, 28, 0.52);
     --card-glass-border: rgba(255, 255, 255, 0.24);
@@ -3648,8 +3648,8 @@
     --hero-stage-bg: linear-gradient(145deg, rgba(255, 253, 250, 0.74) 0%, rgba(252, 245, 237, 0.68) 100%);
     --hero-title-color: #1c1410;
     --hero-title-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-    --hero-accent-color: #ea580c;
-    --hero-accent-stroke: #ea580c;
+    --hero-accent-color: #c2410c;
+    --hero-accent-stroke: #c2410c;
     --hero-accent-bg: transparent;
     --hero-accent-padding: 0;
     --hero-accent-radius: 0;
@@ -3658,14 +3658,14 @@
     --hero-border-hover: var(--hero-hover-border);
     --hero-shadow: 0 12px 32px rgba(154, 52, 18, 0.08), inset 0 1.5px 1px rgba(255, 255, 255, 0.95);
     --hero-hover-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), 0 18px 42px -12px rgba(234, 88, 12, 0.20), 0 6px 16px -6px rgba(249, 115, 22, 0.12);
-    --selection-bg: #f97316;
+    --selection-bg: #c2410c;
     --selection-text: #ffffff;
     --shadow-xs: 0 1px 3px rgba(154, 52, 18, 0.08);
     --shadow-sm: 0 2px 6px rgba(154, 52, 18, 0.10);
     --shadow-md: 0 4px 14px rgba(154, 52, 18, 0.12);
     --shadow-lg: 0 12px 28px rgba(154, 52, 18, 0.15);
     --shadow-glow: 0 0 12px var(--accent-glow);
-    --streak-color: #ea580c;
+    --streak-color: #c2410c;
     --success: #059669;
     --success-text: #047857;
     --success-bg: rgba(16, 185, 129, 0.22);
@@ -3705,10 +3705,10 @@
     --battery-box-border: rgba(234, 88, 12, 0.42);
     --battery-box-glow: rgba(234, 88, 12, 0.14);
     --battery-segment-bg: rgba(234, 88, 12, 0.14);
-    --battery-segment-active-bg: #ea580c;
+    --battery-segment-active-bg: #c2410c;
     --battery-segment-active-glow: rgba(234, 88, 12, 0.35);
     --battery-label-color: #9a3412;
-    --battery-badge-color: #ea580c;
+    --battery-badge-color: #c2410c;
     --card-glass-bg: rgba(34, 27, 22, 0.72);
     --card-glass-hover-bg: rgba(48, 36, 28, 0.52);
     --card-glass-border: rgba(255, 255, 255, 0.24);
@@ -3768,13 +3768,13 @@
   }
   html[data-theme="white-orange"] .study-mode-card .study-mode-pill-btn {
     background: #ffedd5;
-    color: #c2410c;
+    color: #b83b0b;
     border: 1px solid rgba(234, 88, 12, 0.35);
     font-weight: 600;
   }
   html[data-theme="white-orange"] .study-mode-card .study-mode-icon {
     background: #fff7ed;
-    color: #ea580c;
+    color: #c2410c;
     border: 1px solid rgba(234, 88, 12, 0.30);
   }
   html[data-theme="white-orange"] .hero-title .hero-title-main, html[data-theme="white-orange"] .hero-title .hero-title-sub {
@@ -3786,7 +3786,7 @@
   }
   html[data-theme="white-orange"] .bottom-nav-item.active {
     background: rgba(234, 88, 12, 0.16);
-    color: #ea580c;
+    color: #9a3412;
   }
   html[data-theme="white-orange"] .hero-title-main, html[data-theme="white-orange"] .hero-title-sub {
     font-family: 'Montserrat', 'Plus Jakarta Sans', 'Arial Black', sans-serif;
@@ -3802,7 +3802,7 @@
     font-style: italic;
     font-weight: 600;
     letter-spacing: -0.01em;
-    color: #ea580c;
+    color: #c2410c;
     text-shadow: none;
     filter: none;
   }
@@ -3860,7 +3860,7 @@
     font-family: 'Playfair Display', 'Newsreader', Georgia, serif;
     font-weight: 600;
     font-style: italic;
-    color: #ea580c;
+    color: #c2410c;
     letter-spacing: -0.01em;
   }
   html[data-theme="white-orange"] .hero-title .hero-title-accent {
@@ -3868,7 +3868,7 @@
     font-weight: 600;
     font-style: italic;
     letter-spacing: -0.01em;
-    color: #ea580c;
+    color: #c2410c;
   }
   html[data-color-mode="white-orange"] .subject-group .subject-group-header, html[data-theme="white-orange"] .subject-group .subject-group-header {
     background: linear-gradient(135deg, rgba(255, 255, 254, 0.74) 0%, rgba(255, 244, 232, 0.64) 100%);
@@ -3889,7 +3889,7 @@
   }
   html[data-color-mode="white-orange"] .focus-exit-floating-btn:hover, html[data-color-mode="white-orange"] .focus-exit-btn:hover, html[data-color-mode="white-orange"] #btn-focus-exit:hover, html[data-color-mode="white-orange"] #btn-exit-focus:hover, html[data-theme="white-orange"] .focus-exit-floating-btn:hover, html[data-theme="white-orange"] .focus-exit-btn:hover, html[data-theme="white-orange"] #btn-focus-exit:hover, html[data-theme="white-orange"] #btn-exit-focus:hover {
     background: rgba(255, 237, 213, 0.96);
-    color: #ea580c;
+    color: #9a3412;
     border-color: rgba(249, 115, 22, 0.85);
   }
   html[data-theme="white-orange"] .hero-card:hover, html[data-theme="white-orange"] .editorial-hero-stage:hover {
@@ -3965,7 +3965,7 @@
   }
   html[data-theme="white-orange"] .lms-format-guide-card .tech-tag, body[data-theme="white-orange"] .lms-format-guide-card .tech-tag {
     background: rgba(249, 115, 22, 0.15);
-    color: #ea580c;
+    color: #9a3412;
     border-color: rgba(234, 88, 12, 0.35);
   }
   html[data-theme="white-orange"] .lms-sample-snippet, body[data-theme="white-orange"] .lms-sample-snippet {
@@ -3974,7 +3974,7 @@
     color: #44403c;
   }
   html[data-theme="white-orange"] .lms-sample-line.header-line {
-    color: #ea580c;
+    color: #c2410c;
     font-weight: 700;
   }
   html[data-theme="white-orange"] .lms-sample-line.q-line {
@@ -3982,7 +3982,7 @@
     font-weight: 600;
   }
   html[data-theme="white-orange"] .lms-sample-line.opt-line {
-    color: #d97706;
+    color: #b45309;
   }
   html[data-theme="white-orange"] .lms-sample-line.choice-line {
     color: #57534e;
@@ -4004,7 +4004,7 @@
   }
   html[data-theme="white-orange"] .exam-palette-btn:hover {
     background: rgba(255, 237, 213, 0.95);
-    color: #ea580c;
+    color: #9a3412;
     border-color: rgba(249, 115, 22, 0.55);
   }
   html[data-theme="white-orange"] .exam-palette-btn.answered, html[data-theme="white-orange"] .exam-palette-btn.active, body[data-theme="white-orange"] .exam-palette-btn.answered {
