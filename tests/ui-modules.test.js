@@ -4107,6 +4107,11 @@ test("[UX-Fix-1..3] Quiz/Exam card hover disabled, green correct letter, and lef
     styleCss.includes('color: #047857;'),
     'White-orange theme styles correct option letters deep emerald green (#047857)'
   );
+  assert(
+    styleCss.includes('html[data-theme="monochrome"] :is(.quiz-option-btn.correct, .quiz-option-btn.is-correct, .bank-option.correct, .bank-option-cell.correct, .bank-option-cell.is-correct, .exam-review-opt.correct, .exam-review-opt.is-correct) .quiz-option-letter') &&
+    styleCss.includes('color: #ffffff;'),
+    'Monochrome theme styles correct option letters pure white (#ffffff)'
+  );
 
   // 3. Left-align display math inside option buttons while keeping prompt display math centered
   assert(
