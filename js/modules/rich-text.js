@@ -392,7 +392,26 @@ export const richTextModule = {
               const rawOpt = updatedCard.rawOptions && updatedCard.rawOptions[i];
               const opt = updatedCard.options && updatedCard.options[i];
               const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
-              optTextEl.innerHTML = `${cleanText ? this.formatRichText(cleanText) : ''} ${i === ansIdx ? '✓' : ''}${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}`;
+              optTextEl.innerHTML = `${cleanText ? this.formatRichText(cleanText) : ''}${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}`;
+              const optCell = typeof optTextEl.closest === 'function'
+                ? optTextEl.closest('.bank-option-cell')
+                : optTextEl.parentElement;
+              if (optCell && typeof optCell.querySelector === 'function') {
+                const existingIcon = optCell.querySelector('.opt-status-icon');
+                if (i === ansIdx) {
+                  if (!existingIcon && typeof document.createElement === 'function' && typeof optCell.appendChild === 'function') {
+                    const iconEl = document.createElement('span');
+                    iconEl.className = 'opt-status-icon';
+                    if (typeof iconEl.setAttribute === 'function') iconEl.setAttribute('aria-hidden', 'true');
+                    iconEl.textContent = '✓';
+                    optCell.appendChild(iconEl);
+                  } else if (existingIcon) {
+                    existingIcon.textContent = '✓';
+                  }
+                } else if (existingIcon && typeof existingIcon.remove === 'function') {
+                  existingIcon.remove();
+                }
+              }
             });
           }
         }

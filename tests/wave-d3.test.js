@@ -387,7 +387,7 @@ test('[Wave D3-3] CSS containment, zero scroll blur, zero permanent will-change 
     kf.includes('translate3d(0, 0, 0)') &&
     !kf.includes('0.16px') &&
     !kf.includes('85%') &&
-    styleCss.includes('animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);') &&
+    styleCss.includes('cubic-bezier(0.22, 1, 0.36, 1)') &&
     styleCss.includes('animation-fill-mode: backwards;'),
     '[D3-CSS-7] Smooth continuous arriveFloatIn GPU deceleration through 100% with zero premature dead-stop'
   );

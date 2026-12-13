@@ -6,7 +6,54 @@
 export const ARRIVE_DURATION_MS = 560;
 export const ARRIVE_STEP_MS = 45;
 export const ARRIVE_MAX_SEQ = 14;
+export const ARRIVE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ARRIVE_SPEED_STORAGE_KEY = 'mindsparks_anim_speed';
+
+export const WHEEL_GLIDE_TAU = 0.06;
+export const WHEEL_NOTCH_PX = 80;
+export const WHEEL_FINE_DELTA_THRESHOLD = 40;
+export const WHEEL_STOP_EPSILON = 0.5;
+
+/**
+ * Normalize a wheel event's vertical delta into smooth px (wheel.rs parity).
+ * Returns 0 to bypass ctrl/meta zoom, horizontal scrolls, or fine touchpad deltas.
+ */
+export function normalizeWheelGlideDelta(e, viewportHeight = 800) {
+  if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey) return 0;
+  const dx = Number(e.deltaX) || 0;
+  const dy = Number(e.deltaY) || 0;
+  if (dy === 0 || Math.abs(dx) > Math.abs(dy)) return 0;
+  if (e.deltaMode === 1) return dy * WHEEL_NOTCH_PX;
+  if (e.deltaMode === 2) return dy * (Number(viewportHeight) > 0 ? Number(viewportHeight) : 800) * 0.8;
+  if (Math.abs(dy) < WHEEL_FINE_DELTA_THRESHOLD) return 0;
+  return (dy / 100) * WHEEL_NOTCH_PX;
+}
+
+/** Accumulate pending wheel delta, cancelling immediately on direction reversal. */
+export function accumulateWheelGlide(pending, delta) {
+  const p = Number(pending) || 0;
+  const d = Number(delta) || 0;
+  if (d === 0) return p;
+  if (p !== 0 && p * d < 0) return d;
+  return p + d;
+}
+
+/** Compute one frame-rate-independent exponential glide step (pace.rs / wheel.rs). */
+export function stepWheelGlide(pending, dtSec, tau = WHEEL_GLIDE_TAU) {
+  const p = Number(pending) || 0;
+  if (Math.abs(p) < WHEEL_STOP_EPSILON) {
+    return { step: 0, remaining: 0, done: true };
+  }
+  const safeTau = Number(tau) > 0 ? Number(tau) : WHEEL_GLIDE_TAU;
+  const dt = Math.min(Math.max(Number(dtSec) || 0.001, 0.001), 0.05);
+  const alpha = 1 - Math.exp(-dt / safeTau);
+  const step = p * alpha;
+  const remaining = p - step;
+  if (Math.abs(remaining) < WHEEL_STOP_EPSILON) {
+    return { step: p, remaining: 0, done: true };
+  }
+  return { step, remaining, done: false };
+}
 
 export const ARRIVE_SPEED_PRESETS = {
   off: { scale: 0, durationMs: 0, stepMs: 0, label: 'Tắt' },
@@ -53,6 +100,8 @@ export const arriveModule = {
   _arriveRafId: null,
   _arriveStorageBound: false,
   _arriveGroupItemsMap: new WeakMap(),
+  _wheelGlideBound: false,
+  _wheelGlideState: { target: null, pending: 0, rafId: null, lastTime: 0 },
 
   isArriveDisabled() {
     return isArriveDisabled();
@@ -101,6 +150,9 @@ export const arriveModule = {
       document.querySelectorAll('.arrive-item.arrive-pending, .arrive-item.is-arriving').forEach((el) => {
         el.classList?.remove('arrive-pending', 'is-arriving');
       });
+    }
+    if (normalized === 'off' && typeof this.cancelWheelGlide === 'function') {
+      this.cancelWheelGlide();
     }
 
     this.syncAnimSpeedUI(normalized);
@@ -220,6 +272,12 @@ export const arriveModule = {
       container.querySelectorAll('.quiz-card').forEach((card) => addGroup(card, [card]));
     } else if (viewId === 'view-import' || viewId === 'view-import-lms') {
       container.querySelectorAll('.quiz-card, .lms-config-card').forEach((card) => addGroup(card, [card]));
+    } else if (viewId === 'view-exam') {
+      const reviewSection = container.querySelector('#exam-review-section');
+      if (reviewSection && !reviewSection.hidden) {
+        const reviewItems = Array.from(reviewSection.querySelectorAll('.exam-review-item')).slice(0, ARRIVE_MAX_SEQ + 1);
+        if (reviewItems.length > 0) addGroup(reviewSection, reviewItems);
+      }
     }
 
     return groups;
@@ -376,5 +434,153 @@ export const arriveModule = {
       return groups.length;
     }
     return this.observeArriveGroups(viewEl);
+  },
+
+  _isWheelGlideLightboxOpen() {
+    if (typeof document === 'undefined') return false;
+    const modal = document.getElementById('modal-lightbox');
+    return Boolean(modal && modal.classList && (modal.classList.contains('show') || modal.classList.contains('active')));
+  },
+
+  _canWheelScrollElement(el, delta, isDocumentScroller = false) {
+    if (!el) return false;
+    const win = typeof window !== 'undefined' ? window : null;
+    const clientH = isDocumentScroller
+      ? ((win && Number(win.innerHeight)) || Number(el.clientHeight) || 0)
+      : (Number(el.clientHeight) || 0);
+    const scrollH = Number(el.scrollHeight) || 0;
+    const maxScroll = scrollH - clientH;
+    if (maxScroll <= 1) return false;
+    const cur = isDocumentScroller
+      ? (win && typeof win.scrollY === 'number' ? win.scrollY : (Number(el.scrollTop) || 0))
+      : (Number(el.scrollTop) || 0);
+    if (delta < 0) return cur > 0.5;
+    if (delta > 0) return cur < maxScroll - 0.5;
+    return false;
+  },
+
+  _resolveWheelScrollTarget(startEl, delta) {
+    if (typeof document === 'undefined') return null;
+    const win = typeof window !== 'undefined' ? window : null;
+    const docScroller = document.scrollingElement || document.documentElement || document.body;
+    let el = startEl && startEl.nodeType === 1 ? startEl : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(el) : null;
+      const oy = cs ? cs.overflowY : (el.style?.overflowY || '');
+      const ob = cs ? (cs.overscrollBehaviorY || cs.overscrollBehavior || '') : '';
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 1) {
+        if (this._canWheelScrollElement(el, delta, false)) return el;
+        if (ob === 'contain' || ob === 'none') return null;
+      }
+      el = el.parentElement;
+    }
+    if (docScroller && this._canWheelScrollElement(docScroller, delta, true)) {
+      return docScroller;
+    }
+    return null;
+  },
+
+  cancelWheelGlide() {
+    const state = this._wheelGlideState || (this._wheelGlideState = { target: null, pending: 0, rafId: null, lastTime: 0 });
+    if (state.rafId !== null && state.rafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(state.rafId);
+    }
+    state.rafId = null;
+    state.pending = 0;
+    state.target = null;
+    state.lastTime = 0;
+  },
+
+  _handleSmoothWheel(e) {
+    if (this.isArriveDisabled() || this._isWheelGlideLightboxOpen()) {
+      this.cancelWheelGlide();
+      return false;
+    }
+    const vh = (typeof window !== 'undefined' && Number(window.innerHeight)) ? Number(window.innerHeight) : 800;
+    const delta = normalizeWheelGlideDelta(e, vh);
+    if (!delta) return false;
+
+    const target = this._resolveWheelScrollTarget(e?.target, delta);
+    if (!target) return false;
+
+    e.preventDefault?.();
+
+    const state = this._wheelGlideState || (this._wheelGlideState = { target: null, pending: 0, rafId: null, lastTime: 0 });
+    if (state.target && state.target !== target) {
+      this.cancelWheelGlide();
+    }
+    state.target = target;
+    state.pending = accumulateWheelGlide(state.pending, delta);
+
+    if (typeof requestAnimationFrame !== 'function') {
+      this._applyWheelStep(target, state.pending);
+      state.pending = 0;
+      return true;
+    }
+
+    if (state.rafId === null || state.rafId === undefined) {
+      const tick = (ts) => {
+        state.rafId = null;
+        if (this.isArriveDisabled() || this._isWheelGlideLightboxOpen() || !state.target) {
+          this.cancelWheelGlide();
+          return;
+        }
+        const now = Number.isFinite(ts)
+          ? ts
+          : ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+        const dt = state.lastTime ? Math.max((now - state.lastTime) / 1000, 0.001) : (1 / 60);
+        state.lastTime = now;
+
+        const { step, remaining, done } = stepWheelGlide(state.pending, dt, WHEEL_GLIDE_TAU);
+        if (step !== 0) {
+          const canMove = this._applyWheelStep(state.target, step);
+          if (!canMove) {
+            this.cancelWheelGlide();
+            return;
+          }
+        }
+        state.pending = remaining;
+        if (done || Math.abs(state.pending) < WHEEL_STOP_EPSILON) {
+          this.cancelWheelGlide();
+          return;
+        }
+        state.rafId = requestAnimationFrame(tick);
+      };
+      state.rafId = requestAnimationFrame(tick);
+    }
+    return true;
+  },
+
+  _applyWheelStep(target, step) {
+    if (!target || !step) return false;
+    const doc = typeof document !== 'undefined' ? document : null;
+    const win = typeof window !== 'undefined' ? window : null;
+    const isDoc = Boolean(doc && (target === doc.scrollingElement || target === doc.documentElement || target === doc.body));
+    if (!isDoc && !this._canWheelScrollElement(target, step, false)) return false;
+    if (isDoc && !this._canWheelScrollElement(target, step, true)) return false;
+    if (isDoc && win) {
+      if (typeof win.scrollBy === 'function') {
+        win.scrollBy({ top: step, left: 0, behavior: 'instant' });
+      } else {
+        const before = typeof win.scrollY === 'number' ? win.scrollY : (Number(target.scrollTop) || 0);
+        target.scrollTop = before + step;
+      }
+      return true;
+    }
+    target.scrollTop = (Number(target.scrollTop) || 0) + step;
+    return true;
+  },
+
+  initSmoothWheelGlide() {
+    if (this._wheelGlideBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    this._wheelGlideBound = true;
+    window.addEventListener('wheel', (e) => this._handleSmoothWheel(e), { passive: false });
+    window.addEventListener('pointerdown', () => this.cancelWheelGlide(), { passive: true });
+    window.addEventListener('touchstart', () => this.cancelWheelGlide(), { passive: true });
+    window.addEventListener('keydown', (e) => {
+      if (e && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+        this.cancelWheelGlide();
+      }
+    }, { passive: true });
   }
 };

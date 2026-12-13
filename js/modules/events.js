@@ -525,6 +525,15 @@ export const eventsModule = {
         case 'toggle-lightbox-zoom':
           this.toggleLightboxZoom();
           break;
+        case 'lightbox-zoom-in':
+          if (typeof this.zoomLightboxBy === 'function') this.zoomLightboxBy(0.5);
+          break;
+        case 'lightbox-zoom-out':
+          if (typeof this.zoomLightboxBy === 'function') this.zoomLightboxBy(-0.5);
+          break;
+        case 'lightbox-zoom-reset':
+          if (typeof this.resetLightboxZoom === 'function') this.resetLightboxZoom();
+          break;
 
         // Edit Card & Subject Modals
         case 'toggle-edit-subject-dd':
@@ -943,7 +952,10 @@ export const eventsModule = {
         const isCompletionModal = overlay.id === 'modal-session-complete';
         const isLightbox = overlay.id === 'modal-lightbox';
         if (isLightbox) {
-          this.closeImageLightbox();
+          if (typeof this._shouldIgnoreLightboxBackdropClick === 'function' && this._shouldIgnoreLightboxBackdropClick()) {
+            return;
+          }
+          this.closeImageLightbox(e);
           return;
         }
         this.closeAllModals();
@@ -1113,6 +1125,26 @@ export const eventsModule = {
           this.navigateLightbox(e.key === 'ArrowLeft' ? -1 : 1);
           return;
         }
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (e.key === '+' || e.key === '=') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof this.zoomLightboxBy === 'function') this.zoomLightboxBy(0.5);
+            return;
+          }
+          if (e.key === '-' || e.key === '_') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof this.zoomLightboxBy === 'function') this.zoomLightboxBy(-0.5);
+            return;
+          }
+          if (e.key === '0') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof this.resetLightboxZoom === 'function') this.resetLightboxZoom();
+            return;
+          }
+        }
       }
 
       const dedupModal = document.getElementById('modal-duplicate-scanner');
@@ -1231,6 +1263,8 @@ export const eventsModule = {
 
     this.initSpotlightHover();
     this.initCardEditImagePaste();
+    if (typeof this.initLightboxInteractions === 'function') this.initLightboxInteractions();
+    if (typeof this.initSmoothWheelGlide === 'function') this.initSmoothWheelGlide();
   },
 
   _detachSidebarLabels() {

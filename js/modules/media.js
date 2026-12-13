@@ -4,12 +4,85 @@ export const DEFAULT_THEME_WALLPAPERS = [
   './backgrounds/bg-white-orange.webp'
 ];
 
+export const LIGHTBOX_MIN_SCALE = 1;
+export const LIGHTBOX_MAX_SCALE = 5;
+export const LIGHTBOX_TOGGLE_SCALE = 2.5;
+export const LIGHTBOX_AUTOFIT_MAX_UP = 2.2;
+export const LIGHTBOX_SMOOTH_TAU = 0.06;
+
+/** Compute initial Lightbox stage dimensions inside ~86vw x 82vh, upscaling small diagrams up to 2.2x. */
+export function computeLightboxAutoFit(naturalWidth, naturalHeight, viewportW, viewportH) {
+  const nw = Number(naturalWidth) || 0;
+  const nh = Number(naturalHeight) || 0;
+  const vw = Number(viewportW) || 0;
+  const vh = Number(viewportH) || 0;
+  if (nw <= 0 || nh <= 0 || vw <= 0 || vh <= 0) return null;
+  const fitRatio = Math.min((vw * 0.86) / nw, (vh * 0.82) / nh);
+  const ratio = Math.min(fitRatio, LIGHTBOX_AUTOFIT_MAX_UP);
+  return {
+    width: Math.max(1, Math.round(nw * ratio)),
+    height: Math.max(1, Math.round(nh * ratio)),
+    ratio
+  };
+}
+
+/** Clamp pan offsets so the zoomed image cannot be dragged completely off-screen. */
+export function clampLightboxPan(tx, ty, scale, baseWidth, baseHeight, stageWidth, stageHeight) {
+  const s = Number(scale) || 1;
+  if (s <= 1.001) return { tx: 0, ty: 0 };
+  const bw = Number(baseWidth) > 0 ? Number(baseWidth) : 600;
+  const bh = Number(baseHeight) > 0 ? Number(baseHeight) : 400;
+  const sw = Number(stageWidth) > 0 ? Number(stageWidth) : 1280;
+  const sh = Number(stageHeight) > 0 ? Number(stageHeight) : 800;
+  const frameW = Math.min(sw * 0.92, bw);
+  const frameH = Math.min(sh * 0.92, bh);
+  const maxTx = Math.max(0, (bw * s - frameW) / 2);
+  const maxTy = Math.max(0, (bh * s - frameH) / 2);
+  const safeTx = Number.isFinite(tx) ? tx : 0;
+  const safeTy = Number.isFinite(ty) ? ty : 0;
+  return {
+    tx: Math.max(-maxTx, Math.min(maxTx, safeTx)),
+    ty: Math.max(-maxTy, Math.min(maxTy, safeTy))
+  };
+}
+
+/** Compute clamped scale and cursor-anchored pan offsets for Lightbox zoom. */
+export function computeCursorAnchoredZoom({
+  scale = 1,
+  tx = 0,
+  ty = 0,
+  nextScale = 1,
+  clientX = 0,
+  clientY = 0,
+  centerX = 0,
+  centerY = 0,
+  baseWidth = 0,
+  baseHeight = 0,
+  stageWidth = 1280,
+  stageHeight = 800
+} = {}) {
+  const targetScale = Math.max(LIGHTBOX_MIN_SCALE, Math.min(LIGHTBOX_MAX_SCALE, Number(nextScale) || 1));
+  if (targetScale <= 1.001) {
+    return { scale: 1, tx: 0, ty: 0 };
+  }
+  const curScale = Number(scale) > 0 ? Number(scale) : 1;
+  const ratio = targetScale / curScale;
+  const dx = (Number(clientX) || 0) - (Number(centerX) || 0);
+  const dy = (Number(clientY) || 0) - (Number(centerY) || 0);
+  const rawTx = dx - ratio * (dx - (Number(tx) || 0));
+  const rawTy = dy - ratio * (dy - (Number(ty) || 0));
+  const clamped = clampLightboxPan(rawTx, rawTy, targetScale, baseWidth, baseHeight, stageWidth, stageHeight);
+  return { scale: targetScale, tx: clamped.tx, ty: clamped.ty };
+}
+
 export const mediaModule = {
   _currentBgBlobUrl: null,
   _preloadedWallpapers: new Map(),
   _wallpapersPreloadScheduled: false,
   _lightboxState: { images: [], index: 0 },
   _lightboxReqSeq: 0,
+  _lightboxViewport: null,
+  _lightboxListenersBound: false,
   _editCardImages: { question: [], a: null, b: null, c: null, d: null },
   _mediaUrlCache: null,
   _mediaInFlight: null,
@@ -457,20 +530,39 @@ export const mediaModule = {
     }
 
     this._lightboxState = { images, index: idx };
+    this.initLightboxInteractions();
     const modal = document.getElementById('modal-lightbox');
     if (modal) {
-      this._setLightboxZoom(false);
+      this._setLightboxZoom(false, true);
       this._updateLightboxView();
       this._showModal(modal);
+      const img = document.getElementById('lightbox-image');
+      if (img && img.complete && img.naturalWidth > 0) {
+        this._fitLightboxImage();
+      }
     }
   },
 
   closeImageLightbox(e) {
-    if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('.lightbox-content') && !e.target.closest('.lightbox-close')) {
-      return;
+    if (e) {
+      if (this._shouldIgnoreLightboxBackdropClick()) return;
+      const target = e.target;
+      if (target && typeof target.closest === 'function') {
+        const isBackdrop = target.id === 'modal-lightbox' || target.classList?.contains('lightbox-stage');
+        const isCloseBtn = Boolean(target.closest('.lightbox-close'));
+        if (!isBackdrop && !isCloseBtn) return;
+      }
     }
     this._lightboxState = { images: [], index: 0 };
-    this._setLightboxZoom(false);
+    this._stopLightboxRaf();
+    const vp = this._ensureLightboxViewport();
+    vp.dragging = false;
+    vp.pointerId = null;
+    vp.dragMoved = false;
+    vp.baseWidth = 0;
+    vp.baseHeight = 0;
+    vp.suppressBackdropClickUntil = 0;
+    this._setLightboxZoom(false, true);
     this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
     const prevBtn = document.getElementById('lightbox-prev');
     const nextBtn = document.getElementById('lightbox-next');
@@ -483,6 +575,11 @@ export const mediaModule = {
       this._closeModal(modal);
       const img = document.getElementById('lightbox-image');
       if (img) {
+        if (img.style) {
+          img.style.width = '';
+          img.style.height = '';
+          img.style.transform = '';
+        }
         if (typeof img.removeAttribute === 'function') {
           img.removeAttribute('src');
           img.removeAttribute('data-media-ref');
@@ -502,10 +599,19 @@ export const mediaModule = {
     const idx = ((state.index % total) + total) % total;
     state.index = idx;
 
+    const vp = this._ensureLightboxViewport();
+    vp.baseWidth = 0;
+    vp.baseHeight = 0;
+
     const img = document.getElementById('lightbox-image');
     const safeLightboxSrc = this.sanitizeImageUrl(images[idx], { allowBlob: true });
     if (!safeLightboxSrc) return;
     if (img) {
+      if (img.style) {
+        img.style.width = '';
+        img.style.height = '';
+        img.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+      }
       img.alt = total > 1 ? `Ảnh phóng to (${idx + 1}/${total})` : 'Ảnh phóng to';
       if (safeLightboxSrc.startsWith('media:')) {
         if (typeof img.setAttribute === 'function') img.setAttribute('data-media-ref', safeLightboxSrc);
@@ -514,6 +620,7 @@ export const mediaModule = {
           this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
           if (img.classList) img.classList.remove('card-media-pending');
           img.src = cached;
+          if (img.complete && img.naturalWidth > 0) this._fitLightboxImage();
         } else {
           const reqSeq = (this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1);
           if (typeof img.removeAttribute === 'function') img.removeAttribute('src');
@@ -526,6 +633,7 @@ export const mediaModule = {
             if (blobUrl) {
               img.src = blobUrl;
               if (img.classList) img.classList.remove('card-media-pending');
+              if (img.complete && img.naturalWidth > 0) this._fitLightboxImage();
             }
           });
         }
@@ -534,6 +642,7 @@ export const mediaModule = {
         if (typeof img.removeAttribute === 'function') img.removeAttribute('data-media-ref');
         if (img.classList) img.classList.remove('card-media-pending');
         img.src = safeLightboxSrc;
+        if (img.complete && img.naturalWidth > 0) this._fitLightboxImage();
       }
     }
     const showNav = total >= 2;
@@ -553,26 +662,415 @@ export const mediaModule = {
     if (!state || !Array.isArray(state.images) || state.images.length < 2) return;
     const len = state.images.length;
     state.index = (state.index + delta + len) % len;
-    this._setLightboxZoom(false);
+    this._setLightboxZoom(false, true);
     this._updateLightboxView();
   },
 
-  _setLightboxZoom(zoomed) {
-    const modal = document.getElementById('modal-lightbox');
-    if (!modal || !modal.classList) return;
-    if (zoomed) modal.classList.add('is-zoomed');
-    else modal.classList.remove('is-zoomed');
-    const btn = document.getElementById('lightbox-zoom');
-    if (btn) {
-      btn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
-      btn.setAttribute('aria-label', zoomed ? 'Thu nhỏ ảnh' : 'Phóng to ảnh');
-      btn.textContent = zoomed ? '−' : '+';
+  _setLightboxZoom(zoomed, immediate = false) {
+    const vp = this._ensureLightboxViewport();
+    const targetScale = zoomed ? LIGHTBOX_TOGGLE_SCALE : LIGHTBOX_MIN_SCALE;
+    vp.targetScale = targetScale;
+    vp.targetTx = 0;
+    vp.targetTy = 0;
+    if (immediate) {
+      this._stopLightboxRaf();
+      vp.scale = targetScale;
+      vp.tx = 0;
+      vp.ty = 0;
+      this._applyLightboxTransform();
+      return;
+    }
+    this._syncLightboxToolbarUI();
+    this._scheduleLightboxFrame();
+  },
+
+  toggleLightboxZoom(clientX, clientY) {
+    const vp = this._ensureLightboxViewport();
+    const modal = typeof document !== 'undefined' ? document.getElementById('modal-lightbox') : null;
+    const isZoomed = vp.targetScale > 1.01 || Boolean(modal && modal.classList && modal.classList.contains('is-zoomed'));
+    if (isZoomed) {
+      this.resetLightboxZoom();
+    } else if (typeof clientX === 'number' && typeof clientY === 'number') {
+      this.setLightboxScaleAtPoint(LIGHTBOX_TOGGLE_SCALE, clientX, clientY);
+    } else {
+      this._setLightboxZoom(true);
     }
   },
 
-  toggleLightboxZoom() {
+  _ensureLightboxViewport() {
+    if (!this._lightboxViewport || typeof this._lightboxViewport !== 'object') {
+      this._lightboxViewport = {
+        scale: 1,
+        targetScale: 1,
+        tx: 0,
+        ty: 0,
+        targetTx: 0,
+        targetTy: 0,
+        baseWidth: 0,
+        baseHeight: 0,
+        rafId: null,
+        lastFrameMs: 0,
+        dragging: false,
+        pointerId: null,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragOriginTx: 0,
+        dragOriginTy: 0,
+        dragMoved: false,
+        suppressBackdropClickUntil: 0
+      };
+    }
+    return this._lightboxViewport;
+  },
+
+  _stopLightboxRaf() {
+    const vp = this._lightboxViewport;
+    if (!vp) return;
+    if (vp.rafId !== null && vp.rafId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(vp.rafId);
+    }
+    vp.rafId = null;
+    vp.lastFrameMs = 0;
+  },
+
+  _isLightboxOpen() {
+    if (typeof document === 'undefined') return false;
     const modal = document.getElementById('modal-lightbox');
-    if (modal && modal.classList) this._setLightboxZoom(!modal.classList.contains('is-zoomed'));
+    return Boolean(modal && modal.classList && (modal.classList.contains('show') || modal.classList.contains('active')));
+  },
+
+  _getLightboxStageMetrics() {
+    const winW = (typeof window !== 'undefined' && Number(window.innerWidth)) ? Number(window.innerWidth) : 1280;
+    const winH = (typeof window !== 'undefined' && Number(window.innerHeight)) ? Number(window.innerHeight) : 800;
+    const modal = typeof document !== 'undefined' ? document.getElementById('modal-lightbox') : null;
+    const stage = modal && typeof modal.querySelector === 'function'
+      ? (modal.querySelector('.lightbox-stage') || modal.querySelector('.lightbox-content') || modal)
+      : modal;
+    const rect = stage && typeof stage.getBoundingClientRect === 'function'
+      ? stage.getBoundingClientRect()
+      : null;
+    const stageWidth = (rect && rect.width > 0) ? rect.width : (stage?.clientWidth || winW);
+    const stageHeight = (rect && rect.height > 0) ? rect.height : (stage?.clientHeight || winH);
+    const left = rect ? rect.left : 0;
+    const top = rect ? rect.top : 0;
+    const img = typeof document !== 'undefined' ? document.getElementById('lightbox-image') : null;
+    const vp = this._ensureLightboxViewport();
+    const baseWidth = vp.baseWidth || img?.clientWidth || img?.naturalWidth || Math.round(stageWidth * 0.6);
+    const baseHeight = vp.baseHeight || img?.clientHeight || img?.naturalHeight || Math.round(stageHeight * 0.6);
+    return {
+      stage,
+      stageWidth,
+      stageHeight,
+      centerX: left + stageWidth / 2,
+      centerY: top + stageHeight / 2,
+      baseWidth,
+      baseHeight
+    };
+  },
+
+  _syncLightboxToolbarUI() {
+    if (typeof document === 'undefined') return;
+    const vp = this._ensureLightboxViewport();
+    const zoomed = vp.targetScale > 1.01;
+    const modal = document.getElementById('modal-lightbox');
+    if (modal && modal.classList) {
+      if (zoomed) modal.classList.add?.('is-zoomed');
+      else modal.classList.remove?.('is-zoomed');
+      if (vp.dragging) modal.classList.add?.('is-dragging');
+      else modal.classList.remove?.('is-dragging');
+    }
+    const pctText = `${Math.round(vp.targetScale * 100)}%`;
+    const pctBtn = document.getElementById('lightbox-zoom-pct');
+    if (pctBtn) {
+      pctBtn.textContent = pctText;
+      if (typeof pctBtn.setAttribute === 'function') {
+        pctBtn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+      }
+    }
+    const zoomBtn = document.getElementById('lightbox-zoom');
+    if (zoomBtn) {
+      if (typeof zoomBtn.setAttribute === 'function') {
+        zoomBtn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+        zoomBtn.setAttribute('aria-label', zoomed ? 'Phóng to thêm ảnh' : 'Phóng to ảnh');
+      }
+      zoomBtn.disabled = vp.targetScale >= LIGHTBOX_MAX_SCALE - 0.01;
+    }
+    const zoomOutBtn = document.getElementById('lightbox-zoom-out');
+    if (zoomOutBtn) {
+      zoomOutBtn.disabled = vp.targetScale <= LIGHTBOX_MIN_SCALE + 0.01;
+    }
+    const resetBtn = document.getElementById('lightbox-zoom-reset');
+    if (resetBtn) {
+      resetBtn.disabled = !zoomed && Math.abs(vp.targetTx) < 0.5 && Math.abs(vp.targetTy) < 0.5;
+    }
+  },
+
+  _applyLightboxTransform() {
+    if (typeof document === 'undefined') return;
+    const vp = this._ensureLightboxViewport();
+    const img = document.getElementById('lightbox-image');
+    if (img && img.style) {
+      if (Math.abs(vp.scale - 1) < 0.0005 && Math.abs(vp.tx) < 0.1 && Math.abs(vp.ty) < 0.1) {
+        img.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
+      } else {
+        img.style.transform = `translate3d(${vp.tx.toFixed(2)}px, ${vp.ty.toFixed(2)}px, 0) scale(${vp.scale.toFixed(4)})`;
+      }
+    }
+    this._syncLightboxToolbarUI();
+  },
+
+  _fitLightboxImage() {
+    if (typeof document === 'undefined') return;
+    const img = document.getElementById('lightbox-image');
+    const vp = this._ensureLightboxViewport();
+    if (!img) return;
+    const metrics = this._getLightboxStageMetrics();
+    const fit = computeLightboxAutoFit(img.naturalWidth, img.naturalHeight, metrics.stageWidth, metrics.stageHeight);
+    if (fit) {
+      vp.baseWidth = fit.width;
+      vp.baseHeight = fit.height;
+      if (img.style) {
+        img.style.width = `${fit.width}px`;
+        img.style.height = `${fit.height}px`;
+      }
+    }
+    const clampedTarget = clampLightboxPan(
+      vp.targetTx,
+      vp.targetTy,
+      vp.targetScale,
+      vp.baseWidth || metrics.baseWidth,
+      vp.baseHeight || metrics.baseHeight,
+      metrics.stageWidth,
+      metrics.stageHeight
+    );
+    vp.targetTx = clampedTarget.tx;
+    vp.targetTy = clampedTarget.ty;
+    const clampedNow = clampLightboxPan(
+      vp.tx,
+      vp.ty,
+      vp.scale,
+      vp.baseWidth || metrics.baseWidth,
+      vp.baseHeight || metrics.baseHeight,
+      metrics.stageWidth,
+      metrics.stageHeight
+    );
+    vp.tx = clampedNow.tx;
+    vp.ty = clampedNow.ty;
+    this._applyLightboxTransform();
+  },
+
+  _scheduleLightboxFrame() {
+    const vp = this._ensureLightboxViewport();
+    const reduced = typeof this.isArriveDisabled === 'function' && this.isArriveDisabled();
+    if (reduced || typeof requestAnimationFrame !== 'function') {
+      vp.scale = vp.targetScale;
+      vp.tx = vp.targetTx;
+      vp.ty = vp.targetTy;
+      this._applyLightboxTransform();
+      return;
+    }
+    if (vp.rafId !== null && vp.rafId !== undefined) return;
+    const step = (ts) => {
+      vp.rafId = null;
+      const now = Number.isFinite(ts)
+        ? ts
+        : ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+      const dt = vp.lastFrameMs
+        ? Math.min(Math.max((now - vp.lastFrameMs) / 1000, 0.001), 0.05)
+        : (1 / 60);
+      vp.lastFrameMs = now;
+      const alpha = 1 - Math.exp(-dt / LIGHTBOX_SMOOTH_TAU);
+
+      vp.scale += (vp.targetScale - vp.scale) * alpha;
+      if (vp.dragging) {
+        vp.tx = vp.targetTx;
+        vp.ty = vp.targetTy;
+      } else {
+        vp.tx += (vp.targetTx - vp.tx) * alpha;
+        vp.ty += (vp.targetTy - vp.ty) * alpha;
+      }
+
+      const settled = !vp.dragging &&
+        Math.abs(vp.targetScale - vp.scale) < 0.001 &&
+        Math.abs(vp.targetTx - vp.tx) < 0.25 &&
+        Math.abs(vp.targetTy - vp.ty) < 0.25;
+
+      if (settled) {
+        vp.scale = vp.targetScale;
+        vp.tx = vp.targetTx;
+        vp.ty = vp.targetTy;
+        vp.lastFrameMs = 0;
+        this._applyLightboxTransform();
+        return;
+      }
+
+      this._applyLightboxTransform();
+      vp.rafId = requestAnimationFrame(step);
+    };
+    vp.rafId = requestAnimationFrame(step);
+  },
+
+  setLightboxScaleAtPoint(nextScale, clientX, clientY, { immediate = false } = {}) {
+    const vp = this._ensureLightboxViewport();
+    const metrics = this._getLightboxStageMetrics();
+    const px = typeof clientX === 'number' && Number.isFinite(clientX) ? clientX : metrics.centerX;
+    const py = typeof clientY === 'number' && Number.isFinite(clientY) ? clientY : metrics.centerY;
+    const next = computeCursorAnchoredZoom({
+      scale: vp.targetScale,
+      tx: vp.targetTx,
+      ty: vp.targetTy,
+      nextScale,
+      clientX: px,
+      clientY: py,
+      centerX: metrics.centerX,
+      centerY: metrics.centerY,
+      baseWidth: metrics.baseWidth,
+      baseHeight: metrics.baseHeight,
+      stageWidth: metrics.stageWidth,
+      stageHeight: metrics.stageHeight
+    });
+    vp.targetScale = next.scale;
+    vp.targetTx = next.tx;
+    vp.targetTy = next.ty;
+    if (immediate) {
+      this._stopLightboxRaf();
+      vp.scale = next.scale;
+      vp.tx = next.tx;
+      vp.ty = next.ty;
+      this._applyLightboxTransform();
+      return;
+    }
+    this._syncLightboxToolbarUI();
+    this._scheduleLightboxFrame();
+  },
+
+  zoomLightboxBy(deltaScale, clientX, clientY) {
+    const vp = this._ensureLightboxViewport();
+    const nextScale = Math.max(LIGHTBOX_MIN_SCALE, Math.min(LIGHTBOX_MAX_SCALE, vp.targetScale + (Number(deltaScale) || 0)));
+    this.setLightboxScaleAtPoint(nextScale, clientX, clientY);
+  },
+
+  resetLightboxZoom(immediate = false) {
+    this._setLightboxZoom(false, immediate);
+  },
+
+  handleLightboxWheel(e) {
+    if (!e || !this._isLightboxOpen()) return false;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    const vp = this._ensureLightboxViewport();
+    const rawDy = Number(e.deltaY) || 0;
+    const modeScale = e.deltaMode === 1 ? 32 : (e.deltaMode === 2 ? 320 : 1);
+    const dy = Math.max(-240, Math.min(240, rawDy * modeScale));
+    if (!dy) return false;
+    let nextScale = vp.targetScale * Math.exp(-dy * 0.0022);
+    if (dy > 0 && nextScale < 1.03) nextScale = 1;
+    this.setLightboxScaleAtPoint(nextScale, e.clientX, e.clientY);
+    return true;
+  },
+
+  handleLightboxPointerDown(e) {
+    if (!e || !this._isLightboxOpen()) return false;
+    if (e.button !== undefined && e.button !== 0) return false;
+    if (e.target && typeof e.target.closest === 'function') {
+      if (e.target.closest('.lightbox-toolbar, .lightbox-nav')) return false;
+    }
+    const vp = this._ensureLightboxViewport();
+    if (vp.targetScale <= 1.01) return false;
+    e.preventDefault?.();
+    vp.dragging = true;
+    vp.pointerId = e.pointerId !== undefined ? e.pointerId : null;
+    vp.dragStartX = Number(e.clientX) || 0;
+    vp.dragStartY = Number(e.clientY) || 0;
+    vp.dragOriginTx = vp.targetTx;
+    vp.dragOriginTy = vp.targetTy;
+    vp.dragMoved = false;
+    const { stage } = this._getLightboxStageMetrics();
+    if (stage && typeof stage.setPointerCapture === 'function' && vp.pointerId !== null) {
+      try { stage.setPointerCapture(vp.pointerId); } catch (_) {}
+    }
+    this._syncLightboxToolbarUI();
+    return true;
+  },
+
+  handleLightboxPointerMove(e) {
+    const vp = this._ensureLightboxViewport();
+    if (!vp.dragging || !e) return false;
+    if (vp.pointerId !== null && e.pointerId !== undefined && e.pointerId !== vp.pointerId) return false;
+    const dx = (Number(e.clientX) || 0) - vp.dragStartX;
+    const dy = (Number(e.clientY) || 0) - vp.dragStartY;
+    if (Math.hypot(dx, dy) > 4) vp.dragMoved = true;
+    const metrics = this._getLightboxStageMetrics();
+    const clamped = clampLightboxPan(
+      vp.dragOriginTx + dx,
+      vp.dragOriginTy + dy,
+      vp.targetScale,
+      metrics.baseWidth,
+      metrics.baseHeight,
+      metrics.stageWidth,
+      metrics.stageHeight
+    );
+    vp.targetTx = clamped.tx;
+    vp.targetTy = clamped.ty;
+    vp.tx = clamped.tx;
+    vp.ty = clamped.ty;
+    this._applyLightboxTransform();
+    return true;
+  },
+
+  handleLightboxPointerUp(e) {
+    const vp = this._ensureLightboxViewport();
+    if (!vp.dragging) return false;
+    const { stage } = this._getLightboxStageMetrics();
+    if (stage && typeof stage.releasePointerCapture === 'function' && vp.pointerId !== null) {
+      try { stage.releasePointerCapture(vp.pointerId); } catch (_) {}
+    }
+    const hadDrag = vp.dragMoved;
+    vp.dragging = false;
+    vp.pointerId = null;
+    vp.dragMoved = false;
+    if (hadDrag) {
+      vp.suppressBackdropClickUntil = Date.now() + 260;
+    }
+    this._syncLightboxToolbarUI();
+    return true;
+  },
+
+  handleLightboxDblClick(e) {
+    if (!e || !this._isLightboxOpen()) return false;
+    const isImg = e.target && (e.target.id === 'lightbox-image' || e.target.closest?.('#lightbox-image'));
+    if (!isImg) return false;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    this.toggleLightboxZoom(e.clientX, e.clientY);
+    return true;
+  },
+
+  _shouldIgnoreLightboxBackdropClick() {
+    return Boolean(this._lightboxViewport && Date.now() < (this._lightboxViewport.suppressBackdropClickUntil || 0));
+  },
+
+  initLightboxInteractions() {
+    if (this._lightboxListenersBound || typeof document === 'undefined') return;
+    const modal = document.getElementById('modal-lightbox');
+    if (!modal || typeof modal.addEventListener !== 'function') return;
+    this._lightboxListenersBound = true;
+    modal.addEventListener('wheel', (e) => this.handleLightboxWheel(e), { passive: false });
+    modal.addEventListener('pointerdown', (e) => this.handleLightboxPointerDown(e));
+    modal.addEventListener('pointermove', (e) => this.handleLightboxPointerMove(e));
+    modal.addEventListener('pointerup', (e) => this.handleLightboxPointerUp(e));
+    modal.addEventListener('pointercancel', (e) => this.handleLightboxPointerUp(e));
+    modal.addEventListener('dblclick', (e) => this.handleLightboxDblClick(e));
+
+    const img = document.getElementById('lightbox-image');
+    if (img && typeof img.addEventListener === 'function') {
+      img.addEventListener('load', () => this._fitLightboxImage());
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', () => {
+        if (this._isLightboxOpen()) this._fitLightboxImage();
+      }, { passive: true });
+    }
   },
 
   openImageLightboxFromEl(imgEl) {

@@ -11,6 +11,24 @@ const {
 
 const { SRS } = loadLegacyGlobals();
 const { App } = require(path.join(ROOT_DIR, 'js/app.js'));
+const {
+  LIGHTBOX_MIN_SCALE,
+  LIGHTBOX_MAX_SCALE,
+  LIGHTBOX_TOGGLE_SCALE,
+  LIGHTBOX_AUTOFIT_MAX_UP,
+  LIGHTBOX_SMOOTH_TAU,
+  computeLightboxAutoFit,
+  clampLightboxPan,
+  computeCursorAnchoredZoom
+} = require(path.join(ROOT_DIR, 'js/modules/media.js'));
+const {
+  ARRIVE_EASING,
+  WHEEL_GLIDE_TAU,
+  WHEEL_NOTCH_PX,
+  normalizeWheelGlideDelta,
+  accumulateWheelGlide,
+  stepWheelGlide
+} = require(path.join(ROOT_DIR, 'js/modules/arrive.js'));
 
 const tracker = createAssertTracker();
 const { assert } = tracker;
@@ -655,5 +673,301 @@ test('[Wave E1b-R4] Image lightbox zooms, resets on close, and Escape closes onl
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
+  }
+});
+
+test('[Wave E1c-R1] Lightbox auto-fit, wheel zoom [1, 5], cursor-anchored pan, drag bounds & close guards', () => {
+  assert.strictEqual(LIGHTBOX_MIN_SCALE, 1, '[E1c-R1-1] Min lightbox scale is 1');
+  assert.strictEqual(LIGHTBOX_MAX_SCALE, 5, '[E1c-R1-2] Max lightbox scale is 5');
+  assert.strictEqual(LIGHTBOX_TOGGLE_SCALE, 2.5, '[E1c-R1-3] Double-click toggle scale is 2.5');
+  assert.strictEqual(LIGHTBOX_AUTOFIT_MAX_UP, 2.2, '[E1c-R1-4] Auto-fit upscales small diagrams up to 2.2x');
+  assert.strictEqual(LIGHTBOX_SMOOTH_TAU, 0.06, '[E1c-R1-5] Lightbox exponential smoothing tau is 0.06s');
+
+  const smallFit = computeLightboxAutoFit(350, 220, 1440, 900);
+  assert.strictEqual(smallFit.ratio, 2.2, '[E1c-R1-6] Small 350x220 diagram upscales cleanly to 2.2x');
+  assert.deepStrictEqual({ w: smallFit.width, h: smallFit.height }, { w: 770, h: 484 }, '[E1c-R1-7] Small diagram fits at 770x484');
+
+  const largeFit = computeLightboxAutoFit(2400, 1600, 1280, 800);
+  assert(largeFit.width <= 1280 * 0.86 + 1 && largeFit.height <= 800 * 0.82 + 1,
+    '[E1c-R1-8] Large 2400x1600 image scales down to fit inside 86vw x 82vh');
+
+  const anchored = computeCursorAnchoredZoom({
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    nextScale: 2,
+    clientX: 740,
+    clientY: 450,
+    centerX: 640,
+    centerY: 400,
+    baseWidth: 800,
+    baseHeight: 600,
+    stageWidth: 1280,
+    stageHeight: 800
+  });
+  assert.strictEqual(anchored.scale, 2, '[E1c-R1-9] Target scale 2 applied');
+  assert.strictEqual(anchored.tx, -100, '[E1c-R1-10] Cursor-anchored X offset preserves point under cursor');
+  assert.strictEqual(anchored.ty, -50, '[E1c-R1-11] Cursor-anchored Y offset preserves point under cursor');
+
+  const clampedMax = computeCursorAnchoredZoom({ scale: 4, tx: 0, ty: 0, nextScale: 9, clientX: 640, clientY: 400, centerX: 640, centerY: 400, baseWidth: 800, baseHeight: 600, stageWidth: 1280, stageHeight: 800 });
+  assert.strictEqual(clampedMax.scale, 5, '[E1c-R1-12] Zoom clamps at max 5x');
+  const clampedMin = computeCursorAnchoredZoom({ scale: 2, tx: 40, ty: -30, nextScale: 0.4, clientX: 640, clientY: 400, centerX: 640, centerY: 400, baseWidth: 800, baseHeight: 600, stageWidth: 1280, stageHeight: 800 });
+  assert.deepStrictEqual(clampedMin, { scale: 1, tx: 0, ty: 0 }, '[E1c-R1-13] Zoom <= 1x clamps to 1x with zero pan');
+
+  const panClamped = clampLightboxPan(99999, -99999, 2, 800, 600, 1280, 800);
+  assert(panClamped.tx <= 400 && panClamped.ty >= -300, '[E1c-R1-14] Pan offsets clamp within image bounds');
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevRaf = global.requestAnimationFrame;
+  const prevCancelRaf = global.cancelAnimationFrame;
+  try {
+    global.requestAnimationFrame = undefined;
+    global.cancelAnimationFrame = () => {};
+    global.window = { innerWidth: 1280, innerHeight: 800, location: { href: 'http://localhost/' }, addEventListener() {} };
+
+    const els = new Map();
+    ['modal-lightbox', 'lightbox-zoom', 'lightbox-zoom-out', 'lightbox-zoom-pct', 'lightbox-zoom-reset', 'lightbox-image', 'lightbox-prev', 'lightbox-next', 'lightbox-counter']
+      .forEach((id) => els.set(id, makeMockElement('div', id)));
+    const stageEl = makeMockElement('div');
+    stageEl.classList.add('lightbox-stage', 'lightbox-content');
+    stageEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 800 });
+    els.get('modal-lightbox').querySelector = (sel) => (sel.includes('lightbox-stage') ? stageEl : null);
+    els.get('lightbox-image').naturalWidth = 800;
+    els.get('lightbox-image').naturalHeight = 600;
+    els.get('lightbox-image').complete = true;
+
+    global.document = {
+      body: makeMockElement('body'),
+      documentElement: makeMockElement('html'),
+      getElementById: (id) => els.get(id) || null,
+      querySelectorAll: () => [],
+      querySelector: () => null
+    };
+
+    const closed = [];
+    const harness = Object.assign(Object.create(null), App, {
+      sanitizeImageUrl: (s) => s,
+      _showModal(m) { m.classList.add('show'); },
+      _closeModal(m) { closed.push(m.id); m.classList.remove('show'); }
+    });
+
+    harness.openImageLightbox('https://example.com/diagram.png');
+    assert.strictEqual(els.get('lightbox-zoom-pct').textContent, '100%', '[E1c-R1-15] Toolbar starts at 100%');
+    assert.strictEqual(els.get('lightbox-zoom-out').disabled, true, '[E1c-R1-16] Zoom-out disabled at 1x');
+
+    // Wheel zoom in around center
+    let prevented = false;
+    harness.handleLightboxWheel({ deltaY: -300, deltaMode: 0, clientX: 640, clientY: 400, preventDefault() { prevented = true; }, stopPropagation() {} });
+    assert(prevented && harness._lightboxViewport.targetScale > 1.5, '[E1c-R1-17] Wheel zoom prevents default scroll and scales smoothly');
+    assert(els.get('modal-lightbox').classList.contains('is-zoomed'), '[E1c-R1-18] Modal gains .is-zoomed when scale > 1');
+
+    // Pointer drag-pan + post-drag backdrop click suppression
+    harness.handleLightboxPointerDown({ button: 0, pointerId: 1, clientX: 640, clientY: 400, target: els.get('lightbox-image'), preventDefault() {} });
+    harness.handleLightboxPointerMove({ pointerId: 1, clientX: 700, clientY: 430 });
+    assert.strictEqual(harness._lightboxViewport.tx, 60, '[E1c-R1-19] Pointer drag pans X offset');
+    assert.strictEqual(harness._lightboxViewport.ty, 30, '[E1c-R1-20] Pointer drag pans Y offset');
+    harness.handleLightboxPointerUp({ pointerId: 1 });
+    assert(harness._shouldIgnoreLightboxBackdropClick(), '[E1c-R1-21] Ending a drag suppresses immediate backdrop close');
+
+    harness.closeImageLightbox({ target: els.get('modal-lightbox') });
+    assert.strictEqual(closed.length, 0, '[E1c-R1-22] Backdrop click immediately after drag does NOT close lightbox');
+
+    harness._lightboxViewport.suppressBackdropClickUntil = 0;
+    harness.closeImageLightbox({ target: els.get('modal-lightbox') });
+    assert.deepStrictEqual(closed, ['modal-lightbox'], '[E1c-R1-23] Clean backdrop click closes lightbox');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.requestAnimationFrame = prevRaf;
+    global.cancelAnimationFrame = prevCancelRaf;
+  }
+});
+
+test('[Wave E1c-R2] Smooth Wheel Glide (wheel.rs + pace.rs): tau=0.06, exponential step, reversal cancel & smart bypass', () => {
+  assert.strictEqual(WHEEL_GLIDE_TAU, 0.06, '[E1c-R2-1] WHEEL_GLIDE_TAU = 0.06s');
+  assert.strictEqual(WHEEL_NOTCH_PX, 80, '[E1c-R2-2] WHEEL_NOTCH_PX = 80px');
+
+  const step1 = stepWheelGlide(100, 0.016, 0.06);
+  const expectedAlpha = 1 - Math.exp(-0.016 / 0.06);
+  assert(Math.abs(step1.step - 100 * expectedAlpha) < 1e-9 && step1.done === false,
+    '[E1c-R2-3] stepWheelGlide computes exact exponential step');
+  const stopStep = stepWheelGlide(0.4, 0.016, 0.06);
+  assert.deepStrictEqual(stopStep, { step: 0, remaining: 0, done: true },
+    '[E1c-R2-4] stepWheelGlide stops cleanly below 0.5px epsilon');
+
+  assert.strictEqual(accumulateWheelGlide(120, -80), -80,
+    '[E1c-R2-5] Direction reversal resets prior pending delta immediately');
+  assert.strictEqual(accumulateWheelGlide(100, 80), 180,
+    '[E1c-R2-6] Same-direction wheel accumulates delta');
+
+  assert.strictEqual(normalizeWheelGlideDelta({ deltaY: 120, deltaMode: 0, ctrlKey: true }), 0,
+    '[E1c-R2-7] Ctrl+wheel bypasses Smooth Wheel Glide');
+  assert.strictEqual(normalizeWheelGlideDelta({ deltaY: 120, deltaMode: 0, metaKey: true }), 0,
+    '[E1c-R2-8] Cmd+wheel bypasses Smooth Wheel Glide');
+  assert.strictEqual(normalizeWheelGlideDelta({ deltaX: 120, deltaY: 20, deltaMode: 0 }), 0,
+    '[E1c-R2-9] Horizontal wheel bypasses Smooth Wheel Glide');
+  assert.strictEqual(normalizeWheelGlideDelta({ deltaY: 18, deltaMode: 0 }), 0,
+    '[E1c-R2-10] Fine touchpad delta < 40px passes natively');
+  assert.strictEqual(normalizeWheelGlideDelta({ deltaY: 1, deltaMode: 1 }), 80,
+    '[E1c-R2-11] Line mode scales by 80px notch');
+  assert.strictEqual(normalizeWheelGlideDelta({ deltaY: 1, deltaMode: 2 }, 900), 720,
+    '[E1c-R2-12] Page mode scales by 0.8 * viewportHeight');
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevRaf = global.requestAnimationFrame;
+  try {
+    global.requestAnimationFrame = undefined;
+    const htmlEl = makeMockElement('html');
+    const bodyEl = makeMockElement('body');
+    const lightboxEl = makeMockElement('div', 'modal-lightbox');
+    const modalBodyEl = makeMockElement('div');
+    modalBodyEl.nodeType = 1;
+    modalBodyEl.style = { overflowY: 'auto' };
+    modalBodyEl.scrollHeight = 1000;
+    modalBodyEl.clientHeight = 400;
+    modalBodyEl.scrollTop = 50;
+
+    global.document = {
+      documentElement: htmlEl,
+      body: bodyEl,
+      scrollingElement: htmlEl,
+      getElementById: (id) => (id === 'modal-lightbox' ? lightboxEl : null)
+    };
+    let reducedMatches = false;
+    global.window = {
+      innerHeight: 800,
+      matchMedia: () => ({ matches: reducedMatches }),
+      getComputedStyle: (el) => (el === modalBodyEl ? { overflowY: 'auto', overscrollBehaviorY: 'contain' } : { overflowY: 'visible' })
+    };
+
+    const glideHarness = Object.assign(Object.create(null), App, {
+      _wheelGlideState: { target: null, pending: 0, rafId: null, lastTime: 0 }
+    });
+
+    // Nearest scrollable ancestor receives glide
+    let wheelPrevented = false;
+    const handled = glideHarness._handleSmoothWheel({
+      deltaY: 100,
+      deltaMode: 0,
+      target: modalBodyEl,
+      preventDefault() { wheelPrevented = true; }
+    });
+    assert(handled && wheelPrevented && modalBodyEl.scrollTop === 130,
+      '[E1c-R2-13] Smooth Wheel Glide resolves scrollable ancestor and updates scrollTop');
+
+    // perf-lite bypass
+    bodyEl.classList.add('perf-lite');
+    assert.strictEqual(glideHarness._handleSmoothWheel({ deltaY: 100, deltaMode: 0, target: modalBodyEl }), false,
+      '[E1c-R2-14] perf-lite disables Smooth Wheel Glide');
+    bodyEl.classList.remove('perf-lite');
+
+    // data-anim="off" bypass
+    htmlEl.setAttribute('data-anim', 'off');
+    assert.strictEqual(glideHarness._handleSmoothWheel({ deltaY: 100, deltaMode: 0, target: modalBodyEl }), false,
+      '[E1c-R2-15] data-anim="off" disables Smooth Wheel Glide');
+    htmlEl.removeAttribute('data-anim');
+
+    // prefers-reduced-motion bypass
+    reducedMatches = true;
+    assert.strictEqual(glideHarness._handleSmoothWheel({ deltaY: 100, deltaMode: 0, target: modalBodyEl }), false,
+      '[E1c-R2-16] prefers-reduced-motion disables Smooth Wheel Glide');
+    reducedMatches = false;
+
+    // Lightbox open bypass
+    lightboxEl.classList.add('show');
+    assert.strictEqual(glideHarness._handleSmoothWheel({ deltaY: 100, deltaMode: 0, target: modalBodyEl }), false,
+      '[E1c-R2-17] Open Lightbox bypasses Smooth Wheel Glide');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.requestAnimationFrame = prevRaf;
+  }
+});
+
+test('[Wave E1c-R3 & R4] Silky motion timing, #session-restore-banner zero-jump + 4-theme glass & rich-text.js .opt-status-icon parity', async () => {
+  assert.strictEqual(ARRIVE_EASING, 'cubic-bezier(0.22, 1, 0.36, 1)', '[E1c-R3-1] arrive.js exports ease-out-quint curve');
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+
+  assert(styleCss.includes('inset-inline: 0;') && styleCss.includes('margin-inline: auto;') && styleCss.includes('width: fit-content;'),
+    '[E1c-R4-1] #session-restore-banner centers via inset-inline + margin-inline without transform offset');
+  assert(!/\.restore-banner\s*\{[^}]*translateX\(-50%\)/.test(styleCss),
+    '[E1c-R4-2] .restore-banner removes frame-0 translateX(-50%) jump');
+  assert(styleCss.includes('@keyframes restoreBannerSlideUp'),
+    '[E1c-R4-3] #session-restore-banner uses vertical-only restoreBannerSlideUp entrance');
+
+  for (const themeName of ['violet-rose', 'monochrome', 'ascii', 'white-orange']) {
+    assert(styleCss.includes(`[data-theme="${themeName}"] #session-restore-banner`),
+      `[E1c-R4-4:${themeName}] #session-restore-banner styled for ${themeName}`);
+    assert(styleCss.includes(`[data-theme="${themeName}"] #session-restore-banner .btn-primary`),
+      `[E1c-R4-5:${themeName}] #session-restore-banner CTA pill styled for ${themeName}`);
+  }
+
+  assert(styleCss.includes('@keyframes arriveFadeIn') && styleCss.includes('animation-name: arriveFloatIn, arriveFadeIn;'),
+    '[E1c-R3-2] Arrive cascade decouples ease-out-quint translate from smoothstep opacity fade');
+  assert(/\.modal-lightbox \.lightbox-img\s*\{[^}]*transition:\s*none;/.test(styleCss),
+    '[E1c-R3-3] Lightbox image disables CSS transition so rAF never fights CSS');
+  assert(styleCss.includes('.exam-review-item') && styleCss.includes('arriveFloatIn 380ms cubic-bezier(0.22, 1, 0.36, 1)'),
+    '[E1c-R3-4] Exam review cards use silky ease-out-quint entrance');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `[E1c-CSS-1] Total !important stays <= 67 (${totalImportant})`);
+  assert(!/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss), '[E1c-CSS-2] Zero magic z-index >= 999');
+  assert(!/transition\s*:[^;]*(?:\ball\b|box-shadow|backdrop-filter)/i.test(styleCss),
+    '[E1c-CSS-3] Zero transition: all / box-shadow / backdrop-filter in style.css');
+  assert(!/\)\s+:[a-zA-Z]/.test(styleCss), '[E1c-CSS-4] Zero minifier-unsafe ") :" descendant patterns');
+
+  // Runtime parity check for rich-text.js dismissMissingImageWarning() .opt-status-icon
+  const prevDoc = global.document;
+  const prevDb = global.db;
+  try {
+    const appendedIcons = [];
+    const optCells = [0, 1].map((idx) => {
+      const textEl = makeMockElement('div');
+      textEl.classList.add('quiz-option-text', 'bank-option-text');
+      const cellEl = makeMockElement('div');
+      cellEl.classList.add('bank-option-cell');
+      textEl.closest = (sel) => (sel === '.bank-option-cell' ? cellEl : null);
+      cellEl.querySelector = () => null;
+      cellEl.appendChild = (node) => {
+        appendedIcons.push({ idx, node });
+        cellEl.children.push(node);
+        return node;
+      };
+      return { textEl, cellEl };
+    });
+    const qEl = makeMockElement('div');
+    const cardEl = makeMockElement('div', 'bank-item-rt1');
+    cardEl.querySelectorAll = (sel) => (sel === '.bank-option-text' ? optCells.map(o => o.textEl) : []);
+    cardEl.querySelector = (sel) => (sel === '.bank-question-text' ? qEl : null);
+
+    global.document = {
+      getElementById: (id) => (id === 'bank-item-rt1' ? cardEl : null),
+      createElement: (tag) => makeMockElement(tag)
+    };
+    const sampleCard = {
+      id: 'rt1',
+      question: 'Câu hỏi [Cần hình minh họa]',
+      options: ['A. Đúng', 'B. Sai'],
+      answerIndex: 0,
+      needsImage: true
+    };
+    global.db = {
+      getCard: async () => sampleCard,
+      updateCardContent: async (id, updates) => ({ ...sampleCard, ...updates })
+    };
+    const harness = Object.assign(Object.create(null), App, { showToast() {} });
+    await harness.dismissMissingImageWarning('rt1');
+
+    assert(!optCells[0].textEl.innerHTML.includes('✓'),
+      '[E1c-R4-6] rich-text.js never appends inline ✓ inside .bank-option-text');
+    assert(appendedIcons.length === 1 && appendedIcons[0].idx === 0 &&
+      appendedIcons[0].node.className === 'opt-status-icon' && appendedIcons[0].node.textContent === '✓',
+      '[E1c-R4-7] rich-text.js appends right-pinned .opt-status-icon on correct option cell');
+  } finally {
+    global.document = prevDoc;
+    global.db = prevDb;
   }
 });

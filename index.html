@@ -2922,17 +2922,23 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     </div>
   </div>
 
-  <!-- MODAL: Lightbox phóng to ảnh (Prompt 2c) -->
+  <!-- MODAL: Lightbox phóng to ảnh (Prompt 2c / Wave E1c) -->
   <div id="modal-lightbox" class="modal-overlay modal-lightbox" role="dialog" aria-modal="true" aria-labelledby="modal-lightbox-title" data-action="close-lightbox" data-pass-event="true">
-    <div class="lightbox-content" tabindex="-1" data-stop-propagation="true">
-      <span id="modal-lightbox-title" class="sr-only">Xem ảnh phóng to</span>
-      <button type="button" class="icon-btn lightbox-close" data-action="close-lightbox" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
-      <button type="button" id="lightbox-zoom" class="icon-btn lightbox-zoom-btn" data-action="toggle-lightbox-zoom" data-stop-propagation="true" aria-pressed="false" title="Phóng to / thu nhỏ" aria-label="Phóng to ảnh">+</button>
-      <button type="button" id="lightbox-prev" class="icon-btn lightbox-nav lightbox-prev" data-action="navigate-lightbox" data-delta="-1" data-stop-propagation="true" title="Ảnh trước (←)" aria-label="Xem ảnh trước" style="display: none;">‹</button>
-      <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img" data-action="toggle-lightbox-zoom" data-stop-propagation="true">
-      <button type="button" id="lightbox-next" class="icon-btn lightbox-nav lightbox-next" data-action="navigate-lightbox" data-delta="1" data-stop-propagation="true" title="Ảnh tiếp theo (→)" aria-label="Xem ảnh tiếp theo" style="display: none;">›</button>
-      <div id="lightbox-counter" class="lightbox-counter" style="display: none;" aria-live="polite">1 / 1</div>
+    <span id="modal-lightbox-title" class="sr-only">Xem ảnh phóng to</span>
+    <div class="lightbox-toolbar" role="toolbar" aria-label="Điều khiển phóng to ảnh" data-stop-propagation="true">
+      <button type="button" id="lightbox-zoom-out" class="lightbox-tool-btn" data-action="lightbox-zoom-out" title="Thu nhỏ (−)" aria-label="Thu nhỏ ảnh">−</button>
+      <button type="button" id="lightbox-zoom-pct" class="lightbox-tool-btn lightbox-zoom-pct" data-action="toggle-lightbox-zoom" aria-pressed="false" aria-live="polite" title="Chuyển đổi 100% / 250%">100%</button>
+      <button type="button" id="lightbox-zoom" class="lightbox-tool-btn lightbox-zoom-btn" data-action="lightbox-zoom-in" aria-pressed="false" title="Phóng to (+)" aria-label="Phóng to ảnh">+</button>
+      <button type="button" id="lightbox-zoom-reset" class="lightbox-tool-btn lightbox-tool-reset" data-action="lightbox-zoom-reset" title="Đặt lại kích thước (100%)" aria-label="Đặt lại tỷ lệ 100%">Reset</button>
+      <span class="lightbox-tool-sep" aria-hidden="true"></span>
+      <button type="button" class="lightbox-tool-btn lightbox-close" data-action="close-lightbox" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
     </div>
+    <button type="button" id="lightbox-prev" class="icon-btn lightbox-nav lightbox-prev" data-action="navigate-lightbox" data-delta="-1" data-stop-propagation="true" title="Ảnh trước (←)" aria-label="Xem ảnh trước" style="display: none;">‹</button>
+    <div class="lightbox-content lightbox-stage" tabindex="-1" data-action="close-lightbox" data-pass-event="true">
+      <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img" draggable="false" data-stop-propagation="true">
+    </div>
+    <button type="button" id="lightbox-next" class="icon-btn lightbox-nav lightbox-next" data-action="navigate-lightbox" data-delta="1" data-stop-propagation="true" title="Ảnh tiếp theo (→)" aria-label="Xem ảnh tiếp theo" style="display: none;">›</button>
+    <div id="lightbox-counter" class="lightbox-counter" style="display: none;" aria-live="polite">1 / 1</div>
   </div>
 
   <!-- Floating Session Restore Banner (Section 5) -->
