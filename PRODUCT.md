@@ -26,7 +26,7 @@ App học tập offline-first hoàn toàn không cần server hay tài khoản b
 
 ## Capabilities and Constraints
 
-- **Bảo toàn dữ liệu tuyệt đối:** Dữ liệu người dùng trong IndexedDB (`MindSparksQuizDB`) không được phép mất mát hay thay đổi schema gây lỗi dữ liệu cũ.
+- **Bảo toàn dữ liệu tuyệt đối:** Dữ liệu người dùng trong IndexedDB (`TinhMinhLaKeyDB`, bảo toàn tương thích dữ liệu cũ qua cơ chế tự động migrate một lần từ `MindSparksQuizDB`) không được phép mất mát hay thay đổi schema gây lỗi dữ liệu cũ.
 - **Phong cách thị giác & Cấu trúc (Phase 1h):**
   - **Frosted Milky Liquid Glass (Chuẩn 4 Lớp Vật Lý):**
     - Áp dụng trên `.modal-box`, `.app-sidebar`, HUD capsule, 4 ô thống kê, 7 thẻ chế độ học, thẻ bộ thẻ, và thẻ câu hỏi.

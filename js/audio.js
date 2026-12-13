@@ -1,5 +1,5 @@
 /**
- * Synthesized Web Audio Module for MindSparks — Acoustic Glass & Marimba Edition
+ * Synthesized Web Audio Module for TinhMinhLaKey — Acoustic Glass & Marimba Edition
  * Generates organic, tactile, harmonic sounds without any external audio files.
  * Uses Acoustic Glass & Wooden Marimba synthesis based on window.AUDIO_CONFIG.
  */

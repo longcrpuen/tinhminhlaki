@@ -49,7 +49,7 @@ export const dashboardModule = {
     if (quotesList.length > 1) {
       let lastIdx = -1;
       try {
-        const savedIdx = localStorage.getItem('mindsparks_last_quote_idx');
+        const savedIdx = localStorage.getItem('tinhminh_last_quote_idx');
         if (savedIdx !== null && !isNaN(parseInt(savedIdx, 10))) {
           lastIdx = parseInt(savedIdx, 10);
         }
@@ -66,7 +66,7 @@ export const dashboardModule = {
       const chosenIdx = pool[Math.floor(Math.random() * pool.length)];
 
       try {
-        localStorage.setItem('mindsparks_last_quote_idx', String(chosenIdx));
+        localStorage.setItem('tinhminh_last_quote_idx', String(chosenIdx));
       } catch (e) {}
 
       selectedQuote = quotesList[chosenIdx];

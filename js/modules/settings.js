@@ -797,7 +797,7 @@ export const settingsModule = {
     }
 
     try {
-      localStorage.setItem('mindsparks_theme', theme);
+      localStorage.setItem('tinhminh_theme', theme);
     } catch (e) {}
   },
 

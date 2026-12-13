@@ -1444,10 +1444,10 @@ export const mediaModule = {
     try {
       if (typeof localStorage === 'undefined' || !localStorage) return;
       if (bgValue === null || bgValue === undefined || bgValue === '') {
-        localStorage.removeItem('mindsparks_bg_src');
+        localStorage.removeItem('tinhminh_bg_src');
         return;
       }
-      localStorage.setItem('mindsparks_bg_src', String(bgValue));
+      localStorage.setItem('tinhminh_bg_src', String(bgValue));
     } catch (_) {}
   },
 

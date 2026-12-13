@@ -1998,7 +1998,7 @@ test("[L4221] Wave 2r Audit P0 & P1 Core Remediation", async () => {
   assert(
     indexHtml.includes('<html lang="vi" data-theme="violet-rose">') &&
     indexHtml.includes('<script src="./js/boot.js"></script>') &&
-    appJs.includes("localStorage.getItem('mindsparks_theme')"),
+    appJs.includes("localStorage.getItem('tinhminh_theme')"),
     '[P2-7] index.html boots with data-theme="violet-rose" and synchronous anti-FOUC js/boot.js'
   );
 });

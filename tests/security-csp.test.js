@@ -37,7 +37,7 @@ test("[L6324] Audit Wave A — Service Worker, Server Containment, Build & Secur
     'sw.js precaches core ./css/theme.css and ./css/fonts.css');
   assert(STATIC_ASSETS.includes('./quotes.js') && !STATIC_ASSETS.includes('./js/quotes.js'),
     'sw.js precaches ./quotes.js loaded by index.html and omits unused ./js/quotes.js');
-  assert(typeof CACHE_VERSION_PREFIX === 'string' && CACHE_VERSION_PREFIX.startsWith('mindsparks-v'),
+  assert(typeof CACHE_VERSION_PREFIX === 'string' && CACHE_VERSION_PREFIX.startsWith('tinhminhlakey-v'),
     'sw.js defines CACHE_VERSION_PREFIX single source of truth');
   assert(buildContent.includes('CACHE_VERSION_PREFIX') && !buildContent.includes(CACHE_VERSION_PREFIX),
     'scripts/build.js imports CACHE_VERSION_PREFIX from sw.js without duplicating hardcoded version string');
@@ -1002,7 +1002,7 @@ test("[L8120] Shared Browser Global Scope — Classic <script> Load Order & ES M
   );
 });
 
-test('[Wave C3] MindSparksSecurity media:<id> strict allowlist and CSP headers', async () => {
+test('[Wave C3] TinhMinhSecurity media:<id> strict allowlist and CSP headers', async () => {
   const dbMod = require('../js/db.js');
   const { App } = require('../js/app.js');
   const headersRaw = readProjectFile('_headers');

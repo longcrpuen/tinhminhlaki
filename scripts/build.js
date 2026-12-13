@@ -1,5 +1,5 @@
 /**
- * MindSparks Production Build Script
+ * TinhMinhLaKey Production Build Script
  * Builds clean, zero-dev, minified, production-ready static assets to dist/
  */
 
@@ -385,7 +385,7 @@ function minifyJs(code) {
 }
 
 function runBuild() {
-  console.log('🚀 Starting MindSparks Production Build...\n');
+  console.log('🚀 Starting TinhMinhLaKey Production Build...\n');
 
   // 1. Static Syntax & Integrity Verification
   console.log('📦 Step 1: Validating source JavaScript syntax integrity...');

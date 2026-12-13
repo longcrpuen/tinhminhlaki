@@ -1,5 +1,5 @@
 /**
- * Comprehensive Smoke Test for MindSparks Production Build (dist/)
+ * Comprehensive Smoke Test for TinhMinhLaKey Production Build (dist/)
  * Tests all required user flows against http://localhost:5178/ (serving dist/)
  */
 

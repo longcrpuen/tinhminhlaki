@@ -29,6 +29,10 @@ if (typeof window !== 'undefined') {
   ];
 }
 
+const LOFI_DB_NAME = 'TinhMinhLaKeyLofiDB';
+const LEGACY_LOFI_DB_NAME = 'MindSparksLofiDB';
+const LOFI_DB_MIGRATED_KEY = 'tinhminh_lofi_db_migrated';
+
 class LofiMusicPlayer {
   constructor() {
     this.audioCtx = null;
@@ -48,7 +52,7 @@ class LofiMusicPlayer {
 
     // Load saved volume
     try {
-      const savedVol = localStorage.getItem('mindsparks_lofi_volume');
+      const savedVol = localStorage.getItem('tinhminh_lofi_volume');
       if (savedVol !== null) {
         this.volume = Math.max(0, Math.min(1, parseFloat(savedVol)));
       }
@@ -214,16 +218,17 @@ class LofiMusicPlayer {
     if (this._lofiDbPromise) return this._lofiDbPromise;
     this._lofiDbPromise = new Promise((resolve) => {
       try {
-        const openReq = indexedDB.open('MindSparksLofiDB', 1);
+        const openReq = indexedDB.open(LOFI_DB_NAME, 1);
         openReq.onupgradeneeded = (e) => {
           const db = e.target.result;
           if (!db.objectStoreNames.contains('tracks')) {
             db.createObjectStore('tracks', { keyPath: 'id' });
           }
         };
-        openReq.onsuccess = (e) => {
+        openReq.onsuccess = async (e) => {
           const db = e.target.result;
           db.onclose = () => { this._lofiDbPromise = null; };
+          await this._migrateLegacyLofiDBIfNeeded(db);
           resolve(db);
         };
         openReq.onerror = () => {
@@ -236,6 +241,107 @@ class LofiMusicPlayer {
       }
     });
     return this._lofiDbPromise;
+  }
+
+  async _migrateLegacyLofiDBIfNeeded(newDb) {
+    if (!newDb || !newDb.objectStoreNames || typeof newDb.transaction !== 'function' || typeof indexedDB === 'undefined') return;
+    const setFlag = (val) => {
+      try { localStorage.setItem(LOFI_DB_MIGRATED_KEY, val); } catch (_) {}
+    };
+    const reqToPromise = (req) => new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IDB request failed'));
+    });
+    const countTracks = (dbConn) => {
+      if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains('tracks')) {
+        return Promise.resolve(0);
+      }
+      const tx = dbConn.transaction('tracks', 'readonly');
+      const store = tx.objectStore('tracks');
+      if (typeof store.count === 'function') return reqToPromise(store.count());
+      return reqToPromise(store.getAll()).then((rows) => (Array.isArray(rows) ? rows.length : 0));
+    };
+    const openLegacyIfExists = () => new Promise((resolve, reject) => {
+      let upgraded = false;
+      const req = indexedDB.open(LEGACY_LOFI_DB_NAME);
+      req.onupgradeneeded = (e) => {
+        upgraded = true;
+        try {
+          if (e?.target?.transaction && typeof e.target.transaction.abort === 'function') {
+            e.target.transaction.abort();
+          }
+        } catch (_) {}
+      };
+      req.onsuccess = (e) => {
+        const db = e?.target?.result || req.result || null;
+        if (upgraded) {
+          try { if (db && typeof db.close === 'function') db.close(); } catch (_) {}
+          resolve(null);
+          return;
+        }
+        resolve(db);
+      };
+      req.onerror = (e) => {
+        if (upgraded) { resolve(null); return; }
+        reject(e?.target?.error || req.error || new Error('Legacy Lofi DB open failed'));
+      };
+    });
+
+    let legacyDb = null;
+    try {
+      let migratedFlag = null;
+      try { migratedFlag = localStorage.getItem(LOFI_DB_MIGRATED_KEY); } catch (_) {}
+      if (migratedFlag) return;
+
+      const existingCount = await countTracks(newDb);
+      if (existingCount > 0) {
+        setFlag('skipped_non_empty');
+        return;
+      }
+
+      if (typeof indexedDB.databases === 'function') {
+        try {
+          const dbs = await indexedDB.databases();
+          if (Array.isArray(dbs) && !dbs.some((info) => info && info.name === LEGACY_LOFI_DB_NAME)) {
+            setFlag('no_legacy_db');
+            return;
+          }
+        } catch (_) {}
+      }
+
+      legacyDb = await openLegacyIfExists();
+      if (!legacyDb || !legacyDb.objectStoreNames || !legacyDb.objectStoreNames.contains('tracks')) {
+        setFlag('no_legacy_db');
+        return;
+      }
+
+      const readTx = legacyDb.transaction('tracks', 'readonly');
+      const rows = await reqToPromise(readTx.objectStore('tracks').getAll());
+      const list = Array.isArray(rows) ? rows : [];
+
+      if (list.length > 0) {
+        await new Promise((resolve, reject) => {
+          const writeTx = newDb.transaction('tracks', 'readwrite');
+          writeTx.oncomplete = () => resolve();
+          writeTx.onerror = (e) => reject(e?.target?.error || writeTx.error || new Error('Lofi migration write failed'));
+          writeTx.onabort = (e) => reject(e?.target?.error || writeTx.error || new Error('Lofi migration write aborted'));
+          const store = writeTx.objectStore('tracks');
+          for (const rec of list) store.put(rec);
+        });
+      }
+
+      const writtenCount = await countTracks(newDb);
+      if (writtenCount !== list.length) {
+        throw new Error(`Lofi migration count mismatch: expected ${list.length}, got ${writtenCount}`);
+      }
+      setFlag('migrated');
+    } catch (err) {
+      console.warn(`[LofiPlayer] Legacy ${LEGACY_LOFI_DB_NAME} migration failed:`, err);
+    } finally {
+      try {
+        if (legacyDb && typeof legacyDb.close === 'function') legacyDb.close();
+      } catch (_) {}
+    }
   }
 
   async loadCustomTracksFromDB() {
@@ -439,7 +545,7 @@ class LofiMusicPlayer {
     this.currentTrackIndex = resolvedIdx;
     try {
       localStorage.setItem('tinhminhlakey_lofi_track_idx', String(resolvedIdx));
-      localStorage.setItem('mindsparks_lofi_track_index', String(resolvedIdx));
+      localStorage.setItem('tinhminh_lofi_track_index', String(resolvedIdx));
     } catch (_) {}
 
     // 3. Phát ngay bài nhạc mới vừa chọn!
@@ -484,7 +590,7 @@ class LofiMusicPlayer {
       this.masterGainNode.gain.setValueAtTime(this.volume, this.audioCtx.currentTime);
     }
     try {
-      localStorage.setItem('mindsparks_lofi_volume', String(this.volume));
+      localStorage.setItem('tinhminh_lofi_volume', String(this.volume));
     } catch (_) {}
     this.syncVolumeSliders();
   }

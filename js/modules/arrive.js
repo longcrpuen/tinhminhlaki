@@ -1,5 +1,5 @@
 /**
- * MindSparks GPU Motion Cascade (Ported from grapedjuice/ytm-rs src/ui/arrive.rs)
+ * TinhMinhLaKey GPU Motion Cascade (Ported from grapedjuice/ytm-rs src/ui/arrive.rs)
  * Pure CSS compositor (transform + opacity) with calibrated quint + smoothstep stops,
  * MAX_SEQ = 8 sibling stagger cap, single shared IntersectionObserver, and speed control.
  */
@@ -7,7 +7,7 @@ export const ARRIVE_DURATION_MS = 280;
 export const ARRIVE_STEP_MS = 20;
 export const ARRIVE_MAX_SEQ = 8;
 export const ARRIVE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-export const ARRIVE_SPEED_STORAGE_KEY = 'mindsparks_anim_speed';
+export const ARRIVE_SPEED_STORAGE_KEY = 'tinhminh_anim_speed';
 
 export const WHEEL_GLIDE_TAU = 0.06;
 export const WHEEL_NOTCH_PX = 80;

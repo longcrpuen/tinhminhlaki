@@ -252,7 +252,7 @@ Don't:
 - Don't leak purple accents or shadows into `monochrome`, `white-orange`, or `ascii` themes.
 - Don't apply `font-family: var(--font-mono)` to general form inputs or quiz textareas.
 - Don't use `justify-content: center` on horizontally scrollable filter strips (causes left-edge item clipping on mobile).
-- Don't modify `quotes.js` or break IndexedDB `MindSparksQuizDB` schema compatibility.
+- Don't modify `quotes.js` or break IndexedDB `TinhMinhLaKeyDB` schema compatibility (preserves data compatibility via one-time auto-migration from legacy `MindSparksQuizDB`).
 - Don't animate `box-shadow`, `filter`, or `backdrop-filter` continuously on scroll-heavy card grids.
 Map: css/theme.css
 Map: css/style.css

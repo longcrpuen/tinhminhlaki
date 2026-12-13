@@ -17,7 +17,7 @@ function stripCitationArtifacts(text) {
 }
 
 (function (root) {
-  const existing = (root && root.MindSparksSecurity) || {};
+  const existing = (root && root.TinhMinhSecurity) || {};
   const sanitizeImageUrl = existing.sanitizeImageUrl || function sanitizeImageUrl(rawUrl, options = {}) {
     if (typeof rawUrl !== 'string') return '';
     const trimmed = rawUrl.trim();
@@ -85,19 +85,19 @@ function stripCitationArtifacts(text) {
 
   const securityApi = Object.assign(existing, { sanitizeImageUrl, isAllowedImageUrl });
   if (root) {
-    root.MindSparksSecurity = securityApi;
+    root.TinhMinhSecurity = securityApi;
     root.sanitizeImageUrl = sanitizeImageUrl;
     root.isAllowedImageUrl = isAllowedImageUrl;
   }
   if (typeof window !== 'undefined' && window !== root) {
-    window.MindSparksSecurity = securityApi;
+    window.TinhMinhSecurity = securityApi;
     window.sanitizeImageUrl = sanitizeImageUrl;
     window.isAllowedImageUrl = isAllowedImageUrl;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : this)));
 
 /**
- * Smart AI Parser for MindSparks
+ * Smart AI Parser for TinhMinhLaKey
  * Supports the Standard JSON Format (with LaTeX Math $...$ and $$...$$),
  * robust per-question validation without crashing the whole file,
  * and backwards-compatible plaintext/Markdown format.
@@ -1212,9 +1212,9 @@ const AIParser = {
         ? q.images
         : (Array.isArray(q.question_images) ? q.question_images : []);
       let questionImages = rawQuestionImages
-        .map((s) => globalThis.MindSparksSecurity.sanitizeImageUrl(s, { allowBlob: false }))
+        .map((s) => globalThis.TinhMinhSecurity.sanitizeImageUrl(s, { allowBlob: false }))
         .filter(Boolean);
-      const singleQuestionImage = globalThis.MindSparksSecurity.sanitizeImageUrl(
+      const singleQuestionImage = globalThis.TinhMinhSecurity.sanitizeImageUrl(
         typeof q.image === 'string' ? q.image
         : (typeof q.question_image === 'string' ? q.question_image
           : (typeof q.img === 'string' ? q.img : '')),
@@ -1260,7 +1260,7 @@ const AIParser = {
           optId = opt.id !== undefined ? String(opt.id).trim().toLowerCase() : defaultLetters[i];
           optText = opt.text !== undefined ? String(opt.text).trim() : '';
           const rawOptImg = typeof opt.image === 'string' ? opt.image : (typeof opt.img === 'string' ? opt.img : '');
-          optImg = globalThis.MindSparksSecurity.sanitizeImageUrl(rawOptImg, { allowBlob: false }) || null;
+          optImg = globalThis.TinhMinhSecurity.sanitizeImageUrl(rawOptImg, { allowBlob: false }) || null;
         } else {
           optId = defaultLetters[i];
           optText = String(opt).trim();
@@ -2147,8 +2147,8 @@ if (typeof window !== 'undefined') {
   window.cleanRawText = cleanRawText;
   window.parseQuestions = parseQuestions;
   window.stripCitationArtifacts = stripCitationArtifacts;
-  window.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
-  window.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
+  window.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
+  window.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
 }
 if (typeof self !== 'undefined') {
   self.AIParser = AIParser;
@@ -2156,16 +2156,16 @@ if (typeof self !== 'undefined') {
   self.cleanRawText = cleanRawText;
   self.parseQuestions = parseQuestions;
   self.stripCitationArtifacts = stripCitationArtifacts;
-  self.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
-  self.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
+  self.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
+  self.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
 }
 if (typeof global !== 'undefined') {
   global.LMSParser = LMSParser;
   global.cleanRawText = cleanRawText;
   global.parseQuestions = parseQuestions;
   global.stripCitationArtifacts = stripCitationArtifacts;
-  global.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
-  global.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
+  global.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
+  global.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
 }
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -2174,7 +2174,7 @@ if (typeof module !== 'undefined' && module.exports) {
     cleanRawText,
     parseQuestions,
     stripCitationArtifacts,
-    sanitizeImageUrl: globalThis.MindSparksSecurity.sanitizeImageUrl,
-    isAllowedImageUrl: globalThis.MindSparksSecurity.isAllowedImageUrl
+    sanitizeImageUrl: globalThis.TinhMinhSecurity.sanitizeImageUrl,
+    isAllowedImageUrl: globalThis.TinhMinhSecurity.isAllowedImageUrl
   };
 }

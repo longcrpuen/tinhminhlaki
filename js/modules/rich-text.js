@@ -70,8 +70,8 @@ export const richTextModule = {
 
   // --- CENTRALIZED IMAGE URL ALLOWLIST & MISSING IMAGE DETECTOR ---
   sanitizeImageUrl(rawUrl, options = {}) {
-    if (typeof globalThis !== 'undefined' && globalThis.MindSparksSecurity && typeof globalThis.MindSparksSecurity._coreSanitizeImageUrl === 'function') {
-      return globalThis.MindSparksSecurity._coreSanitizeImageUrl(rawUrl, options);
+    if (typeof globalThis !== 'undefined' && globalThis.TinhMinhSecurity && typeof globalThis.TinhMinhSecurity._coreSanitizeImageUrl === 'function') {
+      return globalThis.TinhMinhSecurity._coreSanitizeImageUrl(rawUrl, options);
     }
     if (typeof rawUrl !== 'string') return '';
     const trimmed = rawUrl.trim();

@@ -1,5 +1,5 @@
 /**
- * MindSparks Performance Engine Configuration (Part B)
+ * TinhMinhLaKey Performance Engine Configuration (Part B)
  * Central switches for all GPU & CPU optimizations.
  * Graceful fallback: toggling any flag false reverts seamlessly to standard main-thread logic.
  */

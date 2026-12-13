@@ -397,7 +397,7 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
   assert.strictEqual(ARRIVE_DURATION_MS, 280, '[D3-Arrive-1] ARRIVE_DURATION_MS = 280');
   assert.strictEqual(ARRIVE_STEP_MS, 20, '[D3-Arrive-2] ARRIVE_STEP_MS = 20');
   assert.strictEqual(ARRIVE_MAX_SEQ, 8, '[D3-Arrive-3] ARRIVE_MAX_SEQ = 8');
-  assert.strictEqual(ARRIVE_SPEED_STORAGE_KEY, 'mindsparks_anim_speed', '[D3-Arrive-4] Storage key is mindsparks_anim_speed');
+  assert.strictEqual(ARRIVE_SPEED_STORAGE_KEY, 'tinhminh_anim_speed', '[D3-Arrive-4] Storage key is tinhminh_anim_speed');
 
   assert.strictEqual(computeArriveDelayMs(0, '1x'), 0, '[D3-Arrive-5] seq=0 delay is 0ms');
   assert.strictEqual(computeArriveDelayMs(5, '1x'), 100, '[D3-Arrive-6] seq=5 at 1x is 100ms');
@@ -409,7 +409,7 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
   assert(ARRIVE_SPEED_PRESETS['2x'].durationMs === 140 && ARRIVE_SPEED_PRESETS['4x'].durationMs === 70,
     '[D3-Arrive-12] Speed presets scale duration cleanly');
 
-  // Early boot hydration of mindsparks_anim_speed
+  // Early boot hydration of tinhminh_anim_speed
   const bootJs = readProjectFile('js/boot.js');
   const rootProps = {};
   const rootAttrs = {};
@@ -417,7 +417,7 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
     location: { hostname: 'localhost' },
     navigator: {},
     localStorage: {
-      getItem: (k) => (k === 'mindsparks_anim_speed' ? '2x' : null)
+      getItem: (k) => (k === 'tinhminh_anim_speed' ? '2x' : null)
     },
     document: {
       readyState: 'complete',
@@ -496,7 +496,7 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
 
     const arriveApp = Object.create(App);
     arriveApp.setAnimSpeed('4x');
-    assert.strictEqual(store.get('mindsparks_anim_speed'), '4x', '[D3-Arrive-19] setAnimSpeed persists to localStorage');
+    assert.strictEqual(store.get('tinhminh_anim_speed'), '4x', '[D3-Arrive-19] setAnimSpeed persists to localStorage');
     assert.strictEqual(docEl.getAttribute('data-anim'), '4x', '[D3-Arrive-20] setAnimSpeed sets html[data-anim]');
 
     arriveApp.arrivePage(viewEl);
@@ -661,7 +661,7 @@ test('[Wave D3-6] Visual & Motion Root-Cause Guards (Anti-FOUC, Smooth Arrive, C
     styleCss.includes('.view-section.active:not(.boot-settled)') &&
     styleCss.includes('html.sidebar-collapsed .app-sidebar') &&
     bootJs.includes("rootEl.classList.add('sidebar-collapsed')") &&
-    bootJs.includes('mindsparks_sidebar_collapsed') &&
+    bootJs.includes('tinhminh_sidebar_collapsed') &&
     arriveJs.includes("viewEl.classList.remove('boot-settled')") &&
     arriveJs.includes("container.classList.contains('boot-settled')"),
     '[D3-Fix-11] Reload anti-FOUC settles initial Hero opacity and collapsed sidebar synchronously while preserving Easter Egg text'

@@ -1,8 +1,31 @@
 (function () {
   try {
+    try {
+      var legacyKeyPairs = [
+        ['mindsparks_theme', 'tinhminh_theme'],
+        ['mindsparks_sidebar_collapsed', 'tinhminh_sidebar_collapsed'],
+        ['mindsparks_bg_src', 'tinhminh_bg_src'],
+        ['mindsparks_anim_speed', 'tinhminh_anim_speed'],
+        ['mindsparks_lofi_volume', 'tinhminh_lofi_volume'],
+        ['mindsparks_lofi_track_index', 'tinhminh_lofi_track_index'],
+        ['mindsparks_last_quote_idx', 'tinhminh_last_quote_idx']
+      ];
+      for (var mi = 0; mi < legacyKeyPairs.length; mi++) {
+        var oldKey = legacyKeyPairs[mi][0];
+        var newKey = legacyKeyPairs[mi][1];
+        if (localStorage.getItem(newKey) === null) {
+          var legacyVal = localStorage.getItem(oldKey);
+          if (legacyVal !== null) {
+            localStorage.setItem(newKey, legacyVal);
+            localStorage.removeItem(oldKey);
+          }
+        }
+      }
+    } catch (e) {}
+
     var saved = null;
     try {
-      saved = localStorage.getItem('mindsparks_theme');
+      saved = localStorage.getItem('tinhminh_theme');
     } catch (e) {}
     var valid = ['violet-rose', 'monochrome', 'white-orange', 'ascii'];
     var theme = valid.indexOf(saved) !== -1 ? saved : 'violet-rose';
@@ -27,7 +50,7 @@
     var rootEl = document.documentElement;
     var sidebarCollapsed = false;
     try {
-      var savedSidebar = localStorage.getItem('mindsparks_sidebar_collapsed');
+      var savedSidebar = localStorage.getItem('tinhminh_sidebar_collapsed');
       sidebarCollapsed = savedSidebar === '1' || savedSidebar === 'true';
     } catch (e) {}
     if (rootEl.classList && typeof rootEl.classList.add === 'function') {
@@ -58,7 +81,7 @@
 
     var rawBg = null;
     try {
-      rawBg = localStorage.getItem('mindsparks_bg_src');
+      rawBg = localStorage.getItem('tinhminh_bg_src');
     } catch (e) {}
     if (typeof rawBg === 'string') {
       rawBg = rawBg.trim();
@@ -130,7 +153,7 @@
             else if (!isCol && typeof rootEl.classList.remove === 'function') rootEl.classList.remove('sidebar-collapsed');
           }
           try {
-            localStorage.setItem('mindsparks_sidebar_collapsed', isCol ? '1' : '0');
+            localStorage.setItem('tinhminh_sidebar_collapsed', isCol ? '1' : '0');
           } catch (e) {}
         };
         new MutationObserver(syncCollapsedStorage).observe(sidebarEl, {
@@ -186,7 +209,7 @@
   try {
     var animSpeedRaw = null;
     try {
-      animSpeedRaw = localStorage.getItem('mindsparks_anim_speed');
+      animSpeedRaw = localStorage.getItem('tinhminh_anim_speed');
     } catch (e) {}
     var animPresets = {
       off: ['0ms', '0ms'],

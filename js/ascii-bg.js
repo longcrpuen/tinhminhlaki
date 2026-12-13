@@ -1,5 +1,5 @@
 /**
- * MindSparks Theme 4: Multi-Scene 3D ASCII Background Engine
+ * TinhMinhLaKey Theme 4: Multi-Scene 3D ASCII Background Engine
  * - Scene 1: 3D Procedural Christmas Tree (agac.py / ok.mp4) with 20° pitch, domino LEDs,
  *            gentle stardust dissolve, and lightweight wind-drifted ASCII snowfall layer.
  * - Scene 2: Gargantua Black Hole (art.py / Video by jin_22ee) with drawing photon ring,

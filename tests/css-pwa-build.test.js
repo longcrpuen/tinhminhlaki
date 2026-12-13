@@ -1904,8 +1904,8 @@ test("[Wave D1] Zero-FOUC Boot Hydration, Purple Purge, Progressive Scroll & CSS
         ? { getItem() { throw new Error('SecurityError'); } }
         : {
             getItem(k) {
-              if (k === 'mindsparks_theme') return theme;
-              if (k === 'mindsparks_bg_src') return bg;
+              if (k === 'tinhminh_theme') return theme;
+              if (k === 'tinhminh_bg_src') return bg;
               return null;
             }
           },

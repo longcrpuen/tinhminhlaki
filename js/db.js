@@ -1,12 +1,13 @@
 /**
- * Database Module for MindSparks
+ * Database Module for TinhMinhLaKey
  * Uses IndexedDB for offline-first, virtually unlimited storage.
  */
-const DB_NAME = 'MindSparksQuizDB';
+const DB_NAME = 'TinhMinhLaKeyDB';
+const LEGACY_DB_NAME = 'MindSparksQuizDB';
 const DB_VERSION = 3;
 
 (function (root) {
-  const existing = (root && root.MindSparksSecurity) || {};
+  const existing = (root && root.TinhMinhSecurity) || {};
   const SAFE_ENTITY_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
   const SAFE_MEDIA_REF_RE = /^media:[a-zA-Z0-9_-]{1,128}$/;
 
@@ -130,13 +131,13 @@ const DB_VERSION = 3;
   });
 
   if (root) {
-    root.MindSparksSecurity = securityApi;
+    root.TinhMinhSecurity = securityApi;
     root.sanitizeImageUrl = sanitizeImageUrl;
     root.isAllowedImageUrl = isAllowedImageUrl;
     root.isValidEntityId = isValidEntityId;
   }
   if (typeof window !== 'undefined' && window !== root) {
-    window.MindSparksSecurity = securityApi;
+    window.TinhMinhSecurity = securityApi;
     window.sanitizeImageUrl = sanitizeImageUrl;
     window.isAllowedImageUrl = isAllowedImageUrl;
     window.isValidEntityId = isValidEntityId;
@@ -278,6 +279,7 @@ class QuizDatabase {
         }
 
         try {
+          await this._migrateLegacyQuizDBIfNeeded(dbConn);
           await this._migrateIfNeeded();
           await this._checkAndSeedDefaultData();
           if (this._hasMediaStore()) {
@@ -304,6 +306,172 @@ class QuizDatabase {
     });
 
     return this.initPromise;
+  }
+
+  async _migrateLegacyQuizDBIfNeeded(newDb) {
+    if (!newDb || !newDb.objectStoreNames || typeof newDb.transaction !== 'function' || typeof indexedDB === 'undefined') {
+      return { status: 'unsupported' };
+    }
+    const SENTINEL_KEY = 'legacy_db_migrated_v1';
+    const DATA_STORES = ['subjects', 'decks', 'cards', 'logs', 'media'];
+    const ALL_STORES = ['subjects', 'decks', 'cards', 'logs', 'meta', 'media'];
+
+    const countStore = (dbConn, storeName) => {
+      if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains(storeName)) {
+        return Promise.resolve(0);
+      }
+      const tx = dbConn.transaction(storeName, 'readonly');
+      const store = tx.objectStore(storeName);
+      if (typeof store.count === 'function') {
+        return this._promisify(store.count());
+      }
+      if (typeof store.getAllKeys === 'function') {
+        return this._promisify(store.getAllKeys()).then((keys) => (Array.isArray(keys) ? keys.length : 0));
+      }
+      return this._promisify(store.getAll()).then((rows) => (Array.isArray(rows) ? rows.length : 0));
+    };
+
+    const readMetaKey = (dbConn, key) => {
+      if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains('meta')) {
+        return Promise.resolve(null);
+      }
+      const tx = dbConn.transaction('meta', 'readonly');
+      return this._promisify(tx.objectStore('meta').get(key)).then((row) => (row ? row.value : null));
+    };
+
+    const writeMetaKey = (dbConn, key, value) => {
+      if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains('meta')) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve, reject) => {
+        const tx = dbConn.transaction('meta', 'readwrite');
+        tx.objectStore('meta').put({ key, value });
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject(e?.target?.error || tx.error || new Error('Meta write failed'));
+        tx.onabort = (e) => reject(e?.target?.error || tx.error || new Error('Meta write aborted'));
+      });
+    };
+
+    const openLegacyIfExists = () => new Promise((resolve, reject) => {
+      let upgraded = false;
+      const req = indexedDB.open(LEGACY_DB_NAME);
+      req.onupgradeneeded = (e) => {
+        upgraded = true;
+        try {
+          if (e?.target?.transaction && typeof e.target.transaction.abort === 'function') {
+            e.target.transaction.abort();
+          }
+        } catch (_) {}
+      };
+      req.onsuccess = (e) => {
+        const db = e?.target?.result || req.result || null;
+        if (upgraded) {
+          try { if (db && typeof db.close === 'function') db.close(); } catch (_) {}
+          resolve(null);
+          return;
+        }
+        resolve(db);
+      };
+      req.onerror = (e) => {
+        if (upgraded) {
+          resolve(null);
+          return;
+        }
+        reject(e?.target?.error || req.error || new Error('Legacy DB open failed'));
+      };
+    });
+
+    let legacyDb = null;
+    try {
+      const sentinel = await readMetaKey(newDb, SENTINEL_KEY);
+      if (sentinel) return sentinel;
+
+      let existingTotal = 0;
+      for (const s of DATA_STORES) {
+        existingTotal += await countStore(newDb, s);
+      }
+      if (existingTotal > 0) {
+        const result = { status: 'skipped_non_empty', migratedAt: Date.now() };
+        await writeMetaKey(newDb, SENTINEL_KEY, result);
+        return result;
+      }
+
+      let legacyKnownPresent = false;
+      if (typeof indexedDB.databases === 'function') {
+        try {
+          const dbs = await indexedDB.databases();
+          if (Array.isArray(dbs)) {
+            const exists = dbs.some((info) => info && info.name === LEGACY_DB_NAME);
+            if (!exists) {
+              const result = { status: 'no_legacy_db', migratedAt: Date.now() };
+              await writeMetaKey(newDb, SENTINEL_KEY, result);
+              return result;
+            }
+            legacyKnownPresent = true;
+          }
+        } catch (_) {}
+      }
+
+      legacyDb = await openLegacyIfExists();
+      if (!legacyDb) {
+        const result = { status: 'no_legacy_db', migratedAt: Date.now() };
+        if (!legacyKnownPresent) {
+          await writeMetaKey(newDb, SENTINEL_KEY, result);
+        }
+        return result;
+      }
+
+      const storesToCopy = ALL_STORES.filter(
+        (s) => legacyDb.objectStoreNames && legacyDb.objectStoreNames.contains(s)
+          && newDb.objectStoreNames && newDb.objectStoreNames.contains(s)
+      );
+      const recordsByStore = {};
+      const counts = {};
+      for (const s of storesToCopy) {
+        const tx = legacyDb.transaction(s, 'readonly');
+        const rows = await this._promisify(tx.objectStore(s).getAll());
+        const list = Array.isArray(rows) ? rows : [];
+        recordsByStore[s] = list;
+        counts[s] = list.length;
+      }
+
+      const nonEmptyStores = storesToCopy.filter((s) => recordsByStore[s].length > 0);
+      if (nonEmptyStores.length > 0) {
+        await new Promise((resolve, reject) => {
+          const tx = newDb.transaction(nonEmptyStores, 'readwrite');
+          tx.oncomplete = () => resolve();
+          tx.onerror = (e) => reject(e?.target?.error || tx.error || new Error('Legacy migration write failed'));
+          tx.onabort = (e) => reject(e?.target?.error || tx.error || new Error('Legacy migration write aborted'));
+          for (const s of nonEmptyStores) {
+            const store = tx.objectStore(s);
+            for (const rec of recordsByStore[s]) {
+              store.put(rec);
+            }
+          }
+        });
+      }
+
+      for (const s of storesToCopy) {
+        const writtenCount = await countStore(newDb, s);
+        const mismatch = s === 'meta' ? writtenCount < counts[s] : writtenCount !== counts[s];
+        if (mismatch) {
+          throw new Error(`Legacy migration count mismatch for store "${s}": expected ${counts[s]}, got ${writtenCount}`);
+        }
+      }
+
+      const result = { status: 'migrated', counts, migratedAt: Date.now() };
+      await writeMetaKey(newDb, SENTINEL_KEY, result);
+      return result;
+    } catch (err) {
+      console.warn(`[DB] Legacy ${LEGACY_DB_NAME} migration failed:`, err);
+      return { status: 'error', error: err?.message || String(err) };
+    } finally {
+      try {
+        if (legacyDb && typeof legacyDb.close === 'function') {
+          legacyDb.close();
+        }
+      } catch (_) {}
+    }
   }
 
   async _loadSampleData() {
@@ -1012,7 +1180,7 @@ class QuizDatabase {
   _attachCardImageGetter(card) {
     if (!card || typeof card !== 'object') return card;
     if (!Array.isArray(card.images) && card.image) {
-      const single = globalThis.MindSparksSecurity.sanitizeImageUrl(card.image, { allowBlob: false });
+      const single = globalThis.TinhMinhSecurity.sanitizeImageUrl(card.image, { allowBlob: false });
       card.images = single ? [single] : [];
     }
     delete card.image;
@@ -1021,7 +1189,7 @@ class QuizDatabase {
         return (Array.isArray(this.images) && this.images.length > 0) ? (this.images[0] || '') : '';
       },
       set(val) {
-        const single = globalThis.MindSparksSecurity.sanitizeImageUrl(val, { allowBlob: false });
+        const single = globalThis.TinhMinhSecurity.sanitizeImageUrl(val, { allowBlob: false });
         if (single) {
           if (Array.isArray(this.images) && this.images.length > 0) {
             this.images[0] = single;
@@ -1040,13 +1208,13 @@ class QuizDatabase {
 
   _syncCardImages(card) {
     if (!card || typeof card !== 'object') return card;
-    const imgs = globalThis.MindSparksSecurity.getCardImages(card, { allowBlob: false });
+    const imgs = globalThis.TinhMinhSecurity.getCardImages(card, { allowBlob: false });
     card.images = imgs;
     this._attachCardImageGetter(card);
     if (Array.isArray(card.rawOptions)) {
       card.rawOptions.forEach((opt) => {
         if (opt && typeof opt === 'object' && opt.image !== undefined) {
-          const safeOptImg = globalThis.MindSparksSecurity.sanitizeImageUrl(opt.image, { allowBlob: false });
+          const safeOptImg = globalThis.TinhMinhSecurity.sanitizeImageUrl(opt.image, { allowBlob: false });
           if (safeOptImg) opt.image = safeOptImg;
           else delete opt.image;
         }
@@ -1055,7 +1223,7 @@ class QuizDatabase {
     if (Array.isArray(card.options)) {
       card.options.forEach((opt) => {
         if (opt && typeof opt === 'object' && opt.image !== undefined) {
-          const safeOptImg = globalThis.MindSparksSecurity.sanitizeImageUrl(opt.image, { allowBlob: false });
+          const safeOptImg = globalThis.TinhMinhSecurity.sanitizeImageUrl(opt.image, { allowBlob: false });
           if (safeOptImg) opt.image = safeOptImg;
           else delete opt.image;
         }
@@ -1063,11 +1231,11 @@ class QuizDatabase {
     }
     if (Array.isArray(card.explanationImages)) {
       card.explanationImages = card.explanationImages
-        .map((src) => globalThis.MindSparksSecurity.sanitizeImageUrl(src, { allowBlob: false }))
+        .map((src) => globalThis.TinhMinhSecurity.sanitizeImageUrl(src, { allowBlob: false }))
         .filter(Boolean);
     }
     if (typeof card.explanationImage === 'string') {
-      const safeExpImg = globalThis.MindSparksSecurity.sanitizeImageUrl(card.explanationImage, { allowBlob: false });
+      const safeExpImg = globalThis.TinhMinhSecurity.sanitizeImageUrl(card.explanationImage, { allowBlob: false });
       if (safeExpImg) card.explanationImage = safeExpImg;
       else delete card.explanationImage;
     }
@@ -1098,7 +1266,7 @@ class QuizDatabase {
     const trimmed = idOrRef.trim();
     if (!trimmed) return '';
     const rawId = trimmed.startsWith('media:') ? trimmed.slice(6) : trimmed;
-    return globalThis.MindSparksSecurity.isValidEntityId(rawId) ? rawId : '';
+    return globalThis.TinhMinhSecurity.isValidEntityId(rawId) ? rawId : '';
   }
 
   _notifyMediaRevoke(payload) {
@@ -1206,7 +1374,7 @@ class QuizDatabase {
 
   _collectCardMediaIds(card, outSet = new Set()) {
     this._transformCardImageSlots(card, (val) => {
-      const mediaId = globalThis.MindSparksSecurity.extractMediaId(val);
+      const mediaId = globalThis.TinhMinhSecurity.extractMediaId(val);
       if (mediaId) outSet.add(mediaId);
     });
     return outSet;
@@ -2119,12 +2287,12 @@ class QuizDatabase {
     if (updated.question !== undefined) card.question = updated.question;
     if (updated.images !== undefined) {
       const imgs = Array.isArray(updated.images)
-        ? updated.images.map((s) => globalThis.MindSparksSecurity.sanitizeImageUrl(s, { allowBlob: false })).filter(Boolean)
+        ? updated.images.map((s) => globalThis.TinhMinhSecurity.sanitizeImageUrl(s, { allowBlob: false })).filter(Boolean)
         : [];
       card.images = imgs;
       this._attachCardImageGetter(card);
     } else if (updated.image !== undefined) {
-      const single = globalThis.MindSparksSecurity.sanitizeImageUrl(updated.image, { allowBlob: false });
+      const single = globalThis.TinhMinhSecurity.sanitizeImageUrl(updated.image, { allowBlob: false });
       card.images = single ? [single] : [];
       this._attachCardImageGetter(card);
     } else {
@@ -3007,7 +3175,7 @@ class QuizDatabase {
     const resolvedDataUrlCache = new Map();
 
     const resolveRefToDataUrl = async (val) => {
-      const mediaId = globalThis.MindSparksSecurity.extractMediaId(val);
+      const mediaId = globalThis.TinhMinhSecurity.extractMediaId(val);
       if (!mediaId) return val;
       if (resolvedDataUrlCache.has(mediaId)) {
         return resolvedDataUrlCache.get(mediaId);
@@ -3034,11 +3202,11 @@ class QuizDatabase {
           }
         }
         this._transformCardImageSlots(clone, (val) => {
-          const mediaId = globalThis.MindSparksSecurity.extractMediaId(val);
+          const mediaId = globalThis.TinhMinhSecurity.extractMediaId(val);
           return mediaId ? (resolvedDataUrlCache.get(mediaId) || val) : undefined;
         });
       }
-      const imgs = globalThis.MindSparksSecurity.getCardImages(clone, { allowBlob: false });
+      const imgs = globalThis.TinhMinhSecurity.getCardImages(clone, { allowBlob: false });
       normalizedCards.push({ ...clone, images: imgs, image: imgs[0] || '' });
     }
 
@@ -3090,7 +3258,7 @@ class QuizDatabase {
     const usedCardIds = new Set();
 
     const remapEntityId = (map, usedSet, prefix, rawId, fallbackSeed) => {
-      if (globalThis.MindSparksSecurity.isValidEntityId(rawId)) {
+      if (globalThis.TinhMinhSecurity.isValidEntityId(rawId)) {
         usedSet.add(rawId);
         return rawId;
       }
@@ -3098,11 +3266,11 @@ class QuizDatabase {
       if (hasRawKey) {
         const key = String(rawId);
         if (map.has(key)) return map.get(key);
-        const safe = globalThis.MindSparksSecurity.deterministicSafeEntityId(prefix, key, usedSet);
+        const safe = globalThis.TinhMinhSecurity.deterministicSafeEntityId(prefix, key, usedSet);
         map.set(key, safe);
         return safe;
       }
-      return globalThis.MindSparksSecurity.deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
+      return globalThis.TinhMinhSecurity.deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
     };
 
     // Prepare subjects (validating & deterministically remapping unsafe IDs)
@@ -3150,7 +3318,7 @@ class QuizDatabase {
         const rawSubjKey = String(rawDeck.subjectId);
         if (subjectIdMap.has(rawSubjKey)) {
           safeSubjectId = subjectIdMap.get(rawSubjKey);
-        } else if (globalThis.MindSparksSecurity.isValidEntityId(rawDeck.subjectId) && validSubjectIds.has(rawDeck.subjectId)) {
+        } else if (globalThis.TinhMinhSecurity.isValidEntityId(rawDeck.subjectId) && validSubjectIds.has(rawDeck.subjectId)) {
           safeSubjectId = rawDeck.subjectId;
         } else {
           needsDefaultSubject = true;
@@ -3175,14 +3343,14 @@ class QuizDatabase {
       const rawCard = data.cards[i];
       if (!rawCard || typeof rawCard !== 'object') continue;
       let safeCardId;
-      if (globalThis.MindSparksSecurity.isValidEntityId(rawCard.id) && !usedCardIds.has(rawCard.id)) {
+      if (globalThis.TinhMinhSecurity.isValidEntityId(rawCard.id) && !usedCardIds.has(rawCard.id)) {
         usedCardIds.add(rawCard.id);
         safeCardId = rawCard.id;
       } else {
         const seed = (rawCard.id !== null && rawCard.id !== undefined && String(rawCard.id) !== '')
           ? String(rawCard.id)
           : `card_idx_${i}`;
-        safeCardId = globalThis.MindSparksSecurity.deterministicSafeEntityId('card', seed, usedCardIds);
+        safeCardId = globalThis.TinhMinhSecurity.deterministicSafeEntityId('card', seed, usedCardIds);
       }
 
       let safeDeckId = '';
@@ -3190,7 +3358,7 @@ class QuizDatabase {
         const rawDeckKey = String(rawCard.deckId);
         if (deckIdMap.has(rawDeckKey)) {
           safeDeckId = deckIdMap.get(rawDeckKey);
-        } else if (globalThis.MindSparksSecurity.isValidEntityId(rawCard.deckId)) {
+        } else if (globalThis.TinhMinhSecurity.isValidEntityId(rawCard.deckId)) {
           safeDeckId = rawCard.deckId;
         } else {
           safeDeckId = remapEntityId(deckIdMap, usedDeckIds, 'deck', rawDeckKey, `card_deck_${i}`);
@@ -3202,7 +3370,7 @@ class QuizDatabase {
         const rawSubjKey = String(rawCard.subjectId);
         if (subjectIdMap.has(rawSubjKey)) {
           safeSubjectId = subjectIdMap.get(rawSubjKey);
-        } else if (globalThis.MindSparksSecurity.isValidEntityId(rawCard.subjectId) && validSubjectIds.has(rawCard.subjectId)) {
+        } else if (globalThis.TinhMinhSecurity.isValidEntityId(rawCard.subjectId) && validSubjectIds.has(rawCard.subjectId)) {
           safeSubjectId = rawCard.subjectId;
         }
       }
@@ -3448,30 +3616,30 @@ const db = new QuizDatabase();
 if (typeof window !== 'undefined') {
   window.QuizDatabase = QuizDatabase;
   window.db = db;
-  window.getCardImages = globalThis.MindSparksSecurity.getCardImages;
-  window.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
-  window.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
-  window.isValidEntityId = globalThis.MindSparksSecurity.isValidEntityId;
-  window.isMediaRef = globalThis.MindSparksSecurity.isMediaRef;
-  window.extractMediaId = globalThis.MindSparksSecurity.extractMediaId;
+  window.getCardImages = globalThis.TinhMinhSecurity.getCardImages;
+  window.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
+  window.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
+  window.isValidEntityId = globalThis.TinhMinhSecurity.isValidEntityId;
+  window.isMediaRef = globalThis.TinhMinhSecurity.isMediaRef;
+  window.extractMediaId = globalThis.TinhMinhSecurity.extractMediaId;
 }
 if (typeof global !== 'undefined') {
-  global.getCardImages = globalThis.MindSparksSecurity.getCardImages;
-  global.sanitizeImageUrl = globalThis.MindSparksSecurity.sanitizeImageUrl;
-  global.isAllowedImageUrl = globalThis.MindSparksSecurity.isAllowedImageUrl;
-  global.isValidEntityId = globalThis.MindSparksSecurity.isValidEntityId;
-  global.isMediaRef = globalThis.MindSparksSecurity.isMediaRef;
-  global.extractMediaId = globalThis.MindSparksSecurity.extractMediaId;
+  global.getCardImages = globalThis.TinhMinhSecurity.getCardImages;
+  global.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
+  global.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
+  global.isValidEntityId = globalThis.TinhMinhSecurity.isValidEntityId;
+  global.isMediaRef = globalThis.TinhMinhSecurity.isMediaRef;
+  global.extractMediaId = globalThis.TinhMinhSecurity.extractMediaId;
 }
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     QuizDatabase,
     db,
-    getCardImages: globalThis.MindSparksSecurity.getCardImages,
-    sanitizeImageUrl: globalThis.MindSparksSecurity.sanitizeImageUrl,
-    isAllowedImageUrl: globalThis.MindSparksSecurity.isAllowedImageUrl,
-    isValidEntityId: globalThis.MindSparksSecurity.isValidEntityId,
-    isMediaRef: globalThis.MindSparksSecurity.isMediaRef,
-    extractMediaId: globalThis.MindSparksSecurity.extractMediaId
+    getCardImages: globalThis.TinhMinhSecurity.getCardImages,
+    sanitizeImageUrl: globalThis.TinhMinhSecurity.sanitizeImageUrl,
+    isAllowedImageUrl: globalThis.TinhMinhSecurity.isAllowedImageUrl,
+    isValidEntityId: globalThis.TinhMinhSecurity.isValidEntityId,
+    isMediaRef: globalThis.TinhMinhSecurity.isMediaRef,
+    extractMediaId: globalThis.TinhMinhSecurity.extractMediaId
   };
 }

@@ -1,5 +1,5 @@
 /**
- * Lightweight Pure Canvas Confetti for MindSparks
+ * Lightweight Pure Canvas Confetti for TinhMinhLaKey
  * Zero-dependency, 60fps celebratory visual effects using HTML5 Canvas.
  * No DOM element overhead, supports onComplete callback.
  */

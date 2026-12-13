@@ -1,5 +1,5 @@
 /**
- * MindSparks Application Controller (ES Module Shell)
+ * TinhMinhLaKey Application Controller (ES Module Shell)
  * Composes domain modules and manages startup, navigation & visibility lifecycle.
  */
 import { QUOTES } from '../quotes.js';
@@ -119,7 +119,7 @@ const App = {
     try {
       const dbTheme = await db.getMeta('appTheme', null);
       const savedTheme = dbTheme || (function() {
-        try { return localStorage.getItem('mindsparks_theme'); } catch (_) { return null; }
+        try { return localStorage.getItem('tinhminh_theme'); } catch (_) { return null; }
       })() || 'violet-rose';
       await this.setTheme(savedTheme, { syncDefaultBg: false, animate: false });
     } catch (themeErr) {
@@ -450,14 +450,14 @@ Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule
 
 (function (root) {
   if (!root) return;
-  const existing = root.MindSparksSecurity || {};
+  const existing = root.TinhMinhSecurity || {};
   if (typeof existing.sanitizeImageUrl === 'function') {
     existing._coreSanitizeImageUrl = existing._coreSanitizeImageUrl || existing.sanitizeImageUrl;
   } else {
     existing.sanitizeImageUrl = (u, opts) => App.sanitizeImageUrl(u, opts);
     existing.isAllowedImageUrl = (u, opts) => App.isAllowedImageUrl(u, opts);
   }
-  root.MindSparksSecurity = existing;
+  root.TinhMinhSecurity = existing;
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
 
 export const formatRichText = (t) => App.formatRichText(t);

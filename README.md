@@ -6,9 +6,9 @@
 
 ## Highlights
 
-- **IndexedDB v3 Blob Storage**: Persists decks, study logs, and media in `MindSparksQuizDB` with a dedicated `media` Blob store, LRU `ObjectURL` lifecycle management, orphan garbage collection, and portable JSON export/import.
+- **IndexedDB v3 Blob Storage**: Persists decks, study logs, and media in `TinhMinhLaKeyDB` with a dedicated `media` Blob store, LRU `ObjectURL` lifecycle management, orphan garbage collection, and portable JSON export/import.
 - **SM-2 Spaced Repetition & 7 Study Modes**: SuperMemo SM-2 scheduling paired with Quiz, 3D Flashcards, Blind Recall, Topic Drill, Mistake Review, Sprint Timer, and Dual-Mode Practice Exams (single-card and full-scroll question palette).
-- **Off-Thread Question Parsing**: Dedicated Web Worker (`js/worker.js`) for AI JSON and Moodle LMS question imports with centralized URL/media allowlist sanitization (`MindSparksSecurity`).
+- **Off-Thread Question Parsing**: Dedicated Web Worker (`js/worker.js`) for AI JSON and Moodle LMS question imports with centralized URL/media allowlist sanitization (`TinhMinhSecurity`).
 - **Self-Hosted KaTeX & Vietnamese Typography**: Bundled offline KaTeX (`lib/katex/`) for LaTeX math rendering and self-hosted Latin/Vietnamese `.woff2` fonts (`fonts/`).
 - **4 Themes, M3E Motion & View Transitions**: `violet-rose`, `monochrome`, `white-orange`, and `ascii` (real-time 3D ASCII canvas) featuring Material 3 Expressive motion, circular View Transitions theme reveals, and a procedural WebAudio Lofi synth.
 - **Strict CSP & Offline Service Worker**: Enforces a strict Content Security Policy (`_headers`), layered CSS (`@layer`), and a SHA-256 stamped Service Worker (`sw.js`) precaching core static assets.
@@ -60,7 +60,7 @@ npx wrangler deploy
 │   ├── app.js             # Application controller
 │   ├── boot.js            # Early theme/background bootstrap
 │   ├── db.js              # IndexedDB v3 persistence, Blob media store & GC
-│   ├── parser.js          # AI JSON & Moodle LMS parser + MindSparksSecurity
+│   ├── parser.js          # AI JSON & Moodle LMS parser + TinhMinhSecurity
 │   ├── srs.js             # SuperMemo SM-2 algorithm
 │   ├── worker.js          # Background Web Worker
 │   ├── ascii-bg.js        # 3D ASCII canvas renderer

@@ -1,5 +1,5 @@
 /**
- * MindSparks Dedicated Background Web Worker (Part B)
+ * TinhMinhLaKey Dedicated Background Web Worker (Part B)
  * Offloads CPU-intensive tasks from the main thread:
  * 1. LMS Moodle Raw Text Parsing
  * 2. SM-2 Spaced Repetition Calculations
