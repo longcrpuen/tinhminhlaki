@@ -3945,3 +3945,82 @@ test('[Hotfix] Per-deck chapter study scopes topic picker and review session to 
   }
 });
 
+test('[Wave R2] KaTeX Smart Soft-Break (_normalizeKatexLineBreaks & katex.renderToString)', () => {
+  const katex = require('../lib/katex/katex.min.js');
+  const { App } = require('../js/app.js');
+
+  const wideFormula = String.raw`P(x, x^g) = x_1^g + x_4 \to \min, \quad \begin{cases} x_1 + x_2 = 1 \\ x_3, x_4 \ge 0 \end{cases}`;
+  const outWide = App._normalizeKatexLineBreaks(wideFormula);
+  assert.strictEqual(
+    outWide,
+    String.raw`P(x, x^g) = x_1^g + x_4 \to\nobreak\min,\allowbreak \quad \begin{cases} x_1 + x_2 = 1 \\ x_3, x_4 \ge 0 \end{cases}`,
+    '[R2-Katex-1] Glues \\to\\nobreak\\min and inserts \\allowbreak only after depth-0 comma'
+  );
+  assert.strictEqual(
+    App._normalizeKatexLineBreaks(outWide),
+    outWide,
+    '[R2-Katex-2] _normalizeKatexLineBreaks is idempotent'
+  );
+
+  const rightArrowOut = App._normalizeKatexLineBreaks(String.raw`f(x) \rightarrow \max, x > 0`);
+  assert.strictEqual(
+    rightArrowOut,
+    String.raw`f(x) \rightarrow\nobreak\max,\allowbreak x > 0`,
+    '[R2-Katex-3] Preserves \\rightarrow when gluing \\rightarrow\\nobreak\\max'
+  );
+
+  const nestedOnly = String.raw`f(a, b) + g([1, 2], {3, 4}) + \left(u, v\right) + \left\{p, q\right\}`;
+  assert.strictEqual(
+    App._normalizeKatexLineBreaks(nestedOnly),
+    nestedOnly,
+    '[R2-Katex-4] Never inserts \\allowbreak inside (), [], {}, or \\left...\\right'
+  );
+
+  const decimalComma = String.raw`x = 3,14`;
+  assert.strictEqual(
+    App._normalizeKatexLineBreaks(decimalComma),
+    decimalComma,
+    '[R2-Katex-5] Preserves decimal commas without inserting \\allowbreak'
+  );
+
+  const multiLineEnv = String.raw`\begin{align} a, b \\ c, d \end{align}`;
+  assert.strictEqual(
+    App._normalizeKatexLineBreaks(multiLineEnv),
+    multiLineEnv,
+    '[R2-Katex-6] Skips top-level multi-line environments like align'
+  );
+
+  const renderedHtml = katex.renderToString(outWide, { displayMode: false, throwOnError: true });
+  const khtml = renderedHtml.slice(renderedHtml.indexOf('katex-html'));
+  const baseChunks = khtml
+    .split('<span class="katex-base">')
+    .slice(1)
+    .map(p => p.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+  assert(
+    baseChunks.some(chunk => chunk.includes('→') && chunk.includes('min,')),
+    `[R2-Katex-7] Real KaTeX output keeps → and min, in same .katex-base span (got ${JSON.stringify(baseChunks)})`
+  );
+  assert(
+    baseChunks.some(chunk => chunk.startsWith('{')),
+    `[R2-Katex-8] Real KaTeX output starts a new .katex-base span at { after comma (got ${JSON.stringify(baseChunks)})`
+  );
+
+  const prevKatex = global.katex;
+  try {
+    global.katex = katex;
+    App._katexCache.clear();
+    const inlineHtml = App._renderMathCode(wideFormula, false);
+    const blockHtml = App._renderMathCode(wideFormula, true);
+    assert(
+      inlineHtml.includes('katex-inline-wrap') && !inlineHtml.includes('katex-error'),
+      '[R2-Katex-9] _renderMathCode renders inline wide formula cleanly with zero KaTeX error'
+    );
+    assert(
+      blockHtml.includes('katex-display-wrap') && !blockHtml.includes('katex-error'),
+      '[R2-Katex-10] _renderMathCode skips soft-break normalization for block display mode cleanly'
+    );
+  } finally {
+    global.katex = prevKatex;
+  }
+});
+

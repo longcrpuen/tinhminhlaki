@@ -596,6 +596,114 @@ export const richTextModule = {
     return rendered;
   },
 
+  // --- HELPER: SMART KATEX SOFT-BREAK FOR INLINE FORMULAS ---
+  _normalizeKatexLineBreaks(code) {
+    if (typeof code !== 'string' || !code) return code || '';
+    if (/^\s*\\begin\{(?:align\*?|aligned|gather\*?|gathered|eqnarray\*?|multline\*?|split)\}/i.test(code)) {
+      return code;
+    }
+
+    const normalized = code.replace(/\\(to|rightarrow)\s*\\(min|max)\b/g, '\\$1\\nobreak\\$2');
+    if (!normalized.includes(',')) return normalized;
+
+    let out = '';
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let envDepth = 0;
+    const len = normalized.length;
+
+    const readDelimEnd = (startIdx) => {
+      let j = startIdx;
+      while (j < len && (normalized[j] === ' ' || normalized[j] === '\t')) j++;
+      if (j >= len) return j;
+      if (normalized[j] === '\\') {
+        j++;
+        if (j < len && /[a-zA-Z]/.test(normalized[j])) {
+          while (j < len && /[a-zA-Z]/.test(normalized[j])) j++;
+        } else if (j < len) {
+          j++;
+        }
+      } else {
+        j++;
+      }
+      return j;
+    };
+
+    for (let i = 0; i < len; ) {
+      const ch = normalized[i];
+      if (ch === '\\') {
+        if (normalized.startsWith('\\begin{', i)) {
+          const closeIdx = normalized.indexOf('}', i + 7);
+          if (closeIdx !== -1) {
+            out += normalized.slice(i, closeIdx + 1);
+            envDepth++;
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+        if (normalized.startsWith('\\end{', i)) {
+          const closeIdx = normalized.indexOf('}', i + 5);
+          if (closeIdx !== -1) {
+            out += normalized.slice(i, closeIdx + 1);
+            envDepth = Math.max(0, envDepth - 1);
+            i = closeIdx + 1;
+            continue;
+          }
+        }
+        if (normalized.startsWith('\\left', i) && (i + 5 >= len || !/[a-zA-Z]/.test(normalized[i + 5]))) {
+          const j = readDelimEnd(i + 5);
+          out += normalized.slice(i, j);
+          envDepth++;
+          i = j;
+          continue;
+        }
+        if (normalized.startsWith('\\right', i) && (i + 6 >= len || !/[a-zA-Z]/.test(normalized[i + 6]))) {
+          const j = readDelimEnd(i + 6);
+          out += normalized.slice(i, j);
+          envDepth = Math.max(0, envDepth - 1);
+          i = j;
+          continue;
+        }
+        if (i + 1 < len && !/[a-zA-Z]/.test(normalized[i + 1])) {
+          out += normalized[i] + normalized[i + 1];
+          i += 2;
+          continue;
+        }
+        let j = i + 1;
+        while (j < len && /[a-zA-Z]/.test(normalized[j])) j++;
+        out += normalized.slice(i, j);
+        i = j;
+        continue;
+      }
+
+      if (ch === '{') { braceDepth++; out += ch; i++; continue; }
+      if (ch === '}') { braceDepth = Math.max(0, braceDepth - 1); out += ch; i++; continue; }
+      if (ch === '(') { parenDepth++; out += ch; i++; continue; }
+      if (ch === ')') { parenDepth = Math.max(0, parenDepth - 1); out += ch; i++; continue; }
+      if (ch === '[') { bracketDepth++; out += ch; i++; continue; }
+      if (ch === ']') { bracketDepth = Math.max(0, bracketDepth - 1); out += ch; i++; continue; }
+
+      if (ch === ',') {
+        out += ch;
+        if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0 && envDepth === 0) {
+          const isDecimal = i > 0 && /\d/.test(normalized[i - 1]) && i + 1 < len && /\d/.test(normalized[i + 1]);
+          const hasBreakCmd = /^\s*\\(?:allowbreak|nobreak)\b/.test(normalized.slice(i + 1));
+          if (!isDecimal && !hasBreakCmd) {
+            out += '\\allowbreak';
+          }
+        }
+        i++;
+        continue;
+      }
+
+      out += ch;
+      i++;
+    }
+
+    return out;
+  },
+
   // --- HELPER: RENDER SINGLE MATH FORMULA VIA KATEX ---
   _renderMathCode(rawMathCode, isBlock) {
     let code = rawMathCode;
@@ -607,6 +715,9 @@ export const richTextModule = {
 
     code = code.replace(/@@@MS_ESCAPED_DOLLAR@@@/g, '\\$');
     code = code.replace(/(^|[^\\])%/g, '$1\\%');
+    if (!isBlock) {
+      code = this._normalizeKatexLineBreaks(code);
+    }
 
     const hasKatex = (typeof katex !== 'undefined' && typeof katex.renderToString === 'function') ||
                      (typeof window !== 'undefined' && typeof window.katex !== 'undefined' && typeof window.katex.renderToString === 'function');
