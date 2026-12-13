@@ -4,6 +4,8 @@ export const decksModule = {
   _decksScrollObserver: null,
   _decksChunkRafId: null,
   _decksSentinelCheckRafId: null,
+  _decksScrollFallbackHandler: null,
+  _decksScrollFallbackMain: null,
   _resumeDecksInfiniteScroll: null,
   _pendingCollapsedSubjectDecks: null,
 
@@ -12,6 +14,18 @@ export const decksModule = {
     return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
       ? CSS.escape(str)
       : str.replace(/["\\]/g, '\\$&');
+  },
+
+  _detachDecksScrollFallback() {
+    if (!this._decksScrollFallbackHandler) return;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('scroll', this._decksScrollFallbackHandler);
+    }
+    if (this._decksScrollFallbackMain && typeof this._decksScrollFallbackMain.removeEventListener === 'function') {
+      this._decksScrollFallbackMain.removeEventListener('scroll', this._decksScrollFallbackHandler);
+    }
+    this._decksScrollFallbackHandler = null;
+    this._decksScrollFallbackMain = null;
   },
 
   _disconnectDecksObservers() {
@@ -27,6 +41,7 @@ export const decksModule = {
       this._decksScrollObserver.disconnect();
       this._decksScrollObserver = null;
     }
+    this._detachDecksScrollFallback();
   },
 
   filterDecksBySubject(subjId) {
@@ -340,6 +355,41 @@ export const decksModule = {
           return rect.top <= vpH + DECK_PREFETCH_MARGIN;
         };
 
+        let schedulePump = null;
+        const checkSentinelNearAsync = () => {
+          if (typeof requestAnimationFrame === 'function') {
+            if (this._decksSentinelCheckRafId !== null && this._decksSentinelCheckRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+              cancelAnimationFrame(this._decksSentinelCheckRafId);
+            }
+            this._decksSentinelCheckRafId = requestAnimationFrame(() => {
+              this._decksSentinelCheckRafId = null;
+              if (seq !== this._renderSeq.decks || this.currentView !== 'decks') return;
+              if (isSentinelNearViewport() && schedulePump) schedulePump();
+            });
+          } else if (isSentinelNearViewport() && schedulePump) {
+            schedulePump();
+          }
+        };
+
+        const attachDecksScrollFallback = () => {
+          this._detachDecksScrollFallback();
+          const onScrollFallback = () => {
+            if (seq !== this._renderSeq.decks || this.currentView !== 'decks') return;
+            if (this._decksSentinelCheckRafId !== null && this._decksSentinelCheckRafId !== undefined) return;
+            checkSentinelNearAsync();
+          };
+          this._decksScrollFallbackHandler = onScrollFallback;
+          this._decksScrollFallbackMain = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+            ? document.querySelector('.app-main')
+            : null;
+          if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('scroll', onScrollFallback, { passive: true });
+          }
+          if (this._decksScrollFallbackMain && typeof this._decksScrollFallbackMain.addEventListener === 'function') {
+            this._decksScrollFallbackMain.addEventListener('scroll', onScrollFallback, { passive: true });
+          }
+        };
+
         const pumpStep = () => {
           this._decksChunkRafId = null;
           pumping = false;
@@ -353,30 +403,16 @@ export const decksModule = {
             removeSentinel();
             return;
           }
+          checkSentinelNearAsync();
         };
 
-        const schedulePump = () => {
+        schedulePump = () => {
           if (pumping || renderedDeckIdx >= expandedDeckQueue.length) return;
           pumping = true;
           if (typeof requestAnimationFrame === 'function') {
             this._decksChunkRafId = requestAnimationFrame(pumpStep);
           } else {
             pumpStep();
-          }
-        };
-
-        const checkSentinelNearAsync = () => {
-          if (typeof requestAnimationFrame === 'function') {
-            if (this._decksSentinelCheckRafId !== null && this._decksSentinelCheckRafId !== undefined && typeof cancelAnimationFrame === 'function') {
-              cancelAnimationFrame(this._decksSentinelCheckRafId);
-            }
-            this._decksSentinelCheckRafId = requestAnimationFrame(() => {
-              this._decksSentinelCheckRafId = null;
-              if (seq !== this._renderSeq.decks || this.currentView !== 'decks') return;
-              if (isSentinelNearViewport()) schedulePump();
-            });
-          } else if (isSentinelNearViewport()) {
-            schedulePump();
           }
         };
 
@@ -390,6 +426,7 @@ export const decksModule = {
             schedulePump();
           }, { root: null, rootMargin: '1200px 0px', threshold: 0 });
           this._decksScrollObserver.observe(sentinel);
+          attachDecksScrollFallback();
           if (this.currentView === 'decks') checkSentinelNearAsync();
         };
 

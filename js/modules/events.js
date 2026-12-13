@@ -871,6 +871,7 @@ export const eventsModule = {
     }
 
     this.setupDelegatedEvents();
+    this.initScrollTopButton();
 
     // Capture-phase listener for Mode 5: Ôn theo Môn & Chương (0ms instant response)
     document.addEventListener('click', (e) => {
@@ -1536,6 +1537,55 @@ export const eventsModule = {
   initHeroGlassMatrix() {},
   initLiquidGlassLensFilter() {},
   initSpotlightHover() {},
+
+  initScrollTopButton() {
+    if (this._scrollTopBound || typeof document === 'undefined') return;
+    const btn = document.getElementById('btn-scroll-top');
+    if (!btn) return;
+    this._scrollTopBound = true;
+
+    const appMain = typeof document.querySelector === 'function' ? document.querySelector('.app-main') : null;
+    const getScrollOffset = () => {
+      const winY = (typeof window !== 'undefined' ? (window.scrollY || window.pageYOffset || 0) : 0)
+        || document.documentElement?.scrollTop || document.body?.scrollTop || 0;
+      const mainY = appMain ? (appMain.scrollTop || 0) : 0;
+      return Math.max(winY, mainY);
+    };
+
+    let rafId = null;
+    const syncVisibility = () => {
+      rafId = null;
+      btn.classList.toggle('is-visible', getScrollOffset() > 420);
+    };
+    const onScroll = () => {
+      if (rafId !== null) return;
+      if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(syncVisibility);
+      } else {
+        syncVisibility();
+      }
+    };
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
+    if (appMain && typeof appMain.addEventListener === 'function') {
+      appMain.addEventListener('scroll', onScroll, { passive: true });
+    }
+
+    btn.addEventListener('click', () => {
+      if (appMain) {
+        if (typeof appMain.scrollTo === 'function') appMain.scrollTo({ top: 0, behavior: 'smooth' });
+        else appMain.scrollTop = 0;
+      }
+      if (typeof window !== 'undefined') {
+        if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+        else if (document.documentElement) document.documentElement.scrollTop = 0;
+      }
+    });
+
+    syncVisibility();
+  },
 
   initScrollRevealObserver() {
     if (typeof IntersectionObserver === 'undefined') return;

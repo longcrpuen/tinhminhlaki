@@ -4083,3 +4083,421 @@ test("[UI-Polish] filterDecksBySubject toggles cleanly without scrollIntoView", 
   }
 });
 
+test("[UX-Fix-1..3] Quiz/Exam card hover disabled, green correct letter, and left-aligned option KaTeX display", () => {
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+
+  // 1. Zero :hover on .quiz-card and .exam-question-card while .quiz-option-btn:hover remains intact
+  assert(!/\.quiz-card\s*:hover\b/.test(styleCss), 'style.css has zero .quiz-card:hover rules');
+  assert(!/\.exam-question-card\s*:hover\b/.test(styleCss), 'style.css has zero .exam-question-card:hover rules');
+  assert(!/:is\([^)]*\.quiz-card[^)]*\):is\([^)]*:hover/.test(styleCss), 'style.css removes .quiz-card from theme card :is(:hover, :focus-visible) lists');
+  assert(!/\.quiz-card\s*:hover\b|\.exam-question-card\s*:hover\b/.test(themeCss), 'theme.css has zero .quiz-card:hover or .exam-question-card:hover rules');
+  assert(styleCss.includes('.quiz-option-btn:hover:not([disabled])'), '.quiz-option-btn:hover remains intact');
+
+  // 2. Green option letter on correct answers (#047857 light / #34d399 dark)
+  assert(
+    styleCss.includes('.quiz-option-btn.correct .quiz-option-letter') &&
+    styleCss.includes('.bank-option.correct .quiz-option-letter') &&
+    styleCss.includes('.exam-review-opt.correct .quiz-option-letter') &&
+    styleCss.includes('color: #34d399;'),
+    'Dark themes style correct option letters emerald green (#34d399)'
+  );
+  assert(
+    styleCss.includes('html[data-theme="white-orange"] :is(.quiz-option-btn.correct, .quiz-option-btn.is-correct, .bank-option.correct, .bank-option-cell.correct, .bank-option-cell.is-correct, .exam-review-opt.correct, .exam-review-opt.is-correct) .quiz-option-letter') &&
+    styleCss.includes('color: #047857;'),
+    'White-orange theme styles correct option letters deep emerald green (#047857)'
+  );
+
+  // 3. Left-align display math inside option buttons while keeping prompt display math centered
+  assert(
+    /\.quiz-option-content \.katex-display[^{]*\.bank-option-text \.katex-display[^{]*\.exam-review-opt \.katex-display\s*\{[^}]*margin:\s*0 !important;[^}]*text-align:\s*left !important;/.test(styleCss),
+    'Option .katex-display rules force margin: 0 !important and text-align: left !important'
+  );
+  assert(
+    /\.quiz-option-content \.katex-display > \.katex[^{]*\.bank-option-text \.katex-display > \.katex[^{]*\.exam-review-opt \.katex-display > \.katex\s*\{[^}]*text-align:\s*left !important;/.test(styleCss),
+    'Option .katex-display > .katex rules force text-align: left !important'
+  );
+  assert(
+    !/^\s*\.katex-display > \.katex\s*\{\s*text-align:\s*left/m.test(styleCss),
+    'Global prompt .katex-display > .katex is not forced left so question prompts stay centered'
+  );
+});
+
+test("[UX-Fix-4] Floating Liquid Glass #btn-scroll-top markup, CSS, passive listeners, and smooth scroll", async () => {
+  const html = readProjectFile('index.html');
+  const styleCss = readProjectFile('css/style.css');
+  const { eventsModule } = await import('../js/modules/events.js');
+
+  const btnMatch = html.match(/<button\s+id="btn-scroll-top"[^>]*>/);
+  assert(Boolean(btnMatch), 'index.html renders #btn-scroll-top button');
+  assert(!btnMatch[0].includes('style='), '#btn-scroll-top has zero inline styles');
+  assert(btnMatch[0].includes('aria-label="Lên đầu trang"'), '#btn-scroll-top has accessible aria-label');
+  assert(styleCss.includes('--z-floating:') && styleCss.includes('z-index: var(--z-floating);'), '.btn-scroll-top uses --z-floating z-index token');
+  assert(
+    styleCss.includes('body.modal-open .btn-scroll-top') &&
+    styleCss.includes('body.focus-mode-active .btn-scroll-top') &&
+    styleCss.includes('body.flashcard-active .btn-scroll-top'),
+    '.btn-scroll-top auto-hides in modal, focus, and flashcard modes'
+  );
+
+  const winListeners = [];
+  const mainListeners = [];
+  const btnListeners = {};
+  const winScrollCalls = [];
+  const mainScrollCalls = [];
+  const classes = new Set();
+
+  const mockBtn = {
+    classList: {
+      toggle: (cls, force) => {
+        if (force === undefined ? !classes.has(cls) : force) classes.add(cls);
+        else classes.delete(cls);
+      },
+      contains: (cls) => classes.has(cls)
+    },
+    addEventListener: (ev, fn) => { btnListeners[ev] = fn; }
+  };
+  const mockMain = {
+    scrollTop: 0,
+    addEventListener: (ev, fn, opts) => { mainListeners.push({ ev, fn, opts }); },
+    scrollTo: (opts) => { mainScrollCalls.push(opts); mockMain.scrollTop = opts.top; }
+  };
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevRaf = global.requestAnimationFrame;
+  try {
+    let pendingRaf = null;
+    global.requestAnimationFrame = (cb) => { pendingRaf = cb; return 1; };
+    global.document = {
+      getElementById: (id) => (id === 'btn-scroll-top' ? mockBtn : null),
+      querySelector: (sel) => (sel === '.app-main' ? mockMain : null),
+      documentElement: { scrollTop: 0 },
+      body: { scrollTop: 0 }
+    };
+    global.window = {
+      scrollY: 0,
+      addEventListener: (ev, fn, opts) => { winListeners.push({ ev, fn, opts }); },
+      scrollTo: (opts) => { winScrollCalls.push(opts); global.window.scrollY = opts.top; }
+    };
+
+    const ctx = Object.create(eventsModule);
+    ctx._scrollTopBound = false;
+    ctx.initScrollTopButton();
+
+    assert(!classes.has('is-visible'), '#btn-scroll-top starts hidden at scroll offset 0');
+    assert(winListeners.some(l => l.ev === 'scroll' && l.opts && l.opts.passive === true), 'Attaches passive window scroll listener');
+    assert(mainListeners.some(l => l.ev === 'scroll' && l.opts && l.opts.passive === true), 'Attaches passive .app-main scroll listener');
+
+    // Scroll .app-main past 420px
+    mockMain.scrollTop = 520;
+    mainListeners.find(l => l.ev === 'scroll').fn();
+    assert(typeof pendingRaf === 'function', 'Scroll handler throttles visibility sync via rAF');
+    pendingRaf();
+    pendingRaf = null;
+    assert(classes.has('is-visible'), '#btn-scroll-top becomes visible when .app-main scrollTop > 420');
+
+    // Click smoothly scrolls both .app-main and window to top: 0
+    global.window.scrollY = 480;
+    btnListeners.click();
+    assert.deepStrictEqual(mainScrollCalls[0], { top: 0, behavior: 'smooth' }, 'Click smooth-scrolls .app-main to top 0');
+    assert.deepStrictEqual(winScrollCalls[0], { top: 0, behavior: 'smooth' }, 'Click smooth-scrolls window to top 0');
+
+    // After scroll returns to 0, hides button
+    winListeners.find(l => l.ev === 'scroll').fn();
+    pendingRaf();
+    assert(!classes.has('is-visible'), '#btn-scroll-top hides again at scroll offset 0');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.requestAnimationFrame = prevRaf;
+  }
+});
+
+test("[UX-Fix-5] Bank & Decks lazy-load cold-worker timeout recovery, sentinel chaining, and scroll fallback cleanup", async (t) => {
+  const { bankModule } = await import('../js/modules/bank.js');
+  const { decksModule } = await import('../js/modules/decks.js');
+  const { App } = await import('../js/app.js');
+
+  const makeEl = (tag, id = '') => {
+    const cls = new Set();
+    const attrs = {};
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      id,
+      style: { setProperty() {}, removeProperty() {} },
+      dataset: {},
+      children: [],
+      isConnected: true,
+      _html: '',
+      classList: {
+        add: (...names) => names.forEach(n => cls.add(n)),
+        remove: (...names) => names.forEach(n => cls.delete(n)),
+        toggle: (n, f) => { if (f === undefined ? !cls.has(n) : f) cls.add(n); else cls.delete(n); },
+        contains: (n) => cls.has(n)
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+      removeAttribute(k) { delete attrs[k]; },
+      get className() { return Array.from(cls).join(' '); },
+      set className(v) { cls.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach(n => cls.add(n)); },
+      get innerHTML() { return this._html; },
+      set innerHTML(v) {
+        this._html = String(v || '');
+        this.children = [];
+        const bankMatches = this._html.match(/class="bank-card-item/g) || [];
+        if (bankMatches.length > 0) {
+          this.children = bankMatches.map((_, idx) => {
+            const node = makeEl('div', `bank-card-${idx}`);
+            node.classList.add('bank-card-item');
+            return node;
+          });
+          return;
+        }
+        const deckMatches = this._html.match(/class="deck-card/g) || [];
+        if (deckMatches.length > 0) {
+          this.children = deckMatches.map((_, idx) => {
+            const node = makeEl('div', `deck-card-${idx}`);
+            node.classList.add('deck-card');
+            return node;
+          });
+          return;
+        }
+        if (this._html.includes('class="decks-grid"')) {
+          const grid = makeEl('div');
+          grid.classList.add('decks-grid');
+          const m = this._html.match(/data-subject-grid="([^"]+)"/);
+          if (m) grid.setAttribute('data-subject-grid', m[1]);
+          this.children.push(grid);
+        }
+      },
+      get childElementCount() { return this.children.length; },
+      appendChild(child) {
+        if (child && child.__isFragment) {
+          for (const c of child.children) { c.parentNode = this; this.children.push(c); }
+          child.children = [];
+        } else if (child) {
+          child.parentNode = this;
+          this.children.push(child);
+        }
+        return child;
+      },
+      insertBefore(child, ref) {
+        const idx = this.children.indexOf(ref);
+        const list = child && child.__isFragment ? child.children.splice(0) : [child];
+        list.forEach(c => { c.parentNode = this; });
+        if (idx === -1) this.children.push(...list);
+        else this.children.splice(idx, 0, ...list);
+        return child;
+      },
+      remove() {
+        this.isConnected = false;
+        if (this.parentNode) {
+          const i = this.parentNode.children.indexOf(this);
+          if (i >= 0) this.parentNode.children.splice(i, 1);
+        }
+      },
+      querySelector(sel) {
+        const targetCls = sel.startsWith('.') ? sel.slice(1) : null;
+        const gridAttrMatch = sel.match(/\[data-subject-grid="([^"]+)"\]/);
+        for (const c of this.children) {
+          if (targetCls && c.classList && c.classList.contains(targetCls)) return c;
+          if (gridAttrMatch && c.getAttribute && c.getAttribute('data-subject-grid') === gridAttrMatch[1]) return c;
+          if (c.querySelector) {
+            const nested = c.querySelector(sel);
+            if (nested) return nested;
+          }
+        }
+        return null;
+      },
+      querySelectorAll() { return []; },
+      getBoundingClientRect() { return { top: 200, bottom: 240 }; }
+    };
+    return el;
+  };
+
+  const savedDoc = global.document;
+  const savedWin = global.window;
+  const savedDb = global.db;
+  const savedRaf = global.requestAnimationFrame;
+  const savedCancelRaf = global.cancelAnimationFrame;
+  const savedIO = global.IntersectionObserver;
+  const savedPerf = global.performance;
+
+  try {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+
+    const winScrollAdded = [];
+    const winScrollRemoved = [];
+    const mainScrollAdded = [];
+    const mainScrollRemoved = [];
+    const mockAppMain = {
+      addEventListener: (ev, fn, opts) => { if (ev === 'scroll') mainScrollAdded.push({ fn, opts }); },
+      removeEventListener: (ev, fn) => { if (ev === 'scroll') mainScrollRemoved.push(fn); }
+    };
+
+    const bankIds = [
+      'bank-subject-dropdown-label', 'bank-subject-dropdown-icon', 'bank-subject-filter', 'bank-subject-dropdown-menu',
+      'bank-deck-filter', 'bank-deck-dropdown-label', 'bank-deck-dropdown-menu',
+      'bank-topic-filter', 'bank-topic-dropdown-menu', 'bank-topic-dropdown-label', 'bank-topic-chips',
+      'bank-difficulty-filter', 'bank-diff-dropdown-label', 'bank-diff-count-all', 'bank-diff-count-easy',
+      'bank-diff-count-medium', 'bank-diff-count-hard', 'bank-diff-dropdown-menu',
+      'bank-count-bookmark', 'bank-count-flag', 'bank-count-review', 'bank-filter-review',
+      'bank-count-cram-preset', 'bank-filter-cram-preset',
+      'bank-source-dropdown-label', 'bank-source-dropdown-menu', 'bank-cards-list'
+    ];
+    const elMap = Object.fromEntries(bankIds.map(id => [id, makeEl('div', id)]));
+    elMap['decks-list-container'] = makeEl('div', 'decks-list-container');
+
+    const cards = Array.from({ length: 20 }, (_, i) => ({
+      id: `c_${i + 1}`,
+      deckId: 'd1',
+      subjectId: 's1',
+      question: `Q${i + 1}`,
+      options: ['A', 'B', 'C', 'D'],
+      correct_option_id: 'a'
+    }));
+
+    global.document = {
+      documentElement: { getAttribute: () => 'violet-rose', clientHeight: 800 },
+      body: { classList: { contains: () => false } },
+      getElementById: (id) => elMap[id] || null,
+      querySelector: (sel) => (sel === '.app-main' ? mockAppMain : null),
+      querySelectorAll: () => [],
+      createElement: (tag) => makeEl(tag),
+      createDocumentFragment: () => ({ __isFragment: true, children: [], appendChild(c) { this.children.push(c); } })
+    };
+    global.window = {
+      innerHeight: 800,
+      addEventListener: (ev, fn, opts) => { if (ev === 'scroll') winScrollAdded.push({ fn, opts }); },
+      removeEventListener: (ev, fn) => { if (ev === 'scroll') winScrollRemoved.push(fn); }
+    };
+    global.db = {
+      revision: 1,
+      getAllSubjects: async () => [{ id: 's1', name: 'Toán', icon: 'book' }],
+      getCardsBySubject: async () => cards,
+      getDecksBySubject: async () => [{ id: 'd1', name: 'Deck 1', subjectId: 's1' }]
+    };
+    global.performance = { now: () => 0 };
+
+    const rafQueue = new Map();
+    let nextRafId = 1;
+    global.requestAnimationFrame = (cb) => { const id = nextRafId++; rafQueue.set(id, cb); return id; };
+    global.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+    const flushRafs = () => {
+      const entries = Array.from(rafQueue.entries());
+      rafQueue.clear();
+      for (const [, cb] of entries) cb();
+    };
+
+    // IntersectionObserver that NEVER fires again (simulates sentinel already intersecting at bottom)
+    global.IntersectionObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+
+    const bankApp = Object.assign(Object.create(App), bankModule);
+    bankApp.currentView = 'bank';
+    bankApp.currentBankSubjectId = 's1';
+    bankApp.bankFilters = { search: '', deckId: '', topic: '', difficulty: '', source: '', bookmarkOnly: false, flagOnly: false, reviewOnly: false, cramPreset: false };
+    bankApp.observeUnrevealedItems = () => {};
+    bankApp.observeArriveGroups = () => {};
+    bankApp.hydrateMediaImages = () => {};
+
+    // 1. Stalled Web Worker (never-resolving promise) MUST recover after 1500ms timeout and chain remaining batches
+    let prefetchCalls = 0;
+    bankApp.prefetchBankCardsMath = () => {
+      prefetchCalls++;
+      return new Promise(() => {}); // permanently stalled worker
+    };
+
+    await bankApp.renderQuestionBank();
+    const list = elMap['bank-cards-list'];
+    const countBankCards = () => list.children.filter(c => c.classList.contains('bank-card-item')).length;
+    assert.strictEqual(countBankCards(), 4, '[Bank-Recovery-1] Initial sync renders 4 cards');
+
+    // Finish initial batch (4 -> 8) and attach scroll fallback listeners
+    flushRafs();
+    assert.strictEqual(countBankCards(), 8, '[Bank-Recovery-2] Initial chunk completes 8 cards');
+    assert(winScrollAdded.some(l => l.opts && l.opts.passive === true), '[Bank-Recovery-3] Passive window scroll fallback attached');
+    assert(mainScrollAdded.some(l => l.opts && l.opts.passive === true), '[Bank-Recovery-4] Passive .app-main scroll fallback attached');
+
+    // Sentinel is near viewport (top: 200) -> checkSentinelNearAsync requests chunk 2 (stalled worker)
+    flushRafs();
+    assert.strictEqual(prefetchCalls, 1, '[Bank-Recovery-5] Requests chunk 2 via checkSentinelNearAsync');
+
+    // Simulate tab-switch away mid-stalled-worker (_disconnectBankObservers clears timer) and back (_resumeBankInfiniteScroll)
+    bankApp._disconnectBankObservers();
+    bankApp._resumeBankInfiniteScroll();
+    flushRafs();
+    assert.strictEqual(prefetchCalls, 2, '[Bank-Recovery-5b] Resuming after mid-stall disconnect resets prefetchInFlight and retries cleanly');
+
+    // Advance mock timer 1500ms -> timeout safety net unblocks chunk 2
+    t.mock.timers.tick(1500);
+    await Promise.resolve();
+    await Promise.resolve();
+    // Commit all 8 cards of chunk 2 (2 cards per rAF = 4 rAFs)
+    for (let step = 0; step < 5; step++) flushRafs();
+    assert.strictEqual(countBankCards(), 16, '[Bank-Recovery-6] 1500ms safety timeout recovers stalled worker and commits chunk 2 (8 -> 16)');
+    assert.strictEqual(prefetchCalls, 3, '[Bank-Recovery-7] runCommit chains checkSentinelNearAsync to request chunk 3 automatically without IO edge');
+
+    // Advance mock timer 1500ms -> chunk 3 finishes all 20 cards and removes scroll fallback listeners
+    t.mock.timers.tick(1500);
+    await Promise.resolve();
+    await Promise.resolve();
+    for (let step = 0; step < 4; step++) flushRafs();
+    assert.strictEqual(countBankCards(), 20, '[Bank-Recovery-8] Chains and finishes all 20 cards without deadlocking');
+    assert(winScrollRemoved.length >= 1 && mainScrollRemoved.length >= 1, '[Bank-Recovery-9] Scroll fallback listeners cleaned up on completion');
+
+    // 2. Verify _disconnectBankObservers & _disconnectDecksObservers clean up active scroll fallbacks
+    const deckWinBefore = winScrollAdded.length;
+    const deckRemovedBefore = winScrollRemoved.length;
+    const deckApp = Object.assign(Object.create(App), decksModule);
+    deckApp.currentView = 'decks';
+    deckApp._selectedDecksSubjectId = 'all';
+    deckApp._decksSearchQuery = '';
+    deckApp.collapsedSubjectIds = new Set();
+    deckApp.observeUnrevealedItems = () => {};
+    deckApp.observeArriveGroups = () => {};
+
+    const manyDecks = Array.from({ length: 18 }, (_, i) => ({
+      deck: {
+        id: `deck_${i + 1}`,
+        name: `Bộ thẻ ${i + 1}`,
+        description: `Mô tả ${i + 1}`,
+        subjectId: 's1',
+        createdAt: 1000 + i
+      },
+      count: 1,
+      due: 1
+    }));
+    global.db.getSubjectSummaries = async () => [{
+      id: 's1',
+      name: 'Toán',
+      icon: 'book',
+      totalCards: 18,
+      dueCards: 18,
+      decks: manyDecks
+    }];
+
+    await deckApp.renderDecks();
+    assert(winScrollAdded.length > deckWinBefore, '[Decks-Recovery-1] Decks attaches passive scroll fallback while sentinel active');
+
+    // Flush rAFs -> pumpStep chains checkSentinelNearAsync until all 18 decks are rendered even with silent IO
+    for (let step = 0; step < 8; step++) flushRafs();
+    const deckCards = elMap['decks-list-container'].querySelector('.decks-grid')?.children?.length || 0;
+    assert.strictEqual(deckCards, 18, '[Decks-Recovery-2] Decks chains remaining chunks when sentinel stays near viewport');
+    assert(winScrollRemoved.length > deckRemovedBefore, '[Decks-Recovery-3] Decks cleans up scroll fallback listeners in _disconnectDecksObservers');
+  } finally {
+    t.mock.timers.reset();
+    global.document = savedDoc;
+    global.window = savedWin;
+    global.db = savedDb;
+    global.requestAnimationFrame = savedRaf;
+    global.cancelAnimationFrame = savedCancelRaf;
+    global.IntersectionObserver = savedIO;
+    global.performance = savedPerf;
+  }
+});
+
+

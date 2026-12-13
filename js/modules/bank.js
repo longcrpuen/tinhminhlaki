@@ -19,6 +19,9 @@ export const bankModule = {
   _bankChunkRafId: null,
   _bankCommitRafId: null,
   _bankSentinelCheckRafId: null,
+  _bankScrollFallbackHandler: null,
+  _bankScrollFallbackMain: null,
+  _bankPrefetchTimerId: null,
   _bankRenderGen: 0,
 
   _getBankRenderSignature(rev) {
@@ -45,6 +48,18 @@ export const bankModule = {
       theme,
       perf
     ].join('|');
+  },
+
+  _detachBankScrollFallback() {
+    if (!this._bankScrollFallbackHandler) return;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('scroll', this._bankScrollFallbackHandler);
+    }
+    if (this._bankScrollFallbackMain && typeof this._bankScrollFallbackMain.removeEventListener === 'function') {
+      this._bankScrollFallbackMain.removeEventListener('scroll', this._bankScrollFallbackHandler);
+    }
+    this._bankScrollFallbackHandler = null;
+    this._bankScrollFallbackMain = null;
   },
 
   _disconnectBankObservers() {
@@ -75,6 +90,11 @@ export const bankModule = {
       this._bankCardRevealObserver.disconnect();
       this._bankCardRevealObserver = null;
     }
+    if (this._bankPrefetchTimerId !== null && this._bankPrefetchTimerId !== undefined) {
+      clearTimeout(this._bankPrefetchTimerId);
+      this._bankPrefetchTimerId = null;
+    }
+    this._detachBankScrollFallback();
   },
 
   async renderQuestionBank() {
@@ -441,7 +461,7 @@ export const bankModule = {
     this.currentFilteredBankCards = filtered;
 
     this._disconnectBankObservers();
-    const gen = ++this._bankRenderGen;
+    let gen = ++this._bankRenderGen;
     this._resumeBankInfiniteScroll = null;
     this._bankInitialBatchDone = false;
     this._bankLastRenderSig = null;
@@ -562,6 +582,7 @@ export const bankModule = {
         } else if (typeof IntersectionObserver !== 'undefined') {
           let prefetchedCount = renderedCount;
           let prefetchInFlight = false;
+          let prefetchToken = 0;
           const commitQueue = [];
 
           // Warm prefetch of the next chunk off-thread before the user even reaches the sentinel
@@ -578,6 +599,41 @@ export const bankModule = {
             const rect = sentinel.getBoundingClientRect();
             const vpH = (typeof window !== 'undefined' && (window.innerHeight || document.documentElement?.clientHeight)) || 800;
             return rect.top <= vpH + PREFETCH_MARGIN;
+          };
+
+          let requestNextChunk = null;
+          const checkSentinelNearAsync = () => {
+            if (typeof requestAnimationFrame === 'function') {
+              if (this._bankSentinelCheckRafId !== null && this._bankSentinelCheckRafId !== undefined && typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(this._bankSentinelCheckRafId);
+              }
+              this._bankSentinelCheckRafId = requestAnimationFrame(() => {
+                this._bankSentinelCheckRafId = null;
+                if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+                if (isSentinelNearViewport() && requestNextChunk) requestNextChunk();
+              });
+            } else if (isSentinelNearViewport() && requestNextChunk) {
+              requestNextChunk();
+            }
+          };
+
+          const attachBankScrollFallback = () => {
+            this._detachBankScrollFallback();
+            const onScrollFallback = () => {
+              if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
+              if (this._bankSentinelCheckRafId !== null && this._bankSentinelCheckRafId !== undefined) return;
+              checkSentinelNearAsync();
+            };
+            this._bankScrollFallbackHandler = onScrollFallback;
+            this._bankScrollFallbackMain = typeof document !== 'undefined' && typeof document.querySelector === 'function'
+              ? document.querySelector('.app-main')
+              : null;
+            if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+              window.addEventListener('scroll', onScrollFallback, { passive: true });
+            }
+            if (this._bankScrollFallbackMain && typeof this._bankScrollFallbackMain.addEventListener === 'function') {
+              this._bankScrollFallbackMain.addEventListener('scroll', onScrollFallback, { passive: true });
+            }
           };
 
           const scheduleCommitSlices = () => {
@@ -606,8 +662,11 @@ export const bankModule = {
                   this._bankScrollObserver.disconnect();
                   this._bankScrollObserver = null;
                 }
+                this._detachBankScrollFallback();
                 this._resumeBankInfiniteScroll = null;
                 removeSentinel();
+              } else {
+                checkSentinelNearAsync();
               }
             };
             if (typeof requestAnimationFrame === 'function') {
@@ -617,17 +676,29 @@ export const bankModule = {
             }
           };
 
-          const requestNextChunk = () => {
+          const PREFETCH_TIMEOUT_MS = 1500;
+          requestNextChunk = () => {
             if (prefetchInFlight || prefetchedCount >= filtered.length) return;
             if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
             const nextSlice = filtered.slice(prefetchedCount, prefetchedCount + BATCH_SIZE);
             if (nextSlice.length === 0) return;
             prefetchedCount += nextSlice.length;
             prefetchInFlight = true;
+            const myToken = ++prefetchToken;
 
+            let settled = false;
+            let timeoutId = null;
             const enqueueResolved = () => {
+              if (settled || myToken !== prefetchToken) return;
+              settled = true;
+              if (timeoutId !== null) {
+                clearTimeout(timeoutId);
+                if (this._bankPrefetchTimerId === timeoutId) this._bankPrefetchTimerId = null;
+                timeoutId = null;
+              }
               prefetchInFlight = false;
               if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) {
+                prefetchedCount = renderedCount + commitQueue.length;
                 return;
               }
               commitQueue.push(...nextSlice);
@@ -635,26 +706,24 @@ export const bankModule = {
             };
 
             if (typeof this.prefetchBankCardsMath === 'function') {
-              Promise.resolve(this.prefetchBankCardsMath(nextSlice))
-                .catch(() => null)
-                .then(enqueueResolved);
+              let prefetchPromise;
+              try {
+                prefetchPromise = Promise.resolve(this.prefetchBankCardsMath(nextSlice));
+              } catch (_) {
+                prefetchPromise = Promise.resolve(null);
+              }
+              prefetchPromise.catch(() => null);
+              const timeoutPromise = new Promise((resolve) => {
+                timeoutId = setTimeout(() => {
+                  if (this._bankPrefetchTimerId === timeoutId) this._bankPrefetchTimerId = null;
+                  timeoutId = null;
+                  resolve(null);
+                }, PREFETCH_TIMEOUT_MS);
+                this._bankPrefetchTimerId = timeoutId;
+              });
+              Promise.race([prefetchPromise, timeoutPromise]).then(enqueueResolved, enqueueResolved);
             } else {
               enqueueResolved();
-            }
-          };
-
-          const checkSentinelNearAsync = () => {
-            if (typeof requestAnimationFrame === 'function') {
-              if (this._bankSentinelCheckRafId !== null && this._bankSentinelCheckRafId !== undefined && typeof cancelAnimationFrame === 'function') {
-                cancelAnimationFrame(this._bankSentinelCheckRafId);
-              }
-              this._bankSentinelCheckRafId = requestAnimationFrame(() => {
-                this._bankSentinelCheckRafId = null;
-                if (gen !== this._bankRenderGen || seq !== this._renderSeq.bank || this.currentView !== 'bank' || this.currentFilteredBankCards !== filtered) return;
-                if (isSentinelNearViewport()) requestNextChunk();
-              });
-            } else if (isSentinelNearViewport()) {
-              requestNextChunk();
             }
           };
 
@@ -670,6 +739,7 @@ export const bankModule = {
               requestNextChunk();
             }, { root: null, rootMargin: '1400px 0px', threshold: 0 });
             this._bankScrollObserver.observe(sentinel);
+            attachBankScrollFallback();
             if (this.currentView === 'bank') {
               checkSentinelNearAsync();
             }
@@ -679,6 +749,12 @@ export const bankModule = {
             if (this.currentFilteredBankCards !== filtered || renderedCount >= filtered.length || !sentinel || !sentinel.isConnected) {
               this._resumeBankInfiniteScroll = null;
               return;
+            }
+            gen = this._bankRenderGen;
+            if (prefetchInFlight) {
+              prefetchToken++;
+              prefetchInFlight = false;
+              prefetchedCount = renderedCount + commitQueue.length;
             }
             if (commitQueue.length > 0) {
               scheduleCommitSlices();
