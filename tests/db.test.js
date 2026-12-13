@@ -1238,25 +1238,27 @@ test('[Wave C3] IndexedDB v3 media Blob store, automatic migration, orphan GC, s
   assert(migAgain.migratedCards === 0 && migAgain.migratedImages === 0,
     '[Wave C3-DB-17] Second migrateInlineCardImagesToMedia() run is idempotent');
 
-  // 3. Snapshot + restoreSnapshot preserves blobs
+  // 3. Slim snapshot stores mediaIds without duplicating Blobs, and preserves blobs across GC
   const snap = await inst.createSnapshot('before-delete');
-  assert(Array.isArray(snap.media) && snap.media.length === 2 && snap.media[0].blob instanceof Blob,
-    '[Wave C3-DB-18] createSnapshot attaches media Blob records');
+  assert(
+    snap && !('media' in snap) && Array.isArray(snap.mediaIds) && snap.mediaIds.length === 2,
+    '[Wave C3-DB-18] createSnapshot stores lightweight mediaIds without duplicating Blob records'
+  );
 
-  // 4. updateCardContent removes option image -> GC deletes orphaned WebP blob
+  // 4. Retained snapshot protects referenced blobs during updateCardContent/deleteCard/deleteDeck
   const removedOptRef = migCard1.rawOptions[0].image;
   await inst.updateCardContent('card_mig_1', {
     rawOptions: [{ id: 'a', text: '1' }, { id: 'b', text: '2' }]
   });
-  assert.strictEqual(await inst.getMediaBlob(removedOptRef), null,
-    '[Wave C3-DB-19] updateCardContent garbage-collects removed option media blob');
-  assert.strictEqual(committed.media.size, 1, '[Wave C3-DB-20] Shared PNG blob remains referenced by both cards');
+  assert(await inst.getMediaBlob(removedOptRef) instanceof Blob,
+    '[Wave C3-DB-19] gcOrphanedMedia preserves removed option media blob while retained snapshot references it');
+  assert.strictEqual(committed.media.size, 2, '[Wave C3-DB-20] Retained snapshot keeps both media blobs intact');
 
-  // 5. deleteCard keeps shared blob while card_mig_2 references it, then deleteDeck wipes last ref -> GC to 0
+  // 5. deleteCard & deleteDeck preserve snapshot-referenced blobs; clearing snapshots allows GC to 0
   await inst.deleteCard('card_mig_1');
-  assert.strictEqual(committed.media.size, 1, '[Wave C3-DB-21] deleteCard preserves blob still referenced by card_mig_2');
+  assert.strictEqual(committed.media.size, 2, '[Wave C3-DB-21] deleteCard preserves blobs referenced by retained snapshot');
   await inst.deleteDeck('deck_mig');
-  assert.strictEqual(committed.media.size, 0, '[Wave C3-DB-22] deleteDeck garbage-collects remaining orphaned media blobs');
+  assert.strictEqual(committed.media.size, 2, '[Wave C3-DB-22] deleteDeck preserves blobs referenced by retained snapshot');
 
   // 6. restoreSnapshot recovers cards AND both media blobs
   await inst.restoreSnapshot(0);
@@ -1267,6 +1269,9 @@ test('[Wave C3] IndexedDB v3 media Blob store, automatic migration, orphan GC, s
     '[Wave C3-DB-23] restoreSnapshot restores both cards and preserves media:<id> refs'
   );
   assert.strictEqual(committed.media.size, 2, '[Wave C3-DB-24] restoreSnapshot restores both media Blobs');
+
+  // Clear snapshots so subsequent roundtrip & deleteDeck checks exercise unreferenced GC
+  await inst.setMeta('db_snapshots', []);
 
   // 7. exportAll produces portable data:image/... without mutating stored media:<id> cards, and importAll roundtrips
   const exported = await inst.exportAll();

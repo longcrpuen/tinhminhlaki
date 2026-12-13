@@ -311,7 +311,8 @@ test('[Wave D2-2] Cram Mode wrong-answer in-session re-queueing & strict SM-2 du
     assert.strictEqual(c1.srs.interval, 7, '[D2-Cram-6] Strict SM-2 isolation: interval unchanged');
     assert.strictEqual(c1.srs.easeFactor, 2.5, '[D2-Cram-7] Strict SM-2 isolation: easeFactor unchanged');
     assert.strictEqual(c1.srs.state, 'review', '[D2-Cram-8] Strict SM-2 isolation: state unchanged');
-    assert.strictEqual(savedCards.length, 0, '[D2-Cram-9] db.saveCard is NOT called during Cram Mode');
+    assert.strictEqual(savedCards.length, 1, '[D2-Cram-9] db.saveCard persists card.stats during Cram Mode');
+    assert.strictEqual(c1.stats.incorrectCount, 2, '[D2-Cram-9b] Cram Mode increments card.stats.incorrectCount');
 
     // Move to c2 and answer RIGHT
     Harness.activeSession.currentIndex = 1;
@@ -338,7 +339,7 @@ test('[Wave D2-2] Cram Mode wrong-answer in-session re-queueing & strict SM-2 du
       await Harness.handleQuizAnswer(1, 0, c1, [{ isCorrect: true }, { isCorrect: false }]);
     }
     assert((Harness.activeSession.cramRetryCounts.c1 || 0) <= 5, '[D2-Cram-14] Anti-infinite-loop cap stops re-queueing at maxCramRetries (5)');
-    assert.strictEqual(savedCards.length, 0, '[D2-Cram-15] Zero db.saveCard mutations across entire Cram session');
+    assert.strictEqual(c1.srs.dueDate, initialDue, '[D2-Cram-15] Zero SM-2 dueDate mutations across entire Cram session');
     assert(loggedReviews.every((r) => r.cramMode === true && r.mode === 'cram'), '[D2-Cram-16] Review logs record cramMode: true without touching SM-2');
   } finally {
     global.document = prevDoc;

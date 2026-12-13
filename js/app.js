@@ -86,6 +86,11 @@ const App = {
         };
       }
       await db.init();
+      try {
+        if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+          Promise.resolve(navigator.storage.persist()).catch(() => {});
+        }
+      } catch (_) {}
     } catch (dbErr) {
       console.error('[App.init] Lỗi khi khởi tạo database:', dbErr);
     }
@@ -327,10 +332,8 @@ const App = {
       }
     }
     if (this.currentView === 'exam' && viewName !== 'exam') {
-      if (this.examTimerInterval) {
-        clearInterval(this.examTimerInterval);
-        this.examTimerInterval = null;
-      }
+      if (this.examTimerInterval) { clearInterval(this.examTimerInterval); this.examTimerInterval = null; }
+      this._detachExamBeforeUnload?.();
       this.closeAllModals();
     }
     if (this.currentView === 'bank' && viewName !== 'bank') {

@@ -265,7 +265,7 @@ export const eventsModule = {
 
         // Exam & Sprint & Session Restore
         case 'submit-exam':
-          this.submitExam();
+          this.confirmSubmitExam();
           break;
         case 'exam-prev':
           this.examPrevQuestion();
@@ -273,9 +273,18 @@ export const eventsModule = {
         case 'exam-next':
           this.examNextQuestion();
           break;
+        case 'exam-toggle-flag':
+          this.toggleExamQuestionFlag(ds.qidx !== undefined ? parseInt(ds.qidx, 10) : undefined);
+          break;
+        case 'exam-review-filter':
+          this.setExamReviewFilter(ds.filter || 'all');
+          break;
+        case 'exam-retry-wrong':
+          this.startRetryWrongFromExam();
+          break;
         case 'exam-scroll-q':
           if (ds.qidx !== undefined) {
-            document.getElementById(`exam-q-item-${ds.qidx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            this.examJumpToQuestion(parseInt(ds.qidx, 10));
           }
           break;
         case 'toggle-exam-count-dd':

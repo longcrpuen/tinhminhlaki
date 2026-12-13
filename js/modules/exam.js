@@ -408,6 +408,7 @@ export const examModule = {
     this.activeSession = {
       mode: 'exam',
       displayMode: examDisplayMode,
+      examLayout: examDisplayMode,
       cards: examCards,
       currentIndex: 0,
       correctCount: 0,
@@ -416,6 +417,8 @@ export const examModule = {
       timerEnabled: timerEnabled,
       timeRemainingSec: timerEnabled ? minutes * 60 : null,
       userAnswers: {},
+      cardShuffledOptions: {},
+      flaggedIndices: new Set(),
       answeredList: [],
       submitted: false
     };
@@ -426,6 +429,124 @@ export const examModule = {
 
   startExam(...args) {
     return this.startExamFromModal(...args);
+  },
+
+  _getExamFlagSet(session = this.activeSession) {
+    if (!session) return new Set();
+    if (session.flaggedIndices instanceof Set) return session.flaggedIndices;
+    const nextSet = new Set(Array.isArray(session.flaggedIndices) ? session.flaggedIndices : []);
+    session.flaggedIndices = nextSet;
+    return nextSet;
+  },
+
+  _isExamQuestionFlagged(session, idx) {
+    if (!session || !Number.isInteger(idx)) return false;
+    return this._getExamFlagSet(session).has(idx);
+  },
+
+  _isExamCardAnswered(session, idx) {
+    const val = session?.userAnswers?.[idx];
+    return val !== undefined && val !== null && val !== '';
+  },
+
+  _attachExamBeforeUnload() {
+    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    if (this._examBeforeUnloadHandler) return;
+    this._examBeforeUnloadHandler = (e) => {
+      if (this.currentView === 'exam' && this.activeSession?.mode === 'exam' && !this.activeSession.submitted) {
+        this.saveActiveSessionState?.(true);
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', this._examBeforeUnloadHandler);
+  },
+
+  _detachExamBeforeUnload() {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function' && this._examBeforeUnloadHandler) {
+      window.removeEventListener('beforeunload', this._examBeforeUnloadHandler);
+    }
+    this._examBeforeUnloadHandler = null;
+  },
+
+  _renderExamPalette(session = this.activeSession) {
+    if (!session || typeof document === 'undefined') return;
+    const palette = document.getElementById('exam-palette-bar');
+    if (!palette) return;
+    const flagSet = this._getExamFlagSet(session);
+    palette.innerHTML = (session.cards || []).map((_, idx) => {
+      const isAnswered = this._isExamCardAnswered(session, idx);
+      const isFlagged = flagSet.has(idx);
+      const isCurrent = session.displayMode !== 'all' && session.currentIndex === idx;
+      const cls = [
+        'exam-palette-btn',
+        isAnswered ? 'answered' : '',
+        isFlagged ? 'flagged' : '',
+        isCurrent ? 'current' : ''
+      ].filter(Boolean).join(' ');
+      return `
+        <button type="button" class="${cls}" id="exam-palette-btn-${idx}" data-action="exam-scroll-q" data-qidx="${idx}" aria-label="Câu ${idx + 1}${isFlagged ? ' (Đã đánh dấu)' : ''}">
+          ${idx + 1}
+        </button>
+      `;
+    }).join('');
+  },
+
+  _syncExamFlagButtonUI(idx) {
+    const session = this.activeSession;
+    if (!session || typeof document === 'undefined') return;
+    const isFlagged = this._isExamQuestionFlagged(session, idx);
+    const paletteBtn = document.getElementById(`exam-palette-btn-${idx}`);
+    if (paletteBtn) paletteBtn.classList.toggle('flagged', isFlagged);
+
+    if (idx === session.currentIndex) {
+      const singleBtn = document.getElementById('btn-exam-flag');
+      if (singleBtn) {
+        singleBtn.classList.toggle('flagged', isFlagged);
+        singleBtn.setAttribute('aria-pressed', isFlagged ? 'true' : 'false');
+        const lbl = document.getElementById('btn-exam-flag-label');
+        if (lbl) lbl.textContent = isFlagged ? 'Đã đánh dấu' : 'Đánh dấu';
+      }
+      const singleHint = document.getElementById('exam-single-flag-hint');
+      if (singleHint) singleHint.hidden = !isFlagged;
+    }
+
+    const listBtn = document.getElementById(`btn-exam-flag-${idx}`);
+    if (listBtn) {
+      listBtn.classList.toggle('flagged', isFlagged);
+      listBtn.setAttribute('aria-pressed', isFlagged ? 'true' : 'false');
+      const lbl = listBtn.querySelector('.exam-flag-btn-label');
+      if (lbl) lbl.textContent = isFlagged ? 'Đã đánh dấu' : 'Đánh dấu';
+    }
+  },
+
+  toggleExamQuestionFlag(qIdx) {
+    const session = this.activeSession;
+    if (!session || session.mode !== 'exam' || session.submitted) return;
+    const targetIdx = Number.isInteger(qIdx) ? qIdx : (session.currentIndex || 0);
+    if (targetIdx < 0 || targetIdx >= (session.cards || []).length) return;
+    const flagSet = this._getExamFlagSet(session);
+    if (flagSet.has(targetIdx)) {
+      flagSet.delete(targetIdx);
+    } else {
+      flagSet.add(targetIdx);
+    }
+    this._syncExamFlagButtonUI(targetIdx);
+    this.saveActiveSessionState?.();
+  },
+
+  examJumpToQuestion(qIdx) {
+    const session = this.activeSession;
+    if (!session || !Number.isInteger(qIdx) || qIdx < 0 || qIdx >= (session.cards || []).length) return;
+    if (session.displayMode === 'all') {
+      document.getElementById(`exam-q-item-${qIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!session.submitted) {
+      session.currentIndex = qIdx;
+      this.saveActiveSessionState?.();
+      this.renderExamQuestion();
+    }
   },
 
   initExamSession() {
@@ -441,11 +562,21 @@ export const examModule = {
       this.examTimerInterval = null;
     }
 
+    this._attachExamBeforeUnload();
+
     const timerDisplay = document.getElementById('exam-timer-display');
+    const formatClock = (sec) => {
+      const safe = Math.max(0, sec || 0);
+      const m = Math.floor(safe / 60).toString().padStart(2, '0');
+      const s = (safe % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    };
 
     if (!session.timerEnabled) {
       if (timerDisplay) timerDisplay.textContent = 'Không giới hạn';
     } else {
+      if (timerDisplay) timerDisplay.textContent = formatClock(session.timeRemainingSec);
+      let tickSaveCounter = 0;
       this.examTimerInterval = setInterval(() => {
         if (session.submitted) {
           clearInterval(this.examTimerInterval);
@@ -459,13 +590,16 @@ export const examModule = {
           this.submitExam();
           return;
         }
-        const m = Math.floor(session.timeRemainingSec / 60).toString().padStart(2, '0');
-        const s = (session.timeRemainingSec % 60).toString().padStart(2, '0');
-        if (timerDisplay) timerDisplay.textContent = `${m}:${s}`;
+        if (timerDisplay) timerDisplay.textContent = formatClock(session.timeRemainingSec);
+        tickSaveCounter++;
+        if (tickSaveCounter % 10 === 0) {
+          this.saveActiveSessionState?.();
+        }
       }, 1000);
     }
 
     this.renderExamQuestion();
+    this.saveActiveSessionState?.();
   },
 
   renderExamQuestion() {
@@ -570,10 +704,11 @@ export const examModule = {
             ${optImgHtml}
           </div>
         `;
-        btn.onclick = () => {
+        btn.addEventListener('click', () => {
           session.userAnswers[session.currentIndex] = idx;
+          this.saveActiveSessionState?.();
           this.renderExamQuestion();
-        };
+        });
         if (optContainer) optContainer.appendChild(btn);
       });
       if (optContainer && typeof this.hydrateMediaImages === 'function') {
@@ -593,6 +728,9 @@ export const examModule = {
     if (nextBtn) {
       nextBtn.textContent = session.currentIndex === total - 1 ? 'Nộp bài' : 'Câu sau';
     }
+
+    this._renderExamPalette(session);
+    this._syncExamFlagButtonUI(session.currentIndex);
   },
 
   renderExamAllQuestions() {
@@ -611,17 +749,7 @@ export const examModule = {
     const counterEl = document.getElementById('exam-q-counter');
     if (counterEl) counterEl.textContent = `Đã làm: ${answeredCount} / ${total}`;
 
-    const palette = document.getElementById('exam-palette-bar');
-    if (palette) {
-      palette.innerHTML = session.cards.map((c, idx) => {
-        const isAnswered = session.userAnswers[idx] !== undefined && session.userAnswers[idx] !== '';
-        return `
-          <button type="button" class="exam-palette-btn ${isAnswered ? 'answered' : ''}" id="exam-palette-btn-${idx}" data-action="exam-scroll-q" data-qidx="${idx}">
-            ${idx + 1}
-          </button>
-        `;
-      }).join('');
-    }
+    this._renderExamPalette(session);
 
     const listEl = document.getElementById('exam-all-questions-list');
     if (listEl && listEl.children.length === 0) {
@@ -631,11 +759,18 @@ export const examModule = {
       session.cards.forEach((card, idx) => {
         const userAns = session.userAnswers[idx];
         const qImgs = this.getCardImages(card);
+        const isFlagged = this._isExamQuestionFlagged(session, idx);
         html += `
           <div class="quiz-card exam-lms-item" id="exam-q-item-${idx}" style="margin-bottom: 20px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-              <span style="font-weight: 700; font-size: 0.95rem; color: var(--primary);">Câu ${idx + 1} / ${total}</span>
-              <span id="exam-status-badge-${idx}" class="subject-badge" style="font-size: 0.75rem; ${userAns !== undefined && userAns !== '' ? '' : 'display: none;'}">Đã trả lời</span>
+            <div class="exam-lms-item-header">
+              <span class="exam-lms-item-num">Câu ${idx + 1} / ${total}</span>
+              <div class="exam-lms-item-actions">
+                <span id="exam-status-badge-${idx}" class="subject-badge" style="font-size: 0.75rem; ${userAns !== undefined && userAns !== '' ? '' : 'display: none;'}">Đã trả lời</span>
+                <button type="button" id="btn-exam-flag-${idx}" class="btn btn-secondary exam-flag-btn${isFlagged ? ' flagged' : ''}" data-action="exam-toggle-flag" data-qidx="${idx}" aria-pressed="${isFlagged ? 'true' : 'false'}">
+                  <svg class="mono-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
+                  <span class="exam-flag-btn-label">${isFlagged ? 'Đã đánh dấu' : 'Đánh dấu'}</span>
+                </button>
+              </div>
             </div>
             <h3 class="quiz-question-text" style="font-size: 1.05rem; margin-bottom: 16px;">
               ${this.formatRichText(card.question)}
@@ -722,6 +857,7 @@ export const examModule = {
 
           const newAnsweredCount = Object.keys(session.userAnswers).filter(k => session.userAnswers[k] !== undefined && session.userAnswers[k] !== '').length;
           if (counterEl) counterEl.textContent = `Đã làm: ${newAnsweredCount} / ${total}`;
+          this.saveActiveSessionState?.();
         });
       });
 
@@ -739,6 +875,7 @@ export const examModule = {
 
           const newAnsweredCount = Object.keys(session.userAnswers).filter(k => session.userAnswers[k] !== undefined && session.userAnswers[k] !== '').length;
           if (counterEl) counterEl.textContent = `Đã làm: ${newAnsweredCount} / ${total}`;
+          this.saveActiveSessionState?.();
         });
       });
     }
@@ -746,26 +883,59 @@ export const examModule = {
 
   onExamNumericInput(event) {
     if (this.activeSession) {
-      this.activeSession.userAnswers[this.activeSession.currentIndex] = event.target.value.trim();
+      const idx = this.activeSession.currentIndex;
+      const val = event.target.value.trim();
+      this.activeSession.userAnswers[idx] = val;
+      const paletteBtn = typeof document !== 'undefined' ? document.getElementById(`exam-palette-btn-${idx}`) : null;
+      if (paletteBtn) paletteBtn.classList.toggle('answered', val !== '');
+      this.saveActiveSessionState?.();
     }
   },
 
   examPrevQuestion() {
     if (this.activeSession && !this.activeSession.submitted && this.activeSession.currentIndex > 0) {
       this.activeSession.currentIndex--;
+      this.saveActiveSessionState?.();
       this.renderExamQuestion();
     }
+  },
+
+  async confirmSubmitExam() {
+    const session = this.activeSession;
+    if (!session || session.submitted) return false;
+    const total = (session.cards || []).length;
+    let answered = 0;
+    for (let i = 0; i < total; i++) {
+      if (this._isExamCardAnswered(session, i)) answered++;
+    }
+    const unanswered = Math.max(0, total - answered);
+    const message = unanswered > 0
+      ? `Bạn còn ${unanswered} câu chưa trả lời. Vẫn nộp bài?`
+      : `Bạn đã trả lời tất cả ${total} câu hỏi. Xác nhận nộp bài thi?`;
+
+    const confirmed = typeof this.openConfirmDialog === 'function'
+      ? await this.openConfirmDialog({
+          title: 'Xác nhận nộp bài thi',
+          message,
+          confirmText: 'Nộp bài',
+          cancelText: 'Tiếp tục làm'
+        })
+      : true;
+
+    if (!confirmed) return false;
+    await this.submitExam();
+    return true;
   },
 
   examNextQuestion() {
     const session = this.activeSession;
     if (!session || session.submitted) return;
     if (session.currentIndex >= session.cards.length - 1) {
-      this.submitExam();
-    } else {
-      session.currentIndex++;
-      this.renderExamQuestion();
+      return this.confirmSubmitExam();
     }
+    session.currentIndex++;
+    this.saveActiveSessionState?.();
+    this.renderExamQuestion();
   },
 
   async submitExam() {
@@ -777,33 +947,277 @@ export const examModule = {
     if (!session || session.submitted) return;
     session.submitted = true;
     session.answeredList = [];
+    this._detachExamBeforeUnload();
 
     let correct = 0;
+    const now = Date.now();
+    const flagSet = this._getExamFlagSet(session);
+    const persistTasks = [];
+
     session.cards.forEach((card, idx) => {
       const ans = session.userAnswers[idx];
+      const isAnswered = ans !== undefined && ans !== null && ans !== '';
       let isCorrect = false;
 
       if (card.type === 'numeric') {
         isCorrect = this.compareNumericAnswer(ans, card.correct_answer);
       } else {
         const shuffledList = session.cardShuffledOptions?.[idx];
-        if (shuffledList && ans !== undefined) {
+        if (shuffledList && isAnswered) {
           isCorrect = Boolean(shuffledList[ans]?.isCorrect);
-        } else {
+        } else if (isAnswered) {
           isCorrect = ans === this.getCorrectOptionIndex(card);
         }
       }
 
       if (isCorrect) correct++;
       session.answeredList.push({
+        index: idx,
         card,
         userAns: ans,
-        isCorrect
+        isAnswered,
+        isCorrect,
+        flagged: flagSet.has(idx)
       });
+
+      // Persist answered mock-exam results into card.stats & review log without mutating card.srs
+      if (isAnswered) {
+        card.stats = card.stats || {};
+        card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
+        if (isCorrect) {
+          card.stats.correctCount = (card.stats.correctCount || 0) + 1;
+        } else {
+          card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
+        }
+        card.stats.lastReviewed = now;
+
+        if (typeof db !== 'undefined' && db) {
+          if (typeof db.saveCard === 'function') {
+            persistTasks.push(db.saveCard(card));
+          }
+          if (typeof db.logReview === 'function') {
+            persistTasks.push(db.logReview({
+              deckId: card.deckId,
+              cardId: card.id,
+              rating: isCorrect ? 3 : 1,
+              isCorrect,
+              mode: 'exam'
+            }));
+          }
+        }
+      }
     });
+
+    if (persistTasks.length > 0) {
+      await Promise.allSettled(persistTasks);
+      this.markDbDirty?.();
+    }
 
     session.correctCount = correct;
     session.incorrectCount = session.cards.length - correct;
     this.completeSession();
+  },
+
+  hideExamReviewSection() {
+    if (typeof document === 'undefined') return;
+    const modalBox = document.querySelector('#modal-session-complete .modal-box');
+    if (modalBox) modalBox.classList.remove('modal-box--exam-review');
+    const section = document.getElementById('exam-review-section');
+    if (section) section.hidden = true;
+    const list = document.getElementById('exam-review-list');
+    if (list) list.innerHTML = '';
+    const retryBtn = document.getElementById('btn-exam-retry-wrong');
+    if (retryBtn) retryBtn.hidden = true;
+  },
+
+  setExamReviewFilter(filter = 'all') {
+    if (!this.activeSession || this.activeSession.mode !== 'exam') return;
+    this.renderExamReviewSection(this.activeSession, filter);
+  },
+
+  _formatExamReviewOptionHtml(card, optObjOrText, displayIdx) {
+    const rawText = typeof optObjOrText === 'string'
+      ? optObjOrText
+      : (optObjOrText?.text || '');
+    const clean = typeof this.cleanOptionText === 'function'
+      ? this.cleanOptionText(rawText, displayIdx)
+      : { letter: String.fromCharCode(65 + displayIdx), cleanText: rawText };
+    const formatted = typeof this.formatRichText === 'function'
+      ? this.formatRichText(clean.cleanText)
+      : this._escapeHtml(clean.cleanText);
+    return `<span class="exam-review-opt-letter">${this._escapeHtml(clean.letter)}.</span> ${formatted}`;
+  },
+
+  renderExamReviewSection(session = this.activeSession, filter = 'all') {
+    if (typeof document === 'undefined' || !session) return;
+    const section = document.getElementById('exam-review-section');
+    const listEl = document.getElementById('exam-review-list');
+    const modalBox = document.querySelector('#modal-session-complete .modal-box');
+    const retryBtn = document.getElementById('btn-exam-retry-wrong');
+    if (!section || !listEl) return;
+
+    const items = Array.isArray(session.answeredList) ? session.answeredList : [];
+    const wrongCount = items.filter(it => !it.isCorrect).length;
+    const flaggedCount = items.filter(it => it.flagged).length;
+
+    if (modalBox) modalBox.classList.add('modal-box--exam-review');
+    section.hidden = false;
+    if (retryBtn) retryBtn.hidden = wrongCount === 0;
+
+    const countAll = document.getElementById('exam-review-count-all');
+    const countWrong = document.getElementById('exam-review-count-wrong');
+    const countFlagged = document.getElementById('exam-review-count-flagged');
+    if (countAll) countAll.textContent = String(items.length);
+    if (countWrong) countWrong.textContent = String(wrongCount);
+    if (countFlagged) countFlagged.textContent = String(flaggedCount);
+
+    const activeFilter = (filter === 'incorrect' || filter === 'flagged') ? filter : 'all';
+    section.querySelectorAll('.exam-review-tab').forEach(btn => {
+      const isMatch = btn.dataset.filter === activeFilter;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+
+    const filtered = items.filter(it => {
+      if (activeFilter === 'incorrect') return !it.isCorrect;
+      if (activeFilter === 'flagged') return Boolean(it.flagged);
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="exam-review-empty">Không có câu hỏi nào trong mục này.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((item, pos) => {
+      const idx = Number.isInteger(item.index) ? item.index : pos;
+      const card = item.card || {};
+      const qHtml = typeof this.formatRichText === 'function'
+        ? this.formatRichText(card.question || '')
+        : this._escapeHtml(card.question || '');
+
+      let userAnswerHtml = '<span class="exam-review-unanswered">Chưa trả lời</span>';
+      let correctAnswerHtml = '';
+
+      if (card.type === 'numeric') {
+        if (item.isAnswered) {
+          userAnswerHtml = `<span>${this._escapeHtml(String(item.userAns))}</span>`;
+        }
+        correctAnswerHtml = `<span>${this._escapeHtml(String(card.correct_answer ?? ''))}</span>`;
+      } else {
+        const shuffledList = session.cardShuffledOptions?.[idx];
+        if (Array.isArray(shuffledList) && shuffledList.length > 0) {
+          if (item.isAnswered && shuffledList[item.userAns]) {
+            userAnswerHtml = this._formatExamReviewOptionHtml(card, shuffledList[item.userAns], item.userAns);
+          }
+          const correctPos = shuffledList.findIndex(o => o.isCorrect);
+          if (correctPos >= 0) {
+            correctAnswerHtml = this._formatExamReviewOptionHtml(card, shuffledList[correctPos], correctPos);
+          }
+        } else {
+          const opts = Array.isArray(card.options) ? card.options : [];
+          if (item.isAnswered && opts[item.userAns] !== undefined) {
+            userAnswerHtml = this._formatExamReviewOptionHtml(card, opts[item.userAns], item.userAns);
+          }
+          const correctPos = typeof this.getCorrectOptionIndex === 'function' ? this.getCorrectOptionIndex(card) : 0;
+          if (opts[correctPos] !== undefined) {
+            correctAnswerHtml = this._formatExamReviewOptionHtml(card, opts[correctPos], correctPos);
+          }
+        }
+      }
+
+      const letterMap = typeof this.getOptionLetterMap === 'function' ? this.getOptionLetterMap(card, idx) : {};
+      const remappedExp = typeof this.remapExplanationLetters === 'function'
+        ? this.remapExplanationLetters(card.explanation || 'Không có giải thích thêm.', letterMap)
+        : (card.explanation || 'Không có giải thích thêm.');
+      const expHtml = typeof this.formatRichText === 'function'
+        ? this.formatRichText(remappedExp)
+        : this._escapeHtml(remappedExp);
+
+      const statusLabel = item.isCorrect ? 'Đúng' : (item.isAnswered ? 'Sai' : 'Bỏ trống');
+      const statusCls = item.isCorrect ? 'is-correct' : 'is-incorrect';
+      const flagPill = item.flagged ? '<span class="exam-review-flag-pill">Đã đánh dấu</span>' : '';
+
+      return `
+        <article class="exam-review-item ${statusCls}">
+          <div class="exam-review-item-head">
+            <span class="exam-review-qnum">Câu ${idx + 1}</span>
+            <div class="exam-review-badges">
+              ${flagPill}
+              <span class="exam-review-status ${statusCls}">${statusLabel}</span>
+            </div>
+          </div>
+          <div class="exam-review-prompt">${qHtml}</div>
+          <div class="exam-review-answers">
+            <div class="exam-review-answer-row exam-review-answer-user">
+              <span class="exam-review-answer-label">Bạn chọn:</span>
+              <span class="exam-review-answer-val">${userAnswerHtml}</span>
+            </div>
+            <div class="exam-review-answer-row exam-review-answer-correct">
+              <span class="exam-review-answer-label">Đáp án đúng:</span>
+              <span class="exam-review-answer-val">${correctAnswerHtml}</span>
+            </div>
+          </div>
+          <div class="exam-review-explanation">
+            <span class="exam-review-exp-label">Giải thích:</span>
+            <div class="exam-review-exp-body">${expHtml}</div>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    if (typeof this.hydrateMediaImages === 'function') {
+      this.hydrateMediaImages(listEl);
+    }
+  },
+
+  startRetryWrongFromExam() {
+    const session = this.activeSession;
+    if (!session || !Array.isArray(session.answeredList)) return;
+
+    const seen = new Set();
+    const wrongCards = [];
+    for (const item of session.answeredList) {
+      if (item && !item.isCorrect && item.card && !seen.has(item.card.id)) {
+        seen.add(item.card.id);
+        wrongCards.push(item.card);
+      }
+    }
+
+    if (wrongCards.length === 0) {
+      this.showToast?.('Không có câu sai nào để ôn lại!', 'info');
+      return;
+    }
+
+    const modal = typeof document !== 'undefined' ? document.getElementById('modal-session-complete') : null;
+    if (modal) {
+      if (typeof this._closeModal === 'function') {
+        this._closeModal(modal);
+      } else {
+        modal.classList.remove('show');
+        if (typeof document !== 'undefined' && document.body) document.body.classList.remove('modal-open');
+      }
+    }
+    this.hideExamReviewSection();
+    this._isCompletingSession = false;
+
+    this.activeSession = {
+      mode: 'mistakes',
+      deckId: null,
+      subjectId: 'all',
+      title: `Ôn ngay các câu vừa sai (${wrongCards.length} câu)`,
+      cards: wrongCards,
+      currentIndex: 0,
+      score: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      blindMode: false,
+      blindRevealed: false,
+      userAnswers: {},
+      answeredList: []
+    };
+    this._initCramSessionMeta?.(this.activeSession, false);
+    this.saveActiveSessionState?.();
+    this.navigateTo?.('study');
   }
 };

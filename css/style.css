@@ -12060,6 +12060,227 @@
   html body #view-study #btn-quiz-next:active {
     transform: scale(0.96);
   }
+
+  /* Wave E1: Exam Flagging, Palette Indicators & Post-Exam Review */
+  .exam-single-card-meta,
+  .exam-lms-item-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .exam-single-card-meta {
+    justify-content: flex-end;
+  }
+  .exam-lms-item-num {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--accent);
+  }
+  .exam-lms-item-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .exam-flag-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    min-height: 32px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--input-border);
+    background: var(--btn-secondary-bg);
+    color: var(--text-secondary);
+    transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+  .exam-flag-btn:hover {
+    border-color: var(--warning-border);
+    color: var(--text-primary);
+  }
+  .exam-flag-btn.flagged {
+    background: var(--warning-bg);
+    border-color: var(--warning-border);
+    color: var(--warning);
+  }
+  .exam-flag-status {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    background: var(--warning-bg);
+    border: 1px solid var(--warning-border);
+    color: var(--warning);
+  }
+  .exam-palette-btn {
+    position: relative;
+  }
+  .exam-palette-btn.current {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    color: var(--text-primary);
+  }
+  .exam-palette-btn.flagged {
+    border-color: var(--warning-border);
+  }
+  .exam-palette-btn.flagged::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 9px;
+    height: 9px;
+    border-radius: var(--radius-full);
+    background: var(--warning);
+    border: 2px solid var(--surface-elevated);
+  }
+  #modal-session-complete .modal-box {
+    max-width: 400px;
+  }
+  #modal-session-complete .modal-box.modal-box--exam-review {
+    max-width: min(760px, 94vw);
+  }
+  .exam-review-section {
+    margin: 16px 0 20px;
+    text-align: left;
+  }
+  .exam-review-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .exam-review-tab {
+    padding: 7px 14px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--input-border);
+    background: var(--btn-secondary-bg);
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+  .exam-review-tab:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+  .exam-review-tab.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--btn-primary-text);
+  }
+  .exam-review-list {
+    max-height: min(44vh, 380px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-right: 4px;
+  }
+  .exam-review-item {
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background: var(--surface-elevated);
+    border: 1px solid var(--input-border);
+  }
+  .exam-review-item.is-correct {
+    border-color: var(--success-border);
+    background: var(--success-bg);
+  }
+  .exam-review-item.is-incorrect {
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+  .exam-review-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .exam-review-qnum {
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: var(--text-primary);
+  }
+  .exam-review-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .exam-review-flag-pill,
+  .exam-review-status {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: var(--radius-full);
+  }
+  .exam-review-flag-pill {
+    background: var(--warning-bg);
+    color: var(--warning);
+    border: 1px solid var(--warning-border);
+  }
+  .exam-review-status.is-correct {
+    background: var(--success-bg);
+    color: var(--success-text);
+    border: 1px solid var(--success-border);
+  }
+  .exam-review-status.is-incorrect {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+  }
+  .exam-review-prompt {
+    color: var(--text-primary);
+    font-size: 0.94rem;
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+  .exam-review-answers {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.86rem;
+    margin-bottom: 10px;
+  }
+  .exam-review-answer-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--text-primary);
+  }
+  .exam-review-answer-label {
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+  .exam-review-unanswered {
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+  .exam-review-explanation {
+    padding-top: 8px;
+    border-top: 1px solid var(--input-border);
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .exam-review-exp-label {
+    font-weight: 700;
+    color: var(--text-primary);
+    display: block;
+    margin-bottom: 4px;
+  }
+  .exam-review-empty {
+    text-align: center;
+    padding: 20px;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+  }
 }
 
 @layer themes {
@@ -13983,6 +14204,38 @@
   .editorial-stats-grid .stat-card:hover .stat-label,
   .editorial-stat-card:hover .stat-label {
     color: var(--text-secondary);
+  }
+
+  /* Wave E1: 4-theme readable contrast for Exam Flag & Exam Review */
+  html[data-theme="white-orange"] .exam-flag-btn.flagged,
+  html[data-theme="white-orange"] .exam-flag-status,
+  html[data-theme="white-orange"] .exam-review-flag-pill {
+    color: #92400e;
+  }
+  html[data-theme="white-orange"] .exam-review-status.is-incorrect {
+    color: #b91c1c;
+  }
+  html[data-theme="white-orange"] .exam-review-item {
+    background: rgba(255, 252, 248, 0.92);
+  }
+  html[data-theme="white-orange"] .exam-review-item.is-correct {
+    background: rgba(16, 185, 129, 0.12);
+  }
+  html[data-theme="white-orange"] .exam-review-item.is-incorrect {
+    background: rgba(239, 68, 68, 0.10);
+  }
+  html[data-theme="monochrome"] .exam-review-tab.active {
+    background: #ffffff;
+    color: #09090b;
+    border-color: #ffffff;
+  }
+  html[data-theme="monochrome"] .exam-review-status.is-incorrect {
+    color: #f5f5f5;
+  }
+  html[data-theme="ascii"] .exam-review-tab.active {
+    background: #10b981;
+    color: #04130d;
+    border-color: #10b981;
   }
 }
 

@@ -36,6 +36,9 @@ const SRS = {
     // Formula: EF' = EF + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02))
     ef = ef + (0.1 - (5 - sm2Quality) * (0.08 + (5 - sm2Quality) * 0.02));
     if (ef < 1.3) ef = 1.3;
+    if (rating === 3 && rep >= 2 && ef < 2.5) {
+      ef = Math.min(2.5, ef + 0.05);
+    }
     ef = Math.round(ef * 100) / 100;
 
     let nextDueDate;

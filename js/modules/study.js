@@ -1384,12 +1384,15 @@ export const studyModule = {
     }
 
     const isCram = Boolean(session.cramMode);
+    const hasSrsRetry = !isCram && session.mode === 'srs' &&
+      session.srsRetryCounts && Object.keys(session.srsRetryCounts).length > 0 &&
+      Array.isArray(session.srsUniqueIds) && session.srsUniqueIds.length > 0;
     const total = isCram
       ? (Array.isArray(session.cramUniqueIds) && session.cramUniqueIds.length > 0 ? session.cramUniqueIds.length : session.cards.length)
-      : session.cards.length;
+      : (hasSrsRetry ? session.srsUniqueIds.length : session.cards.length);
     const correct = isCram
       ? (Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds.length : session.correctCount)
-      : session.correctCount;
+      : (hasSrsRetry && Array.isArray(session.srsMasteredIds) ? session.srsMasteredIds.length : session.correctCount);
     const pct = total > 0 ? Math.min(100, Math.round((correct / total) * 100)) : 0;
 
     sounds.playFanfare();
@@ -1441,6 +1444,14 @@ export const studyModule = {
     if (pct < 60) message = 'Hãy tiếp tục kiên trì! Ôn lại các câu sai để ghi nhớ sâu hơn nhé.';
     else if (pct === 100) message = 'Hoàn hảo 100%! Trí nhớ của bạn đang hoạt động tuyệt vời!';
     if (msgEl) msgEl.textContent = message;
+
+    if (session.mode === 'exam' && Array.isArray(session.answeredList) && session.answeredList.length > 0) {
+      if (typeof this.renderExamReviewSection === 'function') {
+        this.renderExamReviewSection(session, 'all');
+      }
+    } else if (typeof this.hideExamReviewSection === 'function') {
+      this.hideExamReviewSection();
+    }
 
     document.body.classList.add('modal-open');
     if (modal) modal.classList.add('show');
@@ -1880,18 +1891,17 @@ export const studyModule = {
     }
   },
 
-  _requeueCramCard(session, card) {
-    if (!session || !session.cramMode || !card) return false;
+  _requeueSessionCard(session, card, { retryKey = 'cramRetryCounts', maxRetries = 5 } = {}) {
+    if (!session || !card) return false;
     const cards = session.cards || [];
     const curIdx = session.currentIndex || 0;
     for (let i = curIdx + 1; i < cards.length; i++) {
       if (cards[i] && cards[i].id === card.id) return false;
     }
-    session.cramRetryCounts = session.cramRetryCounts || {};
-    const retries = session.cramRetryCounts[card.id] || 0;
-    const maxRetries = Number.isFinite(session.maxCramRetries) ? session.maxCramRetries : 5;
+    session[retryKey] = session[retryKey] || {};
+    const retries = session[retryKey][card.id] || 0;
     if (retries >= maxRetries) return false;
-    session.cramRetryCounts[card.id] = retries + 1;
+    session[retryKey][card.id] = retries + 1;
 
     const insertAt = Math.min(cards.length, curIdx + 3);
     cards.splice(insertAt, 0, card);
@@ -1926,6 +1936,12 @@ export const studyModule = {
     return true;
   },
 
+  _requeueCramCard(session, card) {
+    if (!session || !session.cramMode || !card) return false;
+    const maxRetries = Number.isFinite(session.maxCramRetries) ? session.maxCramRetries : 5;
+    return this._requeueSessionCard(session, card, { retryKey: 'cramRetryCounts', maxRetries });
+  },
+
   async _applyStudyAnswerPersistence(session, card, { isCorrect, rating, mode, awaitDb = true } = {}) {
     if (!session || !card) return;
     if (session.cramMode) {
@@ -1951,18 +1967,34 @@ export const studyModule = {
         this.showToast('Ôn thi gấp: Câu sai sẽ lặp lại sau vài câu nữa (giữ nguyên lịch SM-2).', 'info');
       }
 
-      // Strict SM-2 isolation: Cram Mode logs activity without mutating card.srs or calling db.saveCard
-      if (typeof db !== 'undefined' && db && typeof db.logReview === 'function') {
-        const logPromise = db.logReview({
-          deckId: card.deckId,
-          cardId: card.id,
-          rating,
-          isCorrect,
-          mode: 'cram',
-          cramMode: true
-        });
-        if (awaitDb) await logPromise;
-        else Promise.resolve(logPromise).catch(err => console.error('Background cram log error:', err));
+      // Strict SM-2 isolation: update card.stats & log activity without mutating card.srs
+      card.stats = card.stats || {};
+      card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
+      if (isCorrect) {
+        card.stats.correctCount = (card.stats.correctCount || 0) + 1;
+      } else {
+        card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
+      }
+      card.stats.lastReviewed = Date.now();
+
+      if (typeof db !== 'undefined' && db) {
+        const tasks = [];
+        if (typeof db.saveCard === 'function') tasks.push(db.saveCard(card));
+        if (typeof db.logReview === 'function') {
+          tasks.push(db.logReview({
+            deckId: card.deckId,
+            cardId: card.id,
+            rating,
+            isCorrect,
+            mode: 'cram',
+            cramMode: true
+          }));
+        }
+        if (awaitDb) {
+          await Promise.all(tasks);
+        } else {
+          Promise.all(tasks).catch(err => console.error('Background cram save error:', err));
+        }
       }
       return;
     }
@@ -1977,6 +2009,28 @@ export const studyModule = {
       card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
     }
     card.stats.lastReviewed = Date.now();
+
+    if (session.mode === 'srs') {
+      session.srsUniqueIds = Array.isArray(session.srsUniqueIds)
+        ? session.srsUniqueIds
+        : Array.from(new Set((session.cards || []).map(c => c.id)));
+      if (!session.srsUniqueIds.includes(card.id)) session.srsUniqueIds.push(card.id);
+      session.srsMasteredIds = Array.isArray(session.srsMasteredIds) ? session.srsMasteredIds : [];
+      session.srsRetryCounts = session.srsRetryCounts || {};
+
+      if (rating === 1) {
+        const srsRequeued = this._requeueSessionCard(session, card, { retryKey: 'srsRetryCounts', maxRetries: 5 });
+        const counterEl = typeof document !== 'undefined' ? document.getElementById('study-counter') : null;
+        if (counterEl) counterEl.textContent = `${(session.currentIndex || 0) + 1} / ${(session.cards || []).length}`;
+        if (srsRequeued && typeof this.showToast === 'function') {
+          this.showToast('Câu sai sẽ lặp lại sau vài câu nữa để bạn ghim kiến thức.', 'info');
+        }
+      } else if (isCorrect) {
+        if (!session.srsMasteredIds.includes(card.id)) {
+          session.srsMasteredIds.push(card.id);
+        }
+      }
+    }
 
     if (typeof db !== 'undefined' && db) {
       const tasks = [];
@@ -2980,6 +3034,7 @@ export const studyModule = {
       const state = {
         mode: s.mode,
         deckId: s.deckId,
+        subjectId: s.subjectId || null,
         title: s.title,
         cardIds: s.cards.map(c => c.id),
         currentIndex: s.currentIndex,
@@ -2991,9 +3046,21 @@ export const studyModule = {
         cramUniqueIds: Array.isArray(s.cramUniqueIds) ? s.cramUniqueIds : null,
         cramMasteredIds: Array.isArray(s.cramMasteredIds) ? s.cramMasteredIds : null,
         cramRetryCounts: s.cramRetryCounts || null,
+        srsUniqueIds: Array.isArray(s.srsUniqueIds) ? s.srsUniqueIds : null,
+        srsMasteredIds: Array.isArray(s.srsMasteredIds) ? s.srsMasteredIds : null,
+        srsRetryCounts: s.srsRetryCounts || null,
+        cardShuffledOptions: s.cardShuffledOptions || null,
         userAnswers: s.userAnswers || {},
         savedAt: Date.now()
       };
+      if (s.mode === 'exam') {
+        state.displayMode = s.displayMode || 'single';
+        state.examLayout = s.examLayout || s.displayMode || 'single';
+        state.timerEnabled = Boolean(s.timerEnabled);
+        state.timeLimitMinutes = s.timeLimitMinutes ?? null;
+        state.timerRemaining = s.timeRemainingSec ?? null;
+        state.flaggedIndices = s.flaggedIndices ? Array.from(s.flaggedIndices) : [];
+      }
       if (typeof db !== 'undefined' && db && typeof db.setMeta === 'function') {
         db.setMeta('activeSessionBackup', state);
       }
@@ -3037,9 +3104,49 @@ export const studyModule = {
       return;
     }
 
+    if (backup.mode === 'exam') {
+      const layout = backup.examLayout || backup.displayMode || 'single';
+      const timerEnabled = Boolean(backup.timerEnabled);
+      const timeLimitMinutes = backup.timeLimitMinutes || 10;
+      const restoredTimer = timerEnabled
+        ? (Number.isFinite(backup.timerRemaining) ? Math.max(1, Math.floor(backup.timerRemaining)) : timeLimitMinutes * 60)
+        : null;
+
+      this.activeSession = {
+        mode: 'exam',
+        displayMode: layout,
+        examLayout: layout,
+        cards: cards,
+        currentIndex: Math.min(backup.currentIndex || 0, cards.length - 1),
+        correctCount: backup.correctCount || 0,
+        incorrectCount: backup.incorrectCount || 0,
+        timeLimitMinutes: timeLimitMinutes,
+        timerEnabled: timerEnabled,
+        timeRemainingSec: restoredTimer,
+        userAnswers: backup.userAnswers || {},
+        cardShuffledOptions: backup.cardShuffledOptions || {},
+        flaggedIndices: new Set(Array.isArray(backup.flaggedIndices) ? backup.flaggedIndices : []),
+        answeredList: [],
+        submitted: false
+      };
+
+      const examListEl = document.getElementById('exam-all-questions-list');
+      if (examListEl) examListEl.innerHTML = '';
+      const banner = document.getElementById('session-restore-banner');
+      if (banner) banner.style.display = 'none';
+
+      this.navigateTo('exam');
+      if (typeof this.initExamSession === 'function') {
+        this.initExamSession();
+      }
+      this.showToast('Đã khôi phục bài thi trước đó!', 'success');
+      return;
+    }
+
     this.activeSession = {
       mode: backup.mode || 'srs',
       deckId: backup.deckId,
+      subjectId: backup.subjectId || 'all',
       title: backup.title || 'Phiên học khôi phục',
       cards: cards,
       currentIndex: Math.min(backup.currentIndex || 0, cards.length - 1),
@@ -3052,6 +3159,10 @@ export const studyModule = {
       cramMasteredIds: Array.isArray(backup.cramMasteredIds) ? backup.cramMasteredIds : [],
       cramRetryCounts: backup.cramRetryCounts || {},
       maxCramRetries: 5,
+      srsUniqueIds: Array.isArray(backup.srsUniqueIds) ? backup.srsUniqueIds : null,
+      srsMasteredIds: Array.isArray(backup.srsMasteredIds) ? backup.srsMasteredIds : null,
+      srsRetryCounts: backup.srsRetryCounts || null,
+      cardShuffledOptions: backup.cardShuffledOptions || {},
       userAnswers: backup.userAnswers || {},
       answeredList: []
     };
@@ -3098,19 +3209,81 @@ export const studyModule = {
     return arr;
   },
 
+  _parseStrictDecimal(rawStr) {
+    const str = String(rawStr || '').trim();
+    if (!str || /\s/.test(str)) return null;
+
+    let normalized = str;
+    const hasComma = str.includes(',');
+    const hasDot = str.includes('.');
+
+    if (hasComma && hasDot) {
+      if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(str)) {
+        normalized = str.replace(/,/g, '');
+      } else if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(str)) {
+        normalized = str.replace(/\./g, '').replace(',', '.');
+      } else {
+        return null;
+      }
+    } else if (hasComma) {
+      if (/^[+-]?\d{1,3}(?:,\d{3}){2,}$/.test(str)) {
+        normalized = str.replace(/,/g, '');
+      } else if ((str.match(/,/g) || []).length === 1) {
+        normalized = str.replace(',', '.');
+      } else {
+        return null;
+      }
+    } else if (hasDot) {
+      if (/^[+-]?\d{1,3}(?:\.\d{3}){2,}$/.test(str)) {
+        normalized = str.replace(/\./g, '');
+      } else if ((str.match(/\./g) || []).length > 1) {
+        return null;
+      }
+    }
+
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) {
+      return null;
+    }
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) ? parsed : null;
+  },
+
+  _parseStrictNumericValue(val) {
+    if (val === undefined || val === null || val === '') return null;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+
+    let str = String(val).trim();
+    if (!str) return null;
+
+    let isPercent = false;
+    if (str.endsWith('%')) {
+      isPercent = true;
+      str = str.slice(0, -1).trim();
+      if (!str || str.includes('%')) return null;
+    }
+
+    let num = null;
+    if (str.includes('/')) {
+      const parts = str.split('/');
+      if (parts.length !== 2) return null;
+      const numerator = this._parseStrictDecimal(parts[0]);
+      const denominator = this._parseStrictDecimal(parts[1]);
+      if (numerator === null || denominator === null || denominator === 0) return null;
+      num = numerator / denominator;
+    } else {
+      num = this._parseStrictDecimal(str);
+    }
+
+    if (num === null || !Number.isFinite(num)) return null;
+    return isPercent ? (num / 100) : num;
+  },
+
   compareNumericAnswer(userVal, correctVal) {
     if (userVal === undefined || userVal === null || userVal === '') return false;
     if (correctVal === undefined || correctVal === null || correctVal === '') return false;
 
-    const normalizeNum = (val) => {
-      if (typeof val === 'number') return isNaN(val) ? null : val;
-      const str = String(val).trim().replace(',', '.');
-      const parsed = parseFloat(str);
-      return isNaN(parsed) ? null : parsed;
-    };
-
-    const userNum = normalizeNum(userVal);
-    const correctNum = normalizeNum(correctVal);
+    const userNum = this._parseStrictNumericValue(userVal);
+    const correctNum = this._parseStrictNumericValue(correctVal);
 
     if (userNum === null || correctNum === null) return false;
 

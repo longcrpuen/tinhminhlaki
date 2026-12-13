@@ -968,9 +968,18 @@
               </button>
             </div>
 
+            <div id="exam-palette-bar" class="exam-palette-bar"></div>
+
             <!-- Single Question Mode -->
             <div id="exam-single-card-wrap">
               <div class="quiz-card">
+                <div class="exam-single-card-meta">
+                  <span id="exam-single-flag-hint" class="exam-flag-status" hidden>Đã đánh dấu</span>
+                  <button type="button" id="btn-exam-flag" class="btn btn-secondary exam-flag-btn" data-action="exam-toggle-flag" aria-pressed="false">
+                    <svg class="mono-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
+                    <span id="btn-exam-flag-label">Đánh dấu</span>
+                  </button>
+                </div>
                 <h3 id="exam-q-text" class="quiz-question-text">Đang tải câu hỏi thi...</h3>
                 <div id="exam-q-image-wrap" class="card-question-image-wrap" style="display: none;"></div>
                 <div id="exam-options-container" class="quiz-options-list"></div>
@@ -1000,7 +1009,6 @@
 
             <!-- All Questions LMS Scroll Mode -->
             <div id="exam-all-questions-wrap" style="display: none;">
-              <div id="exam-palette-bar" class="exam-palette-bar"></div>
               <div id="exam-all-questions-list" class="exam-all-questions-list"></div>
               <div style="display: flex; justify-content: center; margin-top: 28px; margin-bottom: 40px;">
                 <button class="btn btn-primary btn-lg" style="min-width: 200px;" data-action="submit-exam">
@@ -2224,7 +2232,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   </div>
 
   <div id="modal-session-complete" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-session-complete-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 400px;">
+    <div class="modal-box" tabindex="-1">
       <div class="modal-body summary-card">
         <h3 id="modal-session-complete-title" class="sr-only">Kết quả hoàn thành phiên ôn tập</h3>
 
@@ -2262,8 +2270,26 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
 
         <p id="complete-message" style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 20px; text-align: center;">Bạn đã hoàn thành phiên ôn tập!</p>
+
+        <section id="exam-review-section" class="exam-review-section" aria-label="Xem lại bài thi" hidden>
+          <div class="exam-review-toolbar" role="tablist" aria-label="Lọc câu hỏi bài thi">
+            <button type="button" role="tab" class="exam-review-tab active" data-action="exam-review-filter" data-filter="all" aria-selected="true">
+              Tất cả (<span id="exam-review-count-all">0</span>)
+            </button>
+            <button type="button" role="tab" class="exam-review-tab" data-action="exam-review-filter" data-filter="incorrect" aria-selected="false">
+              Câu sai (<span id="exam-review-count-wrong">0</span>)
+            </button>
+            <button type="button" role="tab" class="exam-review-tab" data-action="exam-review-filter" data-filter="flagged" aria-selected="false">
+              Đánh dấu (<span id="exam-review-count-flagged">0</span>)
+            </button>
+          </div>
+          <div id="exam-review-list" class="exam-review-list"></div>
+        </section>
         
         <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+          <button type="button" id="btn-exam-retry-wrong" class="btn btn-primary" data-action="exam-retry-wrong" hidden>
+            Ôn ngay các câu vừa sai
+          </button>
           <button class="btn btn-secondary modal-close" data-action="navigate" data-view="decks">
             Về thư viện thẻ
           </button>

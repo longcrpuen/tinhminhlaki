@@ -1418,17 +1418,45 @@ class QuizDatabase {
     return uniqueIds.length;
   }
 
+  _collectSnapshotMediaIds(snap, targetSet = new Set()) {
+    if (!snap || typeof snap !== 'object') return targetSet;
+    if (Array.isArray(snap.mediaIds)) {
+      for (let i = 0; i < snap.mediaIds.length; i++) {
+        const mid = this._normalizeMediaId(snap.mediaIds[i]);
+        if (mid) targetSet.add(mid);
+      }
+    } else if (Array.isArray(snap.cards)) {
+      for (let i = 0; i < snap.cards.length; i++) {
+        this._collectCardMediaIds(snap.cards[i], targetSet);
+      }
+    }
+    return targetSet;
+  }
+
+  async _collectRetainedMediaIds(liveCards = null) {
+    const retainedIds = new Set();
+    const cards = Array.isArray(liveCards) ? liveCards : await this.getAllCards();
+    for (let i = 0; i < cards.length; i++) {
+      this._collectCardMediaIds(cards[i], retainedIds);
+    }
+    try {
+      const snapshots = await this.getMeta('db_snapshots', []);
+      if (Array.isArray(snapshots)) {
+        for (let i = 0; i < snapshots.length; i++) {
+          this._collectSnapshotMediaIds(snapshots[i], retainedIds);
+        }
+      }
+    } catch (_) {}
+    return retainedIds;
+  }
+
   async gcOrphanedMedia() {
     await this.init();
     if (!this._hasMediaStore()) return { deletedCount: 0, deletedIds: [] };
     const allKeys = await this.getAllMediaKeys();
     if (allKeys.length === 0) return { deletedCount: 0, deletedIds: [] };
 
-    const cards = await this.getAllCards();
-    const liveIds = new Set();
-    for (let i = 0; i < cards.length; i++) {
-      this._collectCardMediaIds(cards[i], liveIds);
-    }
+    const liveIds = await this._collectRetainedMediaIds();
 
     const orphaned = allKeys.filter(k => !liveIds.has(k));
     if (orphaned.length === 0) return { deletedCount: 0, deletedIds: [] };
@@ -1792,10 +1820,7 @@ class QuizDatabase {
     let deletedMediaIds = [];
     if (this._hasMediaStore() && candidateMediaIds.size > 0) {
       const remainingCards = await this.getAllCards();
-      const liveIds = new Set();
-      for (let i = 0; i < remainingCards.length; i++) {
-        this._collectCardMediaIds(remainingCards[i], liveIds);
-      }
+      const liveIds = await this._collectRetainedMediaIds(remainingCards);
       deletedMediaIds = Array.from(candidateMediaIds).filter((mid) => !liveIds.has(mid));
       if (deletedMediaIds.length > 0) {
         await this.deleteMediaBlobs(deletedMediaIds);
@@ -1805,7 +1830,7 @@ class QuizDatabase {
   }
 
   // --- DUE & WEAK QUERIES (7 STUDY MODES) ---
-  async getDueCards(deckId = null, subjectId = null) {
+  async getDueCards(deckId = null, subjectId = null, learnAheadMs = 15 * 60 * 1000) {
     let all;
     if (deckId) {
       all = await this.getCardsByDeck(deckId);
@@ -1815,7 +1840,14 @@ class QuizDatabase {
       all = await this.getAllCards();
     }
     const now = Date.now();
-    return all.filter(c => !c.srs?.dueDate || c.srs.dueDate <= now);
+    const aheadMs = Number.isFinite(learnAheadMs) && learnAheadMs >= 0 ? learnAheadMs : 15 * 60 * 1000;
+    return all.filter(c => {
+      if (!c.srs?.dueDate) return true;
+      if (c.srs.state === 'learning') {
+        return c.srs.dueDate <= now + aheadMs;
+      }
+      return c.srs.dueDate <= now;
+    });
   }
 
   /**
@@ -1830,19 +1862,29 @@ class QuizDatabase {
     } else {
       all = await this.getAllCards();
     }
-    
+
     // Filter cards that have been answered incorrectly at least once
     const mistakes = all.filter(c => c.stats && c.stats.incorrectCount > 0);
+    const isGraduated = (c) => {
+      const correct = c.stats?.correctCount || 0;
+      const incorrect = c.stats?.incorrectCount || 0;
+      const rep = c.srs?.repetition || 0;
+      const state = c.srs?.state;
+      return (correct >= incorrect * 3 && correct >= 3) ||
+        (rep >= 3 && (state === 'review' || state === 'mastered'));
+    };
+    const activeMistakes = mistakes.filter(c => !isGraduated(c));
+    const pool = activeMistakes.length > 0 ? activeMistakes : mistakes;
 
     // Sort by weighted mistake severity:
     // More incorrects + higher error ratio + recency bonus
-    mistakes.sort((a, b) => {
+    pool.sort((a, b) => {
       const aWeight = (a.stats.incorrectCount * 3) - a.stats.correctCount + (a.stats.lastReviewed ? (a.stats.lastReviewed / 1e11) : 0);
       const bWeight = (b.stats.incorrectCount * 3) - b.stats.correctCount + (b.stats.lastReviewed ? (b.stats.lastReviewed / 1e11) : 0);
       return bWeight - aWeight;
     });
 
-    return mistakes.slice(0, limit);
+    return pool.slice(0, limit);
   }
 
   /**
@@ -1949,25 +1991,52 @@ class QuizDatabase {
       arr.push(c);
     }
 
-    // Pick cards from weakest topics first
+    const topicQueues = [];
     for (const top of topics) {
-      const topicList = cardsByTopic.get(top.topic) || [];
-      const topicCards = topicList.filter(c => !addedIds.has(c.id));
+      const topicList = (cardsByTopic.get(top.topic) || []).slice();
 
       // In each topic, prioritize hard questions or mistaken questions
-      topicCards.sort((a, b) => {
+      topicList.sort((a, b) => {
         const aScore = (a.stats?.incorrectCount || 0) + (a.difficulty === 'hard' ? 2 : a.difficulty === 'medium' ? 1 : 0);
         const bScore = (b.stats?.incorrectCount || 0) + (b.difficulty === 'hard' ? 2 : b.difficulty === 'medium' ? 1 : 0);
         return bScore - aScore;
       });
 
-      for (const card of topicCards) {
-        sprintCards.push(card);
-        addedIds.add(card.id);
-        if (sprintCards.length >= count) break;
+      if (topicList.length > 0) {
+        topicQueues.push({ topic: top, cards: topicList, idx: 0 });
       }
+    }
 
+    const takeFromEntry = (entry, limit) => {
+      let taken = 0;
+      while (taken < limit && entry.idx < entry.cards.length && sprintCards.length < count) {
+        const card = entry.cards[entry.idx++];
+        if (!addedIds.has(card.id)) {
+          sprintCards.push(card);
+          addedIds.add(card.id);
+          taken++;
+        }
+      }
+    };
+
+    // Pass 0: guarantee breadth across weak topics first
+    for (const entry of topicQueues) {
       if (sprintCards.length >= count) break;
+      takeFromEntry(entry, 1);
+    }
+
+    // Balanced proportional round-robin across weak topics
+    let progressed = true;
+    while (sprintCards.length < count && progressed) {
+      progressed = false;
+      for (const entry of topicQueues) {
+        if (sprintCards.length >= count) break;
+        if (entry.idx >= entry.cards.length) continue;
+        const quota = (entry.topic.accuracy !== null && entry.topic.accuracy < 50) ? 2 : 1;
+        const before = sprintCards.length;
+        takeFromEntry(entry, quota);
+        if (sprintCards.length > before) progressed = true;
+      }
     }
 
     // If still need more to reach count, fill from remaining cards
@@ -2255,8 +2324,9 @@ class QuizDatabase {
   }
 
   // --- STREAK CALCULATION ---
-  async updateStreak() {
-    const todayStr = new Date().toISOString().slice(0, 10);
+  async updateStreak(nowInput = new Date()) {
+    const nowDate = nowInput instanceof Date ? nowInput : new Date(nowInput);
+    const todayStr = this._formatLocalDateKey(nowDate);
     const streakData = await this.getMeta('streak', {
       count: 0,
       lastDate: null,
@@ -2268,7 +2338,8 @@ class QuizDatabase {
       return streakData;
     }
 
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const yesterdayDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 1);
+    const yesterday = this._formatLocalDateKey(yesterdayDate);
 
     if (streakData.lastDate === yesterday) {
       streakData.count += 1;
@@ -2358,18 +2429,9 @@ class QuizDatabase {
         this.getAllCards()
       ]);
       const existingSnapshots = await this.getMeta('db_snapshots', []);
-      let snapshotMedia = [];
-      if (this._hasMediaStore()) {
-        const neededIds = new Set();
-        for (let i = 0; i < cards.length; i++) {
-          this._collectCardMediaIds(cards[i], neededIds);
-        }
-        if (neededIds.size > 0) {
-          const mediaRecords = await Promise.all(
-            Array.from(neededIds).map((id) => this.getMediaRecord(id))
-          );
-          snapshotMedia = mediaRecords.filter(Boolean);
-        }
+      const neededIds = new Set();
+      for (let i = 0; i < cards.length; i++) {
+        this._collectCardMediaIds(cards[i], neededIds);
       }
 
       const newSnapshot = {
@@ -2382,11 +2444,17 @@ class QuizDatabase {
         subjects,
         decks,
         cards,
-        media: snapshotMedia
+        mediaIds: Array.from(neededIds)
       };
 
-      const updated = [newSnapshot, ...(Array.isArray(existingSnapshots) ? existingSnapshots : [])].slice(0, 5); // Keep last 5 snapshots
+      const prevSnapshots = Array.isArray(existingSnapshots) ? existingSnapshots : [];
+      const updated = [newSnapshot, ...prevSnapshots].slice(0, 2); // Keep last 2 slim snapshots
       await this.setMeta('db_snapshots', updated);
+      if (prevSnapshots.length >= 2 && this._hasMediaStore()) {
+        try {
+          await this.gcOrphanedMedia();
+        } catch (_) {}
+      }
       return newSnapshot;
     } catch (e) {
       if (this._isQuotaExceededError(e)) throw e;
@@ -2428,7 +2496,7 @@ class QuizDatabase {
       decks: snap.decks || [],
       cards: snap.cards || [],
       media: Array.isArray(snap.media) ? snap.media : []
-    }, 'replace');
+    }, 'replace', { preserveSnapshotMedia: true });
   }
 
   async recoverOrphanedCards() {
@@ -2984,7 +3052,7 @@ class QuizDatabase {
     return this.exportSelective({ scope: 'all' });
   }
 
-  async importAll(data, mode = 'merge') {
+  async importAll(data, mode = 'merge', options = {}) {
     if (!data || !Array.isArray(data.decks) || !Array.isArray(data.cards)) {
       throw new Error('File JSON không đúng cấu trúc backup của TinhMinhLaKey.');
     }
@@ -3196,6 +3264,16 @@ class QuizDatabase {
       const neededIds = new Set();
       for (let i = 0; i < cardsToImport.length; i++) {
         this._collectCardMediaIds(cardsToImport[i], neededIds);
+      }
+      if (mode === 'replace' && options?.preserveSnapshotMedia) {
+        try {
+          const retainedSnaps = await this.getMeta('db_snapshots', []);
+          if (Array.isArray(retainedSnaps)) {
+            for (let i = 0; i < retainedSnaps.length; i++) {
+              this._collectSnapshotMediaIds(retainedSnaps[i], neededIds);
+            }
+          }
+        } catch (_) {}
       }
       for (const neededId of neededIds) {
         if (!mediaRecordsMap.has(neededId)) {

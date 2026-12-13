@@ -2608,18 +2608,21 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
   );
   {
     let renderCalls = 0;
+    let confirmCalls = 0;
     let submitCalls = 0;
     const examHarness = Object.create(ModApp);
-    examHarness.activeSession = { cards: [{ id: 'c1' }, { id: 'c2' }], currentIndex: 0, submitted: false };
+    examHarness.activeSession = { cards: [{ id: 'c1' }, { id: 'c2' }], currentIndex: 0, userAnswers: {}, submitted: false };
     examHarness.renderExamQuestion = () => { renderCalls++; };
-    examHarness.submitExam = () => { submitCalls++; examHarness.activeSession.submitted = true; };
+    examHarness.saveActiveSessionState = () => {};
+    examHarness.openConfirmDialog = async () => { confirmCalls++; return true; };
+    examHarness.submitExam = async () => { submitCalls++; examHarness.activeSession.submitted = true; };
     examHarness.examNextQuestion();
     assert(examHarness.activeSession.currentIndex === 1 && renderCalls === 1 && submitCalls === 0,
       '[Wave C1-10] examNextQuestion advances once and renders once on intermediate question');
-    examHarness.examNextQuestion();
-    examHarness.examNextQuestion();
-    assert(submitCalls === 1 && renderCalls === 1,
-      '[Wave C1-11] examNextQuestion submits once on final question and ignores post-submit clicks');
+    await examHarness.examNextQuestion();
+    await examHarness.examNextQuestion();
+    assert(confirmCalls === 1 && submitCalls === 1 && renderCalls === 1,
+      '[Wave C1-11] examNextQuestion prompts confirm once on final question, submits once, and ignores post-submit clicks');
   }
   {
     const iconSlot = { innerHTML: '', textContent: '' };

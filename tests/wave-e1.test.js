@@ -1,0 +1,524 @@
+const fs = require('fs');
+const path = require('path');
+const { test, after } = require('node:test');
+const {
+  ROOT_DIR,
+  readProjectFile,
+  loadLegacyGlobals,
+  createAssertTracker,
+  createTransactionalIdb
+} = require('./helpers/test-env');
+
+const { SRS } = loadLegacyGlobals();
+const { App } = require(path.join(ROOT_DIR, 'js/app.js'));
+
+const tracker = createAssertTracker();
+const { assert } = tracker;
+
+after(() => {
+  console.log(`[ASSERTION_COUNT] wave-e1.test.js: ${tracker.getCount()}`);
+});
+
+function makeMockElement(tag = 'div', id = '') {
+  const attrs = {};
+  const classSet = new Set();
+  const listeners = new Map();
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    dataset: {},
+    style: { setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; } },
+    hidden: false,
+    disabled: false,
+    value: '',
+    textContent: '',
+    _innerHTML: '',
+    children: [],
+    classList: {
+      add(...cls) { cls.forEach(c => classSet.add(c)); },
+      remove(...cls) { cls.forEach(c => classSet.delete(c)); },
+      toggle(c, force) {
+        if (force === undefined) {
+          if (classSet.has(c)) { classSet.delete(c); return false; }
+          classSet.add(c); return true;
+        }
+        if (force) classSet.add(c); else classSet.delete(c);
+        return Boolean(force);
+      },
+      contains(c) { return classSet.has(c); }
+    },
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    removeAttribute(k) { delete attrs[k]; },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatchEvent(ev) {
+      const list = listeners.get(ev.type) || [];
+      list.slice().forEach(fn => fn(ev));
+    },
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    focus() {},
+    scrollIntoView() {}
+  };
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return this._innerHTML; },
+    set(val) {
+      this._innerHTML = String(val || '');
+      if (!this._innerHTML) this.children = [];
+    }
+  });
+  return el;
+}
+
+test('[Wave E1-R1] SM-2 in-session requeue on AGAIN, 15m learn-ahead & GOOD EF recovery', async () => {
+  // 1. SRS GOOD easeFactor recovery once rep >= 2, preserving EF >= 1.3 floor
+  const lowEf = SRS.calculateNext({ repetition: 1, interval: 1, easeFactor: 1.3, state: 'review' }, 3);
+  assert.strictEqual(lowEf.easeFactor, 1.3, '[E1-R1-1] GOOD with rep < 2 keeps EF at 1.3');
+  assert.strictEqual(lowEf.repetition, 2, '[E1-R1-2] rep increments to 2');
+
+  const recovered1 = SRS.calculateNext(lowEf, 3);
+  assert.strictEqual(recovered1.easeFactor, 1.35, '[E1-R1-3] GOOD with rep >= 2 recovers EF by +0.05');
+  const capped = SRS.calculateNext({ repetition: 5, interval: 20, easeFactor: 2.48, state: 'review' }, 3);
+  assert.strictEqual(capped.easeFactor, 2.5, '[E1-R1-4] GOOD recovery caps EF at 2.5');
+  const alreadyHigh = SRS.calculateNext({ repetition: 5, interval: 20, easeFactor: 2.7, state: 'mastered' }, 3);
+  assert.strictEqual(alreadyHigh.easeFactor, 2.7, '[E1-R1-5] GOOD leaves EF >= 2.5 unchanged');
+
+  const floorCheck = SRS.calculateNext({ repetition: 3, interval: 10, easeFactor: 1.3, state: 'review' }, 1);
+  assert.strictEqual(floorCheck.easeFactor, 1.3, '[E1-R1-6] AGAIN preserves EF >= 1.3 floor');
+  assert.strictEqual(floorCheck.state, 'learning', '[E1-R1-7] AGAIN transitions to learning state');
+
+  // 2. db.getDueCards() 15-min learn-ahead window
+  const { inst } = createTransactionalIdb();
+  const now = Date.now();
+  await inst.saveCardsBatch([
+    { id: 'due_new', deckId: 'd1', question: 'New', srs: { state: 'new', dueDate: null } },
+    { id: 'due_learn_10m', deckId: 'd1', question: 'Learn 10m', srs: { state: 'learning', dueDate: now + 10 * 60 * 1000 } },
+    { id: 'due_learn_20m', deckId: 'd1', question: 'Learn 20m', srs: { state: 'learning', dueDate: now + 20 * 60 * 1000 } },
+    { id: 'due_rev_future', deckId: 'd1', question: 'Review 10m', srs: { state: 'review', dueDate: now + 10 * 60 * 1000 } },
+    { id: 'due_rev_past', deckId: 'd1', question: 'Review past', srs: { state: 'review', dueDate: now - 1000 } }
+  ]);
+
+  const dueIds = (await inst.getDueCards('d1')).map(c => c.id).sort();
+  assert.deepStrictEqual(dueIds, ['due_learn_10m', 'due_new', 'due_rev_past'],
+    '[E1-R1-8] getDueCards includes learning cards within 15m learnAheadMs while excluding >15m and future review cards');
+
+  const dueZeroAhead = (await inst.getDueCards('d1', null, 0)).map(c => c.id).sort();
+  assert.deepStrictEqual(dueZeroAhead, ['due_new', 'due_rev_past'],
+    '[E1-R1-9] getDueCards respects explicit learnAheadMs = 0');
+
+  // 3. In-session SM-2 requeue on AGAIN + index shifting + graduation on later GOOD
+  const prevDoc = global.document;
+  const prevDb = global.db;
+  const prevSRS = global.SRS;
+  const prevSounds = global.sounds;
+  try {
+    const counterEl = makeMockElement('span', 'study-counter');
+    global.document = {
+      body: makeMockElement('body'),
+      getElementById: (id) => (id === 'study-counter' ? counterEl : null),
+      querySelector: () => null,
+      querySelectorAll: () => []
+    };
+    global.SRS = SRS;
+    global.sounds = { playCorrect() {}, playIncorrect() {}, playFlip() {}, playFanfare() {} };
+    const saved = [];
+    global.db = {
+      saveCard: async (c) => saved.push({ id: c.id, state: c.srs.state, rep: c.srs.repetition }),
+      logReview: async () => {}
+    };
+
+    const toasts = [];
+    const harness = Object.assign(Object.create(null), App, {
+      clearPerQuestionTimer() {},
+      saveActiveSessionState() {},
+      showToast: (msg, type) => toasts.push({ msg, type })
+    });
+
+    const c1 = { id: 'c1', deckId: 'd1', question: 'Q1', options: ['A', 'B'], answerIndex: 0, srs: { repetition: 1, interval: 1, easeFactor: 2.5, state: 'review' }, stats: {} };
+    const c2 = { id: 'c2', deckId: 'd1', question: 'Q2', options: ['A', 'B'], answerIndex: 0, srs: { repetition: 0, interval: 0, easeFactor: 2.5, state: 'new' }, stats: {} };
+    const c3 = { id: 'c3', deckId: 'd1', question: 'Q3', options: ['A', 'B'], answerIndex: 0, srs: { repetition: 0, interval: 0, easeFactor: 2.5, state: 'new' }, stats: {} };
+    const c4 = { id: 'c4', deckId: 'd1', question: 'Q4', options: ['A', 'B'], answerIndex: 0, srs: { repetition: 0, interval: 0, easeFactor: 2.5, state: 'new' }, stats: {} };
+
+    harness.activeSession = {
+      mode: 'srs',
+      cramMode: false,
+      cards: [c1, c2, c3, c4],
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      userAnswers: { 3: { selectedIdx: 0, isCorrect: true } },
+      cardShuffledOptions: { 3: [{ text: 'A', isCorrect: true }] },
+      flashcardHistory: { 3: 3 },
+      answeredList: []
+    };
+
+    await harness.handleQuizAnswer(1, 0, c1, [{ isCorrect: true }, { isCorrect: false }]);
+    assert.strictEqual(harness.activeSession.cards.length, 5, '[E1-R1-10] SM-2 AGAIN requeues missed card into active session');
+    assert.strictEqual(harness.activeSession.cards[3].id, 'c1', '[E1-R1-11] Requeued card inserted at curIdx + 3');
+    assert(harness.activeSession.userAnswers[4]?.isCorrect === true && harness.activeSession.userAnswers[3] === undefined,
+      '[E1-R1-12] userAnswers indices >= insertAt shifted by +1');
+    assert(harness.activeSession.cardShuffledOptions[4] && harness.activeSession.flashcardHistory[4] === 3,
+      '[E1-R1-13] cardShuffledOptions & flashcardHistory indices >= insertAt shifted by +1');
+    assert(toasts.some(t => t.msg.includes('Câu sai sẽ lặp lại')), '[E1-R1-14] Shows SM-2 requeue toast');
+
+    // Answer requeued c1 correctly at index 3 -> graduates to review & session mastery
+    harness.activeSession.currentIndex = 3;
+    await harness.handleQuizAnswer(0, 0, c1, [{ isCorrect: true }, { isCorrect: false }]);
+    assert.strictEqual(c1.srs.state, 'review', '[E1-R1-15] Correct recall on requeued card graduates card.srs.state to review');
+    assert.strictEqual(c1.srs.repetition, 1, '[E1-R1-16] Graduated card repetition updates to 1');
+    assert(harness.activeSession.srsMasteredIds.includes('c1'), '[E1-R1-17] Requeued card marked mastered in session');
+  } finally {
+    global.document = prevDoc;
+    global.db = prevDb;
+    global.SRS = prevSRS;
+    global.sounds = prevSounds;
+  }
+});
+
+test('[Wave E1-R2] Exam stats/logs, Flagging, Confirm Submit, Review UI, Retry Wrong, Auto-Save & beforeunload', async () => {
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevDb = global.db;
+  const prevSounds = global.sounds;
+
+  try {
+    const els = new Map();
+    const getOrCreate = (id, tag = 'div') => {
+      if (!els.has(id)) els.set(id, makeMockElement(tag, id));
+      return els.get(id);
+    };
+    ['exam-palette-bar', 'exam-single-card-wrap', 'exam-all-questions-wrap', 'btn-exam-header-submit',
+      'exam-q-counter', 'exam-q-text', 'exam-q-image-wrap', 'exam-options-container', 'exam-numeric-container',
+      'exam-numeric-input', 'btn-exam-prev', 'btn-exam-next', 'btn-exam-flag', 'btn-exam-flag-label',
+      'exam-single-flag-hint', 'exam-timer-display', 'exam-all-questions-list', 'exam-review-section',
+      'exam-review-list', 'exam-review-count-all', 'exam-review-count-wrong', 'exam-review-count-flagged',
+      'btn-exam-retry-wrong', 'modal-session-complete', 'complete-correct-ratio', 'complete-message',
+      'result-battery-fill', 'result-battery-pct', 'result-battery-badge', 'result-battery-container',
+      'result-battery-segments', 'session-restore-banner'
+    ].forEach(id => getOrCreate(id));
+
+    const modalBox = makeMockElement('div');
+    const reviewTabs = [
+      Object.assign(makeMockElement('button'), { dataset: { filter: 'all' } }),
+      Object.assign(makeMockElement('button'), { dataset: { filter: 'incorrect' } }),
+      Object.assign(makeMockElement('button'), { dataset: { filter: 'flagged' } })
+    ];
+    els.get('exam-review-section').querySelectorAll = (sel) => (sel === '.exam-review-tab' ? reviewTabs : []);
+
+    const winListeners = new Map();
+    global.window = {
+      scrollTo() {},
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, new Set());
+        winListeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        winListeners.get(type)?.delete(fn);
+      }
+    };
+
+    global.document = {
+      body: makeMockElement('body'),
+      getElementById: (id) => els.get(id) || null,
+      querySelector: (sel) => (sel === '#modal-session-complete .modal-box' ? modalBox : null),
+      querySelectorAll: () => [],
+      createElement: (tag) => makeMockElement(tag)
+    };
+    global.sounds = { playCorrect() {}, playIncorrect() {}, playFlip() {}, playFanfare() {} };
+
+    const savedCards = [];
+    const loggedReviews = [];
+    const metaStore = new Map();
+    const initialSrs = { repetition: 2, interval: 7, easeFactor: 2.5, dueDate: 1900000000000, state: 'review' };
+    const ec1 = {
+      id: 'ec1',
+      deckId: 'd1',
+      question: 'Tính $1+1$?',
+      options: ['A. 2', 'B. 3'],
+      answerIndex: 0,
+      explanation: 'Vì $1+1=2$',
+      srs: { ...initialSrs },
+      stats: { reviewsCount: 1, correctCount: 1, incorrectCount: 0, lastReviewed: 100 }
+    };
+    const ec2 = {
+      id: 'ec2',
+      deckId: 'd1',
+      type: 'numeric',
+      question: 'Giá trị 1/2?',
+      correct_answer: '0.5',
+      explanation: '1/2 = 0.5',
+      srs: { ...initialSrs },
+      stats: { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null }
+    };
+    const ec3 = {
+      id: 'ec3',
+      deckId: 'd1',
+      question: 'Bỏ trống',
+      options: ['A. 1', 'B. 2'],
+      answerIndex: 0,
+      srs: { ...initialSrs },
+      stats: { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null }
+    };
+    const cardMap = new Map([['ec1', ec1], ['ec2', ec2], ['ec3', ec3]]);
+
+    global.db = {
+      getCard: async (id) => cardMap.get(id),
+      saveCard: async (c) => savedCards.push(c.id),
+      logReview: async (r) => loggedReviews.push(r),
+      setMeta: async (k, v) => metaStore.set(k, v),
+      getMeta: async (k, d) => (metaStore.has(k) ? metaStore.get(k) : d)
+    };
+
+    const confirmDialogs = [];
+    let confirmReturn = false;
+    let navTarget = null;
+
+    const harness = Object.assign(Object.create(null), App, {
+      currentView: 'exam',
+      clearPerQuestionTimer() {},
+      markDbDirty() {},
+      animateCompletionBattery() {},
+      showToast() {},
+      navigateTo(v) { navTarget = v; this.currentView = v; },
+      openConfirmDialog: async (opts) => {
+        confirmDialogs.push(opts);
+        return confirmReturn;
+      }
+    });
+
+    try {
+      harness.activeSession = {
+      mode: 'exam',
+      displayMode: 'single',
+      examLayout: 'single',
+      cards: [ec1, ec2, ec3],
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      timeLimitMinutes: 10,
+      timerEnabled: true,
+      timeRemainingSec: 325,
+      userAnswers: { 0: 0, 1: '<script>99</script>' },
+      cardShuffledOptions: {
+        0: [{ text: 'A. 2', origIdx: 0, isCorrect: true }, { text: 'B. 3', origIdx: 1, isCorrect: false }]
+      },
+      flaggedIndices: new Set(),
+      answeredList: [],
+      submitted: false
+    };
+
+    harness.initExamSession();
+    assert.strictEqual(winListeners.get('beforeunload')?.size, 1, '[E1-R2-1] beforeunload attached for active exam');
+
+    // Toggle flag on q 1 & verify palette + single UI + auto-save
+    harness.activeSession.currentIndex = 1;
+    harness.toggleExamQuestionFlag(1);
+    assert(harness._isExamQuestionFlagged(harness.activeSession, 1), '[E1-R2-2] Flag toggled on question 1');
+    assert(els.get('btn-exam-flag').classList.contains('flagged'), '[E1-R2-3] Single-mode flag button reflects flagged state');
+
+    harness._renderExamPalette(harness.activeSession);
+    assert(els.get('exam-palette-bar').innerHTML.includes('exam-palette-btn answered flagged current'),
+      '[E1-R2-4] Palette reflects answered + flagged + current classes');
+
+    // Auto-save & restore Exam session
+    harness.saveActiveSessionState(true);
+    const savedBackup = metaStore.get('activeSessionBackup');
+    assert(savedBackup && savedBackup.mode === 'exam' && savedBackup.timerRemaining === 325 &&
+      Array.isArray(savedBackup.flaggedIndices) && savedBackup.flaggedIndices.includes(1) &&
+      savedBackup.examLayout === 'single' && savedBackup.cardShuffledOptions[0]?.length === 2,
+      '[E1-R2-5] saveActiveSessionState persists timerRemaining, flaggedIndices, examLayout & cardShuffledOptions');
+
+    harness.activeSession = null;
+    await harness.resumeSavedSession();
+    assert(harness.activeSession && harness.activeSession.mode === 'exam' &&
+      harness.activeSession.timeRemainingSec === 325 &&
+      harness.activeSession.flaggedIndices.has(1) &&
+      harness.activeSession.cardShuffledOptions[0]?.[0]?.isCorrect === true,
+      '[E1-R2-6] resumeSavedSession restores Exam state cleanly');
+
+    // Last question next button prompts confirmation and aborts on cancel
+    harness.activeSession.currentIndex = 2;
+    confirmReturn = false;
+    await harness.examNextQuestion();
+    assert(confirmDialogs.length === 1 && confirmDialogs[0].message.includes('1 câu chưa trả lời'),
+      '[E1-R2-7] examNextQuestion prompts in-app confirm dialog with unanswered count');
+    assert.strictEqual(harness.activeSession.submitted, false, '[E1-R2-8] Canceling confirm prevents blind submit');
+
+    // Confirm submit -> persists stats + logs for answered cards ONLY, keeps card.srs untouched
+    confirmReturn = true;
+    await harness.examNextQuestion();
+    assert.strictEqual(harness.activeSession.submitted, true, '[E1-R2-9] Confirmed submit completes exam');
+    assert.strictEqual(winListeners.get('beforeunload')?.size || 0, 0, '[E1-R2-10] beforeunload detached on exam submit');
+    assert.deepStrictEqual(savedCards.sort(), ['ec1', 'ec2'], '[E1-R2-11] Only answered cards saved via db.saveCard');
+    assert.strictEqual(loggedReviews.length, 2, '[E1-R2-12] Only answered cards logged via db.logReview');
+    assert(loggedReviews.every(r => r.mode === 'exam'), '[E1-R2-13] Review logs record mode: exam');
+    assert.deepStrictEqual(ec1.srs, initialSrs, '[E1-R2-14] Exam submission does NOT mutate card.srs');
+    assert.strictEqual(ec1.stats.correctCount, 2, '[E1-R2-15] ec1 correctCount incremented');
+    assert.strictEqual(ec2.stats.incorrectCount, 1, '[E1-R2-16] ec2 incorrectCount incremented');
+
+    // Review UI rendered with HTML-escaped user input, zero inline handlers, and retry-wrong visible
+    const reviewHtml = els.get('exam-review-list').innerHTML;
+    assert(els.get('exam-review-section').hidden === false, '[E1-R2-17] Exam review section shown');
+    assert(els.get('btn-exam-retry-wrong').hidden === false, '[E1-R2-18] Ôn ngay các câu vừa sai button visible');
+    assert(!reviewHtml.includes('<script>') && reviewHtml.includes('&lt;script&gt;99&lt;/script&gt;'),
+      '[E1-R2-19] User answer HTML-escaped in review list');
+    assert(!/on[a-z]+\s*=/i.test(reviewHtml), '[E1-R2-20] Zero inline event handlers in review HTML');
+
+    // Filter tabs work
+    harness.setExamReviewFilter('incorrect');
+    assert.strictEqual(els.get('exam-review-count-wrong').textContent, '2', '[E1-R2-21] Incorrect count includes missed + unanswered');
+    assert(!els.get('exam-review-list').innerHTML.includes('Tính $1+1$'), '[E1-R2-22] Incorrect filter hides correct card');
+
+    // Ôn ngay các câu vừa sai launches study session with strictly missed cards
+    harness.startRetryWrongFromExam();
+    assert.strictEqual(navTarget, 'study', '[E1-R2-23] Retry wrong navigates to study view');
+    assert.deepStrictEqual(harness.activeSession.cards.map(c => c.id), ['ec2', 'ec3'],
+      '[E1-R2-24] Retry wrong launches strictly missed cards from answeredList');
+    } finally {
+      if (harness.examTimerInterval) {
+        clearInterval(harness.examTimerInterval);
+        harness.examTimerInterval = null;
+      }
+      harness._detachExamBeforeUnload?.();
+    }
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.db = prevDb;
+    global.sounds = prevSounds;
+  }
+});
+
+test('[Wave E1-R4 & R5] Local streak, shuffled options restore, mistake graduation, balanced sprint, strict numeric & slim snapshot', async () => {
+  const { inst, committed } = createTransactionalIdb();
+
+  // 1. Local timezone updateStreak()
+  const day1 = new Date(2026, 11, 10, 0, 15, 0); // 00:15 local time (previous UTC day in +07:00)
+  const day2 = new Date(2026, 11, 11, 0, 15, 0);
+  const s1 = await inst.updateStreak(day1);
+  assert.strictEqual(s1.lastDate, '2026-12-10', '[E1-R4-1] updateStreak uses local YYYY-MM-DD key');
+  const s2 = await inst.updateStreak(day2);
+  assert.strictEqual(s2.count, 2, '[E1-R4-2] Consecutive local day increments streak');
+  assert.strictEqual(s2.lastDate, '2026-12-11', '[E1-R4-3] Local next day updates lastDate');
+
+  // 2. getMistakeCards() graduates mastered mistakes, falls back if none active
+  await inst.saveCardsBatch([
+    { id: 'm_active', deckId: 'd1', topic: 'A', stats: { incorrectCount: 2, correctCount: 1, lastReviewed: 100 }, srs: { repetition: 0, state: 'learning' } },
+    { id: 'm_grad_ratio', deckId: 'd1', topic: 'A', stats: { incorrectCount: 1, correctCount: 3, lastReviewed: 200 }, srs: { repetition: 1, state: 'review' } },
+    { id: 'm_grad_rep', deckId: 'd1', topic: 'A', stats: { incorrectCount: 2, correctCount: 2, lastReviewed: 300 }, srs: { repetition: 3, state: 'review' } }
+  ]);
+  const activeMistakes = await inst.getMistakeCards('d1');
+  assert.deepStrictEqual(activeMistakes.map(c => c.id), ['m_active'],
+    '[E1-R4-4] getMistakeCards graduates cards mastered by ratio or SRS repetition >= 3');
+
+  // 3. getSprintCards() distributes proportionally across weak topics instead of draining 100% of topic A
+  const sprintSeed = [];
+  for (let i = 0; i < 6; i++) {
+    sprintSeed.push({ id: `sp_a_${i}`, deckId: 'd2', topic: 'TopicA', stats: { reviewsCount: 5, correctCount: 0, incorrectCount: 5 } });
+    sprintSeed.push({ id: `sp_b_${i}`, deckId: 'd2', topic: 'TopicB', stats: { reviewsCount: 5, correctCount: 1, incorrectCount: 4 } });
+    sprintSeed.push({ id: `sp_c_${i}`, deckId: 'd2', topic: 'TopicC', stats: { reviewsCount: 5, correctCount: 4, incorrectCount: 1 } });
+  }
+  await inst.saveCardsBatch(sprintSeed);
+  const sprintPicked = await inst.getSprintCards(6, 'd2');
+  const pickedTopics = new Set(sprintPicked.map(c => c.topic));
+  assert.strictEqual(sprintPicked.length, 6, '[E1-R4-5] getSprintCards returns requested count');
+  assert(pickedTopics.has('TopicA') && pickedTopics.has('TopicB') && pickedTopics.has('TopicC'),
+    '[E1-R4-6] getSprintCards balances across weak topics instead of draining 100% of TopicA');
+
+  // 4. Hardened compareNumericAnswer()
+  assert.strictEqual(App.compareNumericAnswer('1/2', '0.5'), true, '[E1-R4-7] Fraction 1/2 matches 0.5');
+  assert.strictEqual(App.compareNumericAnswer('1/0', 'Infinity'), false, '[E1-R4-8] Division by zero rejected');
+  assert.strictEqual(App.compareNumericAnswer('1/2/3', '0.167'), false, '[E1-R4-9] Chained fraction 1/2/3 rejected');
+  assert.strictEqual(App.compareNumericAnswer('1,234.5', '1234.5'), true, '[E1-R4-10] Thousand separator 1,234.5 matches 1234.5');
+  assert.strictEqual(App.compareNumericAnswer('3,14', '3.14'), true, '[E1-R4-11] Vietnamese decimal comma 3,14 matches 3.14');
+  assert.strictEqual(App.compareNumericAnswer('50%', '0.5'), true, '[E1-R4-12] Percentage 50% matches 0.5');
+  assert.strictEqual(App.compareNumericAnswer('0.5', '50%'), true, '[E1-R4-13] Decimal 0.5 matches 50%');
+  assert.strictEqual(App.compareNumericAnswer('50%', '50%'), true, '[E1-R4-14] Percentage 50% matches 50%');
+  assert.strictEqual(App.compareNumericAnswer('abc123', '123'), false, '[E1-R4-15] Prefix text abc123 rejected');
+  assert.strictEqual(App.compareNumericAnswer('123abc', '123'), false, '[E1-R4-16] Trailing text 123abc rejected');
+  assert.strictEqual(App.compareNumericAnswer('1,23.4', '123.4'), false, '[E1-R4-17] Malformed separator 1,23.4 rejected');
+
+  // 5. cardShuffledOptions preserved across study saveActiveSessionState & resumeSavedSession
+  const prevDb = global.db;
+  const prevDoc = global.document;
+  try {
+    const meta = new Map();
+    const restoreCard = { id: 'rc1', deckId: 'd1', question: 'Q', options: ['A', 'B'], answerIndex: 0 };
+    global.db = {
+      setMeta: async (k, v) => meta.set(k, v),
+      getMeta: async (k, d) => (meta.has(k) ? meta.get(k) : d),
+      getCard: async (id) => (id === 'rc1' ? restoreCard : null)
+    };
+    global.document = { getElementById: () => null };
+    const stHarness = Object.assign(Object.create(null), App, { navigateTo() {}, showToast() {} });
+    const shuffledSample = [{ text: 'B', isCorrect: false }, { text: 'A', isCorrect: true }];
+    stHarness.activeSession = {
+      mode: 'free',
+      deckId: 'd1',
+      title: 'Test',
+      cards: [restoreCard],
+      currentIndex: 0,
+      userAnswers: { 0: { selectedIdx: 1, isCorrect: true } },
+      cardShuffledOptions: { 0: shuffledSample }
+    };
+    stHarness.saveActiveSessionState(true);
+    stHarness.activeSession = null;
+    await stHarness.resumeSavedSession();
+    assert.deepStrictEqual(stHarness.activeSession.cardShuffledOptions[0], shuffledSample,
+      '[E1-R4-18] cardShuffledOptions restored intact across study session reload');
+  } finally {
+    global.db = prevDb;
+    global.document = prevDoc;
+  }
+
+  // 6. Slim createSnapshot() max 2, zero Blob duplication & navigator.storage.persist guard in app.js
+  const medA = await inst.putMediaBlob(new Blob(['imgA'], { type: 'image/png' }));
+  const medB = await inst.putMediaBlob(new Blob(['imgB'], { type: 'image/png' }));
+  await inst.saveCard({ id: 'snap_c1', deckId: 'd1', question: 'S1', images: [`media:${medA}`] });
+  await inst.createSnapshot('s1');
+  await inst.saveCard({ id: 'snap_c2', deckId: 'd1', question: 'S2', images: [`media:${medB}`] });
+  await inst.createSnapshot('s2');
+  await inst.deleteCard('snap_c1'); // medA still in s1 & s2 -> preserved
+  assert.strictEqual(committed.media.has(medA), true, '[E1-R5-1] deleteCard preserves medA referenced by retained snapshot');
+  await inst.createSnapshot('s3'); // caps at 2 (s3, s2) -> s1 evicted; s2 still has snap_c1? Wait: s2 was taken BEFORE deleteCard('snap_c1')!
+  const snaps = await inst.getSnapshots();
+  assert.strictEqual(snaps.length, 2, '[E1-R5-2] createSnapshot keeps at most 2 rolling snapshots');
+  assert(snaps.every(s => !('media' in s) && Array.isArray(s.mediaIds)),
+    '[E1-R5-3] Snapshots store mediaIds without duplicating media Blobs');
+
+  // Force eviction of s2 (which still referenced medA) by taking 2 more snapshots without snap_c1
+  await inst.createSnapshot('s4');
+  await inst.createSnapshot('s5');
+  assert.strictEqual(committed.media.has(medA), false,
+    '[E1-R5-4] Evicting snapshots past max-2 cap allows gcOrphanedMedia to reclaim unreferenced medA');
+  assert.strictEqual(committed.media.has(medB), true,
+    '[E1-R5-5] Live media medB remains intact');
+
+  const appSrc = readProjectFile('js/app.js');
+  assert(appSrc.includes('navigator.storage') && appSrc.includes('navigator.storage.persist'),
+    '[E1-R5-6] App.init requests navigator.storage.persist() best-effort');
+});
+
+test('[Wave E1-Constraints] CSS @layer, !important <= 67, zero magic z-index, zero ) :, zero native dialogs', () => {
+  const styleCss = readProjectFile('css/style.css');
+  const themeCss = readProjectFile('css/theme.css');
+  const examJs = readProjectFile('js/modules/exam.js');
+  const studyJs = readProjectFile('js/modules/study.js');
+  const html = readProjectFile('index.html');
+
+  const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
+  assert(totalImportant <= 67, `[E1-CSS-1] Total !important stays <= 67 (actual: ${totalImportant})`);
+  assert(!/z-index\s*:\s*(?:999|[1-9]\d{3,})/.test(styleCss), '[E1-CSS-2] Zero z-index >= 999 in style.css');
+  assert(!/transition\s*:[^;]*\ball\b/i.test(styleCss), '[E1-CSS-3] Zero transition: all in style.css');
+  assert(!/\)\s+:[a-zA-Z]/.test(styleCss), '[E1-CSS-4] Zero minifier-unsafe ") :" descendant patterns');
+  assert(!/\b(?:alert|confirm|prompt)\s*\(/.test(examJs) && !/\b(?:alert|confirm|prompt)\s*\(/.test(studyJs),
+    '[E1-CSP-1] Zero native alert/confirm/prompt calls in exam.js and study.js');
+  assert(!/\bonclick\s*=/i.test(html), '[E1-CSP-2] Zero inline onclick= handlers in index.html');
+});
