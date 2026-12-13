@@ -205,6 +205,20 @@
         
         <!-- 1. DASHBOARD VIEW -->
         <section id="view-dashboard" class="view-section active boot-settled">
+          <!-- Periodic Export Backup Reminder Banner -->
+          <div id="backup-reminder-banner" class="backup-reminder-banner" role="status" aria-live="polite" hidden>
+            <div class="backup-reminder-body">
+              <span class="backup-reminder-icon" aria-hidden="true">
+                <svg class="mono-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </span>
+              <span id="backup-reminder-text" class="backup-reminder-text">Đã hơn 7 ngày chưa sao lưu — tải file backup để tránh mất dữ liệu trình duyệt.</span>
+            </div>
+            <div class="backup-reminder-actions">
+              <button type="button" id="btn-backup-reminder-export" class="btn btn-primary btn-sm backup-reminder-btn" data-action="backup-reminder-export">Sao lưu ngay</button>
+              <button type="button" id="btn-backup-reminder-snooze" class="btn btn-secondary btn-sm backup-reminder-btn" data-action="backup-reminder-snooze">Để sau</button>
+            </div>
+          </div>
+
           <!-- Editorial Hero Inspirational Stage (First Viewport) -->
           <div class="hero-card editorial-hero-stage">
             <!-- hero glass matrix removed -->
@@ -1767,6 +1781,23 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="m3e-stepper-btn m3e-stepper-inc" aria-label="Tăng">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                   </button>
+                </div>
+              </div>
+
+              <div class="settings-option-row settings-new-cap-block">
+                <div class="settings-perf-tier-header">
+                  <div>
+                    <div class="u-fw-600" id="new-cards-limit-label">Thẻ mới mỗi ngày (SM-2)</div>
+                    <div class="u-fs-0-85rem u-c-text-secondary">Giới hạn số thẻ mới giới thiệu mỗi ngày (thẻ đến hạn ôn luôn hiển thị đủ)</div>
+                  </div>
+                  <span id="new-cards-limit-badge" class="perf-tier-status-badge">Hôm nay: 0 / 30</span>
+                </div>
+                <div id="setting-new-cards-limit" class="perf-tier-segmented new-cards-limit-segmented" role="radiogroup" aria-labelledby="new-cards-limit-label">
+                  <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="20">20</button>
+                  <button type="button" class="perf-tier-btn new-cards-limit-btn active" role="radio" aria-checked="true" data-action="set-new-cards-limit" data-limit="30">30</button>
+                  <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="50">50</button>
+                  <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="100">100</button>
+                  <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="0">Không giới hạn</button>
                 </div>
               </div>
 

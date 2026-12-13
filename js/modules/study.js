@@ -39,7 +39,8 @@ export const studyModule = {
     const pickerModal = document.getElementById('modal-topic-picker');
     if (pickerModal) this._closeModal(pickerModal);
 
-    let sessionCards = await db.getDueCards(null, targetSubjId === 'all' ? null : targetSubjId);
+    const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {};
+    let sessionCards = await db.getDueCards(null, targetSubjId === 'all' ? null : targetSubjId, 15 * 60 * 1000, capOpts);
     let title = `Ôn Tập Môn: ${subjectName}`;
     if (!sessionCards || sessionCards.length === 0) {
       sessionCards = await db.getCardsBySubject(targetSubjId);
@@ -104,7 +105,8 @@ export const studyModule = {
         cards = deckId ? await db.getCardsByDeck(deckId) : (options.subjectId ? await db.getCardsBySubject(options.subjectId) : await db.getAllCards());
       }
     } else if (mode === 'srs') {
-      cards = await db.getDueCards(deckId, options.subjectId);
+      const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {};
+      cards = await db.getDueCards(deckId, options.subjectId, 15 * 60 * 1000, capOpts);
       if (cards.length === 0) {
         cards = deckId ? await db.getCardsByDeck(deckId) : (options.subjectId ? await db.getCardsBySubject(options.subjectId) : await db.getAllCards());
         title = '3. Luyện Tập Tự Do (Không có câu đến hạn hôm nay)';
@@ -2005,8 +2007,12 @@ export const studyModule = {
       return;
     }
 
+    const wasNewCard = !card.srs?.dueDate || card.srs.state === 'new';
     const nextSrs = SRS.calculateNext(card.srs, rating);
     card.srs = nextSrs;
+    if (wasNewCard && typeof this.incrementNewCardsStudiedToday === 'function') {
+      this.incrementNewCardsStudiedToday();
+    }
     card.stats = card.stats || {};
     card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
     if (isCorrect) {

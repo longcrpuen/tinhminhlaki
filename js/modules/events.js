@@ -488,8 +488,29 @@ export const eventsModule = {
             this.setAnimSpeed(ds.speed || '1x');
           }
           break;
+        case 'set-new-cards-limit':
+          if (typeof this.setNewCardsPerDayLimit === 'function') {
+            this.setNewCardsPerDayLimit(parseInt(ds.limit, 10));
+          }
+          break;
         case 'export-backup':
-          this.exportBackup();
+          if (typeof this.handleBackupExportClick === 'function') {
+            this.handleBackupExportClick();
+          } else {
+            this.exportBackup();
+          }
+          break;
+        case 'backup-reminder-export':
+          if (typeof this.handleBackupExportClick === 'function') {
+            this.handleBackupExportClick({ forceFull: true });
+          } else {
+            this.exportBackup();
+          }
+          break;
+        case 'backup-reminder-snooze':
+          if (typeof this.snoozeBackupReminder === 'function') {
+            this.snoozeBackupReminder();
+          }
           break;
         case 'toggle-export-scope-dd':
           this.toggleExportScopeDropdown(e);

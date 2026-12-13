@@ -8147,6 +8147,99 @@
   @media (max-width: 640px) {
     .anim-speed-segmented { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  /* Wave E3: SM-2 Daily New-Card Cap & Periodic Export Backup Reminder */
+  .settings-new-cap-block {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-color);
+  }
+  .settings-new-cap-block .settings-perf-tier-header {
+    width: 100%;
+    margin-bottom: 0;
+  }
+  .new-cards-limit-segmented {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(124px, 1.45fr);
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .new-cards-limit-btn {
+    white-space: nowrap;
+  }
+  @media (max-width: 640px) {
+    .new-cards-limit-segmented {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .new-cards-limit-btn[data-limit="0"] {
+      grid-column: 1 / -1;
+    }
+  }
+  .backup-reminder-banner, #backup-reminder-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    border-radius: var(--radius-md, 16px);
+  }
+  #backup-reminder-banner[hidden] {
+    display: none;
+  }
+  .backup-reminder-body {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .backup-reminder-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+  }
+  .backup-reminder-text {
+    font-size: var(--fs-base);
+    font-weight: 500;
+    line-height: 1.45;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .backup-reminder-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .backup-reminder-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    white-space: nowrap;
+  }
+  @media (max-width: 640px) {
+    .backup-reminder-banner, #backup-reminder-banner {
+      padding: 12px 14px;
+      gap: 10px;
+    }
+    .backup-reminder-actions {
+      width: 100%;
+    }
+    .backup-reminder-btn {
+      flex: 1 1 0;
+    }
+  }
   /* Wave D2: Scope Toggle, Multi-Deck Chips, Cram Mode & Cross-Deck Duplicate Scanner */
   .scope-mode-toggle {
     display: grid;
@@ -12198,6 +12291,89 @@
     background: rgba(194, 65, 12, 0.08);
     border: 1px solid rgba(194, 65, 12, 0.22);
     color: #44403c;
+  }
+  :root #backup-reminder-banner, html[data-theme="violet-rose"] #backup-reminder-banner, html[data-theme="purple-pink"] #backup-reminder-banner, html[data-theme="dark"] #backup-reminder-banner {
+    background: linear-gradient(145deg, rgba(48, 34, 80, 0.80) 0%, rgba(22, 16, 42, 0.74) 100%);
+    border: 1px solid rgba(233, 213, 255, 0.26);
+    border-top-color: rgba(255, 255, 255, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 12px 30px -10px rgba(8, 4, 20, 0.56);
+    color: #f5f3ff;
+  }
+  :root #backup-reminder-banner .btn-primary, html[data-theme="violet-rose"] #backup-reminder-banner .btn-primary, html[data-theme="purple-pink"] #backup-reminder-banner .btn-primary, html[data-theme="dark"] #backup-reminder-banner .btn-primary {
+    background: rgba(167, 139, 250, 0.28);
+    color: #ffffff;
+    border: 1px solid rgba(221, 214, 254, 0.46);
+  }
+  :root #backup-reminder-banner .btn-secondary, html[data-theme="violet-rose"] #backup-reminder-banner .btn-secondary, html[data-theme="purple-pink"] #backup-reminder-banner .btn-secondary, html[data-theme="dark"] #backup-reminder-banner .btn-secondary {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f5f3ff;
+    border: 1px solid rgba(233, 213, 255, 0.24);
+  }
+  html[data-theme="monochrome"] #backup-reminder-banner, body[data-theme="monochrome"] #backup-reminder-banner {
+    background: linear-gradient(145deg, rgba(40, 40, 46, 0.84) 0%, rgba(16, 16, 20, 0.78) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-top-color: rgba(255, 255, 255, 0.44);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 12px 30px -10px rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+  }
+  html[data-theme="monochrome"] #backup-reminder-banner .btn-primary, body[data-theme="monochrome"] #backup-reminder-banner .btn-primary {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.46);
+  }
+  html[data-theme="monochrome"] #backup-reminder-banner .btn-secondary, body[data-theme="monochrome"] #backup-reminder-banner .btn-secondary {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f4f4f5;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+  }
+  html[data-theme="ascii"] #backup-reminder-banner, body[data-theme="ascii"] #backup-reminder-banner {
+    background: linear-gradient(145deg, rgba(14, 24, 22, 0.88) 0%, rgba(6, 11, 10, 0.84) 100%);
+    border: 1px solid rgba(52, 211, 153, 0.34);
+    border-top-color: rgba(167, 243, 208, 0.48);
+    box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.24), 0 12px 30px -10px rgba(0, 0, 0, 0.76);
+    color: #ecfdf5;
+  }
+  html[data-theme="ascii"] #backup-reminder-banner .backup-reminder-icon, body[data-theme="ascii"] #backup-reminder-banner .backup-reminder-icon {
+    background: rgba(52, 211, 153, 0.12);
+    border-color: rgba(52, 211, 153, 0.30);
+    color: #6ee7b7;
+  }
+  html[data-theme="ascii"] #backup-reminder-banner .btn-primary, body[data-theme="ascii"] #backup-reminder-banner .btn-primary {
+    background: rgba(52, 211, 153, 0.24);
+    color: #ecfdf5;
+    border: 1px solid rgba(52, 211, 153, 0.56);
+  }
+  html[data-theme="ascii"] #backup-reminder-banner .btn-secondary, body[data-theme="ascii"] #backup-reminder-banner .btn-secondary {
+    background: rgba(52, 211, 153, 0.10);
+    color: #d1fae5;
+    border: 1px solid rgba(52, 211, 153, 0.28);
+  }
+  html[data-theme="white-orange"] #backup-reminder-banner, body[data-theme="white-orange"] #backup-reminder-banner {
+    background: linear-gradient(145deg, rgba(255, 252, 248, 0.92) 0%, rgba(255, 244, 232, 0.88) 100%);
+    border: 1px solid rgba(234, 88, 12, 0.26);
+    border-top-color: rgba(255, 255, 255, 0.96);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.92), 0 12px 28px -10px rgba(154, 52, 18, 0.18);
+    color: #1c1410;
+  }
+  html[data-theme="white-orange"] #backup-reminder-banner .backup-reminder-icon, body[data-theme="white-orange"] #backup-reminder-banner .backup-reminder-icon {
+    background: rgba(194, 65, 12, 0.10);
+    border-color: rgba(194, 65, 12, 0.24);
+    color: #9a3412;
+  }
+  html[data-theme="white-orange"] #backup-reminder-banner .btn-primary, body[data-theme="white-orange"] #backup-reminder-banner .btn-primary {
+    background: #c2410c;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.78);
+  }
+  html[data-theme="white-orange"] #backup-reminder-banner .btn-secondary, body[data-theme="white-orange"] #backup-reminder-banner .btn-secondary {
+    background: rgba(194, 65, 12, 0.08);
+    color: #9a3412;
+    border: 1px solid rgba(194, 65, 12, 0.24);
+  }
+  html[data-theme="white-orange"] .perf-tier-btn.active {
+    background: rgba(194, 65, 12, 0.14);
+    color: #9a3412;
+    border-color: #c2410c;
   }
 }
 @layer perf {

@@ -19,7 +19,12 @@ export const dashboardModule = {
 
     const dueCount = (cachedDueCount !== undefined && cachedDueCount !== null)
       ? cachedDueCount
-      : (await db.getDueCards()).length;
+      : (await db.getDueCards(
+          null,
+          null,
+          15 * 60 * 1000,
+          typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {}
+        )).length;
     const dueBadges = document.querySelectorAll('.due-count-badge');
     dueBadges.forEach(badge => {
       badge.textContent = dueCount;
@@ -131,18 +136,23 @@ export const dashboardModule = {
 
     this.updateHeroQuote();
 
-    const [subjects, decks, allCards, streakData, dailyGoal, logs] = await Promise.all([
+    const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {};
+    const [subjects, decks, allCards, streakData, dailyGoal, logs, cappedDueCards] = await Promise.all([
       db.getAllSubjects(),
       db.getAllDecks(),
       db.getAllCards(),
       db.getMeta('streak', { count: 0 }),
       db.getMeta('dailyGoal', 20),
-      db.getRecentLogs(200)
+      db.getRecentLogs(200),
+      typeof db.getDueCards === 'function'
+        ? db.getDueCards(null, null, 15 * 60 * 1000, capOpts)
+        : Promise.resolve(null)
     ]);
     if (seq !== this._renderSeq.dashboard) return;
 
     const nowTs = Date.now();
-    let dueCardsCount = 0;
+    let fallbackDueCount = 0;
+    let totalCardReviews = 0;
     let masteredCount = 0;
     let nonLapsedCount = 0;
     let learnedCount = 0;
@@ -151,7 +161,10 @@ export const dashboardModule = {
     for (let i = 0; i < allCards.length; i++) {
       const c = allCards[i];
       const isDue = !c.srs?.dueDate || c.srs.dueDate <= nowTs;
-      if (isDue) dueCardsCount++;
+      if (isDue) fallbackDueCount++;
+      if (c.stats && Number.isFinite(c.stats.reviewsCount)) {
+        totalCardReviews += c.stats.reviewsCount;
+      }
       if (c.srs?.state === 'mastered') masteredCount++;
       const reps = c.srs ? (c.srs.repetition ?? c.srs.repetitions ?? 0) : 0;
       if (reps > 0 || (c.stats && c.stats.reviewsCount > 0)) {
@@ -170,8 +183,14 @@ export const dashboardModule = {
         if (isDue) stat.due++;
       }
     }
+    const dueCardsCount = Array.isArray(cappedDueCards) ? cappedDueCards.length : fallbackDueCount;
     await this.updateGlobalStats(streakData, dueCardsCount);
     if (seq !== this._renderSeq.dashboard) return;
+
+    if (typeof this.updateBackupReminderBanner === 'function') {
+      const totalReviews = Math.max(totalCardReviews, Array.isArray(logs) ? logs.length : 0);
+      this.updateBackupReminderBanner({ totalCards: allCards.length, totalReviews });
+    }
 
     const subjectsMap = {};
     (subjects || []).forEach(s => { subjectsMap[s.id] = s; });

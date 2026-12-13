@@ -1,3 +1,38 @@
+export const NEW_CARDS_PER_DAY_KEY = 'tinhminh_new_cards_per_day';
+export const NEW_CARDS_PER_DAY_DEFAULT = 30;
+export const NEW_CARDS_PER_DAY_PRESETS = [20, 30, 50, 100, 0];
+export const NEW_STUDIED_TODAY_KEY = 'tinhminh_new_studied_today';
+export const LAST_BACKUP_TS_KEY = 'tinhminh_last_backup_ts';
+export const BACKUP_REMINDER_SNOOZE_KEY = 'tinhminh_backup_reminder_snooze_until';
+export const FIRST_SEEN_TS_KEY = 'tinhminh_first_seen_ts';
+export const BACKUP_REMINDER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+export const BACKUP_REMINDER_SNOOZE_MS = 3 * 24 * 60 * 60 * 1000;
+export const BACKUP_REMINDER_MIN_CARDS = 20;
+export const BACKUP_REMINDER_MIN_REVIEWS = 20;
+
+export function shouldShowBackupReminder({
+  totalCards = 0,
+  totalReviews = 0,
+  lastBackupTs = 0,
+  firstSeenTs = 0,
+  snoozeUntil = 0,
+  now = Date.now()
+} = {}) {
+  const safeNow = Number.isFinite(Number(now)) && Number(now) > 0 ? Number(now) : Date.now();
+  const cards = Number.isFinite(Number(totalCards)) ? Number(totalCards) : 0;
+  const reviews = Number.isFinite(Number(totalReviews)) ? Number(totalReviews) : 0;
+  const lastBackup = Number.isFinite(Number(lastBackupTs)) && Number(lastBackupTs) > 0 ? Number(lastBackupTs) : 0;
+  const snooze = Number.isFinite(Number(snoozeUntil)) && Number(snoozeUntil) > 0 ? Number(snoozeUntil) : 0;
+  const firstSeen = Number.isFinite(Number(firstSeenTs)) && Number(firstSeenTs) > 0 ? Number(firstSeenTs) : safeNow;
+
+  if (cards < BACKUP_REMINDER_MIN_CARDS) return false;
+  if (snooze > 0 && safeNow < snooze) return false;
+  if (lastBackup > 0) {
+    return (safeNow - lastBackup) >= BACKUP_REMINDER_INTERVAL_MS;
+  }
+  return reviews >= BACKUP_REMINDER_MIN_REVIEWS || (safeNow - firstSeen) >= BACKUP_REMINDER_INTERVAL_MS;
+}
+
 export const settingsModule = {
   _perfTierListenersBound: false,
   _autoFpsListenersBound: false,
@@ -169,8 +204,277 @@ export const settingsModule = {
     if (typeof this.syncAnimSpeedUI === 'function') {
       this.syncAnimSpeedUI();
     }
+    if (typeof this.syncNewCardsPerDayUI === 'function') {
+      this.syncNewCardsPerDayUI();
+    }
     if (typeof this.refreshSelectiveExportControls === 'function') {
       this.refreshSelectiveExportControls();
+    }
+  },
+
+  shouldShowBackupReminder(params) {
+    return shouldShowBackupReminder(params);
+  },
+
+  _getLocalDateKey(nowInput = new Date()) {
+    if (typeof db !== 'undefined' && db && typeof db._formatLocalDateKey === 'function') {
+      return db._formatLocalDateKey(nowInput);
+    }
+    const d = nowInput instanceof Date ? nowInput : new Date(nowInput);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  },
+
+  getNewCardsPerDayLimit() {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        const raw = localStorage.getItem(NEW_CARDS_PER_DAY_KEY);
+        if (raw !== null && raw !== '') {
+          const parsed = Number(raw);
+          if (Number.isInteger(parsed) && parsed >= 0) {
+            return parsed;
+          }
+        }
+      }
+    } catch (_) {}
+    return NEW_CARDS_PER_DAY_DEFAULT;
+  },
+
+  setNewCardsPerDayLimit(val, options = {}) {
+    const parsed = Number(val);
+    const normalized = (Number.isInteger(parsed) && parsed >= 0) ? parsed : NEW_CARDS_PER_DAY_DEFAULT;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(NEW_CARDS_PER_DAY_KEY, String(normalized));
+      }
+    } catch (_) {}
+    this.syncNewCardsPerDayUI(normalized);
+    if (this._viewRendered && typeof this._viewRendered === 'object') {
+      this._viewRendered.dashboard = false;
+    }
+    if (typeof this.updateGlobalStats === 'function') {
+      Promise.resolve(this.updateGlobalStats()).catch(() => {});
+    }
+    if (!options?.silent && typeof this.showToast === 'function') {
+      const msg = normalized === 0
+        ? 'Đã đặt giới hạn thẻ mới mỗi ngày: Không giới hạn'
+        : `Đã đặt giới hạn thẻ mới mỗi ngày: ${normalized} thẻ`;
+      this.showToast(msg, 'info');
+    }
+    return normalized;
+  },
+
+  getNewCardsStudiedToday(nowInput = new Date()) {
+    const todayKey = this._getLocalDateKey(nowInput);
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        const raw = localStorage.getItem(NEW_STUDIED_TODAY_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.date === todayKey && Number.isInteger(parsed.count) && parsed.count >= 0) {
+            return parsed.count;
+          }
+        }
+      }
+    } catch (_) {}
+    return 0;
+  },
+
+  incrementNewCardsStudiedToday(nowInput = new Date()) {
+    const todayKey = this._getLocalDateKey(nowInput);
+    const next = this.getNewCardsStudiedToday(nowInput) + 1;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(NEW_STUDIED_TODAY_KEY, JSON.stringify({ date: todayKey, count: next }));
+      }
+    } catch (_) {}
+    if (typeof document !== 'undefined') {
+      this.syncNewCardsPerDayUI();
+    }
+    return next;
+  },
+
+  getDueCardsCapOptions(nowInput = new Date()) {
+    const limit = this.getNewCardsPerDayLimit();
+    return {
+      newCardLimit: limit,
+      newStudiedToday: limit > 0 ? this.getNewCardsStudiedToday(nowInput) : 0
+    };
+  },
+
+  syncNewCardsPerDayUI(limitOverride) {
+    if (typeof document === 'undefined') return;
+    const parsedOverride = limitOverride !== undefined ? Number(limitOverride) : NaN;
+    const limit = (Number.isInteger(parsedOverride) && parsedOverride >= 0)
+      ? parsedOverride
+      : this.getNewCardsPerDayLimit();
+    const studied = this.getNewCardsStudiedToday();
+
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.new-cards-limit-btn[data-limit]').forEach((btn) => {
+        const btnLimit = Number(btn.dataset?.limit);
+        const isActive = btnLimit === limit;
+        btn.classList?.toggle('active', isActive);
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+        }
+      });
+    }
+
+    const badge = document.getElementById('new-cards-limit-badge');
+    if (badge) {
+      badge.textContent = limit > 0
+        ? `Hôm nay: ${studied} / ${limit}`
+        : `Không giới hạn (Hôm nay: ${studied})`;
+    }
+  },
+
+  _readStorageTs(key) {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        const raw = localStorage.getItem(key);
+        if (raw !== null && raw !== '') {
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed) && parsed > 0) return parsed;
+        }
+      }
+    } catch (_) {}
+    return 0;
+  },
+
+  getLastBackupTimestamp() {
+    return this._readStorageTs(LAST_BACKUP_TS_KEY);
+  },
+
+  getBackupReminderSnoozeUntil() {
+    return this._readStorageTs(BACKUP_REMINDER_SNOOZE_KEY);
+  },
+
+  ensureFirstSeenTimestamp(now = Date.now()) {
+    const existing = this._readStorageTs(FIRST_SEEN_TS_KEY);
+    if (existing > 0) return existing;
+    const safeNow = Number.isFinite(Number(now)) && Number(now) > 0 ? Number(now) : Date.now();
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(FIRST_SEEN_TS_KEY, String(safeNow));
+      }
+    } catch (_) {}
+    return safeNow;
+  },
+
+  hideBackupReminderBanner() {
+    if (typeof document === 'undefined') return;
+    const banner = document.getElementById('backup-reminder-banner');
+    if (banner) banner.hidden = true;
+  },
+
+  recordBackupExported(now = Date.now()) {
+    const safeNow = Number.isFinite(Number(now)) && Number(now) > 0 ? Number(now) : Date.now();
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(LAST_BACKUP_TS_KEY, String(safeNow));
+      }
+    } catch (_) {}
+    this.hideBackupReminderBanner();
+    return safeNow;
+  },
+
+  snoozeBackupReminder(now = Date.now()) {
+    const safeNow = Number.isFinite(Number(now)) && Number(now) > 0 ? Number(now) : Date.now();
+    const until = safeNow + BACKUP_REMINDER_SNOOZE_MS;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(BACKUP_REMINDER_SNOOZE_KEY, String(until));
+      }
+    } catch (_) {}
+    this.hideBackupReminderBanner();
+    if (typeof this.showToast === 'function') {
+      this.showToast('Đã tạm ẩn nhắc sao lưu trong 3 ngày.', 'info');
+    }
+    return until;
+  },
+
+  updateBackupReminderBanner({ totalCards = 0, totalReviews = 0, now = Date.now() } = {}) {
+    const safeNow = Number.isFinite(Number(now)) && Number(now) > 0 ? Number(now) : Date.now();
+    const firstSeenTs = this.ensureFirstSeenTimestamp(safeNow);
+    const lastBackupTs = this.getLastBackupTimestamp();
+    const snoozeUntil = this.getBackupReminderSnoozeUntil();
+    const visible = shouldShowBackupReminder({
+      totalCards,
+      totalReviews,
+      lastBackupTs,
+      firstSeenTs,
+      snoozeUntil,
+      now: safeNow
+    });
+
+    if (typeof document !== 'undefined') {
+      const banner = document.getElementById('backup-reminder-banner');
+      if (banner) {
+        banner.hidden = !visible;
+        if (visible) {
+          const textEl = document.getElementById('backup-reminder-text');
+          if (textEl) {
+            textEl.textContent = lastBackupTs > 0
+              ? 'Đã hơn 7 ngày chưa sao lưu — tải file backup để tránh mất dữ liệu trình duyệt.'
+              : 'Bạn chưa sao lưu dữ liệu — tải file backup để tránh mất dữ liệu trình duyệt.';
+          }
+        }
+      }
+    }
+    return visible;
+  },
+
+  async handleBackupExportClick({ forceFull = false } = {}) {
+    const prevScope = this._exportScope;
+    const prevShowToast = this.showToast;
+    const scopeEl = typeof document !== 'undefined' ? document.getElementById('setting-export-scope') : null;
+    const effectiveScope = forceFull ? 'all' : (this._exportScope || scopeEl?.value || 'all');
+    if (forceFull) {
+      this._exportScope = 'all';
+    }
+
+    const beforeTs = this.getLastBackupTimestamp();
+    let exportSucceeded = false;
+    let exportFailed = false;
+
+    if (typeof prevShowToast === 'function') {
+      this.showToast = (msg, type, ...rest) => {
+        if (type === 'success') exportSucceeded = true;
+        if (type === 'error') exportFailed = true;
+        return prevShowToast.call(this, msg, type, ...rest);
+      };
+    }
+
+    const runExport = async () => {
+      if (typeof this.exportBackup === 'function') {
+        return await this.exportBackup();
+      }
+      return undefined;
+    };
+
+    try {
+      const bannerBtn = (forceFull && typeof document !== 'undefined')
+        ? document.getElementById('btn-backup-reminder-export')
+        : null;
+      if (bannerBtn && typeof this.withButtonLoading === 'function') {
+        await this.withButtonLoading(bannerBtn, runExport, 'Đang xuất...');
+      } else {
+        await runExport();
+      }
+    } finally {
+      if (typeof prevShowToast === 'function') {
+        this.showToast = prevShowToast;
+      }
+      if (forceFull) {
+        this._exportScope = prevScope;
+      }
+    }
+
+    if (effectiveScope === 'all' && !exportFailed && (exportSucceeded || this.getLastBackupTimestamp() > beforeTs)) {
+      this.recordBackupExported();
     }
   },
 

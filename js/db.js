@@ -1830,7 +1830,7 @@ class QuizDatabase {
   }
 
   // --- DUE & WEAK QUERIES (7 STUDY MODES) ---
-  async getDueCards(deckId = null, subjectId = null, learnAheadMs = 15 * 60 * 1000) {
+  async getDueCards(deckId = null, subjectId = null, learnAheadMs = 15 * 60 * 1000, options = {}) {
     let all;
     if (deckId) {
       all = await this.getCardsByDeck(deckId);
@@ -1841,13 +1841,30 @@ class QuizDatabase {
     }
     const now = Date.now();
     const aheadMs = Number.isFinite(learnAheadMs) && learnAheadMs >= 0 ? learnAheadMs : 15 * 60 * 1000;
-    return all.filter(c => {
-      if (!c.srs?.dueDate) return true;
-      if (c.srs.state === 'learning') {
-        return c.srs.dueDate <= now + aheadMs;
+    const dueReviews = [];
+    const newCards = [];
+
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      if (!c.srs?.dueDate || c.srs.state === 'new') {
+        newCards.push(c);
+      } else if (c.srs.state === 'learning') {
+        if (c.srs.dueDate <= now + aheadMs) dueReviews.push(c);
+      } else if (c.srs.dueDate <= now) {
+        dueReviews.push(c);
       }
-      return c.srs.dueDate <= now;
-    });
+    }
+
+    const rawLimit = options && typeof options === 'object' ? options.newCardLimit : undefined;
+    let includedNew = newCards;
+    if (Number.isInteger(rawLimit) && rawLimit > 0) {
+      const studiedRaw = Number(options.newStudiedToday);
+      const studiedToday = Number.isFinite(studiedRaw) && studiedRaw > 0 ? Math.floor(studiedRaw) : 0;
+      const remainingNew = Math.max(0, rawLimit - studiedToday);
+      includedNew = remainingNew > 0 ? newCards.slice(0, remainingNew) : [];
+    }
+
+    return dueReviews.concat(includedNew);
   }
 
   /**
@@ -3043,6 +3060,11 @@ class QuizDatabase {
         soundEnabled: await this.getMeta('soundEnabled', true),
         dailyGoal: await this.getMeta('dailyGoal', 20)
       };
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage) {
+          localStorage.setItem('tinhminh_last_backup_ts', String(Date.now()));
+        }
+      } catch (_) {}
     }
 
     return payload;
