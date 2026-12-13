@@ -741,6 +741,7 @@ export const studyModule = {
           ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
           ${optImgHtml}
         </div>
+        <span class="opt-status-icon" aria-hidden="true"></span>
       `;
 
       if (isAnswered) {
@@ -750,6 +751,7 @@ export const studyModule = {
         } else if (displayIdx === answeredState.selectedIdx && !answeredState.isCorrect) {
           btn.classList.add('incorrect');
         }
+        this._setOptionStatusIcon(btn);
       } else {
         btn.onclick = () => this.handleQuizAnswer(displayIdx, optObj, card, shuffledList);
       }
@@ -1014,6 +1016,7 @@ export const studyModule = {
       } else if (idx === selectedIdx && !isCorrect) {
         btn.classList.add('incorrect');
       }
+      this._setOptionStatusIcon(btn);
     });
 
     const expBox = document.getElementById('quiz-explanation-box');
@@ -1445,12 +1448,9 @@ export const studyModule = {
     else if (pct === 100) message = 'Hoàn hảo 100%! Trí nhớ của bạn đang hoạt động tuyệt vời!';
     if (msgEl) msgEl.textContent = message;
 
-    if (session.mode === 'exam' && Array.isArray(session.answeredList) && session.answeredList.length > 0) {
-      if (typeof this.renderExamReviewSection === 'function') {
-        this.renderExamReviewSection(session, 'all');
-      }
-    } else if (typeof this.hideExamReviewSection === 'function') {
-      this.hideExamReviewSection();
+    if (typeof this.hideExamReviewSection === 'function') this.hideExamReviewSection();
+    if (session.mode === 'exam' && typeof this.syncExamCompleteActions === 'function') {
+      this.syncExamCompleteActions(session);
     }
 
     document.body.classList.add('modal-open');
@@ -2052,6 +2052,26 @@ export const studyModule = {
     }
   },
 
+  // Right-pinned ✓/✕ lives in its own span so it never lands on an orphan line under $$...$$ math.
+  _setOptionStatusIcon(btn) {
+    const icon = btn.querySelector?.('.opt-status-icon');
+    if (!icon) return;
+    icon.textContent = btn.classList.contains('correct') ? '✓' : (btn.classList.contains('incorrect') ? '✕' : '');
+  },
+
+  // Keep the chip `.selected` state (what the user sees) and the selection Set (what counts cards) identical.
+  _reconcileDeckSelectionFromDom(containerId, selectedDeckIds) {
+    if (!(selectedDeckIds instanceof Set) || typeof document === 'undefined') return;
+    const container = document.getElementById(containerId);
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    container.querySelectorAll('.modal-deck-chip').forEach((chip) => {
+      const id = chip.dataset?.deckId;
+      if (!id) return;
+      if (chip.classList.contains('selected')) selectedDeckIds.add(String(id));
+      else selectedDeckIds.delete(String(id));
+    });
+  },
+
   _getDecksForSubject(decks = [], subjectId = 'all') {
     const list = Array.isArray(decks) ? decks : [];
     const targetSubj = subjectId || 'all';
@@ -2198,6 +2218,7 @@ export const studyModule = {
   },
 
   _syncSprintCountUI() {
+    this._reconcileDeckSelectionFromDom('sprint-deck-chips', this.selectedSprintDeckIds);
     const available = this._getSprintAvailableCount();
     const maxAllowed = Math.max(1, available);
 
@@ -2247,6 +2268,7 @@ export const studyModule = {
   },
 
   _syncBlindCountUI() {
+    this._reconcileDeckSelectionFromDom('blind-deck-chips', this.selectedBlindDeckIds);
     const available = this._getBlindAvailableCards().length;
     const maxAllowed = Math.max(1, available);
 

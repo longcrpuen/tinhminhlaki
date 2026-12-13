@@ -1089,7 +1089,7 @@ test("[L2705] KaTeX Bracket SVG Isolation, Display Math Compaction, Baseline Ali
   assert(styleClean38.includes('.quiz-option-btn.correct .quiz-option-letter') && styleClean38.includes('color: #ffffff;'), 'Dark theme correct option letter enforces bright white text');
   assert(styleCss.includes('.quiz-option-btn.correct .katex') && styleCss.includes('color: #ffffff !important;'), 'Dark theme correct option KaTeX formula enforces bright white text');
   assert(styleClean38.includes('[data-theme="white-orange"] .quiz-option-btn.correct') && styleClean38.includes('color: #1c1410;'), 'Light theme correct option enforces high-contrast dark text');
-  assert(styleCss.includes('.quiz-option-btn.correct::after') && styleCss.includes("content: '✓'"), 'Correct options have green checkmark ✓ indicator');
+  assert(styleCss.includes('.opt-status-icon') && styleCss.includes('.quiz-option-btn.correct .opt-status-icon') && appJs.includes('opt-status-icon') && appJs.includes('✓'), 'Correct options have green checkmark ✓ indicator via .opt-status-icon');
   assert(appJs.includes("i === ansIdx ? 'var(--success-bg") || appJs.includes("bank-option-cell ${i === ansIdx ? 'correct is-correct'"), 'renderQuestionBank applies correct class to right answer');
 
   // 5. Item 5: Locked Strict 5-Rule Prompt Template & Anti-duplicate Options

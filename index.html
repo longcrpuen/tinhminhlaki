@@ -970,6 +970,29 @@
 
             <div id="exam-palette-bar" class="exam-palette-bar"></div>
 
+            <!-- Full-screen LMS review (shown after submit via "Xem lại bài làm") -->
+            <section id="exam-review-section" class="exam-review-section" aria-label="Xem lại bài thi" hidden>
+              <div class="exam-review-header">
+                <span id="exam-review-score" class="exam-review-score">0 / 0 đúng</span>
+                <div class="exam-review-toolbar" role="tablist" aria-label="Lọc câu hỏi bài thi">
+                  <button type="button" role="tab" class="exam-review-tab active" data-action="exam-review-filter" data-filter="all" aria-selected="true">
+                    Tất cả (<span id="exam-review-count-all">0</span>)
+                  </button>
+                  <button type="button" role="tab" class="exam-review-tab" data-action="exam-review-filter" data-filter="incorrect" aria-selected="false">
+                    Câu sai (<span id="exam-review-count-wrong">0</span>)
+                  </button>
+                  <button type="button" role="tab" class="exam-review-tab" data-action="exam-review-filter" data-filter="flagged" aria-selected="false">
+                    Đánh dấu (<span id="exam-review-count-flagged">0</span>)
+                  </button>
+                </div>
+                <div class="exam-review-header-actions">
+                  <button type="button" id="btn-exam-review-retry" class="btn btn-primary" data-action="exam-retry-wrong" hidden>Ôn ngay các câu vừa sai</button>
+                  <button type="button" id="btn-exam-review-exit" class="btn btn-secondary" data-action="exam-exit-review">Thoát</button>
+                </div>
+              </div>
+              <div id="exam-review-list" class="exam-review-list"></div>
+            </section>
+
             <!-- Single Question Mode -->
             <div id="exam-single-card-wrap">
               <div class="quiz-card">
@@ -2271,23 +2294,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <p id="complete-message" style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 20px; text-align: center;">Bạn đã hoàn thành phiên ôn tập!</p>
 
-        <section id="exam-review-section" class="exam-review-section" aria-label="Xem lại bài thi" hidden>
-          <div class="exam-review-toolbar" role="tablist" aria-label="Lọc câu hỏi bài thi">
-            <button type="button" role="tab" class="exam-review-tab active" data-action="exam-review-filter" data-filter="all" aria-selected="true">
-              Tất cả (<span id="exam-review-count-all">0</span>)
-            </button>
-            <button type="button" role="tab" class="exam-review-tab" data-action="exam-review-filter" data-filter="incorrect" aria-selected="false">
-              Câu sai (<span id="exam-review-count-wrong">0</span>)
-            </button>
-            <button type="button" role="tab" class="exam-review-tab" data-action="exam-review-filter" data-filter="flagged" aria-selected="false">
-              Đánh dấu (<span id="exam-review-count-flagged">0</span>)
-            </button>
-          </div>
-          <div id="exam-review-list" class="exam-review-list"></div>
-        </section>
-        
         <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-          <button type="button" id="btn-exam-retry-wrong" class="btn btn-primary" data-action="exam-retry-wrong" hidden>
+          <button type="button" id="btn-exam-open-review" class="btn btn-primary" data-action="exam-open-review" hidden>
+            Xem lại bài làm
+          </button>
+          <button type="button" id="btn-exam-retry-wrong" class="btn btn-secondary" data-action="exam-retry-wrong" hidden>
             Ôn ngay các câu vừa sai
           </button>
           <button class="btn btn-secondary modal-close" data-action="navigate" data-view="decks">
@@ -2916,8 +2927,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
     <div class="lightbox-content" tabindex="-1" data-stop-propagation="true">
       <span id="modal-lightbox-title" class="sr-only">Xem ảnh phóng to</span>
       <button type="button" class="icon-btn lightbox-close" data-action="close-lightbox" title="Đóng (Esc)" aria-label="Đóng xem ảnh phóng to">✕</button>
+      <button type="button" id="lightbox-zoom" class="icon-btn lightbox-zoom-btn" data-action="toggle-lightbox-zoom" data-stop-propagation="true" aria-pressed="false" title="Phóng to / thu nhỏ" aria-label="Phóng to ảnh">+</button>
       <button type="button" id="lightbox-prev" class="icon-btn lightbox-nav lightbox-prev" data-action="navigate-lightbox" data-delta="-1" data-stop-propagation="true" title="Ảnh trước (←)" aria-label="Xem ảnh trước" style="display: none;">‹</button>
-      <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img">
+      <img id="lightbox-image" alt="Ảnh phóng to" class="lightbox-img" data-action="toggle-lightbox-zoom" data-stop-propagation="true">
       <button type="button" id="lightbox-next" class="icon-btn lightbox-nav lightbox-next" data-action="navigate-lightbox" data-delta="1" data-stop-propagation="true" title="Ảnh tiếp theo (→)" aria-label="Xem ảnh tiếp theo" style="display: none;">›</button>
       <div id="lightbox-counter" class="lightbox-counter" style="display: none;" aria-live="polite">1 / 1</div>
     </div>

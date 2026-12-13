@@ -459,6 +459,7 @@ export const mediaModule = {
     this._lightboxState = { images, index: idx };
     const modal = document.getElementById('modal-lightbox');
     if (modal) {
+      this._setLightboxZoom(false);
       this._updateLightboxView();
       this._showModal(modal);
     }
@@ -469,6 +470,7 @@ export const mediaModule = {
       return;
     }
     this._lightboxState = { images: [], index: 0 };
+    this._setLightboxZoom(false);
     this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
     const prevBtn = document.getElementById('lightbox-prev');
     const nextBtn = document.getElementById('lightbox-next');
@@ -551,7 +553,26 @@ export const mediaModule = {
     if (!state || !Array.isArray(state.images) || state.images.length < 2) return;
     const len = state.images.length;
     state.index = (state.index + delta + len) % len;
+    this._setLightboxZoom(false);
     this._updateLightboxView();
+  },
+
+  _setLightboxZoom(zoomed) {
+    const modal = document.getElementById('modal-lightbox');
+    if (!modal || !modal.classList) return;
+    if (zoomed) modal.classList.add('is-zoomed');
+    else modal.classList.remove('is-zoomed');
+    const btn = document.getElementById('lightbox-zoom');
+    if (btn) {
+      btn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
+      btn.setAttribute('aria-label', zoomed ? 'Thu nhỏ ảnh' : 'Phóng to ảnh');
+      btn.textContent = zoomed ? '−' : '+';
+    }
+  },
+
+  toggleLightboxZoom() {
+    const modal = document.getElementById('modal-lightbox');
+    if (modal && modal.classList) this._setLightboxZoom(!modal.classList.contains('is-zoomed'));
   },
 
   openImageLightboxFromEl(imgEl) {

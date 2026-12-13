@@ -16,6 +16,7 @@ export const examModule = {
   },
 
   _syncExamCountUI() {
+    this._reconcileDeckSelectionFromDom?.('exam-deck-chips', this.selectedExamDeckIds);
     const scopedCards = this._getExamAvailableCards();
     const available = Array.isArray(scopedCards) ? scopedCards.length : (this.currentExamAvailableCount || 0);
     this.currentExamAvailableCount = available;
@@ -378,6 +379,7 @@ export const examModule = {
     const examCards = all.slice(0, count);
 
     this.clearPerQuestionTimer();
+    this.hideExamReviewSection();
     const quizOptions = document.getElementById('quiz-options-container');
     if (quizOptions) quizOptions.innerHTML = '';
     const expBox = document.getElementById('quiz-explanation-box');
@@ -474,18 +476,23 @@ export const examModule = {
     const palette = document.getElementById('exam-palette-bar');
     if (!palette) return;
     const flagSet = this._getExamFlagSet(session);
+    const reviewed = session.reviewMode
+      ? new Map((session.answeredList || []).map(it => [it.index, it]))
+      : null;
     palette.innerHTML = (session.cards || []).map((_, idx) => {
       const isAnswered = this._isExamCardAnswered(session, idx);
       const isFlagged = flagSet.has(idx);
-      const isCurrent = session.displayMode !== 'all' && session.currentIndex === idx;
+      const isCurrent = !reviewed && session.displayMode !== 'all' && session.currentIndex === idx;
+      const isRight = reviewed?.get(idx)?.isCorrect;
       const cls = [
         'exam-palette-btn',
-        isAnswered ? 'answered' : '',
+        reviewed ? (isRight ? 'correct' : 'wrong') : (isAnswered ? 'answered' : ''),
         isFlagged ? 'flagged' : '',
         isCurrent ? 'current' : ''
       ].filter(Boolean).join(' ');
+      const verdict = reviewed ? (isRight ? ' (Đúng)' : ' (Sai)') : '';
       return `
-        <button type="button" class="${cls}" id="exam-palette-btn-${idx}" data-action="exam-scroll-q" data-qidx="${idx}" aria-label="Câu ${idx + 1}${isFlagged ? ' (Đã đánh dấu)' : ''}">
+        <button type="button" class="${cls}" id="exam-palette-btn-${idx}" data-action="exam-scroll-q" data-qidx="${idx}" aria-label="Câu ${idx + 1}${verdict}${isFlagged ? ' (Đã đánh dấu)' : ''}">
           ${idx + 1}
         </button>
       `;
@@ -538,6 +545,11 @@ export const examModule = {
   examJumpToQuestion(qIdx) {
     const session = this.activeSession;
     if (!session || !Number.isInteger(qIdx) || qIdx < 0 || qIdx >= (session.cards || []).length) return;
+    if (session.reviewMode) {
+      if (!document.getElementById(`exam-review-item-${qIdx}`)) this.renderExamReviewSection(session, 'all');
+      document.getElementById(`exam-review-item-${qIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (session.displayMode === 'all') {
       document.getElementById(`exam-q-item-${qIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -1020,14 +1032,17 @@ export const examModule = {
 
   hideExamReviewSection() {
     if (typeof document === 'undefined') return;
-    const modalBox = document.querySelector('#modal-session-complete .modal-box');
-    if (modalBox) modalBox.classList.remove('modal-box--exam-review');
+    if (this.activeSession) this.activeSession.reviewMode = false;
     const section = document.getElementById('exam-review-section');
     if (section) section.hidden = true;
     const list = document.getElementById('exam-review-list');
     if (list) list.innerHTML = '';
-    const retryBtn = document.getElementById('btn-exam-retry-wrong');
-    if (retryBtn) retryBtn.hidden = true;
+    ['btn-exam-retry-wrong', 'btn-exam-review-retry', 'btn-exam-open-review'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    const headerBar = document.querySelector('#view-exam .quiz-header-bar');
+    if (headerBar) headerBar.style.removeProperty('display');
   },
 
   setExamReviewFilter(filter = 'all') {
@@ -1035,41 +1050,90 @@ export const examModule = {
     this.renderExamReviewSection(this.activeSession, filter);
   },
 
-  _formatExamReviewOptionHtml(card, optObjOrText, displayIdx) {
-    const rawText = typeof optObjOrText === 'string'
-      ? optObjOrText
-      : (optObjOrText?.text || '');
-    const clean = typeof this.cleanOptionText === 'function'
-      ? this.cleanOptionText(rawText, displayIdx)
-      : { letter: String.fromCharCode(65 + displayIdx), cleanText: rawText };
-    const formatted = typeof this.formatRichText === 'function'
-      ? this.formatRichText(clean.cleanText)
-      : this._escapeHtml(clean.cleanText);
-    return `<span class="exam-review-opt-letter">${this._escapeHtml(clean.letter)}.</span> ${formatted}`;
+  // Compact score popup: show "Xem lại bài làm" + "Ôn ngay các câu vừa sai" only when they apply.
+  syncExamCompleteActions(session = this.activeSession) {
+    const items = Array.isArray(session?.answeredList) ? session.answeredList : [];
+    const openBtn = document.getElementById('btn-exam-open-review');
+    if (openBtn) openBtn.hidden = items.length === 0;
+    const retryBtn = document.getElementById('btn-exam-retry-wrong');
+    if (retryBtn) retryBtn.hidden = !items.some(it => !it.isCorrect);
+  },
+
+  openExamReview(filter = 'all') {
+    const session = this.activeSession;
+    if (!session || session.mode !== 'exam' || !Array.isArray(session.answeredList) || session.answeredList.length === 0) return;
+    const modal = document.getElementById('modal-session-complete');
+    if (modal) this._closeModal(modal);
+    this._isCompletingSession = false;
+    if (this.currentView !== 'exam') this.navigateTo('exam');
+    session.reviewMode = true;
+    ['exam-single-card-wrap', 'exam-all-questions-wrap'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    const headerBar = document.querySelector('#view-exam .quiz-header-bar');
+    if (headerBar) headerBar.style.display = 'none';
+    this._renderExamPalette(session);
+    this.renderExamReviewSection(session, filter);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  },
+
+  exitExamReview() {
+    this.hideExamReviewSection();
+    this.navigateTo('decks');
+  },
+
+  _buildExamReviewOptionsHtml(card, idx, item, session) {
+    const shuffled = session.cardShuffledOptions?.[idx];
+    const correctIdx = this.getCorrectOptionIndex(card);
+    const list = Array.isArray(shuffled) && shuffled.length > 0
+      ? shuffled
+      : (card.options || []).map((opt, i) => ({
+          text: typeof opt === 'string' ? opt : (opt?.text || ''),
+          image: card.rawOptions?.[i]?.image || (typeof opt === 'object' && opt !== null ? opt.image : null) || null,
+          isCorrect: i === correctIdx
+        }));
+    return list.map((opt, pos) => {
+      const { letter, cleanText } = this.cleanOptionText(opt.text, pos);
+      const isPicked = item.isAnswered && item.userAns === pos;
+      const state = opt.isCorrect ? ' is-correct' : (isPicked ? ' is-wrong' : '');
+      const icon = opt.isCorrect ? '✓' : (isPicked ? '✕' : '');
+      const imgHtml = opt.image ? this.renderCardImageHtml(opt.image, 'Đáp án ' + letter, true) : '';
+      return `
+        <div class="exam-review-opt${state}${isPicked ? ' is-picked' : ''}">
+          <span class="quiz-option-letter select-none">${letter}.</span>
+          <div class="quiz-option-content">
+            ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
+            ${imgHtml}
+          </div>
+          <span class="opt-status-icon" aria-hidden="true">${icon}</span>
+        </div>`;
+    }).join('');
   },
 
   renderExamReviewSection(session = this.activeSession, filter = 'all') {
     if (typeof document === 'undefined' || !session) return;
     const section = document.getElementById('exam-review-section');
     const listEl = document.getElementById('exam-review-list');
-    const modalBox = document.querySelector('#modal-session-complete .modal-box');
-    const retryBtn = document.getElementById('btn-exam-retry-wrong');
     if (!section || !listEl) return;
 
     const items = Array.isArray(session.answeredList) ? session.answeredList : [];
     const wrongCount = items.filter(it => !it.isCorrect).length;
     const flaggedCount = items.filter(it => it.flagged).length;
 
-    if (modalBox) modalBox.classList.add('modal-box--exam-review');
     section.hidden = false;
+    const setText = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+    };
+    setText('exam-review-count-all', String(items.length));
+    setText('exam-review-count-wrong', String(wrongCount));
+    setText('exam-review-count-flagged', String(flaggedCount));
+    setText('exam-review-score', `${items.length - wrongCount} / ${items.length} đúng`);
+    const retryBtn = document.getElementById('btn-exam-review-retry');
     if (retryBtn) retryBtn.hidden = wrongCount === 0;
-
-    const countAll = document.getElementById('exam-review-count-all');
-    const countWrong = document.getElementById('exam-review-count-wrong');
-    const countFlagged = document.getElementById('exam-review-count-flagged');
-    if (countAll) countAll.textContent = String(items.length);
-    if (countWrong) countWrong.textContent = String(wrongCount);
-    if (countFlagged) countFlagged.textContent = String(flaggedCount);
 
     const activeFilter = (filter === 'incorrect' || filter === 'flagged') ? filter : 'all';
     section.querySelectorAll('.exam-review-tab').forEach(btn => {
@@ -1089,78 +1153,54 @@ export const examModule = {
       return;
     }
 
+    const total = session.cards?.length || items.length;
     listEl.innerHTML = filtered.map((item, pos) => {
       const idx = Number.isInteger(item.index) ? item.index : pos;
       const card = item.card || {};
-      const qHtml = typeof this.formatRichText === 'function'
-        ? this.formatRichText(card.question || '')
-        : this._escapeHtml(card.question || '');
+      const qImgs = this.getCardImages(card);
+      const qImgHtml = qImgs.length > 0
+        ? this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false)
+        : this.renderMissingImageBadgeHtml(card);
 
-      let userAnswerHtml = '<span class="exam-review-unanswered">Chưa trả lời</span>';
-      let correctAnswerHtml = '';
-
+      let answersHtml;
       if (card.type === 'numeric') {
-        if (item.isAnswered) {
-          userAnswerHtml = `<span>${this._escapeHtml(String(item.userAns))}</span>`;
-        }
-        correctAnswerHtml = `<span>${this._escapeHtml(String(card.correct_answer ?? ''))}</span>`;
+        const mine = item.isAnswered
+          ? `<span>${this._escapeHtml(String(item.userAns))}</span>`
+          : '<span class="exam-review-unanswered">Chưa trả lời</span>';
+        answersHtml = `
+          <div class="exam-review-answers">
+            <div class="exam-review-answer-row exam-review-answer-user">
+              <span class="exam-review-answer-label">Bạn nhập:</span> ${mine}
+            </div>
+            <div class="exam-review-answer-row exam-review-answer-correct">
+              <span class="exam-review-answer-label">Đáp án đúng:</span> <span>${this._escapeHtml(String(card.correct_answer ?? ''))}</span>
+            </div>
+          </div>`;
       } else {
-        const shuffledList = session.cardShuffledOptions?.[idx];
-        if (Array.isArray(shuffledList) && shuffledList.length > 0) {
-          if (item.isAnswered && shuffledList[item.userAns]) {
-            userAnswerHtml = this._formatExamReviewOptionHtml(card, shuffledList[item.userAns], item.userAns);
-          }
-          const correctPos = shuffledList.findIndex(o => o.isCorrect);
-          if (correctPos >= 0) {
-            correctAnswerHtml = this._formatExamReviewOptionHtml(card, shuffledList[correctPos], correctPos);
-          }
-        } else {
-          const opts = Array.isArray(card.options) ? card.options : [];
-          if (item.isAnswered && opts[item.userAns] !== undefined) {
-            userAnswerHtml = this._formatExamReviewOptionHtml(card, opts[item.userAns], item.userAns);
-          }
-          const correctPos = typeof this.getCorrectOptionIndex === 'function' ? this.getCorrectOptionIndex(card) : 0;
-          if (opts[correctPos] !== undefined) {
-            correctAnswerHtml = this._formatExamReviewOptionHtml(card, opts[correctPos], correctPos);
-          }
-        }
+        answersHtml = `<div class="exam-review-options">${this._buildExamReviewOptionsHtml(card, idx, item, session)}</div>`;
       }
 
-      const letterMap = typeof this.getOptionLetterMap === 'function' ? this.getOptionLetterMap(card, idx) : {};
-      const remappedExp = typeof this.remapExplanationLetters === 'function'
-        ? this.remapExplanationLetters(card.explanation || 'Không có giải thích thêm.', letterMap)
-        : (card.explanation || 'Không có giải thích thêm.');
-      const expHtml = typeof this.formatRichText === 'function'
-        ? this.formatRichText(remappedExp)
-        : this._escapeHtml(remappedExp);
-
+      const letterMap = this.getOptionLetterMap(card, idx);
+      const remappedExp = this.remapExplanationLetters(card.explanation || 'Không có giải thích thêm.', letterMap);
       const statusLabel = item.isCorrect ? 'Đúng' : (item.isAnswered ? 'Sai' : 'Bỏ trống');
       const statusCls = item.isCorrect ? 'is-correct' : 'is-incorrect';
       const flagPill = item.flagged ? '<span class="exam-review-flag-pill">Đã đánh dấu</span>' : '';
 
       return `
-        <article class="exam-review-item ${statusCls}">
+        <article class="quiz-card exam-review-item ${statusCls}" id="exam-review-item-${idx}">
           <div class="exam-review-item-head">
-            <span class="exam-review-qnum">Câu ${idx + 1}</span>
+            <span class="exam-review-qnum">Câu ${idx + 1} / ${total}</span>
             <div class="exam-review-badges">
               ${flagPill}
               <span class="exam-review-status ${statusCls}">${statusLabel}</span>
             </div>
           </div>
-          <div class="exam-review-prompt">${qHtml}</div>
-          <div class="exam-review-answers">
-            <div class="exam-review-answer-row exam-review-answer-user">
-              <span class="exam-review-answer-label">Bạn chọn:</span>
-              <span class="exam-review-answer-val">${userAnswerHtml}</span>
-            </div>
-            <div class="exam-review-answer-row exam-review-answer-correct">
-              <span class="exam-review-answer-label">Đáp án đúng:</span>
-              <span class="exam-review-answer-val">${correctAnswerHtml}</span>
-            </div>
-          </div>
+          <div class="exam-review-prompt quiz-question-text">${this.formatRichText(card.question || '')}</div>
+          ${qImgHtml}
+          ${answersHtml}
           <div class="exam-review-explanation">
-            <span class="exam-review-exp-label">Giải thích:</span>
-            <div class="exam-review-exp-body">${expHtml}</div>
+            <span class="exam-review-exp-label">Giải thích</span>
+            <div class="exam-review-exp-body">${this.formatRichText(remappedExp)}</div>
           </div>
         </article>
       `;

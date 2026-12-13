@@ -282,6 +282,12 @@ export const eventsModule = {
         case 'exam-retry-wrong':
           this.startRetryWrongFromExam();
           break;
+        case 'exam-open-review':
+          this.openExamReview();
+          break;
+        case 'exam-exit-review':
+          this.exitExamReview();
+          break;
         case 'exam-scroll-q':
           if (ds.qidx !== undefined) {
             this.examJumpToQuestion(parseInt(ds.qidx, 10));
@@ -516,6 +522,9 @@ export const eventsModule = {
         case 'navigate-lightbox':
           if (ds.delta !== undefined) this.navigateLightbox(parseInt(ds.delta, 10));
           break;
+        case 'toggle-lightbox-zoom':
+          this.toggleLightboxZoom();
+          break;
 
         // Edit Card & Subject Modals
         case 'toggle-edit-subject-dd':
@@ -614,7 +623,12 @@ export const eventsModule = {
         e.stopPropagation();
         return;
       }
-      if (!actionEl) return;
+      if (!actionEl) {
+        // LMS import preview images carry no data-action; zoom them like every other card image.
+        const previewImg = target.closest('.lms-preview-card img');
+        if (previewImg) this.openImageLightboxFromEl(previewImg);
+        return;
+      }
 
       if (actionEl.dataset?.stopPropagation === 'true' || stopOnly) {
         e.stopPropagation();
@@ -1047,6 +1061,14 @@ export const eventsModule = {
           if (trigger) trigger.focus();
           return;
         }
+        // Lightbox sits above every modal: Escape must close only it, never the Add/Edit modal underneath.
+        const lightboxModal = document.getElementById('modal-lightbox');
+        if (lightboxModal && (lightboxModal.classList.contains('show') || lightboxModal.classList.contains('active'))) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeImageLightbox();
+          return;
+        }
         const confirmModal = document.getElementById('modal-confirm-dialog');
         if (confirmModal && (confirmModal.classList.contains('show') || confirmModal.classList.contains('active')) && typeof this._resolveConfirmDialog === 'function') {
           e.preventDefault();
@@ -1060,13 +1082,6 @@ export const eventsModule = {
           e.stopPropagation();
           this.closeAllModals();
           this.navigateTo('decks');
-          return;
-        }
-        const lightboxModal = document.getElementById('modal-lightbox');
-        if (lightboxModal && (lightboxModal.classList.contains('show') || lightboxModal.classList.contains('active'))) {
-          e.preventDefault();
-          e.stopPropagation();
-          this.closeImageLightbox();
           return;
         }
         const openModal = document.querySelector('.modal-overlay.show, .modal-overlay.active');

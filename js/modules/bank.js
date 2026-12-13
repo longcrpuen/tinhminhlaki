@@ -845,12 +845,13 @@ export const bankModule = {
               const rawOpt = card.rawOptions && card.rawOptions[i];
               const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
               return `
-              <div class="bank-option-cell ${i === ansIdx ? 'correct is-correct' : ''}" style="padding: 8px 12px; border-radius: var(--radius-sm); font-size: 0.88rem; background: ${i === ansIdx ? 'var(--success-bg, rgba(16, 185, 129, 0.16))' : 'var(--bg-surface-elevated)'}; border: 1px solid ${i === ansIdx ? 'var(--success-border, #10b981)' : 'var(--border-color)'}; color: var(--text-primary); font-weight: ${i === ansIdx ? '600' : '400'}; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; display: flex; align-items: flex-start; gap: 8px;">
+              <div class="bank-option-cell ${i === ansIdx ? 'correct is-correct' : ''}" style="padding: 8px 12px; border-radius: var(--radius-sm); font-size: 0.88rem; background: ${i === ansIdx ? 'var(--success-bg, rgba(16, 185, 129, 0.16))' : 'var(--bg-surface-elevated)'}; border: 1px solid ${i === ansIdx ? 'var(--success-border, #10b981)' : 'var(--border-color)'}; color: var(--text-primary); font-weight: ${i === ansIdx ? '600' : '400'}; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; gap: 10px;">
                 <span class="quiz-option-letter select-none">${letter}.</span>
                 <div class="quiz-option-text bank-option-text" style="display: block; flex: 1 1 auto; min-width: 0; line-height: 1.55;">
-                  ${cleanText ? this.formatRichText(cleanText) : ''} ${i === ansIdx ? '✓' : ''}
+                  ${cleanText ? this.formatRichText(cleanText) : ''}
                   ${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}
                 </div>
+                ${i === ansIdx ? '<span class="opt-status-icon" aria-hidden="true">✓</span>' : ''}
               </div>
             `;
             }).join('')}

@@ -199,7 +199,7 @@ test('[Wave E1-R2] Exam stats/logs, Flagging, Confirm Submit, Review UI, Retry W
       'exam-numeric-input', 'btn-exam-prev', 'btn-exam-next', 'btn-exam-flag', 'btn-exam-flag-label',
       'exam-single-flag-hint', 'exam-timer-display', 'exam-all-questions-list', 'exam-review-section',
       'exam-review-list', 'exam-review-count-all', 'exam-review-count-wrong', 'exam-review-count-flagged',
-      'btn-exam-retry-wrong', 'modal-session-complete', 'complete-correct-ratio', 'complete-message',
+      'btn-exam-retry-wrong', 'btn-exam-open-review', 'btn-exam-review-retry', 'exam-review-score', 'modal-session-complete', 'complete-correct-ratio', 'complete-message',
       'result-battery-fill', 'result-battery-pct', 'result-battery-badge', 'result-battery-container',
       'result-battery-segments', 'session-restore-banner'
     ].forEach(id => getOrCreate(id));
@@ -363,18 +363,41 @@ test('[Wave E1-R2] Exam stats/logs, Flagging, Confirm Submit, Review UI, Retry W
     assert.strictEqual(ec1.stats.correctCount, 2, '[E1-R2-15] ec1 correctCount incremented');
     assert.strictEqual(ec2.stats.incorrectCount, 1, '[E1-R2-16] ec2 incorrectCount incremented');
 
-    // Review UI rendered with HTML-escaped user input, zero inline handlers, and retry-wrong visible
-    const reviewHtml = els.get('exam-review-list').innerHTML;
-    assert(els.get('exam-review-section').hidden === false, '[E1-R2-17] Exam review section shown');
+    // E1b-R1: compact score popup keeps review out of the modal; CTAs drive the full-screen review
+    assert(els.get('exam-review-section').hidden === true && els.get('exam-review-list').innerHTML === '',
+      '[E1b-R1-1] Score popup does not render the review list');
+    assert(els.get('btn-exam-open-review').hidden === false, '[E1b-R1-2] "Xem lại bài làm" visible after exam submit');
     assert(els.get('btn-exam-retry-wrong').hidden === false, '[E1-R2-18] Ôn ngay các câu vừa sai button visible');
+
+    harness.openExamReview();
+    assert(harness.activeSession.reviewMode === true && els.get('exam-review-section').hidden === false,
+      '[E1-R2-17] Full-screen exam review section shown in review mode');
+    assert(els.get('exam-single-card-wrap').style.display === 'none', '[E1b-R1-3] Question wraps hidden in review mode');
+    assert(els.get('exam-review-score').textContent === '1 / 3 đúng', '[E1b-R1-4] Review header shows score badge');
+    const paletteHtml = els.get('exam-palette-bar').innerHTML;
+    assert(paletteHtml.includes('exam-palette-btn correct"') && paletteHtml.includes('exam-palette-btn wrong flagged"'),
+      '[E1b-R1-5] Palette colors correct/wrong and keeps flagged marker');
+
+    const reviewHtml = els.get('exam-review-list').innerHTML;
     assert(!reviewHtml.includes('<script>') && reviewHtml.includes('&lt;script&gt;99&lt;/script&gt;'),
       '[E1-R2-19] User answer HTML-escaped in review list');
     assert(!/on[a-z]+\s*=/i.test(reviewHtml), '[E1-R2-20] Zero inline event handlers in review HTML');
+    assert(reviewHtml.includes('exam-review-opt is-correct is-picked') && reviewHtml.includes('<span class="opt-status-icon" aria-hidden="true">✓</span>'),
+      '[E1b-R2-1] Review options render ✓ as a dedicated trailing .opt-status-icon');
+    assert(!/<div class="quiz-option-text">[^<]*[✓✕]/.test(reviewHtml), '[E1b-R2-2] ✓/✕ never concatenated inside option text');
+    assert(reviewHtml.includes('Giải thích') && reviewHtml.includes('id="exam-review-item-2"'),
+      '[E1b-R1-6] Full cards carry explanation box and jumpable ids');
 
     // Filter tabs work
     harness.setExamReviewFilter('incorrect');
     assert.strictEqual(els.get('exam-review-count-wrong').textContent, '2', '[E1-R2-21] Incorrect count includes missed + unanswered');
     assert(!els.get('exam-review-list').innerHTML.includes('Tính $1+1$'), '[E1-R2-22] Incorrect filter hides correct card');
+    harness.setExamReviewFilter('flagged');
+    assert(els.get('exam-review-list').innerHTML.includes('id="exam-review-item-1"') && !els.get('exam-review-list').innerHTML.includes('id="exam-review-item-0"'),
+      '[E1b-R1-7] Flagged tab lists only flagged questions');
+    harness.examJumpToQuestion(0);
+    assert(els.get('exam-review-list').innerHTML.includes('id="exam-review-item-0"'),
+      '[E1b-R1-8] Palette jump to a filtered-out question resets to the full list');
 
     // Ôn ngay các câu vừa sai launches study session with strictly missed cards
     harness.startRetryWrongFromExam();
@@ -521,4 +544,116 @@ test('[Wave E1-Constraints] CSS @layer, !important <= 67, zero magic z-index, ze
   assert(!/\b(?:alert|confirm|prompt)\s*\(/.test(examJs) && !/\b(?:alert|confirm|prompt)\s*\(/.test(studyJs),
     '[E1-CSP-1] Zero native alert/confirm/prompt calls in exam.js and study.js');
   assert(!/\bonclick\s*=/i.test(html), '[E1-CSP-2] Zero inline onclick= handlers in index.html');
+});
+
+test('[Wave E1b-R3] Exam setup multi-deck selection sums cards across every selected deck', () => {
+  const prevDoc = global.document;
+  try {
+    const els = new Map();
+    const getEl = (id) => {
+      if (!els.has(id)) els.set(id, makeMockElement('div', id));
+      return els.get(id);
+    };
+    const chips = ['d1', 'd2'].map((id) => {
+      const chip = makeMockElement('button');
+      chip.dataset.deckId = id;
+      chip.classList.add('selected');
+      return chip;
+    });
+    getEl('exam-deck-chips').querySelectorAll = (sel) => (sel === '.modal-deck-chip' ? chips : []);
+    global.document = { getElementById: getEl, querySelectorAll: () => [], querySelector: () => null };
+
+    const mk = (deckId, n) => Array.from({ length: n }, (_, i) => ({ id: `${deckId}_${i}`, deckId }));
+    const harness = Object.assign(Object.create(null), App, {
+      closeAllCyberDropdowns() {},
+      _examModalCache: {
+        decks: [{ id: 'd1', name: 'A' }, { id: 'd2', name: 'B' }],
+        allCards: [...mk('d1', 3), ...mk('d2', 5)]
+      },
+      examScopeMode: 'decks',
+      selectedExamSubjectId: 'all',
+      selectedExamDeckIds: new Set(['d1']), // stale: DOM already shows both chips selected
+      selectedExamCountMode: '10'
+    });
+
+    harness._syncExamCountUI();
+    assert.strictEqual(getEl('exam-available-count').textContent, 'Khả dụng: 8 câu hỏi',
+      '[E1b-R3-1] Count follows the chips the user sees as selected (DOM/state in sync)');
+
+    chips.forEach((c) => c.classList.remove('selected'));
+    getEl('exam-deck-chips').querySelectorAll = () => [];
+    harness.selectedExamDeckIds = new Set();
+    harness.toggleExamDeck('d1');
+    harness.toggleExamDeck('d2');
+    assert.strictEqual(harness.currentExamAvailableCount, 8, '[E1b-R3-2] Toggling two decks sums both decks');
+    harness.toggleExamDeck('d1');
+    assert.strictEqual(harness.currentExamAvailableCount, 5, '[E1b-R3-3] Deselecting a deck subtracts only that deck');
+
+    const css = readProjectFile('css/style.css');
+    assert(/\.modal-deck-chips\s*\{[^}]*padding:\s*6px 8px 10px/.test(css),
+      '[E1b-R3-4] Deck chip container pads so selected borders are never clipped');
+  } finally {
+    global.document = prevDoc;
+  }
+});
+
+test('[Wave E1b-R2] Option rows: dedicated right-pinned status icon, KaTeX reset, no inline ✓/✕', () => {
+  const bankJs = readProjectFile('js/modules/bank.js');
+  const studyJs = readProjectFile('js/modules/study.js');
+  const css = readProjectFile('css/style.css');
+
+  assert(bankJs.includes('<span class="opt-status-icon" aria-hidden="true">✓</span>') && !/\$\{i === ansIdx \? '✓' : ''\}\s*\n\s*\$\{optImg/.test(bankJs),
+    '[E1b-R2-3] Bank renders ✓ as trailing .opt-status-icon, not inline text');
+  assert(studyJs.includes('class="opt-status-icon" aria-hidden="true"') && studyJs.includes("'✓' : (btn.classList.contains('incorrect') ? '✕'"),
+    '[E1b-R2-4] Quiz study renders ✓/✕ in .opt-status-icon');
+  assert(/\.opt-status-icon\s*\{[^}]*margin-left:\s*auto;[^}]*flex-shrink:\s*0/.test(css),
+    '[E1b-R2-5] .opt-status-icon is pinned right');
+  assert(/\.quiz-option-btn\s*\{[^}]*align-items:\s*center;\s*gap:\s*10px/.test(css),
+    '[E1b-R2-6] Quiz/exam option rows are centered 3-part flex rows');
+  assert(!/\.quiz-option-btn\.correct::after/.test(css), '[E1b-R2-7] Old absolute ::after ✓ removed');
+  assert(/\.exam-review-opt \.katex-display\s*\{[^}]*margin:\s*0 !important/.test(css) && /\.katex-display > \.katex[^{]*\{[^}]*text-align:\s*left/.test(css),
+    '[E1b-R2-8] KaTeX display math is flush-left with zero margin inside options');
+});
+
+test('[Wave E1b-R4] Image lightbox zooms, resets on close, and Escape closes only the lightbox', () => {
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  try {
+    global.window = { location: { href: 'http://localhost/' } };
+    const els = new Map();
+    ['modal-lightbox', 'lightbox-zoom', 'lightbox-image', 'lightbox-prev', 'lightbox-next', 'lightbox-counter']
+      .forEach((id) => els.set(id, makeMockElement('div', id)));
+    global.document = { getElementById: (id) => els.get(id) || null, querySelectorAll: () => [], querySelector: () => null };
+    const closed = [];
+    const harness = Object.assign(Object.create(null), App, {
+      sanitizeImageUrl: (s) => s,
+      _showModal(m) { m.classList.add('show'); },
+      _closeModal(m) { closed.push(m.id); m.classList.remove('show'); }
+    });
+
+    harness.openImageLightbox('https://example.com/a.png');
+    assert(els.get('modal-lightbox').classList.contains('show') && !els.get('modal-lightbox').classList.contains('is-zoomed'),
+      '[E1b-R4-1] Lightbox opens fit-to-screen');
+    harness.toggleLightboxZoom();
+    assert(els.get('modal-lightbox').classList.contains('is-zoomed') && els.get('lightbox-zoom').getAttribute('aria-pressed') === 'true',
+      '[E1b-R4-2] Zoom toggle zooms in and reflects aria-pressed');
+    harness.toggleLightboxZoom();
+    assert(!els.get('modal-lightbox').classList.contains('is-zoomed'), '[E1b-R4-3] Second toggle returns to fit-to-screen');
+    harness.toggleLightboxZoom();
+    harness.closeImageLightbox();
+    assert.deepStrictEqual(closed, ['modal-lightbox'], '[E1b-R4-4] Closing the lightbox closes only the lightbox modal');
+    assert(!els.get('modal-lightbox').classList.contains('is-zoomed'), '[E1b-R4-5] Close resets zoom');
+
+    const eventsJs = readProjectFile('js/modules/events.js');
+    const iLight = eventsJs.indexOf("const lightboxModal = document.getElementById('modal-lightbox')");
+    assert(iLight > 0 && iLight < eventsJs.indexOf("const completeModal = document.getElementById('modal-session-complete')") &&
+      iLight < eventsJs.indexOf("const openModal = document.querySelector('.modal-overlay.show"),
+      '[E1b-R4-6] Escape checks the lightbox before any underlying modal');
+    const html = readProjectFile('index.html');
+    assert(html.includes('data-action="toggle-lightbox-zoom"') && !/\bonclick\s*=/i.test(html),
+      '[E1b-R4-7] Lightbox zoom is wired via data-action (no inline handlers)');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+  }
 });
