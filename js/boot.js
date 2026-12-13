@@ -190,9 +190,9 @@
     } catch (e) {}
     var animPresets = {
       off: ['0ms', '0ms'],
-      '1x': ['560ms', '45ms'],
-      '2x': ['280ms', '22.5ms'],
-      '4x': ['140ms', '11.25ms']
+      '1x': ['280ms', '20ms'],
+      '2x': ['140ms', '10ms'],
+      '4x': ['70ms', '5ms']
     };
     var animKey = Object.prototype.hasOwnProperty.call(animPresets, animSpeedRaw) ? animSpeedRaw : '1x';
     var animRoot = document.documentElement;

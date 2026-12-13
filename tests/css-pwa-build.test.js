@@ -211,8 +211,8 @@ test("[L1269] Phase 1l Unified Liquid Glass, 3D Meniscus Bevel, Light Neon & 144
   assert(!themeCss.includes('backdrop-filter: url(#liquid-convex-lens)'), 'Modal box removed CPU-GPU texture readback lens from backdrop-filter');
   assert(themeClean.includes('backdrop-filter: blur(16px) saturate(210%) brightness(1.08);'), 'Modal box uses pure GPU compositor backdrop filter capped at 16px');
   assert(themeClean.includes('transform: translateZ(0);') && themeClean.includes('contain: layout paint;'), 'theme.css isolates compositor layers on scroll containers');
-  assert(themeCss.includes('body.is-scrolling'), 'theme.css defines body.is-scrolling pointer freeze');
-  assert(appJs.includes("document.body.classList.contains('is-scrolling')"), 'app.js implements passive scroll pointer freeze');
+  assert(!themeCss.includes('body.is-scrolling'), 'theme.css removes body.is-scrolling pointer freeze (0ms hover response)');
+  assert(!appJs.includes('is-scrolling'), 'app.js removes scroll pointer freeze timer');
   assert(appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {}') || appJs.replace(/\r\n/g, '\n').includes('initSpotlightHover() {\n    return;'), 'initSpotlightHover is a 0% CPU no-op');
 });
 

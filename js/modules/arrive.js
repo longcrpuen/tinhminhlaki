@@ -1,11 +1,11 @@
 /**
  * MindSparks GPU Motion Cascade (Ported from grapedjuice/ytm-rs src/ui/arrive.rs)
  * Pure CSS compositor (transform + opacity) with calibrated quint + smoothstep stops,
- * MAX_SEQ = 14 sibling stagger cap, single shared IntersectionObserver, and speed control.
+ * MAX_SEQ = 8 sibling stagger cap, single shared IntersectionObserver, and speed control.
  */
-export const ARRIVE_DURATION_MS = 560;
-export const ARRIVE_STEP_MS = 45;
-export const ARRIVE_MAX_SEQ = 14;
+export const ARRIVE_DURATION_MS = 280;
+export const ARRIVE_STEP_MS = 20;
+export const ARRIVE_MAX_SEQ = 8;
 export const ARRIVE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const ARRIVE_SPEED_STORAGE_KEY = 'mindsparks_anim_speed';
 
@@ -57,9 +57,9 @@ export function stepWheelGlide(pending, dtSec, tau = WHEEL_GLIDE_TAU) {
 
 export const ARRIVE_SPEED_PRESETS = {
   off: { scale: 0, durationMs: 0, stepMs: 0, label: 'Tắt' },
-  '1x': { scale: 1, durationMs: 560, stepMs: 45, label: 'Bình thường (1x)' },
-  '2x': { scale: 2, durationMs: 280, stepMs: 22.5, label: 'Nhanh (2x)' },
-  '4x': { scale: 4, durationMs: 140, stepMs: 11.25, label: 'Siêu nhanh (4x)' }
+  '1x': { scale: 1, durationMs: 280, stepMs: 20, label: 'Bình thường (1x)' },
+  '2x': { scale: 2, durationMs: 140, stepMs: 10, label: 'Nhanh (2x)' },
+  '4x': { scale: 4, durationMs: 70, stepMs: 5, label: 'Siêu nhanh (4x)' }
 };
 
 export function normalizeAnimSpeed(val) {
@@ -101,7 +101,7 @@ export const arriveModule = {
   _arriveStorageBound: false,
   _arriveGroupItemsMap: new WeakMap(),
   _wheelGlideBound: false,
-  _wheelGlideState: { target: null, pending: 0, rafId: null, lastTime: 0 },
+  _wheelGlideState: { target: null, isDoc: false, pending: 0, virtualScrollTop: 0, maxScroll: 0, rafId: null, lastTime: 0 },
 
   isArriveDisabled() {
     return isArriveDisabled();
@@ -442,20 +442,24 @@ export const arriveModule = {
     return Boolean(modal && modal.classList && (modal.classList.contains('show') || modal.classList.contains('active')));
   },
 
-  _canWheelScrollElement(el, delta, isDocumentScroller = false) {
-    if (!el) return false;
+  _getWheelScrollMetrics(el, isDocumentScroller = false) {
+    if (!el) return null;
     const win = typeof window !== 'undefined' ? window : null;
     const clientH = isDocumentScroller
       ? ((win && Number(win.innerHeight)) || Number(el.clientHeight) || 0)
       : (Number(el.clientHeight) || 0);
     const scrollH = Number(el.scrollHeight) || 0;
-    const maxScroll = scrollH - clientH;
-    if (maxScroll <= 1) return false;
-    const cur = isDocumentScroller
+    const maxScroll = Math.max(0, scrollH - clientH);
+    const currentTop = isDocumentScroller
       ? (win && typeof win.scrollY === 'number' ? win.scrollY : (Number(el.scrollTop) || 0))
       : (Number(el.scrollTop) || 0);
-    if (delta < 0) return cur > 0.5;
-    if (delta > 0) return cur < maxScroll - 0.5;
+    return { maxScroll, currentTop };
+  },
+
+  _canWheelScrollDirection(metrics, delta) {
+    if (!metrics || metrics.maxScroll <= 1) return false;
+    if (delta < 0) return metrics.currentTop > 0.5;
+    if (delta > 0) return metrics.currentTop < metrics.maxScroll - 0.5;
     return false;
   },
 
@@ -468,27 +472,47 @@ export const arriveModule = {
       const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(el) : null;
       const oy = cs ? cs.overflowY : (el.style?.overflowY || '');
       const ob = cs ? (cs.overscrollBehaviorY || cs.overscrollBehavior || '') : '';
-      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 1) {
-        if (this._canWheelScrollElement(el, delta, false)) return el;
-        if (ob === 'contain' || ob === 'none') return null;
+      if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
+        const metrics = this._getWheelScrollMetrics(el, false);
+        if (this._canWheelScrollDirection(metrics, delta)) {
+          return { target: el, isDoc: false, maxScroll: metrics.maxScroll, currentTop: metrics.currentTop };
+        }
+        if (metrics && metrics.maxScroll > 1 && (ob === 'contain' || ob === 'none')) return null;
       }
       el = el.parentElement;
     }
-    if (docScroller && this._canWheelScrollElement(docScroller, delta, true)) {
-      return docScroller;
+    if (docScroller) {
+      const docMetrics = this._getWheelScrollMetrics(docScroller, true);
+      if (this._canWheelScrollDirection(docMetrics, delta)) {
+        return { target: docScroller, isDoc: true, maxScroll: docMetrics.maxScroll, currentTop: docMetrics.currentTop };
+      }
     }
     return null;
   },
 
   cancelWheelGlide() {
-    const state = this._wheelGlideState || (this._wheelGlideState = { target: null, pending: 0, rafId: null, lastTime: 0 });
+    const state = this._wheelGlideState || (this._wheelGlideState = {
+      target: null, isDoc: false, pending: 0, virtualScrollTop: 0, maxScroll: 0, rafId: null, lastTime: 0
+    });
     if (state.rafId !== null && state.rafId !== undefined && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(state.rafId);
     }
     state.rafId = null;
     state.pending = 0;
     state.target = null;
+    state.isDoc = false;
+    state.virtualScrollTop = 0;
+    state.maxScroll = 0;
     state.lastTime = 0;
+  },
+
+  _writeWheelScrollTop(target, isDoc, nextTop) {
+    const win = typeof window !== 'undefined' ? window : null;
+    if (isDoc && win && typeof win.scrollTo === 'function') {
+      win.scrollTo(0, nextTop);
+      return;
+    }
+    target.scrollTop = nextTop;
   },
 
   _handleSmoothWheel(e) {
@@ -500,20 +524,31 @@ export const arriveModule = {
     const delta = normalizeWheelGlideDelta(e, vh);
     if (!delta) return false;
 
-    const target = this._resolveWheelScrollTarget(e?.target, delta);
-    if (!target) return false;
+    const resolved = this._resolveWheelScrollTarget(e?.target, delta);
+    if (!resolved) return false;
+    const { target, isDoc, maxScroll, currentTop } = resolved;
 
     e.preventDefault?.();
 
-    const state = this._wheelGlideState || (this._wheelGlideState = { target: null, pending: 0, rafId: null, lastTime: 0 });
+    const state = this._wheelGlideState || (this._wheelGlideState = {
+      target: null, isDoc: false, pending: 0, virtualScrollTop: 0, maxScroll: 0, rafId: null, lastTime: 0
+    });
+    const sameActiveTarget = state.target === target && state.rafId !== null && state.rafId !== undefined;
     if (state.target && state.target !== target) {
       this.cancelWheelGlide();
     }
     state.target = target;
+    state.isDoc = isDoc;
+    state.maxScroll = maxScroll;
+    state.virtualScrollTop = sameActiveTarget
+      ? Math.min(Math.max(0, state.virtualScrollTop), maxScroll)
+      : Math.min(Math.max(0, currentTop), maxScroll);
     state.pending = accumulateWheelGlide(state.pending, delta);
 
     if (typeof requestAnimationFrame !== 'function') {
-      this._applyWheelStep(target, state.pending);
+      const nextTop = Math.min(Math.max(state.virtualScrollTop + state.pending, 0), state.maxScroll);
+      state.virtualScrollTop = nextTop;
+      this._writeWheelScrollTop(target, isDoc, nextTop);
       state.pending = 0;
       return true;
     }
@@ -532,15 +567,15 @@ export const arriveModule = {
         state.lastTime = now;
 
         const { step, remaining, done } = stepWheelGlide(state.pending, dt, WHEEL_GLIDE_TAU);
+        let hitBoundary = false;
         if (step !== 0) {
-          const canMove = this._applyWheelStep(state.target, step);
-          if (!canMove) {
-            this.cancelWheelGlide();
-            return;
-          }
+          const nextTop = Math.min(Math.max(state.virtualScrollTop + step, 0), state.maxScroll);
+          state.virtualScrollTop = nextTop;
+          this._writeWheelScrollTop(state.target, state.isDoc, nextTop);
+          hitBoundary = (step < 0 && nextTop <= 0) || (step > 0 && nextTop >= state.maxScroll);
         }
         state.pending = remaining;
-        if (done || Math.abs(state.pending) < WHEEL_STOP_EPSILON) {
+        if (done || hitBoundary || Math.abs(state.pending) < WHEEL_STOP_EPSILON) {
           this.cancelWheelGlide();
           return;
         }
@@ -548,26 +583,6 @@ export const arriveModule = {
       };
       state.rafId = requestAnimationFrame(tick);
     }
-    return true;
-  },
-
-  _applyWheelStep(target, step) {
-    if (!target || !step) return false;
-    const doc = typeof document !== 'undefined' ? document : null;
-    const win = typeof window !== 'undefined' ? window : null;
-    const isDoc = Boolean(doc && (target === doc.scrollingElement || target === doc.documentElement || target === doc.body));
-    if (!isDoc && !this._canWheelScrollElement(target, step, false)) return false;
-    if (isDoc && !this._canWheelScrollElement(target, step, true)) return false;
-    if (isDoc && win) {
-      if (typeof win.scrollBy === 'function') {
-        win.scrollBy({ top: step, left: 0, behavior: 'instant' });
-      } else {
-        const before = typeof win.scrollY === 'number' ? win.scrollY : (Number(target.scrollTop) || 0);
-        target.scrollTop = before + step;
-      }
-      return true;
-    }
-    target.scrollTop = (Number(target.scrollTop) || 0) + step;
     return true;
   },
 

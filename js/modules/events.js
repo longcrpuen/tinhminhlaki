@@ -1214,11 +1214,9 @@ export const eventsModule = {
       }
     });
 
-    // Merged single passive scroll listener (cached topbar + debounced scroll pointer-freeze)
+    // Passive scroll listener (cached topbar .scrolled toggle; 0ms hover response)
     let cachedTopbar = document.getElementById('app-topbar') || document.querySelector('.app-topbar');
     let isTopbarScrolled = false;
-    let scrollTimer = null;
-    let lastScrollTimerScheduleMs = 0;
     window.addEventListener('scroll', () => {
       if (!cachedTopbar || !cachedTopbar.isConnected) {
         cachedTopbar = document.getElementById('app-topbar') || document.querySelector('.app-topbar');
@@ -1229,18 +1227,6 @@ export const eventsModule = {
           isTopbarScrolled = shouldScroll;
           cachedTopbar.classList.toggle('scrolled', shouldScroll);
         }
-      }
-      if (!document.body.classList.contains('is-scrolling')) {
-        document.body.classList.add('is-scrolling');
-      }
-      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-      if (scrollTimer === null || (now - lastScrollTimerScheduleMs) >= 100) {
-        lastScrollTimerScheduleMs = now;
-        clearTimeout(scrollTimer);
-        scrollTimer = setTimeout(() => {
-          scrollTimer = null;
-          document.body.classList.remove('is-scrolling');
-        }, 280);
       }
     }, { passive: true });
 

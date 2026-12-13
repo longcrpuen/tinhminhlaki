@@ -383,7 +383,7 @@ test('[Wave D3-3] CSS containment, zero scroll blur, zero permanent will-change 
   assert(keyframesStart !== -1, '[D3-CSS-6] @keyframes arriveFloatIn defined');
   const kf = styleCss.slice(keyframesStart, keyframesStart + 260);
   assert(
-    kf.includes('translate3d(0, 16px, 0)') &&
+    kf.includes('translate3d(0, 10px, 0)') &&
     kf.includes('translate3d(0, 0, 0)') &&
     !kf.includes('0.16px') &&
     !kf.includes('85%') &&
@@ -394,19 +394,19 @@ test('[Wave D3-3] CSS containment, zero scroll blur, zero permanent will-change 
 });
 
 test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydration & reduced-motion bypass', () => {
-  assert.strictEqual(ARRIVE_DURATION_MS, 560, '[D3-Arrive-1] ARRIVE_DURATION_MS = 560');
-  assert.strictEqual(ARRIVE_STEP_MS, 45, '[D3-Arrive-2] ARRIVE_STEP_MS = 45');
-  assert.strictEqual(ARRIVE_MAX_SEQ, 14, '[D3-Arrive-3] ARRIVE_MAX_SEQ = 14');
+  assert.strictEqual(ARRIVE_DURATION_MS, 280, '[D3-Arrive-1] ARRIVE_DURATION_MS = 280');
+  assert.strictEqual(ARRIVE_STEP_MS, 20, '[D3-Arrive-2] ARRIVE_STEP_MS = 20');
+  assert.strictEqual(ARRIVE_MAX_SEQ, 8, '[D3-Arrive-3] ARRIVE_MAX_SEQ = 8');
   assert.strictEqual(ARRIVE_SPEED_STORAGE_KEY, 'mindsparks_anim_speed', '[D3-Arrive-4] Storage key is mindsparks_anim_speed');
 
   assert.strictEqual(computeArriveDelayMs(0, '1x'), 0, '[D3-Arrive-5] seq=0 delay is 0ms');
-  assert.strictEqual(computeArriveDelayMs(5, '1x'), 225, '[D3-Arrive-6] seq=5 at 1x is 225ms');
-  assert.strictEqual(computeArriveDelayMs(50, '1x'), 14 * 45, '[D3-Arrive-7] seq=50 clamps to MAX_SEQ=14 (630ms)');
-  assert.strictEqual(computeArriveDelayMs(10, '2x'), 225, '[D3-Arrive-8] 2x halves step to 22.5ms');
-  assert.strictEqual(computeArriveDelayMs(10, '4x'), 112.5, '[D3-Arrive-9] 4x quarters step to 11.25ms');
+  assert.strictEqual(computeArriveDelayMs(5, '1x'), 100, '[D3-Arrive-6] seq=5 at 1x is 100ms');
+  assert.strictEqual(computeArriveDelayMs(50, '1x'), 8 * 20, '[D3-Arrive-7] seq=50 clamps to MAX_SEQ=8 (160ms)');
+  assert.strictEqual(computeArriveDelayMs(6, '2x'), 60, '[D3-Arrive-8] 2x halves step to 10ms');
+  assert.strictEqual(computeArriveDelayMs(6, '4x'), 30, '[D3-Arrive-9] 4x quarters step to 5ms');
   assert.strictEqual(computeArriveDelayMs(10, 'off'), 0, '[D3-Arrive-10] off sets delay to 0ms');
   assert.strictEqual(normalizeAnimSpeed('invalid'), '1x', '[D3-Arrive-11] Unknown speed normalizes to 1x');
-  assert(ARRIVE_SPEED_PRESETS['2x'].durationMs === 280 && ARRIVE_SPEED_PRESETS['4x'].durationMs === 140,
+  assert(ARRIVE_SPEED_PRESETS['2x'].durationMs === 140 && ARRIVE_SPEED_PRESETS['4x'].durationMs === 70,
     '[D3-Arrive-12] Speed presets scale duration cleanly');
 
   // Early boot hydration of mindsparks_anim_speed
@@ -433,8 +433,8 @@ test('[Wave D3-4] ytm-rs arrive.js stagger cap, speed persistence, boot hydratio
     }
   });
   assert.strictEqual(rootAttrs['data-anim'], '2x', '[D3-Arrive-13] boot.js hydrates data-anim="2x" before paint');
-  assert.strictEqual(rootProps['--arrive-duration'], '280ms', '[D3-Arrive-14] boot.js sets --arrive-duration: 280ms');
-  assert.strictEqual(rootProps['--arrive-step'], '22.5ms', '[D3-Arrive-15] boot.js sets --arrive-step: 22.5ms');
+  assert.strictEqual(rootProps['--arrive-duration'], '140ms', '[D3-Arrive-14] boot.js sets --arrive-duration: 140ms');
+  assert.strictEqual(rootProps['--arrive-step'], '10ms', '[D3-Arrive-15] boot.js sets --arrive-step: 10ms');
 
   // Reduced motion & perf-lite bypass
   assert.strictEqual(isArriveDisabled({

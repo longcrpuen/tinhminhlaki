@@ -4710,9 +4710,6 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  body.is-scrolling .mode-card, body.is-scrolling .study-mode-card, body.is-scrolling .deck-card, body.is-scrolling .bank-card-item, body.is-scrolling .topic-chip {
-    pointer-events: none;
-  }
   body.perf-lite, html body.perf-lite {
     --glass-slab-blur: none;
     --lg-card-rest-shadow: none;

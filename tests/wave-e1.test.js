@@ -879,6 +879,63 @@ test('[Wave E1c-R2] Smooth Wheel Glide (wheel.rs + pace.rs): tau=0.06, exponenti
     lightboxEl.classList.add('show');
     assert.strictEqual(glideHarness._handleSmoothWheel({ deltaY: 100, deltaMode: 0, target: modalBodyEl }), false,
       '[E1c-R2-17] Open Lightbox bypasses Smooth Wheel Glide');
+    lightboxEl.classList.remove('show');
+
+    // Zero-reflow rAF loop: no layout reads inside tick, virtualScrollTop tracks float & stops at boundary
+    let rafQueue = [];
+    let nextRafId = 1;
+    let layoutReadsInRaf = 0;
+    let inRafTick = false;
+    let rootScrollToY = 0;
+    global.requestAnimationFrame = (cb) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    };
+    const rootScroller = makeMockElement('html');
+    Object.defineProperties(rootScroller, {
+      scrollHeight: { get() { if (inRafTick) layoutReadsInRaf++; return 1000; } },
+      clientHeight: { get() { if (inRafTick) layoutReadsInRaf++; return 800; } },
+      scrollTop: {
+        get() { if (inRafTick) layoutReadsInRaf++; return rootScrollToY; },
+        set(v) { rootScrollToY = v; }
+      }
+    });
+    global.document.scrollingElement = rootScroller;
+    global.document.documentElement = rootScroller;
+    global.window.scrollTo = (_x, y) => { rootScrollToY = y; };
+    Object.defineProperty(global.window, 'scrollY', {
+      configurable: true,
+      get() { if (inRafTick) layoutReadsInRaf++; return rootScrollToY; }
+    });
+    const origGetComputedStyle = global.window.getComputedStyle;
+    global.window.getComputedStyle = (el) => {
+      if (inRafTick) layoutReadsInRaf++;
+      return origGetComputedStyle(el);
+    };
+
+    const rafHarness = Object.assign(Object.create(null), App, {
+      _wheelGlideState: { target: null, isDoc: false, pending: 0, virtualScrollTop: 0, maxScroll: 0, rafId: null, lastTime: 0 }
+    });
+    // maxScroll = 200; send big delta (5 * 80 = 400) so virtualScrollTop hits 200 and stops cleanly
+    const rafHandled = rafHarness._handleSmoothWheel({
+      deltaY: 500,
+      deltaMode: 0,
+      target: rootScroller,
+      preventDefault() {}
+    });
+    assert(rafHandled && rafQueue.length === 1, '[E1c-R2-18] Smooth Wheel Glide schedules rAF once');
+    let ts = 16;
+    while (rafQueue.length > 0 && ts < 2000) {
+      const job = rafQueue.shift();
+      inRafTick = true;
+      job.cb(ts);
+      inRafTick = false;
+      ts += 16;
+    }
+    assert.strictEqual(layoutReadsInRaf, 0, '[E1c-R2-19] Zero layout/computed-style reads inside rAF glide loop');
+    assert.strictEqual(rootScrollToY, 200, '[E1c-R2-20] Root glide clamps cleanly at maxScroll=200 via window.scrollTo');
+    assert.strictEqual(rafHarness._wheelGlideState.rafId, null, '[E1c-R2-21] rAF loop stops immediately upon hitting maxScroll');
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
@@ -904,9 +961,19 @@ test('[Wave E1c-R3 & R4] Silky motion timing, #session-restore-banner zero-jump 
     assert(styleCss.includes(`[data-theme="${themeName}"] #session-restore-banner .btn-primary`),
       `[E1c-R4-5:${themeName}] #session-restore-banner CTA pill styled for ${themeName}`);
   }
+  const restoreCtaBlock = styleCss.slice(
+    styleCss.indexOf('#session-restore-banner .btn-primary'),
+    styleCss.indexOf('@layer perf')
+  );
+  assert(!restoreCtaBlock.includes('#c084fc') && !restoreCtaBlock.includes('#f472b6'),
+    '[E1c-R4-6] #session-restore-banner CTA strips opaque pink-purple gradient');
+  assert(restoreCtaBlock.includes('rgba(') && restoreCtaBlock.includes('inset 0 1px 0 rgba(255, 255, 255'),
+    '[E1c-R4-7] #session-restore-banner CTA uses translucent Liquid Glass surface with specular highlight');
 
   assert(styleCss.includes('@keyframes arriveFadeIn') && styleCss.includes('animation-name: arriveFloatIn, arriveFadeIn;'),
     '[E1c-R3-2] Arrive cascade decouples ease-out-quint translate from smoothstep opacity fade');
+  assert(styleCss.includes('calc(var(--arrive-duration, 280ms) * 0.5)') && styleCss.includes('translate3d(0, 10px, 0)'),
+    '[E1c-R3-2b] Snappy 280ms arrive cascade uses 10px rise and 50% opacity reveal');
   assert(/\.modal-lightbox \.lightbox-img\s*\{[^}]*transition:\s*none;/.test(styleCss),
     '[E1c-R3-3] Lightbox image disables CSS transition so rAF never fights CSS');
   assert(styleCss.includes('.exam-review-item') && styleCss.includes('arriveFloatIn 380ms cubic-bezier(0.22, 1, 0.36, 1)'),
