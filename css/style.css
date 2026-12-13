@@ -9259,16 +9259,6 @@
       padding: 0;
       border: none;
     }
-    #view-study .quiz-footer-actions, #view-study .quiz-footer-actions.show {
-      display: none;
-      height: 0;
-      min-height: 0;
-      margin: 0;
-      padding: 0;
-      border: none;
-      pointer-events: none;
-    }
-    #view-study .btn-quiz-next { display: none; pointer-events: none; }
     #view-study .quiz-card {
       height: auto;
       min-height: min-content;
@@ -10136,9 +10126,12 @@
     transform: translateY(-1px);
   }
   html body #view-study .btn-card-action.btn-card-nav:active { transform: scale(0.95); }
-  @media (min-width: 769px) {
+  /* Study Prev/Next footer: one flush full-width flex row at every viewport */
+  @media all {
     html body #view-study .quiz-footer-actions.show, html body.quiz-active #view-study .quiz-footer-actions.show {
       display: flex;
+      width: 100%;
+      box-sizing: border-box;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
@@ -10164,6 +10157,17 @@
       margin-left: auto;
       pointer-events: auto;
       cursor: pointer;
+    }
+  }
+  @media (max-width: 840px) {
+    /* Bottom Prev/Next serves nav; hide redundant header Next so it never squeezes the topic badges (JS sets inline display/visibility) */
+    html body #view-study #btn-quiz-card-next { display: none !important; }
+  }
+  @media (max-width: 768px) {
+    /* Toasts sit under the top edge so they never cover bottom Prev/Next */
+    html body .toast-container, html body #app-toast-container {
+      top: calc(env(safe-area-inset-top, 0px) + 60px);
+      bottom: auto;
     }
   }
   html body #view-bank .bank-card-item.bank-card-float-item {
@@ -10522,6 +10526,11 @@
   }
   html body #view-study #btn-quiz-next:hover { transform: translateY(-1.5px); }
   html body #view-study #btn-quiz-next:active { transform: scale(0.96); }
+  html body #view-study #btn-quiz-prev { flex: 0 0 auto; white-space: nowrap; }
+  html body #view-study #btn-quiz-next { flex: 0 1 auto; white-space: nowrap; }
+  @media (max-width: 640px) {
+    html body #view-study #btn-quiz-prev, html body #view-study #btn-quiz-next { padding: 0 14px; }
+  }
   /* Wave E1: Exam Flagging, Palette Indicators & Post-Exam Review */
   .exam-single-card-meta, .exam-lms-item-header {
     display: flex;

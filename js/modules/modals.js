@@ -720,7 +720,24 @@ export const modalsModule = {
       : (type === 'success' || type === 'warning' ? type : 'info');
 
     const hasAction = Boolean(options.actionLabel && typeof options.onAction === 'function');
+    const cleanMessage = String(message || '').replace(/\p{Extended_Pictographic}/gu, '').trim();
+    const duration = Number(options.duration) > 0 ? Number(options.duration) : (hasAction ? 7500 : (normalizedType === 'info' ? 2400 : 3200));
+
+    // Same message already on screen: refresh it and restart its timer instead of stacking a duplicate
+    const toastKey = `${normalizedType}|${cleanMessage}`;
+    const existing = hasAction ? null : Array.from(container.children || []).find(t => t._toastKey === toastKey);
+    if (existing) {
+      existing.style.opacity = '';
+      existing.style.transform = '';
+      existing.style.transition = '';
+      clearTimeout(existing._hideTimer);
+      clearTimeout(existing._removeTimer);
+      existing._hideTimer = setTimeout(existing._dismiss, duration);
+      return;
+    }
+
     const toast = document.createElement('div');
+    toast._toastKey = toastKey;
     toast.className = `toast toast-${normalizedType}${hasAction ? ' toast-has-action' : ''}`;
 
     let iconSvg = this.getMonoSvg('info', 'mono-icon');
@@ -728,17 +745,15 @@ export const modalsModule = {
     if (normalizedType === 'warning') iconSvg = this.getMonoSvg('warning', 'mono-icon');
     if (normalizedType === 'error') iconSvg = this.getMonoSvg('alert-circle', 'mono-icon');
 
-    const cleanMessage = String(message || '').replace(/\p{Extended_Pictographic}/gu, '').trim();
-
     toast.innerHTML = `<span class="toast-icon" aria-hidden="true" style="display:inline-flex; align-items:center;">${iconSvg}</span><span class="toast-message">${this._escapeHtml(cleanMessage)}</span>`;
 
-    const duration = Number(options.duration) > 0 ? Number(options.duration) : (hasAction ? 7500 : 3200);
-    const hideTimer = setTimeout(() => {
+    toast._dismiss = () => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
       toast.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
-      setTimeout(() => toast.remove(), 300);
-    }, duration);
+      toast._removeTimer = setTimeout(() => toast.remove(), 300);
+    };
+    toast._hideTimer = setTimeout(toast._dismiss, duration);
 
     if (hasAction) {
       const actionBtn = document.createElement('button');
@@ -746,7 +761,7 @@ export const modalsModule = {
       actionBtn.className = 'toast-action-btn';
       actionBtn.textContent = String(options.actionLabel);
       const handleAction = () => {
-        clearTimeout(hideTimer);
+        clearTimeout(toast._hideTimer);
         toast.remove();
         options.onAction();
       };
