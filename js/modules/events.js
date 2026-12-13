@@ -282,6 +282,12 @@ export const eventsModule = {
         case 'exam-retry-wrong':
           this.startRetryWrongFromExam();
           break;
+        case 'exam-review-export-ai':
+          this.exportExamReviewForAI();
+          break;
+        case 'session-export-ai':
+          this.exportSessionForAI();
+          break;
         case 'exam-open-review':
           this.openExamReview();
           break;
@@ -1145,6 +1151,7 @@ export const eventsModule = {
             return;
           }
         }
+        return;
       }
 
       const dedupModal = document.getElementById('modal-duplicate-scanner');
@@ -1169,9 +1176,20 @@ export const eventsModule = {
         }
       }
 
-      const isInput = e.target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable);
+      const isEditableEl = (el) => Boolean(
+        el && (
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(String(el.tagName || '').toUpperCase()) ||
+          el.isContentEditable
+        )
+      );
+      const isInput = isEditableEl(e.target) || isEditableEl(typeof document !== 'undefined' ? document.activeElement : null);
       const hasOpenModal = !!document.querySelector('.modal-overlay.show, .modal-overlay.active');
-      if (!isInput && !hasOpenModal && this.currentView === 'study' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const hasOpenDropdown = !!document.querySelector('.cyber-dropdown.open');
+      const noMod = !e.ctrlKey && !e.metaKey && !e.altKey;
+      const keyLower = String(e.key || '').toLowerCase();
+      const optionKeyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+
+      if (!isInput && !hasOpenModal && !hasOpenDropdown && noMod && this.currentView === 'study') {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           this.prevStudyQuestion();
@@ -1209,6 +1227,69 @@ export const eventsModule = {
             this.rateFlashcard(3);
           } else if (e.key === '4') {
             this.rateFlashcard(4);
+          }
+        } else if (this.activeSession) {
+          if (e.repeat) return;
+          const isSpace = e.code === 'Space' || e.key === ' ';
+          const isEnter = e.key === 'Enter';
+          if (isSpace || isEnter) {
+            if (this.isStudyBlindVeilActive?.()) {
+              e.preventDefault();
+              this.revealBlindOptions();
+              return;
+            }
+            if (this.activeSession.userAnswers?.[this.activeSession.currentIndex] !== undefined) {
+              e.preventDefault();
+              this.nextStudyQuestion();
+              return;
+            }
+          } else if (Object.prototype.hasOwnProperty.call(optionKeyMap, keyLower)) {
+            // On unanswered MCQ with visible options, A-D selects option 0-3; otherwise B toggles bookmark
+            if (this.selectStudyQuizOptionByIndex?.(optionKeyMap[keyLower])) {
+              e.preventDefault();
+              return;
+            }
+            if (keyLower === 'b') {
+              e.preventDefault();
+              this.toggleCurrentCardBookmark();
+              return;
+            }
+          }
+        }
+      }
+
+      if (!isInput && !hasOpenModal && !hasOpenDropdown && noMod && this.currentView === 'exam') {
+        const session = this.activeSession;
+        if (
+          session &&
+          session.mode === 'exam' &&
+          !session.submitted &&
+          !session.reviewMode &&
+          session.displayMode !== 'all'
+        ) {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            this.examPrevQuestion();
+            return;
+          }
+          if (e.key === 'ArrowRight' || e.key === 'Enter') {
+            e.preventDefault();
+            if (session.currentIndex < (session.cards?.length || 0) - 1) {
+              this.examNextQuestion();
+            }
+            return;
+          }
+          if (e.repeat) return;
+          if (keyLower === 'f') {
+            e.preventDefault();
+            this.toggleExamQuestionFlag(session.currentIndex);
+            return;
+          }
+          if (Object.prototype.hasOwnProperty.call(optionKeyMap, keyLower)) {
+            if (this.selectExamOption?.(optionKeyMap[keyLower])) {
+              e.preventDefault();
+              return;
+            }
           }
         }
       }

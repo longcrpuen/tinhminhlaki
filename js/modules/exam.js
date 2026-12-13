@@ -1,3 +1,197 @@
+const _AI_REVIEW_MODE_LABELS = {
+  exam: 'Thi thử',
+  blind: 'Đoán đáp án',
+  cram: 'Ôn thi gấp',
+  sprint: 'Ôn thi gấp',
+  srs: 'Lặp lại ngắt quãng',
+  mistakes: 'Ôn câu sai',
+  flashcard: 'Flashcard',
+  free: 'Luyện tập',
+  study: 'Luyện tập',
+  topic: 'Ôn theo chủ đề'
+};
+
+function _stripLeadingOptionPrefix(rawOpt) {
+  let text = '';
+  if (rawOpt !== null && rawOpt !== undefined) {
+    text = typeof rawOpt === 'object'
+      ? String(rawOpt.text ?? rawOpt.content ?? rawOpt.value ?? '').trim()
+      : String(rawOpt).trim();
+  }
+  const m = text.match(/^(?:[A-Ga-g])[\.\)\:]\s+(.*)$/s);
+  return (m && m[1].trim().length > 0) ? m[1].trim() : text;
+}
+
+function _resolvePureCorrectIndex(card) {
+  if (!card || card.type === 'numeric') return -1;
+  const opts = card.options || card.rawOptions || [];
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const rawId = card.correct_option_id ?? card.correctOptionId ?? null;
+  if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
+    const targetId = String(rawId).trim().toLowerCase();
+    const byObjId = opts.findIndex((o, idx) => {
+      if (typeof o === 'object' && o !== null && o.id !== undefined) {
+        return String(o.id).trim().toLowerCase() === targetId;
+      }
+      return letters[idx] === targetId;
+    });
+    if (byObjId !== -1) return byObjId;
+    const letterIdx = letters.indexOf(targetId);
+    if (letterIdx !== -1 && letterIdx < opts.length) return letterIdx;
+  }
+  if (typeof card.answerIndex === 'number' && card.answerIndex >= 0 && card.answerIndex < opts.length) {
+    return card.answerIndex;
+  }
+  return 0;
+}
+
+function _dedupeAIReviewItems(items) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const byId = new Map();
+  for (let i = 0; i < items.length; i++) {
+    const rawItem = items[i];
+    const card = rawItem?.card || (rawItem && typeof rawItem.question === 'string' ? rawItem : null);
+    if (!card) continue;
+
+    const key = (card.id !== undefined && card.id !== null && String(card.id).trim() !== '')
+      ? String(card.id)
+      : `__idx_${i}`;
+    const isWrong = rawItem.isCorrect === false || (Array.isArray(rawItem.statuses) && rawItem.statuses.includes('Sai'));
+    const isFlagged = Boolean(
+      rawItem.flagged || rawItem.isFlagged || card.flagged || card.isFlagged ||
+      (Array.isArray(rawItem.statuses) && rawItem.statuses.includes('Đánh dấu'))
+    );
+
+    const isNumeric = card.type === 'numeric';
+    const rawVal = rawItem.userVal !== undefined ? rawItem.userVal : rawItem.userAns;
+    const hasNumericAns = isNumeric && rawItem.isAnswered !== false && rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '';
+    const selectedIdx = !isNumeric
+      ? (Number.isInteger(rawItem.selectedIdx)
+          ? rawItem.selectedIdx
+          : (Number.isInteger(rawItem.userAns) && rawItem.isAnswered !== false ? rawItem.userAns : null))
+      : null;
+    const hasAnswer = isNumeric ? hasNumericAns : selectedIdx !== null;
+    const shuffledOptions = Array.isArray(rawItem.shuffledOptions) && rawItem.shuffledOptions.length > 0
+      ? rawItem.shuffledOptions
+      : null;
+    const explanation = typeof rawItem.explanation === 'string' ? rawItem.explanation : null;
+
+    if (byId.has(key)) {
+      const existing = byId.get(key);
+      existing.isWrong = existing.isWrong || isWrong;
+      existing.isFlagged = existing.isFlagged || isFlagged;
+      if (!existing.hasAnswer && hasAnswer) {
+        existing.selectedIdx = selectedIdx;
+        existing.userVal = hasNumericAns ? String(rawVal).trim() : '';
+        existing.shuffledOptions = shuffledOptions || existing.shuffledOptions;
+        existing.hasAnswer = true;
+      }
+      if (!existing.explanation && explanation) {
+        existing.explanation = explanation;
+      }
+    } else {
+      byId.set(key, {
+        card,
+        isWrong,
+        isFlagged,
+        selectedIdx,
+        userVal: hasNumericAns ? String(rawVal).trim() : '',
+        hasAnswer,
+        shuffledOptions,
+        explanation
+      });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/** Format missed/flagged cards into Markdown optimized for pasting into an AI tutor. */
+export function formatCardsForAIReview(items, { title, mode } = {}) {
+  const deduped = _dedupeAIReviewItems(items);
+  if (deduped.length === 0) return '';
+
+  const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  const getLetter = (pos) => letters[pos] || String.fromCharCode(65 + pos);
+
+  const metaParts = [];
+  const cleanTitle = typeof title === 'string' ? title.trim() : '';
+  if (cleanTitle) metaParts.push(`Chủ đề: ${cleanTitle}`);
+  const cleanMode = typeof mode === 'string' ? mode.trim() : '';
+  if (cleanMode) {
+    const modeLabel = _AI_REVIEW_MODE_LABELS[cleanMode.toLowerCase()] || cleanMode;
+    metaParts.push(`Chế độ: ${modeLabel}`);
+  }
+  metaParts.push(`Tổng số: ${deduped.length} câu`);
+
+  const headerLines = [
+    'Hãy đóng vai gia sư và giải thích chi tiết từng câu hỏi dưới đây (giữ nguyên các công thức LaTeX nếu có):',
+    '1. Giải thích vì sao đáp án tôi chọn bị sai (nếu đã trả lời).',
+    '2. Giải thích vì sao đáp án đúng là chính xác.',
+    '3. Chỉ ra bẫy thường gặp hoặc kiến thức cốt lõi cần nhớ.',
+    '',
+    `> ${metaParts.join(' | ')}`
+  ];
+
+  const sections = [headerLines.join('\n')];
+
+  deduped.forEach((rec, idx) => {
+    const { card } = rec;
+    const badges = [];
+    if (rec.isWrong) badges.push('Sai');
+    if (rec.isFlagged) badges.push('Đánh dấu');
+
+    const lines = [];
+    lines.push(`### Câu ${idx + 1}${badges.length ? ` [${badges.join(' • ')}]` : ''}`);
+    lines.push(String(card.question || '').trim());
+
+    if (card.type === 'numeric') {
+      lines.push('- **Dạng câu hỏi:** Trả lời số');
+      lines.push(`- **Bạn trả lời:** ${rec.hasAnswer ? rec.userVal : 'Chưa trả lời'}`);
+      lines.push(`- **Đáp án đúng:** ${String(card.correct_answer ?? '').trim()}`);
+    } else {
+      let optList;
+      if (rec.shuffledOptions) {
+        optList = rec.shuffledOptions.map(o => ({
+          text: _stripLeadingOptionPrefix(o),
+          isCorrect: Boolean(o?.isCorrect)
+        }));
+      } else {
+        const rawOpts = card.options || card.rawOptions || [];
+        const correctIdx = _resolvePureCorrectIndex(card);
+        optList = rawOpts.map((o, pos) => ({
+          text: _stripLeadingOptionPrefix(o),
+          isCorrect: pos === correctIdx
+        }));
+      }
+
+      optList.forEach((opt, pos) => {
+        lines.push(`- **${getLetter(pos)}.** ${opt.text}`);
+      });
+
+      if (rec.selectedIdx !== null && rec.selectedIdx >= 0 && rec.selectedIdx < optList.length) {
+        lines.push(`- **Bạn chọn:** ${getLetter(rec.selectedIdx)}. ${optList[rec.selectedIdx].text}`);
+      } else {
+        lines.push('- **Bạn chọn:** Chưa trả lời');
+      }
+
+      if (optList.length > 0) {
+        const foundCorrect = optList.findIndex(o => o.isCorrect);
+        const cPos = foundCorrect !== -1 ? foundCorrect : 0;
+        lines.push(`- **Đáp án đúng:** ${getLetter(cPos)}. ${optList[cPos].text}`);
+      }
+    }
+
+    const expText = String(rec.explanation ?? card.explanation ?? '').trim();
+    if (expText) {
+      lines.push(`- **Giải thích sẵn có:** ${expText}`);
+    }
+
+    sections.push(lines.join('\n'));
+  });
+
+  return sections.join('\n\n').trim();
+}
+
 export const examModule = {
   _getExamAvailableCards() {
     const cache = this._examModalCache;
@@ -717,9 +911,7 @@ export const examModule = {
           </div>
         `;
         btn.addEventListener('click', () => {
-          session.userAnswers[session.currentIndex] = idx;
-          this.saveActiveSessionState?.();
-          this.renderExamQuestion();
+          this.selectExamOption(idx);
         });
         if (optContainer) optContainer.appendChild(btn);
       });
@@ -1037,7 +1229,7 @@ export const examModule = {
     if (section) section.hidden = true;
     const list = document.getElementById('exam-review-list');
     if (list) list.innerHTML = '';
-    ['btn-exam-retry-wrong', 'btn-exam-review-retry', 'btn-exam-open-review'].forEach((id) => {
+    ['btn-exam-retry-wrong', 'btn-exam-review-retry', 'btn-exam-review-export-ai', 'btn-exam-open-review'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.hidden = true;
     });
@@ -1136,6 +1328,11 @@ export const examModule = {
     if (retryBtn) retryBtn.hidden = wrongCount === 0;
 
     const activeFilter = (filter === 'incorrect' || filter === 'flagged') ? filter : 'all';
+    session.reviewFilter = activeFilter;
+    const exportBtn = document.getElementById('btn-exam-review-export-ai');
+    if (exportBtn) {
+      exportBtn.hidden = this._getExamReviewExportItems(session, activeFilter).length === 0;
+    }
     section.querySelectorAll('.exam-review-tab').forEach(btn => {
       const isMatch = btn.dataset.filter === activeFilter;
       btn.classList.toggle('active', isMatch);
@@ -1259,5 +1456,122 @@ export const examModule = {
     this._initCramSessionMeta?.(this.activeSession, false);
     this.saveActiveSessionState?.();
     this.navigateTo?.('study');
+  },
+
+  selectExamOption(optIdx) {
+    const session = this.activeSession;
+    if (!session || session.mode !== 'exam' || session.submitted || session.reviewMode || session.displayMode === 'all') {
+      return false;
+    }
+    const card = session.cards?.[session.currentIndex];
+    if (!card || card.type === 'numeric') return false;
+    const shuffledList = session.cardShuffledOptions?.[session.currentIndex];
+    const optionCount = Array.isArray(shuffledList) ? shuffledList.length : (card.options || []).length;
+    if (!Number.isInteger(optIdx) || optIdx < 0 || optIdx >= optionCount) return false;
+
+    session.userAnswers = session.userAnswers || {};
+    session.userAnswers[session.currentIndex] = optIdx;
+    this.saveActiveSessionState?.();
+    this.renderExamQuestion();
+    return true;
+  },
+
+  formatCardsForAIReview(items, options = {}) {
+    return formatCardsForAIReview(items, options);
+  },
+
+  async copyTextToClipboard(text) {
+    const payload = String(text ?? '');
+    if (!payload) return false;
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(payload);
+        return true;
+      } catch (_) {}
+    }
+
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.createElement === 'function' &&
+      document.body &&
+      typeof document.execCommand === 'function'
+    ) {
+      const ta = document.createElement('textarea');
+      ta.value = payload;
+      ta.setAttribute?.('readonly', '');
+      if (ta.style) {
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        ta.style.opacity = '0';
+      }
+      document.body.appendChild(ta);
+      try {
+        ta.focus?.();
+        ta.select?.();
+        ta.setSelectionRange?.(0, payload.length);
+        return Boolean(document.execCommand('copy'));
+      } catch (_) {
+        return false;
+      } finally {
+        ta.remove?.();
+      }
+    }
+
+    return false;
+  },
+
+  async exportCardsForAIReview(items, { title, mode } = {}) {
+    const deduped = _dedupeAIReviewItems(items);
+    if (deduped.length === 0) {
+      this.showToast?.('Không có câu sai hoặc đánh dấu nào để sao chép cho AI.', 'info');
+      return { copied: false, count: 0, text: '' };
+    }
+
+    const text = formatCardsForAIReview(items, { title, mode });
+    const copied = await this.copyTextToClipboard(text);
+    if (copied) {
+      this.showToast?.(`Đã sao chép ${deduped.length} câu cho AI giải thích`, 'success');
+    } else {
+      this.showToast?.('Không thể sao chép tự động vào clipboard.', 'warning');
+    }
+    return { copied, count: deduped.length, text };
+  },
+
+  _getExamReviewExportItems(session = this.activeSession, filter = session?.reviewFilter || 'all') {
+    const items = Array.isArray(session?.answeredList) ? session.answeredList : [];
+    const activeFilter = (filter === 'incorrect' || filter === 'flagged') ? filter : 'all';
+
+    return items
+      .filter((it) => {
+        if (!it || !it.card) return false;
+        if (activeFilter === 'incorrect') return !it.isCorrect;
+        if (activeFilter === 'flagged') return Boolean(it.flagged);
+        return !it.isCorrect || Boolean(it.flagged);
+      })
+      .map((it, pos) => {
+        const idx = Number.isInteger(it.index) ? it.index : pos;
+        const card = it.card;
+        let explanation = card.explanation || '';
+        if (explanation && typeof this.getOptionLetterMap === 'function' && typeof this.remapExplanationLetters === 'function') {
+          explanation = this.remapExplanationLetters(explanation, this.getOptionLetterMap(card, idx));
+        }
+        return {
+          ...it,
+          shuffledOptions: session.cardShuffledOptions?.[idx] || null,
+          explanation
+        };
+      });
+  },
+
+  async exportExamReviewForAI() {
+    const session = this.activeSession;
+    const filter = session?.reviewFilter || 'all';
+    const items = this._getExamReviewExportItems(session, filter);
+    return this.exportCardsForAIReview(items, {
+      title: session?.title || 'Bài thi thử',
+      mode: 'exam'
+    });
   }
 };

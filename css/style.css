@@ -12249,7 +12249,19 @@
     color: var(--danger);
   }
   #modal-session-complete .modal-box {
-    max-width: 400px;
+    max-width: 440px;
+  }
+  .session-complete-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .session-complete-actions .btn,
+  .exam-review-header-actions .btn {
+    min-height: 40px;
+    max-width: 100%;
+    white-space: normal;
   }
   .exam-review-section {
     margin: 0 0 24px;
@@ -12276,6 +12288,18 @@
     flex-wrap: wrap;
     gap: 8px;
     margin-left: auto;
+  }
+  @media (max-width: 640px) {
+    .exam-review-header-actions {
+      margin-left: 0;
+      width: 100%;
+    }
+    .exam-review-header-actions .btn {
+      flex: 1 1 auto;
+    }
+    .session-complete-actions .btn {
+      flex: 1 1 140px;
+    }
   }
   .exam-review-toolbar {
     display: flex;

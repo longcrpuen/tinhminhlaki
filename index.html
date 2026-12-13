@@ -986,6 +986,10 @@
                   </button>
                 </div>
                 <div class="exam-review-header-actions">
+                  <button type="button" id="btn-exam-review-export-ai" class="btn btn-secondary" data-action="exam-review-export-ai" hidden>
+                    <svg class="mono-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                    <span>Copy cho AI</span>
+                  </button>
                   <button type="button" id="btn-exam-review-retry" class="btn btn-primary" data-action="exam-retry-wrong" hidden>Ôn ngay các câu vừa sai</button>
                   <button type="button" id="btn-exam-review-exit" class="btn btn-secondary" data-action="exam-exit-review">Thoát</button>
                 </div>
@@ -2294,12 +2298,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <p id="complete-message" style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 20px; text-align: center;">Bạn đã hoàn thành phiên ôn tập!</p>
 
-        <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+        <div class="session-complete-actions" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
           <button type="button" id="btn-exam-open-review" class="btn btn-primary" data-action="exam-open-review" hidden>
             Xem lại bài làm
           </button>
           <button type="button" id="btn-exam-retry-wrong" class="btn btn-secondary" data-action="exam-retry-wrong" hidden>
             Ôn ngay các câu vừa sai
+          </button>
+          <button type="button" id="btn-session-export-ai" class="btn btn-secondary" data-action="session-export-ai" hidden>
+            <svg class="mono-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            <span>Copy câu sai cho AI</span>
           </button>
           <button class="btn btn-secondary modal-close" data-action="navigate" data-view="decks">
             Về thư viện thẻ

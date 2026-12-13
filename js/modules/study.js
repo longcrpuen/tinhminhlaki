@@ -960,7 +960,9 @@ export const studyModule = {
       awaitDb: true
     });
 
+    if (!Array.isArray(session.answeredList)) session.answeredList = [];
     session.answeredList.push({
+      index: session.currentIndex,
       card: card,
       userVal: userVal,
       isCorrect: isCorrect
@@ -1068,10 +1070,13 @@ export const studyModule = {
       awaitDb: true
     });
 
+    if (!Array.isArray(session.answeredList)) session.answeredList = [];
     session.answeredList.push({
+      index: session.currentIndex,
       card: card,
       selectedIdx: selectedIdx,
-      isCorrect: isCorrect
+      isCorrect: isCorrect,
+      shuffledOptions: Array.isArray(optList) ? optList : (session.cardShuffledOptions?.[session.currentIndex] || null)
     });
 
     this.saveActiveSessionState();
@@ -1452,6 +1457,7 @@ export const studyModule = {
     if (session.mode === 'exam' && typeof this.syncExamCompleteActions === 'function') {
       this.syncExamCompleteActions(session);
     }
+    this.syncSessionCompleteAIExportAction?.(session);
 
     document.body.classList.add('modal-open');
     if (modal) modal.classList.add('show');
@@ -3314,5 +3320,149 @@ export const studyModule = {
     const correctR3 = round3(correctNum);
 
     return Math.abs(userR3 - correctR3) < 0.0001;
+  },
+
+  isStudyBlindVeilActive() {
+    const session = this.activeSession;
+    if (!session || session.mode === 'flashcard') return false;
+    const card = session.cards?.[session.currentIndex];
+    if (!card || card.type === 'numeric') return false;
+    const isAnswered = session.userAnswers?.[session.currentIndex] !== undefined;
+    return Boolean(session.blindMode) && !isAnswered && !session.blindRevealed;
+  },
+
+  selectStudyQuizOptionByIndex(optIdx) {
+    const session = this.activeSession;
+    if (!session || session.mode === 'flashcard') return false;
+    const card = session.cards?.[session.currentIndex];
+    if (!card || card.type === 'numeric') return false;
+    if (session.userAnswers?.[session.currentIndex] !== undefined) return false;
+    if (this.isStudyBlindVeilActive()) return false;
+    if (!Number.isInteger(optIdx) || optIdx < 0) return false;
+
+    const optionsContainer = typeof document !== 'undefined' ? document.getElementById('quiz-options-container') : null;
+    const optBtns = optionsContainer && typeof optionsContainer.querySelectorAll === 'function'
+      ? Array.from(optionsContainer.querySelectorAll('.quiz-option-btn'))
+      : [];
+
+    if (optBtns.length > 0) {
+      const targetBtn = optBtns[optIdx];
+      if (!targetBtn || targetBtn.disabled) return false;
+      if (typeof targetBtn.click === 'function') {
+        targetBtn.click();
+      } else if (typeof targetBtn.onclick === 'function') {
+        targetBtn.onclick();
+      } else {
+        return false;
+      }
+      return true;
+    }
+
+    const shuffledList = session.cardShuffledOptions?.[session.currentIndex];
+    if (Array.isArray(shuffledList) && shuffledList.length > 0) {
+      if (optIdx >= shuffledList.length) return false;
+      this.handleQuizAnswer(optIdx, shuffledList[optIdx], card, shuffledList);
+      return true;
+    }
+
+    const rawOpts = card.options || card.rawOptions || [];
+    if (optIdx >= rawOpts.length) return false;
+    const correctIdx = typeof this.getCorrectOptionIndex === 'function' ? this.getCorrectOptionIndex(card) : 0;
+    this.handleQuizAnswer(optIdx, correctIdx, card, null);
+    return true;
+  },
+
+  _getSessionAIExportItems(session = this.activeSession) {
+    if (!session) return [];
+    if (session.mode === 'exam' && typeof this._getExamReviewExportItems === 'function') {
+      return this._getExamReviewExportItems(session, 'all');
+    }
+
+    const items = [];
+    if (session.mode === 'flashcard') {
+      (session.cards || []).forEach((card, idx) => {
+        if (!card) return;
+        const rating = session.flashcardHistory?.[idx];
+        const isMissed = rating !== undefined && rating < 3;
+        const isFlagged = Boolean(card.flagged || card.isFlagged);
+        if (isMissed || isFlagged) {
+          items.push({ card, isCorrect: !isMissed, flagged: isFlagged, isAnswered: false });
+        }
+      });
+      return items;
+    }
+
+    const answeredList = Array.isArray(session.answeredList) ? session.answeredList : [];
+    const seenIds = new Set();
+    answeredList.forEach((entry) => {
+      const card = entry?.card;
+      if (!card) return;
+      const isFlagged = Boolean(entry.flagged || entry.isFlagged || card.flagged || card.isFlagged);
+      const isWrong = entry.isCorrect === false;
+      if (!isWrong && !isFlagged) return;
+
+      if (card.id !== undefined && card.id !== null) seenIds.add(String(card.id));
+      const shuffledOptions = entry.shuffledOptions ||
+        (Number.isInteger(entry.index) ? session.cardShuffledOptions?.[entry.index] : null) ||
+        null;
+      let explanation = card.explanation || '';
+      if (explanation && shuffledOptions && Number.isInteger(entry.index) && typeof this.getOptionLetterMap === 'function' && typeof this.remapExplanationLetters === 'function') {
+        explanation = this.remapExplanationLetters(explanation, this.getOptionLetterMap(card, entry.index));
+      }
+      items.push({
+        card,
+        selectedIdx: entry.selectedIdx,
+        userVal: entry.userVal,
+        isAnswered: entry.selectedIdx !== undefined || (entry.userVal !== undefined && String(entry.userVal).trim() !== ''),
+        isCorrect: Boolean(entry.isCorrect),
+        flagged: isFlagged,
+        shuffledOptions,
+        explanation
+      });
+    });
+
+    (session.cards || []).forEach((card, idx) => {
+      if (!card) return;
+      const ans = session.userAnswers?.[idx];
+      const isWrong = Boolean(ans && ans.isCorrect === false);
+      const isFlagged = Boolean(card.flagged || card.isFlagged);
+      if (!isWrong && !isFlagged) return;
+      if (card.id !== undefined && card.id !== null && seenIds.has(String(card.id)) && !isWrong) return;
+      if (card.id !== undefined && card.id !== null) seenIds.add(String(card.id));
+
+      const shuffledOptions = session.cardShuffledOptions?.[idx] || null;
+      let explanation = card.explanation || '';
+      if (explanation && shuffledOptions && typeof this.getOptionLetterMap === 'function' && typeof this.remapExplanationLetters === 'function') {
+        explanation = this.remapExplanationLetters(explanation, this.getOptionLetterMap(card, idx));
+      }
+      items.push({
+        card,
+        selectedIdx: Number.isInteger(ans?.selectedIdx) ? ans.selectedIdx : undefined,
+        userVal: ans?.userVal,
+        isAnswered: Boolean(ans),
+        isCorrect: ans ? Boolean(ans.isCorrect) : true,
+        flagged: isFlagged,
+        shuffledOptions,
+        explanation
+      });
+    });
+
+    return items;
+  },
+
+  syncSessionCompleteAIExportAction(session = this.activeSession) {
+    const items = this._getSessionAIExportItems(session);
+    const btn = typeof document !== 'undefined' ? document.getElementById('btn-session-export-ai') : null;
+    if (btn) btn.hidden = items.length === 0;
+    return items.length;
+  },
+
+  async exportSessionForAI() {
+    const session = this.activeSession;
+    const items = this._getSessionAIExportItems(session);
+    return this.exportCardsForAIReview(items, {
+      title: session?.title || '',
+      mode: session?.mode || 'study'
+    });
   }
 };

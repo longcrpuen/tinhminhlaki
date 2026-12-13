@@ -12,7 +12,7 @@ import { dashboardModule } from './modules/dashboard.js';
 import { decksModule } from './modules/decks.js';
 import { bankModule } from './modules/bank.js';
 import { studyModule } from './modules/study.js';
-import { examModule } from './modules/exam.js';
+import { examModule, formatCardsForAIReview } from './modules/exam.js';
 import { importModule } from './modules/import.js';
 import { statsModule } from './modules/stats.js';
 import { settingsModule } from './modules/settings.js';
@@ -471,11 +471,11 @@ export const getCardReviewReasons = (c) => App.getCardReviewReasons(c);
 export const isCardNeedsReview = (c) => App.isCardNeedsReview(c);
 export const countNeedsReviewCards = (cards) => App.countNeedsReviewCards(cards);
 export const renderMissingImageBadgeHtml = (c) => App.renderMissingImageBadgeHtml(c);
-
+export { formatCardsForAIReview };
 const _globalBindings = {
   formatRichText, remapExplanationLetters, isWideMatrixOrTableOption, getCardImages,
   sanitizeImageUrl, isAllowedImageUrl, isQuestionMissingImage, getCardReviewReasons,
-  isCardNeedsReview, countNeedsReviewCards, renderMissingImageBadgeHtml
+  isCardNeedsReview, countNeedsReviewCards, renderMissingImageBadgeHtml, formatCardsForAIReview
 };
 if (typeof window !== 'undefined') Object.assign(window, { App }, _globalBindings);
 if (typeof global !== 'undefined') Object.assign(global, _globalBindings);
