@@ -9154,7 +9154,7 @@
     min-height: 44px;
     height: auto;
     line-height: 1.5;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-card-sm, 18px);
   }
   #view-study .quiz-explanation-box {
     min-height: auto;
