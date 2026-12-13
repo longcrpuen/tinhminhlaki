@@ -34,17 +34,32 @@ export const decksModule = {
       this._selectedDecksSubjectId = 'all';
     } else {
       this._selectedDecksSubjectId = subjId;
-      if (subjId !== 'all') {
+      if (subjId !== 'all' && this.collapsedSubjectIds) {
         this.collapsedSubjectIds.delete(subjId);
       }
     }
     this.renderDecks();
-    if (subjId !== 'all') {
-      setTimeout(() => {
-        const groupEl = Array.from(document.querySelectorAll('.subject-group'))
-          .find(el => el.getAttribute('data-subject-id') === String(subjId));
-        if (groupEl) groupEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 50);
+    if (typeof document !== 'undefined') {
+      const quickbar = document.getElementById('decks-subject-quickbar');
+      const rect = quickbar && typeof quickbar.getBoundingClientRect === 'function'
+        ? quickbar.getBoundingClientRect()
+        : null;
+      if (rect && rect.top < 0) {
+        const scroller = typeof quickbar.closest === 'function' ? quickbar.closest('.app-main') : null;
+        if (scroller && scroller.scrollTop > 0) {
+          if (typeof scroller.scrollTo === 'function') {
+            scroller.scrollTo({ top: 0, behavior: 'smooth' });
+          } else {
+            scroller.scrollTop = 0;
+          }
+        } else if (typeof window !== 'undefined' && window.scrollY > 0) {
+          if (typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          } else if (document.documentElement) {
+            document.documentElement.scrollTop = 0;
+          }
+        }
+      }
     }
   },
 

@@ -882,7 +882,7 @@ int main() {
   assert(styleCss.includes('.table-scroll'), 'CSS defines .table-scroll');
   assert(styleCss.includes('.md-table'), 'CSS defines .md-table');
   assert(styleCss.includes('white-space: nowrap !important;'), 'CSS enforces white-space: nowrap !important on option letters');
-  assert(styleCss.replace(/\s*!important/g, '').includes('align-self: flex-start;'), 'CSS aligns option letters and content with flex-start');
+  assert(styleCss.replace(/\s*!important/g, '').includes('align-self: center;'), 'CSS aligns option letters with center');
   assert(styleCss.includes('[data-theme="monochrome"] .md-table'), 'Monochrome theme override exists for .md-table');
   assert(styleCss.includes('[data-theme="white-orange"] .md-table'), 'White-orange theme override exists for .md-table');
   assert(styleCss.includes('[data-theme="ascii"] .md-table'), 'ASCII theme override exists for .md-table');
@@ -4021,6 +4021,65 @@ test('[Wave R2] KaTeX Smart Soft-Break (_normalizeKatexLineBreaks & katex.render
     );
   } finally {
     global.katex = prevKatex;
+  }
+});
+
+test("[UI-Polish] filterDecksBySubject toggles cleanly without scrollIntoView", async () => {
+  const { decksModule } = await import('../js/modules/decks.js');
+  let scrollIntoViewCalls = 0;
+  let windowScrollToCalls = [];
+  let renderCount = 0;
+  let quickbarTop = 80;
+
+  const mockGroup = {
+    getAttribute: (k) => (k === 'data-subject-id' ? 'subj_1' : null),
+    scrollIntoView: () => { scrollIntoViewCalls++; }
+  };
+  const mockQuickbar = {
+    getBoundingClientRect: () => ({ top: quickbarTop }),
+    closest: () => null
+  };
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  try {
+    global.document = {
+      getElementById: (id) => (id === 'decks-subject-quickbar' ? mockQuickbar : null),
+      querySelectorAll: () => [mockGroup],
+      documentElement: { scrollTop: 0 }
+    };
+    global.window = {
+      scrollY: 0,
+      scrollTo: (opts) => { windowScrollToCalls.push(opts); }
+    };
+
+    const ctx = {
+      _selectedDecksSubjectId: 'all',
+      collapsedSubjectIds: new Set(['subj_1']),
+      renderDecks: () => { renderCount++; }
+    };
+
+    // Toggle ON while filter bar is visible: no scroll jump
+    decksModule.filterDecksBySubject.call(ctx, 'subj_1');
+    assert.strictEqual(ctx._selectedDecksSubjectId, 'subj_1', 'selects subject on first click');
+    assert(!ctx.collapsedSubjectIds.has('subj_1'), 'expands selected subject');
+    assert.strictEqual(renderCount, 1, 're-renders decks on select');
+    assert.strictEqual(windowScrollToCalls.length, 0, 'does not scroll when filter bar is visible');
+
+    // Toggle OFF back to 'all' while scrolled past filter bar: resets to 'all' and smoothly scrolls to top
+    quickbarTop = -120;
+    global.window.scrollY = 420;
+    decksModule.filterDecksBySubject.call(ctx, 'subj_1');
+    assert.strictEqual(ctx._selectedDecksSubjectId, 'all', 'toggles off back to all on second click');
+    assert.strictEqual(renderCount, 2, 're-renders decks on toggle-off');
+    assert.strictEqual(windowScrollToCalls.length, 1, 'scrolls to top when scrolled past filter bar');
+    assert.deepStrictEqual(windowScrollToCalls[0], { top: 0, behavior: 'smooth' }, 'uses smooth scroll to top 0');
+
+    await new Promise(r => setTimeout(r, 80));
+    assert.strictEqual(scrollIntoViewCalls, 0, 'never calls scrollIntoView on toggle-on or toggle-off');
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
   }
 });
 
