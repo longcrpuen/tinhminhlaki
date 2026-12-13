@@ -1470,7 +1470,7 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
   const layoutAppMainIdx = styleLayoutLayer.indexOf('\n  .app-main {');
   const layoutContentWrapIdx = styleLayoutLayer.indexOf('\n  .content-wrapper {');
   const layoutTopbarIdx = styleLayoutLayer.indexOf('\n  .app-topbar {');
-  const layoutMedia768Idx = styleLayoutLayer.indexOf('@media (max-width: 768px)');
+  const layoutMediaPortraitIdx = styleLayoutLayer.indexOf('@media (max-width: 840px) and (orientation: portrait)');
   const layoutMedia840Idx = styleLayoutLayer.indexOf('@media (max-width: 840px)');
   assert(
     styleCss.indexOf('\n@layer perf {') > styleCss.indexOf('\n@layer themes {') &&
@@ -1480,9 +1480,9 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
     ) &&
     stylePerfLayer.includes('backdrop-filter: none;') &&
     themePerfLayer.includes('backdrop-filter: none;') &&
-    layoutAppMainIdx !== -1 && layoutAppMainIdx < layoutMedia840Idx && layoutAppMainIdx < layoutMedia768Idx &&
-    layoutContentWrapIdx !== -1 && layoutContentWrapIdx < layoutMedia840Idx &&
-    layoutTopbarIdx !== -1 && layoutTopbarIdx < layoutMedia768Idx,
+    layoutAppMainIdx !== -1 && layoutAppMainIdx < layoutMedia840Idx && layoutAppMainIdx < layoutMediaPortraitIdx &&
+    layoutContentWrapIdx !== -1 && layoutContentWrapIdx < layoutMedia840Idx && layoutContentWrapIdx < layoutMediaPortraitIdx &&
+    layoutTopbarIdx !== -1 && layoutTopbarIdx < layoutMedia840Idx && layoutTopbarIdx < layoutMediaPortraitIdx,
     '[Wave C2-19] @layer perf zero-blur rules strictly follow @layer themes and @layer layout base rules precede mobile @media blocks'
   );
 

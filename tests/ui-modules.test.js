@@ -251,7 +251,7 @@ test("[L503] Pixel Garden, Pixel Battery & Modular Architecture", async () => {
   assert(fs.existsSync(path.join(__dirname, '..', 'backgrounds', 'bg-starry-garden.webp')) || fs.existsSync(path.join(__dirname, '..', 'backgrounds', 'bg-starry-garden.jpg')), 'Nature wallpaper bg-starry-garden.webp exists');
 
   // 8. Dreamy duotone overlay in style.css
-  assert(cssContent.includes('mix-blend-mode: multiply'), 'style.css applies dreamy duotone overlay on background layer');
+  assert(cssContent.includes('#bg-layer::before') && cssContent.includes('var(--bg-overlay-tint'), 'style.css applies dreamy duotone overlay on background layer');
 });
 
 test("[L561] Decoupled Blind Mode & Answered Question State", async () => {

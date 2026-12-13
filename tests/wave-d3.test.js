@@ -750,7 +750,8 @@ test('[Wave D3-7] Editorial Scrims, High-Opacity Tonal Surfaces & Hero Typograph
   );
   assert(
     styleCss.includes('font-variant-numeric: tabular-nums;') &&
-    styleCss.includes('font-size: 0.68rem;') &&
+    styleCss.includes('--fs-2xs: 0.68rem;') &&
+    styleCss.includes('font-size: var(--fs-2xs);') &&
     styleCss.includes('letter-spacing: 0.09em;'),
     '[D3-UI-7] Editorial stat cards use tabular-nums KPI numerals and tracked 0.68rem uppercase labels'
   );
