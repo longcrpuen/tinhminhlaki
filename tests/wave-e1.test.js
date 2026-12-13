@@ -1038,3 +1038,23 @@ test('[Wave E1c-R3 & R4] Silky motion timing, #session-restore-banner zero-jump 
     global.db = prevDb;
   }
 });
+
+test('[Wave R3] arriveModule.initSmoothWheelGlide attaches 0 non-passive wheel listeners by default', () => {
+  const { arriveModule } = require(path.join(ROOT_DIR, 'js/modules/arrive.js'));
+  const prevWin = global.window;
+  const addedListeners = [];
+  global.window = {
+    addEventListener(type, fn, opts) {
+      addedListeners.push({ type, opts });
+    }
+  };
+  try {
+    const attached = arriveModule.initSmoothWheelGlide();
+    assert.strictEqual(attached, false, '[R3-Wheel-1] Default initSmoothWheelGlide returns false (native compositor scroll preserved)');
+    assert.strictEqual(addedListeners.length, 0, '[R3-Wheel-2] Default initSmoothWheelGlide attaches 0 wheel listeners');
+    const nonPassive = addedListeners.filter(l => l.type === 'wheel' && l.opts && l.opts.passive === false);
+    assert.strictEqual(nonPassive.length, 0, '[R3-Wheel-3] Zero { passive: false } wheel listeners attached');
+  } finally {
+    global.window = prevWin;
+  }
+});

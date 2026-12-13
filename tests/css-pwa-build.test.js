@@ -958,9 +958,9 @@ test("[L7726] Audit Wave B4 — CSS Hotfixes, PWA Icons & Hygiene", async () => 
   );
 
   assert(
-    !/body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[^}]*transition\s*:\s*width/i.test(styleCss) &&
-    /body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[\s\S]*?transform:\s*scaleX\(var\(--study-progress-pct,\s*0%\)\)[^}]*transition:\s*transform\b/i.test(styleCss),
-    'css/style.css keeps body.perf-compositor-anim .quiz-progress-fill on compositor transform: scaleX() instead of overriding back to transition: width'
+    !/body\.perf-compositor-anim[^{]*quiz-progress-fill[^{]*\{[^}]*(?:min-width\s*:\s*100%|width\s*:\s*100%|scaleX)/i.test(styleCss) &&
+    /\.quiz-progress-fill\b[^{]*#study-progress-fill\.quiz-progress-fill[^{]*\{[^}]*width:\s*var\(--study-progress-pct,\s*0%\);[^}]*min-width:\s*0;[^}]*transform:\s*none\s*!important/i.test(styleCss),
+    'css/style.css drives .quiz-progress-fill and #study-progress-fill width from --study-progress-pct without @layer perf 100% clamp'
   );
 
   const btnSpinnerIdx = styleCss.search(/\.btn-spinner\s*\{\s*width:\s*14px;/);
@@ -1107,7 +1107,7 @@ test("[L7837] Audit Wave B5 — GPU 120 FPS & Low-End Device Perf", async () => 
     !/body\.no-content-visibility/.test(r.sel) &&
     /content-visibility\s*:\s*auto\b/i.test(r.body) &&
     /contain-intrinsic-size\s*:/i.test(r.body) &&
-    /contain\s*:\s*layout\s+style\b/i.test(r.body)
+    /contain\s*:\s*layout\s+(?:paint\s+)?style\b/i.test(r.body)
   );
   assert(
     hasBankAndDeckAutoContainment(/\.bank-card-item\b/) &&

@@ -586,8 +586,9 @@ export const arriveModule = {
     return true;
   },
 
-  initSmoothWheelGlide() {
-    if (this._wheelGlideBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  initSmoothWheelGlide(options = {}) {
+    if (!options || options.enableWheelHijack !== true) return false;
+    if (this._wheelGlideBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return false;
     this._wheelGlideBound = true;
     window.addEventListener('wheel', (e) => this._handleSmoothWheel(e), { passive: false });
     window.addEventListener('pointerdown', () => this.cancelWheelGlide(), { passive: true });
@@ -597,5 +598,6 @@ export const arriveModule = {
         this.cancelWheelGlide();
       }
     }, { passive: true });
+    return true;
   }
 };

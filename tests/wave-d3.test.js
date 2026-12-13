@@ -364,8 +364,8 @@ test('[Wave D3-3] CSS containment, zero scroll blur, zero permanent will-change 
     styleCss.includes('content-visibility: auto;') &&
     styleCss.includes('contain-intrinsic-size: auto 280px;') &&
     styleCss.includes('contain-intrinsic-size: auto 220px;') &&
-    styleCss.includes('contain: layout style;'),
-    '[D3-CSS-3] .bank-card / .bank-card-item and .deck-card apply content-visibility: auto + contain-intrinsic-size + contain: layout style'
+    /contain:\s*layout\s+(?:paint\s+)?style;/.test(styleCss),
+    '[D3-CSS-3] .bank-card / .bank-card-item and .deck-card apply content-visibility: auto + contain-intrinsic-size + layout containment'
   );
 
   const perfLayer = styleCss.slice(styleCss.indexOf('@layer perf'), styleCss.indexOf('@layer utilities'));
@@ -1261,4 +1261,21 @@ test('[Wave D3-10] Native View Transitions API Circular Reveal on Theme Switch &
     global.document = savedDoc;
     global.window = savedWin;
   }
+});
+
+test('[Wave R3] worker.js _wRenderRichText mirrors KaTeX inline soft-break parity', () => {
+  const { _wRenderRichText } = require(path.join(ROOT_DIR, 'js/worker.js'));
+  const calls = [];
+  const katexStub = {
+    renderToString(code, opts) {
+      calls.push({ code, displayMode: opts.displayMode });
+      return `<span>${code}</span>`;
+    }
+  };
+  _wRenderRichText('Inline $f(a, b) \\to \\min z, x = 1,2, y = 3$', katexStub);
+  assert.strictEqual(calls.length, 1, '[R3-Worker-1] Renders inline KaTeX formula once');
+  assert.strictEqual(calls[0].displayMode, false, '[R3-Worker-2] Inline formula sets displayMode=false');
+  assert(calls[0].code.includes('\\to\\nobreak\\min'), '[R3-Worker-3] Inserts \\nobreak between \\to and \\min');
+  assert(calls[0].code.includes('f(a, b)'), '[R3-Worker-4] Keeps comma inside parentheses intact');
+  assert(calls[0].code.includes('x = 1,2,\\allowbreak y = 3'), '[R3-Worker-5] Preserves decimal 1,2 and inserts \\allowbreak after depth-0 comma');
 });
