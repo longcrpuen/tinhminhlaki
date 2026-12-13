@@ -53,7 +53,7 @@
   <div class="app-container">
     <!-- Desktop Sidebar Navigation -->
     <aside class="app-sidebar" id="app-sidebar">
-      <div class="brand-header" data-action="toggle-sidebar" style="cursor: pointer;" title="Bấm để mở rộng / thu gọn thanh điều hướng">
+      <div class="brand-header u-cursor-pointer" data-action="toggle-sidebar" title="Bấm để mở rộng / thu gọn thanh điều hướng">
         <div class="brand-info">
           <div class="brand-mascot-wrap">
             <img src="./meo.png" alt="TinhMinhLaKey Mascot" class="brand-icon">
@@ -120,7 +120,7 @@
           </svg>
           <span class="nav-label">Cài đặt ứng dụng</span>
         </button>
-        <span class="sidebar-footer-text" style="font-size: 0.75rem; color: var(--text-muted); text-align: center;">TinhMinhLaKey v1.0 • 100% Offline PWA</span>
+        <span class="sidebar-footer-text u-fs-0-75rem u-c-text-muted u-text-center">TinhMinhLaKey v1.0 • 100% Offline PWA</span>
       </div>
     </aside>
 
@@ -282,7 +282,7 @@
                 <div class="sm2-retention-card" id="dashboard-retention-card">
                   <div class="sm2-retention-header">
                     <span class="sm2-retention-title">CHỈ SỐ GHI NHỚ</span>
-                    <span class="tech-tag" style="padding: 2px 7px; font-size: 0.65rem;">SM-2 OPTIMAL</span>
+                    <span class="tech-tag u-p-2px-7px u-fs-0-65rem">SM-2 OPTIMAL</span>
                   </div>
                   <div class="sm2-retention-stat-row">
                     <span class="sm2-retention-pct" id="dashboard-retention-pct">96%</span>
@@ -292,7 +292,7 @@
                     </div>
                   </div>
                   <div class="sm2-retention-track">
-                    <div class="sm2-retention-fill" id="dashboard-retention-fill" style="width: 96%;"></div>
+                    <div class="sm2-retention-fill u-w-96pct" id="dashboard-retention-fill"></div>
                   </div>
 
                   <!-- Mini Heatmap 7 Ngày -->
@@ -330,7 +330,7 @@
                         <div class="pixel-battery-segment" data-segment="9"></div>
                         <div class="pixel-battery-segment" data-segment="10"></div>
                       </div>
-                      <div id="dashboard-battery-fill" class="pixel-battery-fill" style="width: 0%;"></div>
+                      <div id="dashboard-battery-fill" class="pixel-battery-fill u-w-0pct"></div>
                     </div>
                     <div class="pixel-battery-cap"></div>
                   </div>
@@ -389,10 +389,10 @@
             <!-- Section 1: 7 Chế Độ Ôn Tập Thông Minh -->
             <div class="section-title-wrap" id="dashboard-modes-section">
               <div>
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                <div class="u-d-flex u-items-center u-gap-8px u-mb-4px">
                   <h3 class="section-title">7 Chế Độ Ôn Tập Thông Minh</h3>
                 </div>
-                <p style="color: var(--text-secondary); font-size: 0.85rem;">Tự động phân bổ và tối ưu hóa dựa trên nguồn câu hỏi của bạn</p>
+                <p class="u-c-text-secondary u-fs-0-85rem">Tự động phân bổ và tối ưu hóa dựa trên nguồn câu hỏi của bạn</p>
               </div>
               <label class="dashboard-cram-toggle" for="study-cram-mode-toggle" title="Bật Ôn thi gấp: câu sai lặp lại trong phiên và không đẩy lịch SM-2 sang ngày mai">
                 <input type="checkbox" switch role="switch" id="study-cram-mode-toggle" class="cram-mode-switch" data-change-action="toggle-global-cram-mode">
@@ -515,12 +515,12 @@
             </div>
 
             <!-- Section 2: Bộ câu hỏi theo Môn học -->
-            <div class="section-title-wrap" id="dashboard-decks-section" style="margin-top: 36px;">
+            <div class="section-title-wrap u-mt-36px" id="dashboard-decks-section">
               <div>
                 <h3 class="section-title">Bộ câu hỏi của bạn</h3>
-                <p style="color: var(--text-secondary); font-size: 0.85rem;">Phân loại theo từng Môn học và tiến độ ôn tập</p>
+                <p class="u-c-text-secondary u-fs-0-85rem">Phân loại theo từng Môn học và tiến độ ôn tập</p>
               </div>
-              <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="navigate" data-view="decks">
+              <button class="btn btn-secondary u-fs-0-85rem" data-action="navigate" data-view="decks">
                 Xem tất cả
               </button>
             </div>
@@ -535,19 +535,19 @@
           <div class="section-title-wrap">
             <div>
               <h2 class="section-title">Thư viện Bộ Câu Hỏi</h2>
-              <p style="color: var(--text-secondary); font-size: 0.9rem;">Phân loại theo từng Môn học, quản lý các bộ thẻ và tiến trình ôn tập.</p>
+              <p class="u-c-text-secondary u-fs-0-9rem">Phân loại theo từng Môn học, quản lý các bộ thẻ và tiến trình ôn tập.</p>
             </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-              <button class="btn btn-secondary" data-action="open-create-subject" style="font-size: 0.85rem;" title="Tạo môn học mới">
+            <div class="u-d-flex u-gap-8px u-wrap-wrap u-items-center">
+              <button class="btn btn-secondary u-fs-0-85rem" data-action="open-create-subject" title="Tạo môn học mới">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Môn học mới
               </button>
-              <button class="btn btn-secondary" data-action="open-bulk-reassign" style="font-size: 0.85rem;" title="Gán lại môn học hàng loạt cho nhiều bộ thẻ">
+              <button class="btn btn-secondary u-fs-0-85rem" data-action="open-bulk-reassign" title="Gán lại môn học hàng loạt cho nhiều bộ thẻ">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg> Gán lại môn
               </button>
-              <button type="button" class="btn btn-secondary" data-action="open-duplicate-scanner" style="font-size: 0.85rem;" title="Quét và dọn câu hỏi trùng lặp giữa các bộ thẻ">
+              <button type="button" class="btn btn-secondary u-fs-0-85rem" data-action="open-duplicate-scanner" title="Quét và dọn câu hỏi trùng lặp giữa các bộ thẻ">
                 <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Quét câu trùng
               </button>
-              <button class="btn btn-secondary" data-action="navigate" data-view="import-lms" style="font-size: 0.85rem;">
+              <button class="btn btn-secondary u-fs-0-85rem" data-action="navigate" data-view="import-lms">
                 <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg> Nhập từ LMS
               </button>
               <button class="btn btn-primary" data-action="navigate" data-view="import">
@@ -562,31 +562,31 @@
 
         <!-- 2B. QUESTION BANK VIEW (Ngân hàng câu hỏi thống nhất) -->
         <section id="view-bank" class="view-section">
-          <div style="max-width: 920px; margin: 0 auto;">
+          <div class="u-max-w-920px u-m-0-auto">
             <div class="section-title-wrap bank-header-wrap">
               <div class="bank-title-block">
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-                  <h2 class="section-title bank-main-heading" style="margin-bottom: 0;">Ngân Hàng Câu Hỏi Toàn Thư Viện</h2>
+                <div class="u-d-flex u-items-center u-gap-8px u-mb-4px u-wrap-wrap">
+                  <h2 class="section-title bank-main-heading u-mb-0">Ngân Hàng Câu Hỏi Toàn Thư Viện</h2>
                   
                 </div>
-                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 4px;">
+                <p class="u-c-text-secondary u-fs-0-9rem u-mt-4px">
                   Duyệt nhanh theo Môn học, lọc theo chủ đề/độ khó hoặc lọc riêng câu Bookmark và câu Diễn đạt chưa rõ.
                 </p>
               </div>
               <div class="bank-actions-row">
-                <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="open-add-card">
+                <button class="btn btn-secondary u-fs-0-85rem" data-action="open-add-card">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg> Thêm câu hỏi mới
                 </button>
-                <button type="button" class="btn btn-secondary" style="font-size: 0.85rem;" data-action="open-duplicate-scanner">
+                <button type="button" class="btn btn-secondary u-fs-0-85rem" data-action="open-duplicate-scanner">
                   <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Quét câu trùng
                 </button>
-                <button class="btn btn-secondary" style="font-size: 0.85rem;" data-action="copy-flagged-prompt">
+                <button class="btn btn-secondary u-fs-0-85rem" data-action="copy-flagged-prompt">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg> Sao chép Prompt AI viết lại
                 </button>
-                <button type="button" id="btn-bank-start-cram" class="btn btn-secondary" style="font-size: 0.85rem;" data-action="start-cram-from-bank">
+                <button type="button" id="btn-bank-start-cram" class="btn btn-secondary u-fs-0-85rem" data-action="start-cram-from-bank">
                   <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Ôn thi gấp danh sách
                 </button>
-                <button class="btn btn-primary" style="font-size: 0.85rem;" data-action="start-session-from-bank">
+                <button class="btn btn-primary u-fs-0-85rem" data-action="start-session-from-bank">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Luyện tập câu trong danh sách
                 </button>
               </div>
@@ -715,14 +715,14 @@
                 <option value="manual">Nguồn: Thủ công</option>
               </select>
 
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button id="bank-filter-bookmark" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="bookmark">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Đã lưu (<span id="bank-count-bookmark">0</span>)
+              <div class="u-d-flex u-gap-6px u-wrap-wrap">
+                <button id="bank-filter-bookmark" class="btn btn-secondary u-fs-0-82rem u-p-8px-14px" data-action="toggle-bank-filter" data-filter="bookmark">
+                  <svg class="u-mr-4px u-va-2px" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Đã lưu (<span id="bank-count-bookmark">0</span>)
                 </button>
-                <button id="bank-filter-flag" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="flag">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Cần sửa (<span id="bank-count-flag">0</span>)
+                <button id="bank-filter-flag" class="btn btn-secondary u-fs-0-82rem u-p-8px-14px" data-action="toggle-bank-filter" data-filter="flag">
+                  <svg class="u-mr-4px u-va-2px" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Cần sửa (<span id="bank-count-flag">0</span>)
                 </button>
-                <button id="bank-filter-review" class="btn btn-secondary" style="font-size: 0.82rem; padding: 8px 14px;" data-action="toggle-bank-filter" data-filter="review" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
+                <button id="bank-filter-review" class="btn btn-secondary u-fs-0-82rem u-p-8px-14px" data-action="toggle-bank-filter" data-filter="review" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Cần kiểm tra (<span id="bank-count-review">0</span>)
                 </button>
                 <button type="button" id="bank-filter-cram-preset" class="btn btn-secondary bank-cram-preset-btn" data-action="toggle-bank-filter" data-filter="cram-preset" aria-pressed="false" title="Gom nhanh tất cả câu Sai, Bookmark/Cờ và Đang học trên mọi bộ thẻ của môn hiện tại">
@@ -739,7 +739,7 @@
 
             <!-- Cards List Container -->
             <div id="bank-cards-list">
-              <p style="color: var(--text-muted); text-align: center; padding: 40px 0;">Đang tải danh sách câu hỏi...</p>
+              <p class="u-c-text-muted u-text-center u-p-40px-0">Đang tải danh sách câu hỏi...</p>
             </div>
           </div>
         </section>
@@ -749,14 +749,14 @@
           <div class="quiz-container">
             <!-- Study Header -->
             <div class="quiz-header-bar">
-              <button id="btn-exit-study" class="btn btn-secondary" style="padding: 6px 14px; font-size: 0.85rem;" data-action="exit-study" data-target-view="decks">
+              <button id="btn-exit-study" class="btn btn-secondary u-p-6px-14px u-fs-0-85rem" data-action="exit-study" data-target-view="decks">
                 ← Thoát
               </button>
               <div class="quiz-progress-track">
-                <div id="study-progress-fill" class="quiz-progress-fill" style="width: 0%;"></div>
+                <div id="study-progress-fill" class="quiz-progress-fill u-w-0pct"></div>
               </div>
               <button id="btn-toggle-blind" type="button" class="blind-toggle-pill" data-action="toggle-blind-mode">
-                <svg class="mono-icon" style="width:14px;height:14px;margin-right:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg> Đoán trước: <b id="blind-status-label">Tắt</b>
+                <svg class="mono-icon u-w-14px u-h-14px u-mr-2px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg> Đoán trước: <b id="blind-status-label">Tắt</b>
               </button>
               <span id="study-cram-badge" class="cram-mode-badge" hidden aria-live="polite" title="Chế độ Ôn thi gấp: câu sai sẽ lặp lại trong phiên và không thay đổi lịch SM-2">
                 <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -765,16 +765,16 @@
               <button id="btn-quiz-fast-next" class="btn-quiz-fast-next" data-action="next-study-question" style="display: none;">
                 Tiếp theo
               </button>
-              <span id="study-counter" style="font-weight: 700; font-size: 0.9rem; min-width: 50px; text-align: right;">1 / 10</span>
+              <span class="u-fw-700 u-fs-0-9rem u-min-w-50px u-text-right" id="study-counter">1 / 10</span>
             </div>
 
             <!-- Per-Question Countdown Timer Bar -->
-            <div id="per-q-timer-wrap" class="per-q-timer-track" style="display: none; margin-bottom: 16px;">
+            <div id="per-q-timer-wrap" class="per-q-timer-track u-mb-16px" style="display: none;">
               <div id="per-q-timer-bar" class="per-q-timer-fill"></div>
             </div>
 
-            <div class="study-session-title-wrap" style="text-align: center; margin-bottom: 16px;">
-              <span id="study-session-title" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Ôn tập</span>
+            <div class="study-session-title-wrap u-text-center u-mb-16px">
+              <span class="u-fs-0-85rem u-c-text-muted u-fw-600 u-tt-uppercase u-ls-0-05em" id="study-session-title">Ôn tập</span>
             </div>
 
             <!-- MODE A: Multiple Choice Quiz Area -->
@@ -793,7 +793,7 @@
 
                 <!-- Secondary Action Toolbar (Star, Flag, Edit, Focus aligned to the right) -->
                 <div class="card-actions-toolbar">
-                  <div class="card-utility-actions-group" style="margin-left: auto;">
+                  <div class="card-utility-actions-group u-ml-auto">
                     <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
                     <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
                     <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
@@ -805,7 +805,7 @@
 
                 <!-- Blind Active Recall Box -->
                 <div id="quiz-blind-veil" class="blind-recall-box" style="display: none;">
-                  <div class="blind-recall-icon"><svg class="mono-icon" style="width:36px;height:36px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg></div>
+                  <div class="blind-recall-icon"><svg class="mono-icon u-w-36px u-h-36px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"></path></svg></div>
                   <h4 class="blind-recall-title">Tự Truy Xuất Kiến Thức (Active Recall)</h4>
                   <p class="blind-recall-desc">Hãy tự suy nghĩ câu trả lời hoặc viết ra nháp trước khi xem 4 lựa chọn!</p>
                   <button type="button" class="btn-reveal-options" data-action="reveal-blind-options">
@@ -833,17 +833,17 @@
 
                 <!-- Explanation Box (Pre-allocated space to prevent layout shift) -->
                 <div id="quiz-explanation-box" class="quiz-explanation-box">
-                  <div class="quiz-explanation-title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết</div>
-                  <div id="quiz-explanation-text" class="quiz-explanation-text" style="color: var(--text-secondary);"></div>
+                  <div class="quiz-explanation-title"><svg class="u-mr-6px u-va-2px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết</div>
+                  <div id="quiz-explanation-text" class="quiz-explanation-text u-c-text-secondary"></div>
                 </div>
 
                 <!-- Footer Actions with fixed height to prevent layout shift -->
-                <div class="quiz-footer-actions" style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                <div class="quiz-footer-actions u-d-flex u-justify-space-between u-items-center u-gap-12px">
                   <button id="btn-quiz-prev" type="button" class="btn btn-secondary lg-pill-btn btn-quiz-prev" data-action="prev-study-question" data-stop-propagation="true" style="display: none;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     <span>Câu trước</span>
                   </button>
-                  <button id="btn-quiz-next" class="btn btn-primary btn-quiz-next" data-action="next-study-question" data-stop-propagation="true" style="margin-left: auto;">
+                  <button id="btn-quiz-next" class="btn btn-primary btn-quiz-next u-ml-auto" data-action="next-study-question" data-stop-propagation="true">
                     Câu tiếp theo
                   </button>
                 </div>
@@ -853,7 +853,7 @@
             <!-- MODE B: Clean Self-Contained Flashcard Area -->
             <div id="study-flashcard-area" class="flashcard-player-container" style="display: none;">
               <!-- Flashcard Secondary Action Toolbar (Bookmark, Flag, Edit, Prev, Next) -->
-              <div class="card-actions-toolbar flashcard-actions-toolbar" style="margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; width: 100%;">
+              <div class="card-actions-toolbar flashcard-actions-toolbar u-mb-8px u-d-flex u-justify-space-between u-items-center u-w-100pct">
                 <div class="card-nav-actions-group">
                   <button id="btn-flashcard-prev" type="button" class="btn-card-action btn-card-nav lg-pill-btn" title="Quay lại thẻ trước (Phím ←)" data-action="prev-study-question" data-stop-propagation="true" style="display: none;">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -897,7 +897,7 @@
                   <div class="flashcard-face flashcard-back">
                     <!-- Top Header: Status & Hint -->
                     <div class="flashcard-face-header">
-                      <span class="quiz-tag flashcard-tag-back" style="color: #10B981;">MẶT SAU (ĐÁP ÁN)</span>
+                      <span class="quiz-tag flashcard-tag-back u-c-hex-10b981">MẶT SAU (ĐÁP ÁN)</span>
                     </div>
 
                     <!-- Core Answer & Explanation Content -->
@@ -906,7 +906,7 @@
                       <h3 id="flashcard-answer-text" class="flashcard-answer-text">Đáp án</h3>
                       <div id="flashcard-back-image" class="card-question-image-wrap" style="display: none;"></div>
                       <div id="flashcard-explanation-wrap" class="flashcard-explanation-box" style="display: none;">
-                        <div class="flashcard-explanation-header"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết:</div>
+                        <div class="flashcard-explanation-header"><svg class="u-mr-6px u-va-2px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết:</div>
                         <p id="flashcard-explanation-text" class="flashcard-explanation-text">Giải thích</p>
                         <button type="button" id="btn-flashcard-exp-toggle" class="flashcard-exp-toggle-btn" data-action="toggle-flashcard-explanation" data-stop-propagation="true" style="display: none !important;">
                           Xem giải thích đầy đủ ▾
@@ -956,14 +956,14 @@
         <section id="view-exam" class="view-section">
           <div class="quiz-container">
             <div class="quiz-header-bar">
-              <button class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;" data-action="navigate" data-view="dashboard">
+              <button class="btn btn-secondary u-p-6px-12px u-fs-0-85rem" data-action="navigate" data-view="dashboard">
                 Hủy bài thi
               </button>
-              <div class="streak-chip" style="color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg);">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span id="exam-timer-display">10:00</span>
+              <div class="streak-chip u-c-danger u-bc-danger-border u-bg-danger-bg">
+                <svg class="u-mr-4px u-va-2px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span id="exam-timer-display">10:00</span>
               </div>
-              <span id="exam-q-counter" style="font-weight: 700;">Câu 1 / 10</span>
-              <button id="btn-exam-header-submit" class="btn btn-primary" style="display: none; padding: 6px 14px; font-size: 0.85rem;" data-action="submit-exam">
+              <span class="u-fw-700" id="exam-q-counter">Câu 1 / 10</span>
+              <button id="btn-exam-header-submit" class="btn btn-primary" style="display: none;" data-action="submit-exam">
                 Nộp bài thi
               </button>
             </div>
@@ -1023,7 +1023,7 @@
                   </div>
                 </div>
                 
-                <div style="display: flex; justify-content: space-between; margin-top: 24px;">
+                <div class="u-d-flex u-justify-space-between u-mt-24px">
                   <button id="btn-exam-prev" class="btn btn-secondary" data-action="exam-prev">
                     Câu trước
                   </button>
@@ -1037,8 +1037,8 @@
             <!-- All Questions LMS Scroll Mode -->
             <div id="exam-all-questions-wrap" style="display: none;">
               <div id="exam-all-questions-list" class="exam-all-questions-list"></div>
-              <div style="display: flex; justify-content: center; margin-top: 28px; margin-bottom: 40px;">
-                <button class="btn btn-primary btn-lg" style="min-width: 200px;" data-action="submit-exam">
+              <div class="u-d-flex u-justify-center u-mt-28px u-mb-40px">
+                <button class="btn btn-primary btn-lg u-min-w-200px" data-action="submit-exam">
                   Nộp bài thi
                 </button>
               </div>
@@ -1048,22 +1048,22 @@
 
         <!-- 5. IMPORT / AI PASTE VIEW -->
         <section id="view-import" class="view-section">
-          <div style="max-width: 780px; margin: 0 auto;">
+          <div class="u-max-w-780px u-m-0-auto">
             <div class="section-title-wrap">
               <div>
                 <h2 class="section-title">Nhập Câu Hỏi Tự Động Bằng AI</h2>
-                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 4px;">
+                <p class="u-c-text-secondary u-fs-0-9rem u-mt-4px">
                   Chỉ cần dán kết quả AI tạo (JSON hoặc văn bản trắc nghiệm thông thường) vào đây. App tự bóc tách và tạo câu hỏi.
                 </p>
               </div>
             </div>
 
-            <div class="hero-card" style="margin-bottom: 24px;">
-              <div class="import-prompt-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
-                <div style="font-weight: 700; font-size: 1rem;">Mẫu Prompt AI chuẩn hóa</div>
-                <div class="import-prompt-controls" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                  <label for="import-prompt-count" style="font-size: 0.82rem; color: var(--text-secondary); font-weight: 600; white-space: nowrap;">Số câu:</label>
-                  <button type="button" id="import-prompt-auto-btn" class="btn btn-secondary" data-action="toggle-prompt-auto" style="font-size: 0.82rem; padding: 8px 12px;" aria-pressed="false" title="Tự động đếm/phủ 100% nội dung tài liệu">Tự động</button>
+            <div class="hero-card u-mb-24px">
+              <div class="import-prompt-header">
+                <div class="u-fw-700 u-fs-1rem">Mẫu Prompt AI chuẩn hóa</div>
+                <div class="import-prompt-controls">
+                  <label class="u-fs-0-82rem u-c-text-secondary u-fw-600 u-ws-nowrap" for="import-prompt-count">Số câu:</label>
+                  <button type="button" id="import-prompt-auto-btn" class="btn btn-secondary u-fs-0-82rem u-p-8px-12px" data-action="toggle-prompt-auto" aria-pressed="false" title="Tự động đếm/phủ 100% nội dung tài liệu">Tự động</button>
                   <div class="m3e-stepper">
                     <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -1073,21 +1073,21 @@
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
                   </div>
-                  <button class="btn btn-secondary btn-import-copy-prompt" style="font-size: 0.85rem;" data-action="copy-ai-prompt">
+                  <button class="btn btn-secondary btn-import-copy-prompt u-fs-0-85rem" data-action="copy-ai-prompt">
                     Sao chép Prompt AI 1-Click
                   </button>
                 </div>
               </div>
-              <p style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5;">
+              <p class="u-fs-0-88rem u-c-text-secondary u-lh-1-5">
                 Bạn có tài liệu học tập hoặc sách giáo trình? Chọn số câu mong muốn (hoặc bấm <b>Tự động</b> / để trống để AI tự quét đủ 100% tài liệu), bấm <b>"Sao chép Prompt AI"</b>, dán vào ChatGPT / Gemini / Claude kèm tài liệu của bạn, sau đó sao chép toàn bộ phản hồi của AI dán vào ô bên dưới!
               </p>
             </div>
 
             <div class="quiz-card">
               <!-- Subject Selector with Cyber Violet Dropdown -->
-              <div class="form-group" style="margin-bottom: 16px;">
+              <div class="form-group u-mb-16px">
                 <label class="form-label" id="import-subject-label">1. Chọn Môn Học (Bắt buộc):</label>
-                <div class="cyber-dropdown" id="import-subject-dropdown-wrap" style="width: 100%;">
+                <div class="cyber-dropdown u-w-100pct" id="import-subject-dropdown-wrap">
                   <button type="button" class="cyber-dropdown-trigger" id="import-subject-dropdown-trigger" data-action="toggle-import-subject-dd">
                     <span class="cyber-dropdown-icon" id="import-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                     <span class="cyber-dropdown-label" id="import-subject-dropdown-label">Chọn Môn Học...</span>
@@ -1095,7 +1095,7 @@
                       <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                     </svg>
                   </button>
-                  <div class="cyber-dropdown-menu" id="import-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+                  <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="import-subject-dropdown-menu">
                     <!-- Dynamically populated + option to create new subject -->
                   </div>
                 </div>
@@ -1105,7 +1105,7 @@
               <!-- Target Deck Selector with Cyber Violet Dropdown -->
               <div class="form-group">
                 <label class="form-label" id="import-deck-label">2. Chọn Bộ Câu Hỏi Đích:</label>
-                <div class="cyber-dropdown" id="import-deck-dropdown-wrap" style="width: 100%;">
+                <div class="cyber-dropdown u-w-100pct" id="import-deck-dropdown-wrap">
                   <button type="button" class="cyber-dropdown-trigger" id="import-deck-dropdown-trigger" data-action="toggle-import-deck-dd">
                     <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
                     <span class="cyber-dropdown-label" id="import-deck-dropdown-label">+ Tạo bộ thẻ mới</span>
@@ -1113,7 +1113,7 @@
                       <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                     </svg>
                   </button>
-                  <div class="cyber-dropdown-menu" id="import-deck-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+                  <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="import-deck-dropdown-menu">
                     <!-- Dynamically populated -->
                   </div>
                 </div>
@@ -1134,11 +1134,11 @@
 
               <!-- Paste input textarea -->
               <div class="form-group">
-                <div class="import-textarea-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                  <label class="form-label" for="import-raw-input" style="margin-bottom: 0;">
+                <div class="import-textarea-header u-d-flex u-justify-space-between u-items-center u-mb-8px">
+                  <label class="form-label u-mb-0" for="import-raw-input">
                     Dán dữ liệu JSON hoặc Text câu hỏi từ AI:
                   </label>
-                  <button type="button" class="btn btn-secondary btn-import-sample" style="padding: 4px 10px; font-size: 0.78rem;" data-action="paste-sample-data">
+                  <button type="button" class="btn btn-secondary btn-import-sample u-p-4px-10px u-fs-0-78rem" data-action="paste-sample-data">
                     Dán mẫu thử
                   </button>
                 </div>
@@ -1167,8 +1167,8 @@
               <!-- Validation Feedback Area -->
               <div id="import-validation-alert" style="display: none;"></div>
 
-              <div class="import-submit-row" style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
-                <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit" style="padding: 12px 28px;" data-action="process-import">
+              <div class="import-submit-row u-d-flex u-justify-flex-end u-gap-12px u-mt-20px">
+                <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit u-p-12px-28px" data-action="process-import">
                   Lưu vào kho thẻ & Ôn tập
                 </button>
               </div>
@@ -1178,25 +1178,25 @@
 
         <!-- 5B. IMPORT LMS VIEW (Nhập từ LMS / Moodle) -->
         <section id="view-import-lms" class="view-section">
-          <div style="max-width: 860px; margin: 0 auto;">
+          <div class="u-max-w-860px u-m-0-auto">
             <div class="section-title-wrap">
               <div>
-                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
-                  <h2 class="section-title" style="margin-bottom: 0;">Nhập Câu Hỏi Từ LMS (Moodle)</h2>
+                <div class="u-d-flex u-items-center u-gap-8px u-mb-4px u-wrap-wrap">
+                  <h2 class="section-title u-mb-0">Nhập Câu Hỏi Từ LMS (Moodle)</h2>
                   
                 </div>
-                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 4px;">
+                <p class="u-c-text-secondary u-fs-0-9rem u-mt-4px">
                   Copy & dán trực tiếp dữ liệu thô từ trang kiểm tra LMS. Hệ thống tự động lọc rác ("Đạt điểm...", "Hoàn thành", "Đặt cờ"...), bóc tách câu hỏi, đáp án và hỗ trợ gắn đáp án hàng loạt.
                 </p>
               </div>
             </div>
 
             <!-- Target Deck & Batch Topic Config -->
-            <div class="quiz-card lms-config-card" style="margin-bottom: 20px;">
-              <div class="lms-config-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+            <div class="quiz-card lms-config-card u-mb-20px">
+              <div class="lms-config-grid u-grid-cols-repeat-auto-fi-s8el">
                 <div class="form-group">
                   <label class="form-label" id="lms-subject-label">1. Chọn Môn Học (Bắt buộc):</label>
-                  <div class="cyber-dropdown" id="lms-subject-dropdown-wrap" style="width: 100%;">
+                  <div class="cyber-dropdown u-w-100pct" id="lms-subject-dropdown-wrap">
                     <button type="button" class="cyber-dropdown-trigger" id="lms-subject-dropdown-trigger" data-action="toggle-lms-subject-dd">
                       <span class="cyber-dropdown-icon" id="lms-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                       <span class="cyber-dropdown-label" id="lms-subject-dropdown-label">Chọn Môn Học...</span>
@@ -1204,7 +1204,7 @@
                         <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                       </svg>
                     </button>
-                    <div class="cyber-dropdown-menu" id="lms-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+                    <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="lms-subject-dropdown-menu">
                       <!-- Dynamically populated -->
                     </div>
                   </div>
@@ -1212,7 +1212,7 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label" id="lms-deck-label">2. Chọn Bộ Câu Hỏi Đích:</label>
-                  <div class="cyber-dropdown" id="lms-deck-dropdown-wrap" style="width: 100%;">
+                  <div class="cyber-dropdown u-w-100pct" id="lms-deck-dropdown-wrap">
                     <button type="button" class="cyber-dropdown-trigger" id="lms-deck-dropdown-trigger" data-action="toggle-lms-deck-dd">
                       <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
                       <span class="cyber-dropdown-label" id="lms-deck-dropdown-label">+ Tạo bộ thẻ mới</span>
@@ -1220,7 +1220,7 @@
                         <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                       </svg>
                     </button>
-                    <div class="cyber-dropdown-menu" id="lms-deck-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+                    <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="lms-deck-dropdown-menu">
                       <!-- Dynamically populated -->
                     </div>
                   </div>
@@ -1247,7 +1247,7 @@
               <!-- Format Guide & Sample Button (Always visible on mobile & desktop) -->
               <div class="lms-format-guide-card">
                 <div class="lms-format-guide-header">
-                  <div style="display: flex; align-items: center; gap: 8px;">
+                  <div class="u-d-flex u-items-center u-gap-8px">
                     <span class="tech-tag">MẪU ĐỊNH DẠNG LMS (MOODLE)</span>
                   </div>
                   <button type="button" id="btn-lms-paste-sample" class="btn btn-secondary btn-lms-paste-sample" data-action="paste-lms-sample">
@@ -1301,19 +1301,19 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             </div>
 
             <!-- Batch Answer Assignment Panel (Shown after parse or ready) -->
-            <div id="lms-batch-panel" class="hero-card" style="display: none; margin-bottom: 20px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                <div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
+            <div id="lms-batch-panel" class="hero-card u-mb-20px" style="display: none;">
+              <div class="u-d-flex u-justify-space-between u-items-center u-mb-12px u-wrap-wrap u-gap-8px">
+                <div class="u-fw-700 u-fs-0-95rem u-d-flex u-items-center u-gap-8px">
                   <span>Gán đáp án hàng loạt (Batch Key Assignment)</span>
                   <span class="tech-tag">OPTIONAL</span>
                 </div>
               </div>
-              <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px; line-height: 1.5;">
+              <p class="u-fs-0-85rem u-c-text-secondary u-mb-12px u-lh-1-5">
                 Bạn có chuỗi đáp án riêng (từ bạn bè, file key hoặc kết quả thi)? Dán chuỗi vào đây, app sẽ tự gán đáp án cho các câu trắc nghiệm theo thứ tự!
                 <br><i>Hỗ trợ: <code>b, a, c, d, a</code> hoặc <code>bacda</code> hoặc <code>1.b, 2.a, 3.c...</code></i>
               </p>
-              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                <input type="text" id="lms-batch-answers" class="form-control" style="flex: 1; min-width: 260px;" placeholder="Ví dụ: b, a, c, d, a hoặc 1.b, 2.a, 3.c">
+              <div class="u-d-flex u-gap-10px u-items-center u-wrap-wrap">
+                <input type="text" id="lms-batch-answers" class="form-control u-flex-item-1 u-min-w-260px" placeholder="Ví dụ: b, a, c, d, a hoặc 1.b, 2.a, 3.c">
                 <button type="button" id="btn-lms-apply-batch" class="btn btn-secondary" data-action="apply-batch-answers">
                   Áp dụng đáp án
                 </button>
@@ -1322,20 +1322,20 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <!-- Preview & Interactive Verification Area -->
             <div id="lms-preview-container" style="display: none;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
+              <div class="u-d-flex u-justify-space-between u-items-center u-mb-16px u-wrap-wrap u-gap-10px">
                 <div>
-                  <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 4px;">
+                  <h3 class="u-fs-1-1rem u-fw-700 u-mb-4px">
                     Danh sách câu hỏi đã bóc tách (<span id="lms-preview-count">0</span> câu)
                   </h3>
-                  <p style="font-size: 0.85rem; color: var(--text-secondary);">
+                  <p class="u-fs-0-85rem u-c-text-secondary">
                     Kiểm tra, chỉnh sửa trực tiếp, chọn đáp án đúng hoặc chuyển đổi giữa Trắc nghiệm / Điền số trước khi lưu.
                   </p>
                 </div>
-                <div style="display: flex; gap: 8px;">
-                  <button type="button" class="btn btn-secondary" style="font-size: 0.85rem;" data-action="clear-lms-preview">
+                <div class="u-d-flex u-gap-8px">
+                  <button type="button" class="btn btn-secondary u-fs-0-85rem" data-action="clear-lms-preview">
                     Xóa làm lại
                   </button>
-                  <button type="button" id="btn-lms-save" class="btn btn-primary" style="font-size: 0.88rem; padding: 10px 20px;" data-action="save-lms-import">
+                  <button type="button" id="btn-lms-save" class="btn btn-primary" data-action="save-lms-import">
                     Lưu vào kho thẻ & Ôn tập
                   </button>
                 </div>
@@ -1343,8 +1343,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
               <div id="lms-preview-list" class="lms-preview-list"></div>
 
-              <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
-                <button type="button" class="btn btn-primary" style="padding: 12px 32px; font-size: 0.95rem;" data-action="save-lms-import">
+              <div class="u-d-flex u-justify-flex-end u-gap-12px u-mt-24px">
+                <button type="button" class="btn btn-primary u-p-12px-32px u-fs-0-95rem" data-action="save-lms-import">
                   Hoàn tất & Lưu vào kho thẻ
                 </button>
               </div>
@@ -1354,13 +1354,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <!-- 6. STATS VIEW -->
         <section id="view-stats" class="view-section">
-          <div style="max-width: 800px; margin: 0 auto;">
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;">
+          <div class="u-max-w-800px u-m-0-auto">
+            <div class="u-d-flex u-items-center u-gap-8px u-mb-20px u-wrap-wrap">
               <h2 class="section-title">Thống Kê Hiệu Suất Học Tập</h2>
               
             </div>
 
-            <div class="stats-grid" style="margin-bottom: 24px;">
+            <div class="stats-grid u-mb-24px">
               <div class="stat-card">
                 <div class="stat-icon-wrap green"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></div>
                 <div class="stat-info">
@@ -1391,14 +1391,14 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             </div>
 
             <!-- Mastery distribution card -->
-            <div class="hero-card sm2-distribution-card" style="margin-bottom: 28px;">
-              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 16px;">Phân bố cấp độ ghi nhớ (SM-2)</h3>
+            <div class="hero-card sm2-distribution-card u-mb-28px">
+              <h3 class="u-fs-1-1rem u-fw-700 u-mb-16px">Phân bố cấp độ ghi nhớ (SM-2)</h3>
               <!-- SM-2 Stacked Mastery Spectrum Bar -->
-              <div id="sm2-mastery-spectrum-bar" class="sm2-mastery-bar" style="margin-bottom: 20px; height: 14px; border-radius: 999px; overflow: hidden; display: flex; background: var(--progress-track-bg); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 2px rgba(0,0,0,0.2);">
-                <div id="sm2-bar-new" class="sm2-bar-seg" style="width: 0%; background: #94a3b8; transition: width 0.4s ease;" title="Thẻ Mới"></div>
-                <div id="sm2-bar-learning" class="sm2-bar-seg" style="width: 0%; background: #f59e0b; transition: width 0.4s ease;" title="Đang học"></div>
-                <div id="sm2-bar-review" class="sm2-bar-seg" style="width: 0%; background: #6366f1; transition: width 0.4s ease;" title="Đang ôn tập"></div>
-                <div id="sm2-bar-mastered" class="sm2-bar-seg" style="width: 0%; background: #10b981; transition: width 0.4s ease;" title="Đã thành thạo"></div>
+              <div id="sm2-mastery-spectrum-bar" class="sm2-mastery-bar u-mb-20px u-h-14px u-rad-999px u-ov-hidden u-d-flex u-bg-progress-track-bg u-b-1px-solid-glass-border u-shadow-inset-0-1px-2p-ndkv">
+                <div id="sm2-bar-new" class="sm2-bar-seg u-w-0pct u-bg-hex-94a3b8 u-trans-width-0-4s-ease" title="Thẻ Mới"></div>
+                <div id="sm2-bar-learning" class="sm2-bar-seg u-w-0pct u-bg-hex-f59e0b u-trans-width-0-4s-ease" title="Đang học"></div>
+                <div id="sm2-bar-review" class="sm2-bar-seg u-w-0pct u-bg-hex-6366f1 u-trans-width-0-4s-ease" title="Đang ôn tập"></div>
+                <div id="sm2-bar-mastered" class="sm2-bar-seg u-w-0pct u-bg-hex-10b981 u-trans-width-0-4s-ease" title="Đã thành thạo"></div>
               </div>
               <div class="sm2-breakdown-grid">
                 <div class="sm2-stage-card sm2-stage-new">
@@ -1438,21 +1438,21 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <!-- GitHub-Style Contribution Heatmap -->
             <div class="heatmap-card">
-              <div class="heatmap-header-wrap" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+              <div class="heatmap-header-wrap u-d-flex u-justify-space-between u-items-center u-mb-14px u-wrap-wrap u-gap-10px">
                 <div>
-                  <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 4px;">Biểu Đồ Lịch Đóng Góp (Học Liên Tục)</h3>
-                  <p style="font-size: 0.82rem; color: var(--text-secondary);">Mỗi ô là một ngày ôn tập trong năm qua. Màu càng đậm biểu thị số lượt làm bài càng nhiều.</p>
+                  <h3 class="u-fs-1-05rem u-fw-700 u-mb-4px">Biểu Đồ Lịch Đóng Góp (Học Liên Tục)</h3>
+                  <p class="u-fs-0-82rem u-c-text-secondary">Mỗi ô là một ngày ôn tập trong năm qua. Màu càng đậm biểu thị số lượt làm bài càng nhiều.</p>
                 </div>
-                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                  <div style="font-size: 0.85rem; font-weight: 700; color: var(--accent);">
+                <div class="u-d-flex u-items-center u-gap-12px u-wrap-wrap">
+                  <div class="u-fs-0-85rem u-fw-700 u-c-accent">
                     Chuỗi dài nhất: <span id="stats-max-streak">0</span> ngày
                   </div>
-                  <button data-action="scroll-heatmap-today" class="btn btn-secondary" style="font-size: 0.78rem; padding: 5px 12px; border-radius: var(--radius-full);">
+                  <button data-action="scroll-heatmap-today" class="btn btn-secondary u-fs-0-78rem u-p-5px-12px u-rad-radius-full">
                     Hôm nay
                   </button>
                 </div>
               </div>
-              <div id="heatmap-scroll-wrap" class="heatmap-scroll-container no-scrollbar" style="overflow-x: auto; padding-bottom: 6px; padding-right: 32px;">
+              <div id="heatmap-scroll-wrap" class="heatmap-scroll-container no-scrollbar u-ovx-auto u-pb-6px u-pr-32px">
                 <div id="stats-heatmap-grid" class="heatmap-grid"></div>
               </div>
               <div class="heatmap-legend">
@@ -1467,43 +1467,43 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             </div>
 
             <!-- Subject Performance Breakdown Table -->
-            <div class="quiz-card" style="margin-bottom: 28px;">
-              <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 14px;">Hiệu Suất Theo Môn Học</h3>
-              <div style="overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+            <div class="quiz-card u-mb-28px">
+              <h3 class="u-fs-1-05rem u-fw-700 u-mb-14px">Hiệu Suất Theo Môn Học</h3>
+              <div class="u-ovx-auto">
+                <table class="u-w-100pct u-border-collapse-collapse u-fs-0-9rem">
                   <thead>
-                    <tr style="border-bottom: 1px solid var(--border-color); text-align: left; color: var(--text-muted); font-size: 0.8rem;">
-                      <th style="padding: 10px 12px;">Môn học</th>
-                      <th style="padding: 10px 12px; text-align: center;">Số bộ thẻ</th>
-                      <th style="padding: 10px 12px; text-align: center;">Tổng câu</th>
-                      <th style="padding: 10px 12px; text-align: center;">Cần ôn</th>
-                      <th style="padding: 10px 12px; text-align: center;">Tỉ lệ đúng</th>
-                      <th style="padding: 10px 12px; text-align: center;">Hành động</th>
+                    <tr class="u-bb-1px-solid-border-color u-text-left u-c-text-muted u-fs-0-8rem">
+                      <th class="u-p-10px-12px">Môn học</th>
+                      <th class="u-p-10px-12px u-text-center">Số bộ thẻ</th>
+                      <th class="u-p-10px-12px u-text-center">Tổng câu</th>
+                      <th class="u-p-10px-12px u-text-center">Cần ôn</th>
+                      <th class="u-p-10px-12px u-text-center">Tỉ lệ đúng</th>
+                      <th class="u-p-10px-12px u-text-center">Hành động</th>
                     </tr>
                   </thead>
                   <tbody id="stats-subject-tbody">
-                    <tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">Đang tính toán dữ liệu môn học...</td></tr>
+                    <tr><td class="u-text-center u-c-text-muted u-p-20px" colspan="6">Đang tính toán dữ liệu môn học...</td></tr>
                   </tbody>
                 </table>
               </div>
             </div>
 
             <!-- Topic Performance Breakdown Table -->
-            <div class="quiz-card" style="margin-bottom: 28px;">
-              <h3 style="font-size: 1.05rem; font-weight: 700; margin-bottom: 14px;">Hiệu Suất Theo Từng Chủ Đề</h3>
-              <div style="overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+            <div class="quiz-card u-mb-28px">
+              <h3 class="u-fs-1-05rem u-fw-700 u-mb-14px">Hiệu Suất Theo Từng Chủ Đề</h3>
+              <div class="u-ovx-auto">
+                <table class="u-w-100pct u-border-collapse-collapse u-fs-0-9rem">
                   <thead>
-                    <tr style="border-bottom: 1px solid var(--border-color); text-align: left; color: var(--text-muted); font-size: 0.8rem;">
-                      <th style="padding: 10px 12px;">Chủ đề</th>
-                      <th style="padding: 10px 12px; text-align: center;">Tổng số câu</th>
-                      <th style="padding: 10px 12px; text-align: center;">Đã học</th>
-                      <th style="padding: 10px 12px; text-align: center;">Đúng</th>
-                      <th style="padding: 10px 12px; text-align: center;">Tỉ lệ chính xác</th>
+                    <tr class="u-bb-1px-solid-border-color u-text-left u-c-text-muted u-fs-0-8rem">
+                      <th class="u-p-10px-12px">Chủ đề</th>
+                      <th class="u-p-10px-12px u-text-center">Tổng số câu</th>
+                      <th class="u-p-10px-12px u-text-center">Đã học</th>
+                      <th class="u-p-10px-12px u-text-center">Đúng</th>
+                      <th class="u-p-10px-12px u-text-center">Tỉ lệ chính xác</th>
                     </tr>
                   </thead>
                   <tbody id="stats-topic-tbody">
-                    <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">Đang tính toán dữ liệu chủ đề...</td></tr>
+                    <tr><td class="u-text-center u-c-text-muted u-p-20px" colspan="5">Đang tính toán dữ liệu chủ đề...</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1511,7 +1511,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <!-- Recent study history -->
             <div class="quiz-card">
-              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 14px;">Hoạt động gần đây</h3>
+              <h3 class="u-fs-1-1rem u-fw-700 u-mb-14px">Hoạt động gần đây</h3>
               <div id="stats-recent-logs"></div>
             </div>
           </div>
@@ -1520,15 +1520,15 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <!-- 7. SETTINGS & BACKUP VIEW -->
         <section id="view-settings" class="view-section">
           <div class="settings-container">
-            <h2 class="section-title" style="margin-bottom: 20px;">Cài Đặt & Sao Lưu Dữ Liệu</h2>
+            <h2 class="section-title u-mb-20px">Cài Đặt & Sao Lưu Dữ Liệu</h2>
 
             <!-- Background Customization -->
             <div class="quiz-card">
-              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 18px;">Giao Diện & Hình Nền</h3>
+              <h3 class="u-fs-1-1rem u-fw-700 u-mb-18px">Giao Diện & Hình Nền</h3>
               
               <!-- M3E Expressive Full-Bleed Theme Cards -->
-              <div style="margin-bottom: 22px;">
-                <div style="font-weight: 600; margin-bottom: 12px;">Chế độ Giao diện (Theme Modes)</div>
+              <div class="u-mb-22px">
+                <div class="u-fw-600 u-mb-12px">Chế độ Giao diện (Theme Modes)</div>
                 <div id="settings-theme-grid" class="m3e-theme-grid" role="radiogroup" aria-label="Chế độ Giao diện">
                   <button type="button" class="m3e-theme-card m3e-theme-card--violet-rose active" role="radio" aria-checked="true" data-theme-card="violet-rose" data-theme-choice="violet-rose" data-action="set-theme" data-theme="violet-rose">
                     <div class="m3e-theme-card-top">
@@ -1649,7 +1649,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </div>
               
               <div>
-                <div style="font-weight: 600; margin-bottom: 10px;">Hình nền (Backgrounds)</div>
+                <div class="u-fw-600 u-mb-10px">Hình nền (Backgrounds)</div>
                 <div class="bg-picker-grid" id="bg-picker-grid">
                   <div class="bg-thumb" data-bg="./backgrounds/bg-pixel-meadow.webp" role="button" tabindex="0" data-action="set-background">
                     <img src="./backgrounds/bg-pixel-meadow.webp" alt="Đồi Cỏ Mộng Mơ" loading="lazy">
@@ -1695,18 +1695,18 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <div class="bg-custom-bar">
                   <input type="text" id="bg-url-input" class="bg-url-input" placeholder="Dán link ảnh nền tùy chọn...">
                   <div class="bg-custom-actions">
-                    <button class="btn btn-secondary" data-action="set-bg-from-input" data-input-id="bg-url-input" style="white-space:nowrap;">Áp dụng</button>
-                    <button class="btn btn-secondary" data-action="trigger-click" data-target="bg-file-input" style="white-space:nowrap;">Upload</button>
+                    <button class="btn btn-secondary u-ws-nowrap" data-action="set-bg-from-input" data-input-id="bg-url-input">Áp dụng</button>
+                    <button class="btn btn-secondary u-ws-nowrap" data-action="trigger-click" data-target="bg-file-input">Upload</button>
                   </div>
                   <input type="file" id="bg-file-input" accept="image/*" style="display:none;" data-change-action="bg-upload">
                 </div>
               </div>
 
-              <div class="settings-perf-tier-block" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-color);">
+              <div class="settings-perf-tier-block u-mt-22px u-pt-18px u-bt-1px-solid-border-color">
                 <div class="settings-perf-tier-header">
                   <div>
-                    <div style="font-weight: 600;">Chế độ Hiệu năng &amp; Đồ họa</div>
-                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Tự động theo phần cứng &amp; FPS khi tương tác, hoặc khóa thủ công Đầy đủ / Siêu mượt</div>
+                    <div class="u-fw-600">Chế độ Hiệu năng &amp; Đồ họa</div>
+                    <div class="u-fs-0-85rem u-c-text-secondary">Tự động theo phần cứng &amp; FPS khi tương tác, hoặc khóa thủ công Đầy đủ / Siêu mượt</div>
                   </div>
                   <span id="perf-tier-resolved-badge" class="perf-tier-status-badge">Đang áp dụng: Đầy đủ (Full)</span>
                 </div>
@@ -1717,11 +1717,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 </div>
               </div>
 
-              <div class="settings-perf-tier-block settings-anim-speed-block" style="margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border-color);">
+              <div class="settings-perf-tier-block settings-anim-speed-block u-mt-22px u-pt-18px u-bt-1px-solid-border-color">
                 <div class="settings-perf-tier-header">
                   <div>
-                    <div style="font-weight: 600;">Tốc độ hiệu ứng</div>
-                    <div style="font-size: 0.85rem; color: var(--text-secondary);">Điều chỉnh nhịp chuyển động nổi thẻ khi chuyển trang hoặc cuộn</div>
+                    <div class="u-fw-600">Tốc độ hiệu ứng</div>
+                    <div class="u-fs-0-85rem u-c-text-secondary">Điều chỉnh nhịp chuyển động nổi thẻ khi chuyển trang hoặc cuộn</div>
                   </div>
                   <span id="anim-speed-resolved-badge" class="perf-tier-status-badge">Bình thường (1x)</span>
                 </div>
@@ -1736,28 +1736,28 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <!-- Learning Settings -->
             <div class="quiz-card">
-              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 18px;">Tùy chọn học tập</h3>
+              <h3 class="u-fs-1-1rem u-fw-700 u-mb-18px">Tùy chọn học tập</h3>
               
-              <div class="settings-option-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+              <div class="settings-option-row">
                 <div>
-                  <div style="font-weight: 600;">Âm thanh phản hồi (Web Audio)</div>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">Tạo hiệu ứng âm thanh đúng/sai offline 100%</div>
+                  <div class="u-fw-600">Âm thanh phản hồi (Web Audio)</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Tạo hiệu ứng âm thanh đúng/sai offline 100%</div>
                 </div>
-                <input type="checkbox" id="setting-sound" checked style="width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent);">
+                <input class="u-w-20px u-h-20px u-cursor-pointer u-accent-accent" type="checkbox" id="setting-sound" checked>
               </div>
 
-              <div class="settings-option-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+              <div class="settings-option-row">
                 <div>
-                  <div style="font-weight: 600;">Âm thanh chuyển tab (Whoosh)</div>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">Hiệu ứng âm thanh lướt sóng nhẹ khi chuyển giữa các tab</div>
+                  <div class="u-fw-600">Âm thanh chuyển tab (Whoosh)</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Hiệu ứng âm thanh lướt sóng nhẹ khi chuyển giữa các tab</div>
                 </div>
-                <input type="checkbox" id="setting-tab-sound" checked style="width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent);">
+                <input class="u-w-20px u-h-20px u-cursor-pointer u-accent-accent" type="checkbox" id="setting-tab-sound" checked>
               </div>
 
-              <div class="settings-option-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+              <div class="settings-option-row">
                 <div>
-                  <div style="font-weight: 600;">Mục tiêu số câu hỏi mỗi ngày</div>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">Dùng để tính toán vòng tròn tiến độ</div>
+                  <div class="u-fw-600">Mục tiêu số câu hỏi mỗi ngày</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Dùng để tính toán vòng tròn tiến độ</div>
                 </div>
                 <div class="m3e-stepper">
                   <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
@@ -1770,12 +1770,12 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 </div>
               </div>
 
-              <div class="settings-option-row" style="display: flex; justify-content: space-between; align-items: center; padding-top: 18px; border-top: 1px solid var(--border-color);">
+              <div class="settings-option-row u-d-flex u-justify-space-between u-items-center u-pt-18px u-bt-1px-solid-border-color u-mb-0">
                 <div>
-                  <div style="font-weight: 600;">Giới hạn thời gian mỗi câu (Per-Question Timer)</div>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">Đồng hồ đếm ngược suy nghĩ cho từng câu hỏi khi ôn tập</div>
+                  <div class="u-fw-600">Giới hạn thời gian mỗi câu (Per-Question Timer)</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Đồng hồ đếm ngược suy nghĩ cho từng câu hỏi khi ôn tập</div>
                 </div>
-                <div class="settings-timer-controls" style="display: flex; align-items: center; gap: 10px;">
+                <div class="settings-timer-controls u-d-flex u-items-center u-gap-10px">
                   <div class="m3e-stepper">
                     <button type="button" class="m3e-stepper-btn m3e-stepper-dec" aria-label="Giảm">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -1785,35 +1785,35 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
                   </div>
-                  <span style="font-size: 0.85rem; color: var(--text-muted);">giây</span>
-                  <input type="checkbox" id="setting-per-q-timer" style="width: 20px; height: 20px; cursor: pointer; accent-color: var(--accent);">
+                  <span class="u-fs-0-85rem u-c-text-muted">giây</span>
+                  <input class="u-w-20px u-h-20px u-cursor-pointer u-accent-accent" type="checkbox" id="setting-per-q-timer">
                 </div>
               </div>
             </div>
 
             <!-- Lofi Music Settings (Phase 1k Mục 12) -->
             <div class="quiz-card" id="settings-lofi-section">
-              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 8px;">Nhạc Nền Học Tập Lofi Chill</h3>
-              <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 16px;">
+              <h3 class="u-fs-1-1rem u-fw-700 u-mb-8px">Nhạc Nền Học Tập Lofi Chill</h3>
+              <p class="u-fs-0-88rem u-c-text-secondary u-mb-16px">
                 Nhạc nền Lofi thư giãn giúp tăng khả năng tập trung sâu (Deep Work). Hỗ trợ tải lên file .mp3, .m4a cá nhân lưu trữ trên máy.
               </p>
 
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px;">
+              <div class="u-d-flex u-justify-space-between u-items-center u-mb-18px u-wrap-wrap u-gap-12px">
                 <div>
-                  <div style="font-weight: 600;">Âm lượng nhạc nền Lofi (<span id="lofi-volume-label">14%</span>)</div>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">Mức khuyến nghị 10% - 20% để không át suy nghĩ</div>
+                  <div class="u-fw-600">Âm lượng nhạc nền Lofi (<span id="lofi-volume-label">14%</span>)</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Mức khuyến nghị 10% - 20% để không át suy nghĩ</div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <input type="range" id="setting-lofi-volume" class="lofi-volume-slider" min="0" max="100" value="14" style="width: 140px; cursor: pointer;" data-input-action="lofi-volume-input">
+                <div class="u-d-flex u-items-center u-gap-10px">
+                  <input type="range" id="setting-lofi-volume" class="lofi-volume-slider u-w-140px u-cursor-pointer" min="0" max="100" value="14" data-input-action="lofi-volume-input">
                 </div>
               </div>
 
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px;">
+              <div class="u-d-flex u-justify-space-between u-items-center u-mb-18px u-wrap-wrap u-gap-12px">
                 <div>
-                  <div style="font-weight: 600;">Chọn bài hát</div>
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">4 bài hòa âm thủ công hoặc file nhạc cá nhân đã tải lên</div>
+                  <div class="u-fw-600">Chọn bài hát</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">4 bài hòa âm thủ công hoặc file nhạc cá nhân đã tải lên</div>
                 </div>
-                <div class="cyber-dropdown" id="lofi-track-dropdown-wrap" style="min-width: 260px;">
+                <div class="cyber-dropdown u-min-w-260px" id="lofi-track-dropdown-wrap">
                   <button type="button" class="cyber-dropdown-trigger" id="lofi-track-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
                     <span class="cyber-dropdown-label" id="lofi-track-current-label">Đang tải...</span>
                     <svg class="cyber-dropdown-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
@@ -1825,9 +1825,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 </div>
               </div>
 
-              <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+              <div class="u-d-flex u-gap-12px u-wrap-wrap u-items-center">
                 <button type="button" class="btn btn-secondary" data-action="lofi-trigger-upload">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                  <svg class="u-mr-6px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                   Tải lên file nhạc .mp3 / .m4a
                 </button>
                 <button type="button" class="btn btn-secondary" data-action="lofi-toggle-play">
@@ -1838,15 +1838,15 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <!-- Backup & Restore (Mandatory Requirement) -->
             <div class="quiz-card">
-              <h3 style="font-size: 1.1rem; font-weight: 700; margin-bottom: 8px;">Sao lưu & Chuyển đổi thiết bị (JSON)</h3>
-              <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 16px;">
+              <h3 class="u-fs-1-1rem u-fw-700 u-mb-8px">Sao lưu & Chuyển đổi thiết bị (JSON)</h3>
+              <p class="u-fs-0-88rem u-c-text-secondary u-mb-16px">
                 Toàn bộ dữ liệu được lưu cục bộ trên trình duyệt (IndexedDB). Bạn có thể tải file backup toàn thư viện hoặc xuất riêng theo Môn học / Bộ thẻ để chia sẻ hay kiểm tra trùng lặp.
               </p>
 
-              <div class="export-selective-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px;">
-                <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" id="export-scope-label" style="font-size: 0.82rem; margin-bottom: 6px;">Phạm vi xuất JSON:</label>
-                  <div class="cyber-dropdown portal-dropdown" id="export-scope-dropdown-wrap" data-portal-dropdown="true" style="width: 100%;">
+              <div class="export-selective-grid u-d-grid u-grid-cols-repeat-auto-fi-1acv u-gap-12px u-mb-12px">
+                <div class="form-group u-mb-0">
+                  <label class="form-label u-fs-0-82rem u-mb-6px" id="export-scope-label">Phạm vi xuất JSON:</label>
+                  <div class="cyber-dropdown portal-dropdown u-w-100pct" id="export-scope-dropdown-wrap" data-portal-dropdown="true">
                     <button type="button" class="cyber-dropdown-trigger" id="export-scope-dropdown-trigger" data-action="toggle-export-scope-dd" aria-expanded="false" aria-controls="export-scope-dropdown-menu" aria-labelledby="export-scope-label export-scope-dropdown-label">
                       <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
                       <span class="cyber-dropdown-label" id="export-scope-dropdown-label">Toàn bộ thư viện</span>
@@ -1873,9 +1873,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   </select>
                 </div>
 
-                <div class="form-group" id="export-subject-group" style="display: none; margin-bottom: 0;">
-                  <label class="form-label" id="export-subject-label" style="font-size: 0.82rem; margin-bottom: 6px;">Chọn Môn học:</label>
-                  <div class="cyber-dropdown portal-dropdown" id="export-subject-dropdown-wrap" data-portal-dropdown="true" style="width: 100%;">
+                <div class="form-group u-mb-0" id="export-subject-group" style="display: none;">
+                  <label class="form-label u-fs-0-82rem u-mb-6px" id="export-subject-label">Chọn Môn học:</label>
+                  <div class="cyber-dropdown portal-dropdown u-w-100pct" id="export-subject-dropdown-wrap" data-portal-dropdown="true">
                     <button type="button" class="cyber-dropdown-trigger" id="export-subject-dropdown-trigger" data-action="toggle-export-subject-dd" aria-expanded="false" aria-controls="export-subject-dropdown-menu" aria-labelledby="export-subject-label export-subject-dropdown-label">
                       <span class="cyber-dropdown-icon" id="export-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
                       <span class="cyber-dropdown-label" id="export-subject-dropdown-label">Chọn môn học...</span>
@@ -1888,9 +1888,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <select id="setting-export-subject" class="form-control" style="display: none;"></select>
                 </div>
 
-                <div class="form-group" id="export-deck-group" style="display: none; margin-bottom: 0;">
-                  <label class="form-label" id="export-deck-label" style="font-size: 0.82rem; margin-bottom: 6px;">Chọn Bộ thẻ:</label>
-                  <div class="cyber-dropdown portal-dropdown" id="export-deck-dropdown-wrap" data-portal-dropdown="true" style="width: 100%;">
+                <div class="form-group u-mb-0" id="export-deck-group" style="display: none;">
+                  <label class="form-label u-fs-0-82rem u-mb-6px" id="export-deck-label">Chọn Bộ thẻ:</label>
+                  <div class="cyber-dropdown portal-dropdown u-w-100pct" id="export-deck-dropdown-wrap" data-portal-dropdown="true">
                     <button type="button" class="cyber-dropdown-trigger" id="export-deck-dropdown-trigger" data-action="toggle-export-deck-dd" aria-expanded="false" aria-controls="export-deck-dropdown-menu" aria-labelledby="export-deck-label export-deck-dropdown-label">
                       <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"/><path d="M6 3h12a2 2 0 0 1 2 2v12"/></svg></span>
                       <span class="cyber-dropdown-label" id="export-deck-dropdown-label">Chọn bộ thẻ...</span>
@@ -1906,7 +1906,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
               <div id="export-scope-summary" class="export-scope-summary">Đang tải thông tin dữ liệu xuất...</div>
 
-              <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+              <div class="u-d-flex u-gap-12px u-wrap-wrap">
                 <button type="button" id="btn-backup-export" class="btn btn-primary" data-action="export-backup">
                   Xuất file Backup JSON
                 </button>
@@ -1925,8 +1925,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <!-- Technical Philosophy & Info -->
             <div class="hero-card">
-              <h3 style="font-size: 1rem; font-weight: 700; margin-bottom: 8px;">Kiến trúc Kỹ thuật Ứng dụng</h3>
-              <ul style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.6; padding-left: 20px;">
+              <h3 class="u-fs-1rem u-fw-700 u-mb-8px">Kiến trúc Kỹ thuật Ứng dụng</h3>
+              <ul class="u-fs-0-88rem u-c-text-secondary u-lh-1-6 u-pl-20px">
                 <li><b>100% Client-side</b>: Không gọi API bên ngoài, không tốn chi phí hosting backend.</li>
                 <li><b>PWA Cache-First</b>: Cài đặt lên màn hình chính, chạy mượt mà ngay cả khi ngắt kết nối mạng hoàn toàn.</li>
                 <li><b>IndexedDB Cục bộ</b>: Lưu trữ hàng nghìn câu hỏi và lịch sử học tập an toàn trên máy người dùng.</li>
@@ -1986,7 +1986,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       <div class="modal-body">
         <div class="form-group">
           <label class="form-label" id="exam-subject-label">Chọn môn học:</label>
-          <div class="cyber-dropdown" id="exam-subject-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="exam-subject-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="exam-subject-dropdown-trigger" data-action="toggle-exam-subject-dd">
               <span class="cyber-dropdown-icon" id="exam-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
               <span class="cyber-dropdown-label" id="exam-subject-dropdown-label">Tất cả môn học</span>
@@ -1994,7 +1994,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="exam-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="exam-subject-dropdown-menu"></div>
           </div>
           <select id="exam-subject-select" class="form-control" style="display: none;">
             <option value="all" selected>Tất cả môn học</option>
@@ -2014,7 +2014,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
         <div class="form-group">
           <label class="form-label" id="exam-count-label">Số lượng câu hỏi:</label>
-          <div class="cyber-dropdown" id="exam-count-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="exam-count-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="exam-count-dropdown-trigger" data-action="toggle-exam-count-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="exam-count-dropdown-label">10 câu (Tiêu chuẩn)</span>
@@ -2022,7 +2022,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="exam-count-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="exam-count-dropdown-menu">
               <button type="button" class="cyber-dropdown-item" data-action="select-exam-count" data-val="5" data-label="5 câu (Nhanh)">
                 <span>5 câu (Nhanh)</span>
               </button>
@@ -2062,7 +2062,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
         <div class="form-group">
           <label class="form-label" id="exam-time-label">Thời gian làm bài:</label>
-          <div class="cyber-dropdown" id="exam-time-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="exam-time-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="exam-time-dropdown-trigger" data-action="toggle-exam-time-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></span>
               <span class="cyber-dropdown-label" id="exam-time-dropdown-label">10 phút</span>
@@ -2070,7 +2070,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="exam-time-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="exam-time-dropdown-menu">
               <button type="button" class="cyber-dropdown-item" data-action="select-exam-time" data-val="5" data-label="5 phút">
                 <span>5 phút</span>
               </button>
@@ -2092,27 +2092,27 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <option value="30">30 phút</option>
           </select>
         </div>
-        <div class="form-group" style="display: flex; align-items: center; gap: 10px; margin-top: 16px;">
-          <input type="checkbox" id="exam-timer-enabled" checked style="width: 18px; height: 18px; accent-color: var(--accent-primary, var(--accent));">
-          <label for="exam-timer-enabled" style="font-size: 0.9rem; font-weight: 600; cursor: pointer; margin-bottom: 0;">
+        <div class="form-group u-d-flex u-items-center u-gap-10px u-mt-16px">
+          <input class="u-w-18px u-h-18px u-accent-accent-primary-var---accent" type="checkbox" id="exam-timer-enabled" checked>
+          <label class="u-fs-0-9rem u-fw-600 u-cursor-pointer u-mb-0" for="exam-timer-enabled">
             Bật giới hạn đếm ngược thời gian
           </label>
         </div>
-        <div class="form-group" style="margin-top: 14px;">
-          <label class="form-label" style="font-weight: 600; margin-bottom: 8px; display: block;">Chế độ hiển thị bài thi:</label>
-          <div class="exam-mode-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-            <label class="exam-mode-choice" style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 12px; cursor: pointer;">
-              <input type="radio" name="exam-display-mode" value="single" checked style="margin-top: 2px; accent-color: var(--accent-primary, var(--accent));">
+        <div class="form-group u-mt-14px">
+          <label class="form-label u-fw-600 u-mb-8px u-d-block">Chế độ hiển thị bài thi:</label>
+          <div class="exam-mode-grid">
+            <label class="exam-mode-choice u-d-flex u-items-flex-start u-gap-8px u-p-10px u-rad-12px u-cursor-pointer">
+              <input class="u-mt-2px u-accent-accent-primary-var---accent" type="radio" name="exam-display-mode" value="single" checked>
               <div>
-                <div style="font-weight: 700; font-size: 0.88rem;">Từng câu một</div>
-                <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px;">Tập trung từng câu, có nút Trước / Sau</div>
+                <div class="u-fw-700 u-fs-0-88rem">Từng câu một</div>
+                <div class="u-fs-0-78rem u-c-text-secondary u-mt-2px">Tập trung từng câu, có nút Trước / Sau</div>
               </div>
             </label>
-            <label class="exam-mode-choice" style="display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-radius: 12px; cursor: pointer;">
-              <input type="radio" name="exam-display-mode" value="all" style="margin-top: 2px; accent-color: var(--accent-primary, var(--accent));">
+            <label class="exam-mode-choice u-d-flex u-items-flex-start u-gap-8px u-p-10px u-rad-12px u-cursor-pointer">
+              <input class="u-mt-2px u-accent-accent-primary-var---accent" type="radio" name="exam-display-mode" value="all">
               <div>
-                <div style="font-weight: 700; font-size: 0.88rem;">Toàn bộ (Cuộn LMS)</div>
-                <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px;">Cuộn dọc mượt, bảng số câu nhảy nhanh</div>
+                <div class="u-fw-700 u-fs-0-88rem">Toàn bộ (Cuộn LMS)</div>
+                <div class="u-fs-0-78rem u-c-text-secondary u-mt-2px">Cuộn dọc mượt, bảng số câu nhảy nhanh</div>
               </div>
             </label>
           </div>
@@ -2127,29 +2127,29 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Topic & Subject Picker for Mode 5 -->
   <div id="modal-topic-picker" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-topic-picker-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 580px;">
+    <div class="modal-box u-max-w-580px" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-topic-picker-title" class="modal-title">5. Ôn Theo Môn Học & Chương</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ chọn môn học và chương">✕</button>
       </div>
       <div class="modal-body">
-        <div class="form-group" style="margin-bottom: 16px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
-            <label class="form-label" style="margin: 0; font-weight: 700;">1. Chọn Môn học:</label>
-            <button type="button" class="btn btn-secondary" id="btn-topic-study-whole-subject" style="padding: 6px 14px; font-size: 0.82rem;">
+        <div class="form-group u-mb-16px">
+          <div class="u-d-flex u-justify-space-between u-items-center u-mb-10px u-gap-8px u-wrap-wrap">
+            <label class="form-label u-m-0 u-fw-700">1. Chọn Môn học:</label>
+            <button type="button" class="btn btn-secondary u-p-6px-14px u-fs-0-82rem" id="btn-topic-study-whole-subject">
               Ôn toàn bộ môn đang chọn
             </button>
           </div>
-          <div id="topic-picker-subjects" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+          <div class="u-d-flex u-wrap-wrap u-gap-8px" id="topic-picker-subjects"></div>
         </div>
-        <div class="form-group" style="margin-bottom: 0;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;">
-            <label class="form-label" style="margin: 0; font-weight: 700;">2. Chọn Chương / Chủ đề cần ôn:</label>
-            <button type="button" class="btn btn-secondary" id="btn-topic-toggle-all" style="padding: 6px 14px; font-size: 0.82rem;">
+        <div class="form-group u-mb-0">
+          <div class="u-d-flex u-justify-space-between u-items-center u-mb-10px u-gap-8px">
+            <label class="form-label u-m-0 u-fw-700">2. Chọn Chương / Chủ đề cần ôn:</label>
+            <button type="button" class="btn btn-secondary u-p-6px-14px u-fs-0-82rem" id="btn-topic-toggle-all">
               Chọn tất cả
             </button>
           </div>
-          <div id="topic-picker-chips" class="topic-chips-container" style="max-height: 280px; overflow-y: auto; padding: 10px; border-radius: 16px; border: 1px solid var(--input-box-border); min-height: 72px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start;"></div>
+          <div id="topic-picker-chips" class="topic-chips-container u-max-h-280px u-ovy-auto u-p-10px u-rad-16px u-b-1px-solid-input-box-border u-min-h-72px u-d-flex u-wrap-wrap u-gap-8px u-align-content-flex-start"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -2161,18 +2161,18 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Sprint Cram Setup for Mode 7 -->
   <div id="modal-sprint-setup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-sprint-setup-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 500px;">
+    <div class="modal-box u-max-w-500px" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-sprint-setup-title" class="modal-title">Cấu Hình Ôn Nước Rút (Mode 7)</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình ôn nước rút">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5;">
+        <p class="u-fs-0-9rem u-c-text-secondary u-mb-16px u-lh-1-5">
           Hệ thống tự động phân tích lịch sử trả lời của bạn, gom các câu hỏi từ các <b>chủ đề có tỉ lệ đúng thấp nhất</b> để ôn luyện cấp tốc trước giờ thi.
         </p>
         <div class="form-group">
           <label class="form-label" id="sprint-subject-label">Chọn môn học:</label>
-          <div class="cyber-dropdown" id="sprint-subject-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="sprint-subject-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="sprint-subject-dropdown-trigger" data-action="toggle-sprint-subject-dd">
               <span class="cyber-dropdown-icon" id="sprint-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
               <span class="cyber-dropdown-label" id="sprint-subject-dropdown-label">Tất cả môn học</span>
@@ -2180,7 +2180,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="sprint-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="sprint-subject-dropdown-menu"></div>
           </div>
           <select id="sprint-subject-select" class="form-control" style="display: none;">
             <option value="all" selected>Tất cả môn học</option>
@@ -2200,7 +2200,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
         <div class="form-group">
           <label class="form-label" id="sprint-count-label">Số lượng câu cần gom:</label>
-          <div class="cyber-dropdown" id="sprint-count-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="sprint-count-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="sprint-count-dropdown-trigger" data-action="toggle-sprint-count-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="sprint-count-dropdown-label">15 câu (Tiêu chuẩn)</span>
@@ -2208,7 +2208,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="sprint-count-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="sprint-count-dropdown-menu">
               <button type="button" class="cyber-dropdown-item" data-action="select-sprint-count" data-val="10" data-label="10 câu (Cấp tốc 5 phút)">
                 <span>10 câu (Cấp tốc 5 phút)</span>
               </button>
@@ -2264,8 +2264,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <h3 id="modal-session-complete-title" class="sr-only">Kết quả hoàn thành phiên ôn tập</h3>
 
         <!-- Horizontal Segmented Pixel Battery — Retro 8-bit / 10 Blocks -->
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 16px; margin-bottom: 20px;">
-          <div class="pixel-battery-wrapper" id="result-battery-container" style="max-width: 320px;">
+        <div class="u-d-flex u-flex-column u-items-center u-gap-16px u-mb-20px">
+          <div class="pixel-battery-wrapper" id="result-battery-container">
             <div class="pixel-battery-header">
               <span class="pixel-battery-title"><span class="pixel-battery-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span> PIN NĂNG LƯỢNG</span>
               <span id="result-battery-pct" class="pixel-battery-pct">0%</span>
@@ -2284,21 +2284,21 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <div class="pixel-battery-segment" data-segment="9"></div>
                   <div class="pixel-battery-segment" data-segment="10"></div>
                 </div>
-                <div id="result-battery-fill" class="pixel-battery-fill" style="width: 0%;"></div>
+                <div id="result-battery-fill" class="pixel-battery-fill u-w-0pct"></div>
               </div>
               <div class="pixel-battery-cap"></div>
             </div>
           </div>
 
-          <div style="text-align: center;">
-            <p id="complete-correct-ratio" style="font-weight: 700; font-size: 1.15rem; margin-bottom: 4px; color: var(--text-primary);">0 / 0 câu đúng</p>
+          <div class="u-text-center">
+            <p class="u-fw-700 u-fs-1-15rem u-mb-4px u-c-text-primary" id="complete-correct-ratio">0 / 0 câu đúng</p>
             <span id="result-battery-badge" class="pixel-sparkle-badge" style="display: none;">PERFECT</span>
           </div>
         </div>
 
-        <p id="complete-message" style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 20px; text-align: center;">Bạn đã hoàn thành phiên ôn tập!</p>
+        <p class="u-c-text-secondary u-fs-0-92rem u-mb-20px u-text-center" id="complete-message">Bạn đã hoàn thành phiên ôn tập!</p>
 
-        <div class="session-complete-actions" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+        <div class="session-complete-actions u-d-flex u-gap-12px u-justify-center u-wrap-wrap">
           <button type="button" id="btn-exam-open-review" class="btn btn-primary" data-action="exam-open-review" hidden>
             Xem lại bài làm
           </button>
@@ -2322,18 +2322,18 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Blind Active Recall Setup for Mode 6 -->
   <div id="modal-blind-setup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-blind-setup-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 500px;">
+    <div class="modal-box u-max-w-500px" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-blind-setup-title" class="modal-title">Cấu Hình Đoán Trước Đáp Án (Mode 6)</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình đoán trước đáp án">✕</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5;">
+        <p class="u-fs-0-9rem u-c-text-secondary u-mb-16px u-lh-1-5">
           Ẩn toàn bộ các lựa chọn A/B/C/D để rèn luyện <b>Active Recall</b> (tự nhớ và nhẩm đáp án trong đầu) trước khi bấm xem đáp án đối chiếu.
         </p>
         <div class="form-group">
           <label class="form-label" id="blind-subject-label">Chọn môn học:</label>
-          <div class="cyber-dropdown" id="blind-subject-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="blind-subject-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="blind-subject-dropdown-trigger" data-action="toggle-blind-subject-dd">
               <span class="cyber-dropdown-icon" id="blind-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
               <span class="cyber-dropdown-label" id="blind-subject-dropdown-label">Tất cả môn học</span>
@@ -2341,7 +2341,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="blind-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="blind-subject-dropdown-menu"></div>
           </div>
           <select id="blind-subject-select" class="form-control" style="display: none;">
             <option value="all" selected>Tất cả môn học</option>
@@ -2361,7 +2361,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
         <div class="form-group">
           <label class="form-label" id="blind-count-label">Số lượng câu hỏi:</label>
-          <div class="cyber-dropdown" id="blind-count-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="blind-count-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="blind-count-dropdown-trigger" data-action="toggle-blind-count-dd">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="blind-count-dropdown-label">Tất cả (0 câu)</span>
@@ -2369,7 +2369,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="blind-count-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="blind-count-dropdown-menu">
               <button type="button" class="cyber-dropdown-item" data-action="select-blind-count" data-val="10" data-label="10 câu (Nhanh)">
                 <span>10 câu (Nhanh)</span>
               </button>
@@ -2417,7 +2417,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Quick Edit Card (Section 5) -->
   <div id="modal-edit-card" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-card-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 650px;">
+    <div class="modal-box u-max-w-650px" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-edit-card-title" class="modal-title">Sửa Nhanh Nội Dung Câu Hỏi</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ sửa câu hỏi">✕</button>
@@ -2425,9 +2425,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
       <div class="modal-body">
         <input type="hidden" id="edit-card-id">
 
-        <div id="edit-card-subject-group" class="form-group" style="display: none; margin-bottom: 14px;">
+        <div id="edit-card-subject-group" class="form-group u-mb-14px" style="display: none;">
           <label class="form-label" id="edit-card-subject-label">Chọn Môn Học (Bắt buộc):</label>
-          <div class="cyber-dropdown" id="edit-card-subject-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="edit-card-subject-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="edit-card-subject-dropdown-trigger" data-action="toggle-edit-subject-dd" aria-expanded="false" aria-controls="edit-card-subject-dropdown-menu">
               <span class="cyber-dropdown-icon" id="edit-card-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-subject-dropdown-label">Chọn Môn Học...</span>
@@ -2435,16 +2435,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="edit-card-subject-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="edit-card-subject-dropdown-menu">
               <!-- Dynamically populated -->
             </div>
           </div>
           <select id="edit-card-subject-select" class="form-control" style="display: none;" data-change-action="edit-subject-change"></select>
         </div>
 
-        <div id="edit-card-deck-group" class="form-group" style="display: none; margin-bottom: 14px;">
+        <div id="edit-card-deck-group" class="form-group u-mb-14px" style="display: none;">
           <label class="form-label" id="edit-card-deck-label">Chọn bộ thẻ (Deck):</label>
-          <div class="cyber-dropdown" id="edit-card-deck-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="edit-card-deck-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="edit-card-deck-dropdown-trigger" data-action="toggle-edit-deck-dd" aria-expanded="false" aria-controls="edit-card-deck-dropdown-menu">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-deck-dropdown-label">Chọn bộ thẻ...</span>
@@ -2452,21 +2452,21 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="edit-card-deck-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="edit-card-deck-dropdown-menu">
               <!-- Dynamically populated by App.openAddCardModal() -->
             </div>
           </div>
           <select id="edit-card-deck-select" class="form-control" style="display: none;"></select>
         </div>
         
-        <div class="modal-two-col-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
-          <div class="form-group" style="margin-bottom: 0;">
+        <div class="modal-two-col-row">
+          <div class="form-group u-mb-0">
             <label class="form-label" for="edit-card-topic">Chủ đề (Topic):</label>
             <input type="text" id="edit-card-topic" class="form-control" placeholder="Ví dụ: Đạo hàm, Lịch sử...">
           </div>
-          <div class="form-group" style="margin-bottom: 0;">
+          <div class="form-group u-mb-0">
             <label class="form-label" id="edit-card-diff-label">Độ khó:</label>
-            <div class="cyber-dropdown" id="edit-card-diff-dropdown-wrap" style="width: 100%;">
+            <div class="cyber-dropdown u-w-100pct" id="edit-card-diff-dropdown-wrap">
               <button type="button" class="cyber-dropdown-trigger" id="edit-card-diff-dropdown-trigger" data-action="toggle-edit-diff-dd" aria-expanded="false" aria-controls="edit-card-diff-dropdown-menu">
                 <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg></span>
                 <span class="cyber-dropdown-label" id="edit-card-diff-dropdown-label">Vừa (Medium)</span>
@@ -2474,7 +2474,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                 </svg>
               </button>
-              <div class="cyber-dropdown-menu" id="edit-card-diff-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+              <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="edit-card-diff-dropdown-menu">
                 <button type="button" class="cyber-dropdown-item" data-action="select-edit-diff" data-diff="easy">
                   <span>Dễ (Easy)</span>
                 </button>
@@ -2496,26 +2496,26 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <div class="form-group">
           <label class="form-label" for="edit-card-question">
-            Nội dung câu hỏi: <span style="font-size: 0.78rem; color: var(--text-muted);">(Hỗ trợ công thức LaTeX $...$)</span>
+            Nội dung câu hỏi: <span class="u-fs-0-78rem u-c-text-muted">(Hỗ trợ công thức LaTeX $...$)</span>
           </label>
           <textarea id="edit-card-question" class="form-control" rows="3" placeholder="Nhập câu hỏi... (Có thể dán Ctrl+V ảnh tại đây)"></textarea>
           <div id="edit-card-img-zone-question" class="card-image-upload-zone card-image-upload-zone-multi" tabindex="0">
             <input type="file" id="edit-card-img-file-question" accept="image/*" multiple style="display: none;" data-change-action="card-image-file" data-key="question">
             <div id="edit-card-img-preview-question" class="card-image-preview-list" style="display: none;"></div>
             <div id="edit-card-img-prompt-question" class="card-image-prompt-slot">
-              <button type="button" class="btn btn-secondary" style="padding: 3px 10px; font-size: 0.78rem;" data-action="trigger-click" data-target="edit-card-img-file-question"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh</button>
-              <span style="font-size: 0.75rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn <b>Ctrl+V</b> để dán thêm ảnh (hỗ trợ nhiều ảnh)</span>
-              <button type="button" id="btn-clear-all-question-images" class="btn-remove-card-image" style="display: none; margin-left: auto;" data-action="clear-edit-q-images">✕ Xóa tất cả</button>
+              <button type="button" class="btn btn-secondary u-p-3px-10px u-fs-0-78rem" data-action="trigger-click" data-target="edit-card-img-file-question"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh</button>
+              <span class="u-fs-0-75rem u-c-text-muted">hoặc bấm ô rồi nhấn <b>Ctrl+V</b> để dán thêm ảnh (hỗ trợ nhiều ảnh)</span>
+              <button type="button" id="btn-clear-all-question-images" class="btn-remove-card-image u-ml-auto" style="display: none;" data-action="clear-edit-q-images">✕ Xóa tất cả</button>
             </div>
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Các lựa chọn trả lời:</label>
-          <div style="display: flex; flex-direction: column; gap: 10px;">
-            <div class="edit-card-opt-row" style="display: flex; flex-direction: column; gap: 4px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-weight: 700; width: 24px;">A:</span>
+          <div class="u-d-flex u-flex-column u-gap-10px">
+            <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
+              <div class="u-d-flex u-items-center u-gap-8px">
+                <span class="u-fw-700 u-w-24px">A:</span>
                 <input type="text" id="edit-card-opt-a" class="form-control" placeholder="Đáp án A (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-a" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
@@ -2525,15 +2525,15 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="a">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-a" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-a"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh A</button>
-                  <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
+                  <button type="button" class="btn btn-secondary u-p-2px-8px u-fs-0-74rem" data-action="trigger-click" data-target="edit-card-img-file-a"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh A</button>
+                  <span class="u-fs-0-72rem u-c-text-muted">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
             </div>
 
-            <div class="edit-card-opt-row" style="display: flex; flex-direction: column; gap: 4px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-weight: 700; width: 24px;">B:</span>
+            <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
+              <div class="u-d-flex u-items-center u-gap-8px">
+                <span class="u-fw-700 u-w-24px">B:</span>
                 <input type="text" id="edit-card-opt-b" class="form-control" placeholder="Đáp án B (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-b" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
@@ -2543,15 +2543,15 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="b">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-b" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-b"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh B</button>
-                  <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
+                  <button type="button" class="btn btn-secondary u-p-2px-8px u-fs-0-74rem" data-action="trigger-click" data-target="edit-card-img-file-b"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh B</button>
+                  <span class="u-fs-0-72rem u-c-text-muted">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
             </div>
 
-            <div class="edit-card-opt-row" style="display: flex; flex-direction: column; gap: 4px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-weight: 700; width: 24px;">C:</span>
+            <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
+              <div class="u-d-flex u-items-center u-gap-8px">
+                <span class="u-fw-700 u-w-24px">C:</span>
                 <input type="text" id="edit-card-opt-c" class="form-control" placeholder="Đáp án C (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-c" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
@@ -2561,15 +2561,15 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="c">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-c" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-c"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh C</button>
-                  <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
+                  <button type="button" class="btn btn-secondary u-p-2px-8px u-fs-0-74rem" data-action="trigger-click" data-target="edit-card-img-file-c"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh C</button>
+                  <span class="u-fs-0-72rem u-c-text-muted">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
             </div>
 
-            <div class="edit-card-opt-row" style="display: flex; flex-direction: column; gap: 4px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-weight: 700; width: 24px;">D:</span>
+            <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
+              <div class="u-d-flex u-items-center u-gap-8px">
+                <span class="u-fw-700 u-w-24px">D:</span>
                 <input type="text" id="edit-card-opt-d" class="form-control" placeholder="Đáp án D (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
               <div id="edit-card-img-zone-d" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
@@ -2579,8 +2579,8 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="d">✕ Xóa ảnh</button>
                 </div>
                 <div id="edit-card-img-prompt-d" class="card-image-prompt-slot">
-                  <button type="button" class="btn btn-secondary" style="padding: 2px 8px; font-size: 0.74rem;" data-action="trigger-click" data-target="edit-card-img-file-d"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh D</button>
-                  <span style="font-size: 0.72rem; color: var(--text-muted);">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
+                  <button type="button" class="btn btn-secondary u-p-2px-8px u-fs-0-74rem" data-action="trigger-click" data-target="edit-card-img-file-d"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh D</button>
+                  <span class="u-fs-0-72rem u-c-text-muted">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
                 </div>
               </div>
             </div>
@@ -2589,7 +2589,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <div class="form-group">
           <label class="form-label" id="edit-card-correct-label">Đáp án đúng:</label>
-          <div class="cyber-dropdown" id="edit-card-correct-dropdown-wrap" style="width: 100%;">
+          <div class="cyber-dropdown u-w-100pct" id="edit-card-correct-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="edit-card-correct-dropdown-trigger" data-action="toggle-edit-correct-dd" aria-expanded="false" aria-controls="edit-card-correct-dropdown-menu">
               <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span>
               <span class="cyber-dropdown-label" id="edit-card-correct-dropdown-label">Đáp án A</span>
@@ -2597,7 +2597,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="edit-card-correct-dropdown-menu" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="edit-card-correct-dropdown-menu">
               <button type="button" class="cyber-dropdown-item active" data-action="select-edit-correct" data-opt="a">
                 <span>Đáp án A</span>
               </button>
@@ -2622,23 +2622,23 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <div class="form-group">
           <label class="form-label" for="edit-card-explanation">
-            Giải thích chi tiết: <span style="font-size: 0.78rem; color: var(--text-muted);">(Hỗ trợ công thức LaTeX $...$)</span>
+            Giải thích chi tiết: <span class="u-fs-0-78rem u-c-text-muted">(Hỗ trợ công thức LaTeX $...$)</span>
           </label>
           <textarea id="edit-card-explanation" class="form-control" rows="2" placeholder="Giải thích vì sao đáp án đúng..."></textarea>
         </div>
 
         <!-- Live Preview Toggle & Box -->
-        <div style="margin-top: 12px; margin-bottom: 8px;">
-          <button type="button" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;" data-action="toggle-edit-preview">
+        <div class="u-mt-12px u-mb-8px">
+          <button type="button" class="btn btn-secondary u-fs-0-8rem u-p-4px-10px" data-action="toggle-edit-preview">
             Xem trước công thức LaTeX
           </button>
         </div>
-        <div id="edit-card-preview-box" style="display: none; padding: 12px; border-radius: var(--radius-md); background: var(--bg-surface-elevated); border: 1px solid var(--border-color); font-size: 0.9rem;">
+        <div class="u-p-12px u-rad-radius-md u-bg-bg-surface-elevated u-b-1px-solid-border-color u-fs-0-9rem" id="edit-card-preview-box" style="display: none;">
           <div id="edit-card-preview-content"></div>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" id="btn-edit-card-delete" class="btn btn-danger" data-action="confirm-delete-card-from-modal" aria-label="Xóa câu hỏi này" title="Xóa câu hỏi này" style="margin-right: auto; display: none;">Xóa câu hỏi</button>
+        <button type="button" id="btn-edit-card-delete" class="btn btn-danger u-mr-auto" data-action="confirm-delete-card-from-modal" aria-label="Xóa câu hỏi này" title="Xóa câu hỏi này" style="display: none;">Xóa câu hỏi</button>
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
         <button type="button" class="btn btn-primary" data-action="save-card-edit">Lưu thay đổi</button>
       </div>
@@ -2647,22 +2647,22 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Create New Subject -->
   <div id="modal-create-subject" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-create-subject-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 520px;">
+    <div class="modal-box u-max-w-520px" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-create-subject-title" class="modal-title">Tạo Môn Học Mới</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ tạo môn học">✕</button>
       </div>
       <div class="modal-body">
-        <div class="form-group" style="margin-bottom: 16px;">
-          <label class="form-label" for="create-subject-name" style="font-weight: 600; margin-bottom: 6px; display: block;">Tên môn học (bắt buộc):</label>
+        <div class="form-group u-mb-16px">
+          <label class="form-label u-fw-600 u-mb-6px u-d-block" for="create-subject-name">Tên môn học (bắt buộc):</label>
           <input type="text" id="create-subject-name" class="form-control" placeholder="Ví dụ: Toán Học, Triết Học, Lập Trình...">
         </div>
 
-        <div class="form-group" style="margin-bottom: 8px;">
-          <label class="form-label" style="font-weight: 600; margin-bottom: 8px; display: block;">Biểu tượng môn học (Chọn 1 trong 20 icon):</label>
+        <div class="form-group u-mb-8px">
+          <label class="form-label u-fw-600 u-mb-8px u-d-block">Biểu tượng môn học (Chọn 1 trong 20 icon):</label>
           <input type="hidden" id="create-subject-icon" value="book">
           <input type="hidden" id="create-subject-color" value="#c084fc">
-          <div id="create-subject-icon-grid" class="subject-icon-picker-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;"></div>
+          <div id="create-subject-icon-grid" class="subject-icon-picker-grid u-d-grid u-grid-cols-repeat-5-1fr u-gap-8px"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -2674,37 +2674,37 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Manage Subject (Edit, Merge, Delete) -->
   <div id="modal-manage-subject" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="manage-subject-modal-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 540px;">
+    <div class="modal-box u-max-w-540px" tabindex="-1">
       <div class="modal-header">
         <h3 class="modal-title" id="manage-subject-modal-title">Quản Lý Môn Học</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ quản lý môn học">✕</button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="manage-subject-id">
-        <div class="form-group" style="margin-bottom: 16px;">
-          <label class="form-label" for="manage-subject-name" style="font-weight: 600; margin-bottom: 6px; display: block;">Tên môn học:</label>
+        <div class="form-group u-mb-16px">
+          <label class="form-label u-fw-600 u-mb-6px u-d-block" for="manage-subject-name">Tên môn học:</label>
           <input type="text" id="manage-subject-name" class="form-control">
         </div>
 
-        <div class="form-group" style="margin-bottom: 16px;">
-          <label class="form-label" style="font-weight: 600; margin-bottom: 8px; display: block;">Biểu tượng môn học (20 icon đơn sắc):</label>
+        <div class="form-group u-mb-16px">
+          <label class="form-label u-fw-600 u-mb-8px u-d-block">Biểu tượng môn học (20 icon đơn sắc):</label>
           <input type="hidden" id="manage-subject-icon" value="book">
           <input type="hidden" id="manage-subject-color" value="#c084fc">
-          <div id="manage-subject-icon-grid" class="subject-icon-picker-grid" style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;"></div>
+          <div id="manage-subject-icon-grid" class="subject-icon-picker-grid u-d-grid u-grid-cols-repeat-5-1fr u-gap-8px"></div>
         </div>
 
-        <div style="display: flex; gap: 10px; margin-bottom: 16px;">
-          <button class="btn btn-primary" style="flex: 1;" data-action="save-manage-subject">Lưu Thay Đổi</button>
+        <div class="u-d-flex u-gap-10px u-mb-16px">
+          <button class="btn btn-primary u-flex-item-1" data-action="save-manage-subject">Lưu Thay Đổi</button>
         </div>
 
-        <hr style="border: 0; border-top: 1px solid var(--modal-inner-box-border); margin: 16px 0;">
+        <hr class="u-b-0 u-bt-1px-solid-moda-1n2u u-m-16px-0">
 
         <!-- Advanced Actions: Merge & Delete -->
-        <h4 style="font-size: 0.95rem; margin-bottom: 10px; color: var(--text-primary);">Tác vụ nâng cao</h4>
-        <div style="background: var(--modal-inner-box-bg); padding: 12px; border-radius: 8px; margin-bottom: 14px; border: 1px solid var(--modal-inner-box-border);">
-          <label class="form-label" style="font-size: 0.85rem; margin-bottom: 6px;">Gộp môn này vào môn khác:</label>
-          <div class="manage-subject-merge-row" style="display: flex; gap: 8px; margin-top: 6px; align-items: center;">
-            <div class="cyber-dropdown" id="manage-subject-merge-dropdown-wrap" style="flex: 1; min-width: 0;">
+        <h4 class="u-fs-0-95rem u-mb-10px u-c-text-primary">Tác vụ nâng cao</h4>
+        <div class="u-bg-modal-inner-box-bg u-p-12px u-rad-8px u-mb-14px u-b-1px-solid-moda-1u1g">
+          <label class="form-label u-fs-0-85rem u-mb-6px">Gộp môn này vào môn khác:</label>
+          <div class="manage-subject-merge-row">
+            <div class="cyber-dropdown u-flex-item-1 u-min-w-0" id="manage-subject-merge-dropdown-wrap">
               <button type="button" class="cyber-dropdown-trigger" id="manage-subject-merge-dropdown-trigger" data-action="toggle-manage-merge-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="manage-subject-merge-dropdown-menu">
                 <span class="cyber-dropdown-icon" id="manage-subject-merge-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                 <span class="cyber-dropdown-label" id="manage-subject-merge-dropdown-label">Chọn môn cần gộp vào...</span>
@@ -2712,18 +2712,18 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                 </svg>
               </button>
-              <div class="cyber-dropdown-menu" id="manage-subject-merge-dropdown-menu" role="listbox" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+              <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="manage-subject-merge-dropdown-menu" role="listbox"></div>
             </div>
             <select id="manage-subject-merge-target" class="form-control" style="display: none;"></select>
-            <button class="btn btn-secondary" data-action="merge-current-subject" style="white-space: nowrap; height: 42px;">Gộp Môn</button>
+            <button class="btn btn-secondary u-ws-nowrap u-h-42px" data-action="merge-current-subject">Gộp Môn</button>
           </div>
         </div>
 
-        <div style="background: rgba(244, 63, 94, 0.08); padding: 12px; border-radius: 8px; border: 1px solid rgba(244, 63, 94, 0.22);">
-          <label class="form-label" style="font-size: 0.85rem; margin-bottom: 6px; color: var(--danger);">Xóa vĩnh viễn môn học:</label>
-          <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px;">Môn bị xóa sẽ chuyển các bộ thẻ về "Chưa phân loại" hoặc môn thay thế bên dưới.</p>
-          <div id="manage-subject-delete-reassign-wrap" style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
-            <div class="cyber-dropdown" id="manage-subject-delete-dropdown-wrap" style="flex: 1; min-width: 0;">
+        <div class="u-bg-rgba-244-63-94-0-08 u-p-12px u-rad-8px u-b-1px-solid-rgba-e306">
+          <label class="form-label u-fs-0-85rem u-mb-6px u-c-danger">Xóa vĩnh viễn môn học:</label>
+          <p class="u-fs-0-78rem u-c-text-muted u-mb-8px">Môn bị xóa sẽ chuyển các bộ thẻ về "Chưa phân loại" hoặc môn thay thế bên dưới.</p>
+          <div class="u-d-flex u-gap-8px u-mb-8px u-items-center" id="manage-subject-delete-reassign-wrap">
+            <div class="cyber-dropdown u-flex-item-1 u-min-w-0" id="manage-subject-delete-dropdown-wrap">
               <button type="button" class="cyber-dropdown-trigger" id="manage-subject-delete-dropdown-trigger" data-action="toggle-manage-delete-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="manage-subject-delete-dropdown-menu">
                 <span class="cyber-dropdown-icon" id="manage-subject-delete-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
                 <span class="cyber-dropdown-label" id="manage-subject-delete-dropdown-label">Chuyển thẻ sang môn khác (tùy chọn)...</span>
@@ -2731,11 +2731,11 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
                 </svg>
               </button>
-              <div class="cyber-dropdown-menu" id="manage-subject-delete-dropdown-menu" role="listbox" style="width: 100%; min-width: 100%; box-sizing: border-box;"></div>
+              <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="manage-subject-delete-dropdown-menu" role="listbox"></div>
             </div>
             <select id="manage-subject-delete-target" class="form-control" style="display: none;"></select>
           </div>
-          <button class="btn btn-danger" style="width: 100%;" data-action="confirm-delete-subject">Xóa Môn Học Này</button>
+          <button class="btn btn-danger u-w-100pct" data-action="confirm-delete-subject">Xóa Môn Học Này</button>
         </div>
       </div>
       <div class="modal-footer">
@@ -2746,15 +2746,15 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Bulk Reassign Decks to Subject -->
   <div id="modal-bulk-reassign-decks" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-bulk-reassign-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 580px;">
+    <div class="modal-box u-max-w-580px" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-bulk-reassign-title" class="modal-title">Gán Lại Môn Học Hàng Loạt</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng">✕</button>
       </div>
       <div class="modal-body">
-        <div class="form-group" style="margin-bottom: 16px;">
-          <label class="form-label" style="font-weight: 600; margin-bottom: 8px;">1. Chọn Môn Học Đích:</label>
-          <div class="cyber-dropdown" id="bulk-reassign-subject-dropdown-wrap" style="width: 100%;">
+        <div class="form-group u-mb-16px">
+          <label class="form-label u-fw-600 u-mb-8px">1. Chọn Môn Học Đích:</label>
+          <div class="cyber-dropdown u-w-100pct" id="bulk-reassign-subject-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="bulk-reassign-subject-dropdown-trigger" data-action="toggle-bulk-subject-dd" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="bulk-reassign-subject-dropdown-menu">
               <span class="cyber-dropdown-icon" id="bulk-reassign-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
               <span class="cyber-dropdown-label" id="bulk-reassign-subject-dropdown-label">Chọn môn học đích...</span>
@@ -2762,26 +2762,26 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
               </svg>
             </button>
-            <div class="cyber-dropdown-menu" id="bulk-reassign-subject-dropdown-menu" role="listbox" style="width: 100%; min-width: 100%; box-sizing: border-box;">
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="bulk-reassign-subject-dropdown-menu" role="listbox">
               <!-- Dynamically populated -->
             </div>
           </div>
           <select id="bulk-reassign-target-subject" class="form-control" style="display: none;"></select>
         </div>
-        <div class="form-group" style="margin-bottom: 0;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-            <label class="form-label" style="margin-bottom: 0; font-weight: 600;">2. Chọn Các Bộ Thẻ Cần Chuyển:</label>
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span id="bulk-reassign-count" style="font-size: 0.8rem; font-weight: 500;">Đã chọn 0/0 bộ thẻ</span>
-              <button type="button" id="bulk-reassign-select-all-btn" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 0.75rem;" data-action="toggle-select-all-bulk">Chọn tất cả</button>
+        <div class="form-group u-mb-0">
+          <div class="u-d-flex u-justify-space-between u-items-center u-mb-8px u-wrap-wrap u-gap-8px">
+            <label class="form-label u-mb-0 u-fw-600">2. Chọn Các Bộ Thẻ Cần Chuyển:</label>
+            <div class="u-d-flex u-items-center u-gap-10px">
+              <span class="u-fs-0-8rem u-fw-500" id="bulk-reassign-count">Đã chọn 0/0 bộ thẻ</span>
+              <button type="button" id="bulk-reassign-select-all-btn" class="btn btn-secondary btn-sm u-p-4px-10px u-fs-0-75rem" data-action="toggle-select-all-bulk">Chọn tất cả</button>
             </div>
           </div>
-          <div id="bulk-reassign-deck-list" class="bulk-deck-list" style="max-height: 250px; overflow-y: auto; border-radius: 12px; padding: 8px; scrollbar-width: thin;">
+          <div id="bulk-reassign-deck-list" class="bulk-deck-list u-max-h-250px u-ovy-auto u-rad-12px u-p-8px u-scrollbar-width-thin">
             <!-- Checkboxes of decks -->
           </div>
         </div>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+      <div class="modal-footer u-d-flex u-justify-flex-end u-gap-10px u-mt-16px">
         <button class="btn btn-secondary modal-close">Hủy</button>
         <button class="btn btn-primary" data-action="apply-bulk-reassign">Áp Dụng Chuyển Môn</button>
       </div>
@@ -2790,32 +2790,32 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Xác nhận xóa bộ thẻ (Liquid Glass) -->
   <div id="modal-confirm-delete-deck" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-delete-deck-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 440px; padding: 24px;">
-      <div class="modal-header" style="margin-bottom: 12px;">
-        <h3 id="modal-confirm-delete-deck-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
+    <div class="modal-box u-max-w-440px u-p-24px" tabindex="-1">
+      <div class="modal-header u-mb-12px">
+        <h3 id="modal-confirm-delete-deck-title" class="modal-title u-fs-1-15rem u-fw-800">Xác nhận xóa bộ thẻ</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng">✕</button>
       </div>
-      <div class="modal-body" style="padding: 8px 0 20px 0;">
-        <p id="confirm-delete-deck-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+      <div class="modal-body u-p-8px-0-20px-0">
+        <p class="u-fs-0-96rem u-lh-1-6 u-c-text-secondary" id="confirm-delete-deck-msg"></p>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+      <div class="modal-footer u-d-flex u-justify-flex-end u-gap-10px">
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
-        <button type="button" id="btn-execute-delete-deck" class="btn btn-primary" style="background: #ef4444 !important; border-color: #ef4444 !important; color: #ffffff !important;">Xóa vĩnh viễn</button>
+        <button type="button" id="btn-execute-delete-deck" class="btn btn-primary">Xóa vĩnh viễn</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Gợi ý gộp môn học trùng tên khi khôi phục backup (Liquid Glass) -->
   <div id="modal-suggest-merge-subjects" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-suggest-merge-subjects-title">
-    <div class="modal-box" tabindex="-1" style="max-width: 480px; padding: 24px;">
-      <div class="modal-header" style="margin-bottom: 12px;">
-        <h3 id="modal-suggest-merge-subjects-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Gợi ý gộp môn học trùng tên</h3>
+    <div class="modal-box u-max-w-480px u-p-24px" tabindex="-1">
+      <div class="modal-header u-mb-12px">
+        <h3 id="modal-suggest-merge-subjects-title" class="modal-title u-fs-1-15rem u-fw-800">Gợi ý gộp môn học trùng tên</h3>
         <button type="button" class="icon-btn modal-close" aria-label="Đóng">✕</button>
       </div>
-      <div class="modal-body" style="padding: 8px 0 20px 0;">
-        <p id="suggest-merge-subjects-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+      <div class="modal-body u-p-8px-0-20px-0">
+        <p class="u-fs-0-96rem u-lh-1-6 u-c-text-secondary" id="suggest-merge-subjects-msg"></p>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+      <div class="modal-footer u-d-flex u-justify-flex-end u-gap-10px">
         <button type="button" class="btn btn-secondary modal-close">Để riêng</button>
         <button type="button" id="btn-execute-merge-duplicate-subjects" class="btn btn-primary">Gộp ngay các môn trùng tên</button>
       </div>
@@ -2914,16 +2914,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- MODAL: Shared Liquid Glass Confirmation Dialog (Wave 2r P1-7) -->
   <div id="modal-confirm-dialog" class="modal-overlay modal-confirm-stack" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
-    <div class="modal-box confirm-dialog-box" tabindex="-1" style="max-width: 460px; padding: 24px;">
-      <div class="modal-header" style="margin-bottom: 12px;">
-        <h3 id="confirm-dialog-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận thao tác</h3>
+    <div class="modal-box confirm-dialog-box u-max-w-460px u-p-24px" tabindex="-1">
+      <div class="modal-header u-mb-12px">
+        <h3 id="confirm-dialog-title" class="modal-title u-fs-1-15rem u-fw-800">Xác nhận thao tác</h3>
         <button type="button" id="btn-confirm-dialog-close" class="icon-btn" aria-label="Đóng hộp thoại xác nhận">✕</button>
       </div>
-      <div class="modal-body" style="padding: 8px 0 20px 0;">
-        <p id="confirm-dialog-message" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
-        <textarea id="confirm-dialog-copy-area" class="form-control" rows="6" readonly style="display: none; margin-top: 12px; font-family: var(--font-mono); font-size: 0.82rem;"></textarea>
+      <div class="modal-body u-p-8px-0-20px-0">
+        <p class="u-fs-0-96rem u-lh-1-6 u-c-text-secondary" id="confirm-dialog-message"></p>
+        <textarea id="confirm-dialog-copy-area" class="form-control u-mt-12px u-ff-font-mono u-fs-0-82rem" rows="6" readonly style="display: none;"></textarea>
       </div>
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+      <div class="modal-footer u-d-flex u-justify-flex-end u-gap-10px">
         <button type="button" id="btn-confirm-dialog-cancel" class="btn btn-secondary">Hủy</button>
         <button type="button" id="btn-confirm-dialog-ok" class="btn btn-primary">Xác nhận</button>
       </div>
@@ -2951,9 +2951,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
   <!-- Floating Session Restore Banner (Section 5) -->
   <div id="session-restore-banner" class="restore-banner" style="display: none;">
-    <span class="restore-banner-text" style="font-size: 0.88rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto;"><svg class="mono-icon" style="width: 15px; height: 15px; margin-right: 6px; display: inline-block; vertical-align: -2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Bạn có phiên học chưa hoàn tất trước đó.</span>
-    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-      <button type="button" class="btn btn-primary" style="padding: 8px 18px; font-size: 0.84rem; white-space: nowrap; flex-shrink: 0; border-radius: 9999px;" data-action="resume-saved-session">
+    <span class="restore-banner-text u-fs-0-88rem u-fw-500 u-ws-nowrap u-ov-hidden u-text-overflow-ellipsis u-min-w-0 u-flex-item-1-1-auto"><svg class="mono-icon u-w-15px u-h-15px u-mr-6px u-d-inline-block u-va-2px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>Bạn có phiên học chưa hoàn tất trước đó.</span>
+    <div class="u-d-flex u-items-center u-gap-8px u-shrink-0">
+      <button type="button" class="btn btn-primary u-p-8px-18px u-fs-0-84rem u-ws-nowrap u-shrink-0 u-rad-9999px" data-action="resume-saved-session">
         Tiếp tục học
       </button>
       <button type="button" class="icon-btn" style="width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;" title="Bỏ qua" aria-label="Bỏ qua thông báo khôi phục phiên học" data-action="dismiss-saved-session">✕</button>
