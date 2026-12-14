@@ -4,6 +4,46 @@ export const modalsModule = {
   _resolveConfirmDialog: null,
   _portaledDropdownMenus: null,
 
+  ensureModalMounted(modalId) {
+    if (!modalId || typeof document === 'undefined') return null;
+    let modalEl = document.getElementById(modalId);
+    if (modalEl) {
+      this._wireMountedModal(modalEl);
+      return modalEl;
+    }
+    const tpl = document.getElementById(`tpl-${modalId}`);
+    if (!tpl) return null;
+    const frag = tpl.content
+      ? tpl.content.cloneNode(true)
+      : (typeof this.createSafeFragment === 'function' ? this.createSafeFragment(tpl.innerHTML || '') : null);
+    if (!frag) return null;
+    const anchor = document.getElementById('modal-confirm-dialog');
+    const parent = (anchor && anchor.parentNode) || document.body;
+    if (!parent) return null;
+    if (anchor && anchor.parentNode === parent) {
+      parent.insertBefore(frag, anchor);
+    } else {
+      parent.appendChild(frag);
+    }
+    modalEl = document.getElementById(modalId);
+    if (modalEl) {
+      this._wireMountedModal(modalEl);
+    }
+    return modalEl;
+  },
+
+  _wireMountedModal(modalEl) {
+    if (!modalEl) return;
+    if (modalEl.dataset && modalEl.dataset.wired === '1') return;
+    if (modalEl.dataset) modalEl.dataset.wired = '1';
+    if (typeof this.initNumberSteppers === 'function') {
+      this.initNumberSteppers(modalEl);
+    }
+    if (modalEl.id === 'modal-edit-card' && typeof this.initCardEditImagePaste === 'function') {
+      this.initCardEditImagePaste();
+    }
+  },
+
   _getModalCyberDropdownMenu(wrap) {
     if (!wrap) return null;
     if (wrap._portaledCyberMenu) return wrap._portaledCyberMenu;
@@ -204,9 +244,10 @@ export const modalsModule = {
     const candidates = Array.from(modalEl.querySelectorAll(selector));
     return candidates.filter((node) => {
       if (!node || node.disabled) return false;
+      if (node.classList && node.classList.contains('is-hidden')) return false;
       if (node.style && (node.style.display === 'none' || node.style.visibility === 'hidden')) return false;
       if (typeof node.closest === 'function') {
-        const hiddenAncestor = node.closest('[hidden], [style*="display: none"], [style*="display:none"]');
+        const hiddenAncestor = node.closest('[hidden], .is-hidden, [style*="display: none"], [style*="display:none"]');
         if (hiddenAncestor && hiddenAncestor !== modalEl) return false;
       }
       if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
@@ -273,7 +314,9 @@ export const modalsModule = {
   },
 
   _showModal(modal) {
-    const el = typeof modal === 'string' ? document.getElementById(modal) : modal;
+    const el = typeof modal === 'string'
+      ? (this.ensureModalMounted(modal) || document.getElementById(modal))
+      : modal;
     if (!el) return;
     el.style.removeProperty('display');
     el.style.removeProperty('opacity');
@@ -422,16 +465,16 @@ export const modalsModule = {
       modal.setAttribute('aria-modal', 'true');
       modal.setAttribute('aria-labelledby', 'confirm-dialog-title');
       modal.innerHTML = `
-        <div class="modal-box confirm-dialog-box" tabindex="-1" style="max-width: 460px; padding: 24px;">
-          <div class="modal-header" style="margin-bottom: 12px;">
-            <h3 id="confirm-dialog-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận thao tác</h3>
+        <div class="modal-box confirm-dialog-box modal-box--md" tabindex="-1">
+          <div class="modal-header modal-header--compact">
+            <h3 id="confirm-dialog-title" class="modal-title modal-title--compact">Xác nhận thao tác</h3>
             <button type="button" id="btn-confirm-dialog-close" class="icon-btn" aria-label="Đóng hộp thoại xác nhận">✕</button>
           </div>
-          <div class="modal-body" style="padding: 8px 0 20px 0;">
-            <p id="confirm-dialog-message" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
-            <textarea id="confirm-dialog-copy-area" class="form-control" rows="6" readonly style="display: none; margin-top: 12px; font-family: var(--font-mono); font-size: 0.82rem;"></textarea>
+          <div class="modal-body modal-body--compact">
+            <p id="confirm-dialog-message" class="modal-message-copy"></p>
+            <textarea id="confirm-dialog-copy-area" class="form-control u-mt-12px u-ff-font-mono u-fs-0-82rem is-hidden" rows="6" readonly></textarea>
           </div>
-          <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <div class="modal-footer modal-footer--end">
             <button type="button" id="btn-confirm-dialog-cancel" class="btn btn-secondary">Hủy</button>
             <button type="button" id="btn-confirm-dialog-ok" class="btn btn-primary">Xác nhận</button>
           </div>
@@ -745,7 +788,7 @@ export const modalsModule = {
     if (normalizedType === 'warning') iconSvg = this.getMonoSvg('warning', 'mono-icon');
     if (normalizedType === 'error') iconSvg = this.getMonoSvg('alert-circle', 'mono-icon');
 
-    toast.innerHTML = `<span class="toast-icon" aria-hidden="true" style="display:inline-flex; align-items:center;">${iconSvg}</span><span class="toast-message">${this._escapeHtml(cleanMessage)}</span>`;
+    toast.innerHTML = `<span class="toast-icon" aria-hidden="true">${iconSvg}</span><span class="toast-message">${this._escapeHtml(cleanMessage)}</span>`;
 
     toast._dismiss = () => {
       toast.style.opacity = '0';
@@ -778,7 +821,7 @@ export const modalsModule = {
 
   showDuplicateSubjectsModal(dupGroups) {
     if (!dupGroups || dupGroups.length === 0) return;
-    let modal = document.getElementById('modal-suggest-merge-subjects');
+    let modal = this.ensureModalMounted('modal-suggest-merge-subjects') || document.getElementById('modal-suggest-merge-subjects');
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'modal-suggest-merge-subjects';
@@ -787,15 +830,15 @@ export const modalsModule = {
       modal.setAttribute('aria-modal', 'true');
       modal.setAttribute('aria-labelledby', 'modal-suggest-merge-subjects-title');
       modal.innerHTML = `
-        <div class="modal-box" tabindex="-1" style="max-width: 480px; padding: 24px;">
-          <div class="modal-header" style="margin-bottom: 12px;">
-            <h3 id="modal-suggest-merge-subjects-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Gợi ý gộp môn học trùng tên</h3>
+        <div class="modal-box modal-box--lg-compact" tabindex="-1">
+          <div class="modal-header modal-header--compact">
+            <h3 id="modal-suggest-merge-subjects-title" class="modal-title modal-title--compact">Gợi ý gộp môn học trùng tên</h3>
             <button type="button" class="icon-btn modal-close" aria-label="Đóng" data-action="close-modal" data-modal-id="modal-suggest-merge-subjects">✕</button>
           </div>
-          <div class="modal-body" style="padding: 8px 0 20px 0;">
-            <p id="suggest-merge-subjects-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+          <div class="modal-body modal-body--compact">
+            <p id="suggest-merge-subjects-msg" class="modal-message-copy"></p>
           </div>
-          <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <div class="modal-footer modal-footer--end">
             <button type="button" class="btn btn-secondary" data-action="close-modal" data-modal-id="modal-suggest-merge-subjects">Để riêng</button>
             <button type="button" id="btn-execute-merge-duplicate-subjects" class="btn btn-primary">Gộp ngay các môn trùng tên</button>
           </div>
@@ -863,7 +906,7 @@ export const modalsModule = {
     if (grid) {
       grid.innerHTML = this.SUBJECT_ICON_PRESETS.map(preset => {
         const isActive = preset.key === currentIcon;
-        return `<button type="button" class="btn btn-secondary subject-icon-btn emoji-preset-btn ${isActive ? 'active selected' : ''}" style="height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px;" data-icon-key="${this._escapeHtml(preset.key)}" data-emoji="${this._escapeHtml(preset.key)}" data-prefix="${this._escapeHtml(mode)}" data-action="select-subject-icon" aria-pressed="${isActive ? 'true' : 'false'}" aria-label="Chọn biểu tượng ${preset.name}" title="${this._escapeHtml(preset.name)}">${this.getMonoSvg(preset.key)}</button>`;
+        return `<button type="button" class="btn btn-secondary subject-icon-btn emoji-preset-btn ${isActive ? 'active selected' : ''}" data-icon-key="${this._escapeHtml(preset.key)}" data-emoji="${this._escapeHtml(preset.key)}" data-prefix="${this._escapeHtml(mode)}" data-action="select-subject-icon" aria-pressed="${isActive ? 'true' : 'false'}" aria-label="Chọn biểu tượng ${preset.name}" title="${this._escapeHtml(preset.name)}">${this.getMonoSvg(preset.key)}</button>`;
       }).join('');
     }
   },
@@ -903,6 +946,7 @@ export const modalsModule = {
   openCreateSubjectModal(fromContext = '') {
     this._createSubjectContext = fromContext;
     this.closeAllCyberDropdowns();
+    this.ensureModalMounted('modal-create-subject');
     const nameInput = document.getElementById('create-subject-name');
     const iconInput = document.getElementById('create-subject-icon');
     const colorInput = document.getElementById('create-subject-color');
@@ -959,6 +1003,7 @@ export const modalsModule = {
     this.closeAllCyberDropdowns();
     const subject = await db.getSubject(subjectId);
     if (!subject) return;
+    this.ensureModalMounted('modal-manage-subject');
 
     document.getElementById('manage-subject-id').value = subject.id;
     document.getElementById('manage-subject-name').value = subject.name;
@@ -990,7 +1035,7 @@ export const modalsModule = {
       if (mergeMenu) {
         mergeMenu.innerHTML = targetOptions.map((s, idx) => `
           <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-action="select-manage-merge" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}" data-icon="${this._escapeHtml(s.icon || 'book')}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
-            <span style="display: inline-flex; align-items: center; gap: 8px;">
+            <span class="cyber-dropdown-item-label">
               ${this.renderSubjectIcon(s.icon)}
               <span>${this._escapeHtml(s.name)}</span>
             </span>
@@ -1005,7 +1050,7 @@ export const modalsModule = {
         mergeSelect.value = '';
       }
       if (mergeMenu) {
-        mergeMenu.innerHTML = '<div style="padding: 10px; color: var(--text-muted); font-size: 0.85rem; text-align: center;">Không có môn khác để gộp</div>';
+        mergeMenu.innerHTML = '<div class="cyber-dropdown-empty">Không có môn khác để gộp</div>';
       }
       if (mergeLabel) mergeLabel.textContent = 'Không có môn khác để gộp';
       if (mergeIcon) mergeIcon.innerHTML = this.getMonoSvg('info');
@@ -1030,7 +1075,7 @@ export const modalsModule = {
         if (deleteMenu) {
           deleteMenu.innerHTML = targetOptions.map((s, idx) => `
             <button type="button" class="cyber-dropdown-item ${idx === 0 ? 'active' : ''}" role="option" aria-selected="${idx === 0}" data-action="select-manage-delete" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}" data-icon="${this._escapeHtml(s.icon || 'book')}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
-              <span style="display: inline-flex; align-items: center; gap: 8px;">
+              <span class="cyber-dropdown-item-label">
                 ${this.renderSubjectIcon(s.icon)}
                 <span>${this._escapeHtml(s.name)}</span>
               </span>
@@ -1045,7 +1090,7 @@ export const modalsModule = {
           deleteSelect.value = '';
         }
         if (deleteMenu) {
-          deleteMenu.innerHTML = '<div style="padding: 10px; color: var(--text-muted); font-size: 0.85rem; text-align: center;">Không có môn khác</div>';
+          deleteMenu.innerHTML = '<div class="cyber-dropdown-empty">Không có môn khác</div>';
         }
         if (deleteLabel) deleteLabel.textContent = 'Không có môn khác';
         if (deleteIcon) deleteIcon.innerHTML = this.getMonoSvg('info');
@@ -1239,6 +1284,7 @@ export const modalsModule = {
 
   async openBulkReassignModal() {
     this.closeAllCyberDropdowns();
+    this.ensureModalMounted('modal-bulk-reassign-decks');
     const subjects = await db.getAllSubjects();
     const hasUnassigned = subjects.some(s => s.id === 'subj_unassigned');
     const reassignOptions = [
@@ -1263,7 +1309,7 @@ export const modalsModule = {
         const isActive = s.id === defaultSubject.id;
         return `
           <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" role="option" aria-selected="${isActive}" data-action="select-bulk-subject" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}" data-icon="${this._escapeHtml(s.icon || 'book')}" data-target-subj-id="${this._escapeHtml(s.id)}" data-target-subj-name="${this._escapeHtml(s.name)}">
-            <span style="display: inline-flex; align-items: center; gap: 8px;">
+            <span class="cyber-dropdown-item-label">
               ${this.renderSubjectIcon(s.icon)}
               <span>${this._escapeHtml(s.name)}</span>
             </span>
@@ -1297,7 +1343,7 @@ export const modalsModule = {
             <label class="bulk-deck-row" data-deck-id="${safeDeckIdAttr}">
               <input type="checkbox" class="bulk-deck-checkbox cyber-checkbox" value="${safeDeckIdAttr}" data-change-action="bulk-deck-checkbox" aria-label="${this._escapeHtml(d.name)}">
               <span class="bulk-deck-title">${this._escapeHtml(d.name)}</span>
-              <span class="subject-badge" style="margin-left: auto; flex-shrink: 0;"><span class="subject-badge-icon">${this.renderSubjectIcon(s.icon)}</span> <span>${this._escapeHtml(s.name)}</span></span>
+              <span class="subject-badge subject-badge--end"><span class="subject-badge-icon">${this.renderSubjectIcon(s.icon)}</span> <span>${this._escapeHtml(s.name)}</span></span>
             </label>
           `;
         });
@@ -1408,6 +1454,7 @@ export const modalsModule = {
   },
 
   async openAddCardModal(deckId = null) {
+    this.ensureModalMounted('modal-edit-card');
     const subjects = await db.getAllSubjects();
     let currentSubjectId = this.lastUsedSubjectId;
     if (deckId) {
@@ -1445,8 +1492,8 @@ export const modalsModule = {
         `;
       });
       menuHtml += `
-        <div style="border-top: 1px solid var(--accent-soft); margin: 4px 0;"></div>
-        <button type="button" class="cyber-dropdown-item" style="color: var(--accent-primary);" data-action="open-create-subject" data-context="edit-card">
+        <div class="cyber-dropdown-divider"></div>
+        <button type="button" class="cyber-dropdown-item cyber-dropdown-item--accent" data-action="open-create-subject" data-context="edit-card">
           <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
         </button>
       `;
@@ -1498,6 +1545,7 @@ export const modalsModule = {
   },
 
   openEditCardModal(card) {
+    this.ensureModalMounted('modal-edit-card');
     const subjGroup = document.getElementById('edit-card-subject-group');
     if (subjGroup) subjGroup.style.display = 'none';
     const group = document.getElementById('edit-card-deck-group');
@@ -1718,22 +1766,24 @@ export const modalsModule = {
     const cImg = this._editCardImages?.['c'];
     const dImg = this._editCardImages?.['d'];
 
-    previewContent.innerHTML = `
-      <div style="font-weight: 700; margin-bottom: 6px;">Câu hỏi:</div>
-      <div style="margin-bottom: 12px; font-size: 1rem;">
-        ${this._escapeHtml(q)}
+    const previewHtml = `
+      <div class="edit-preview-heading">Câu hỏi:</div>
+      <div class="edit-preview-question">
+        ${this.formatRichText(q)}
         ${qImgs.length ? this.renderCardImagesHtml(qImgs, 'Ảnh câu hỏi', true) : ''}
       </div>
-      <div style="font-weight: 700; margin-bottom: 6px;">Các lựa chọn:</div>
-      <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px;">
-        <div><b>A:</b> ${this._escapeHtml(a)} ${correct === 'A' ? '✓' : ''} ${aImg ? this.renderCardImageHtml(aImg, 'Ảnh A', true) : ''}</div>
-        <div><b>B:</b> ${this._escapeHtml(b)} ${correct === 'B' ? '✓' : ''} ${bImg ? this.renderCardImageHtml(bImg, 'Ảnh B', true) : ''}</div>
-        ${c || cImg ? `<div><b>C:</b> ${this._escapeHtml(c)} ${correct === 'C' ? '✓' : ''} ${cImg ? this.renderCardImageHtml(cImg, 'Ảnh C', true) : ''}</div>` : ''}
-        ${d || dImg ? `<div><b>D:</b> ${this._escapeHtml(d)} ${correct === 'D' ? '✓' : ''} ${dImg ? this.renderCardImageHtml(dImg, 'Ảnh D', true) : ''}</div>` : ''}
+      <div class="edit-preview-heading">Các lựa chọn:</div>
+      <div class="edit-preview-options">
+        <div><b>A:</b> ${this.formatRichText(a)} ${correct === 'A' ? '✓' : ''} ${aImg ? this.renderCardImageHtml(aImg, 'Ảnh A', true) : ''}</div>
+        <div><b>B:</b> ${this.formatRichText(b)} ${correct === 'B' ? '✓' : ''} ${bImg ? this.renderCardImageHtml(bImg, 'Ảnh B', true) : ''}</div>
+        ${c || cImg ? `<div><b>C:</b> ${this.formatRichText(c)} ${correct === 'C' ? '✓' : ''} ${cImg ? this.renderCardImageHtml(cImg, 'Ảnh C', true) : ''}</div>` : ''}
+        ${d || dImg ? `<div><b>D:</b> ${this.formatRichText(d)} ${correct === 'D' ? '✓' : ''} ${dImg ? this.renderCardImageHtml(dImg, 'Ảnh D', true) : ''}</div>` : ''}
       </div>
-      <div style="font-weight: 700; margin-bottom: 6px;">Giải thích:</div>
-      <div>${this._escapeHtml(exp)}</div>
+      <div class="edit-preview-heading">Giải thích:</div>
+      <div>${this.formatRichText(exp)}</div>
     `;
+    if (typeof this.setSafeHtml === 'function') this.setSafeHtml(previewContent, previewHtml);
+    else previewContent.innerHTML = previewHtml;
 
     previewBox.style.display = 'block';
     if (typeof this.hydrateMediaImages === 'function') {
@@ -2007,7 +2057,7 @@ export const modalsModule = {
     if (menuEl) {
       const isAllActive = selectedId === 'all';
       const allCountHtml = totalCount !== null && totalCount !== undefined
-        ? `<span style="opacity:0.75;font-size:0.78rem;">(${totalCount})</span>`
+        ? `<span class="pill-count-label">(${totalCount})</span>`
         : '';
       const allBtn = `
         <button type="button" class="cyber-dropdown-item${isAllActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="all" data-label="Tất cả môn học">
@@ -2017,7 +2067,7 @@ export const modalsModule = {
       const subjBtns = list.map((s) => {
         const isActive = s.id === selectedId;
         const countHtml = countsBySubject
-          ? `<span style="opacity:0.75;font-size:0.78rem;">(${(typeof countsBySubject.get === 'function' ? countsBySubject.get(s.id) : countsBySubject[s.id]) ?? 0})</span>`
+          ? `<span class="pill-count-label">(${(typeof countsBySubject.get === 'function' ? countsBySubject.get(s.id) : countsBySubject[s.id]) ?? 0})</span>`
           : '';
         return `
           <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}">

@@ -42,8 +42,8 @@ export const importModule = {
         `;
       });
       menuHtml += `
-        <div style="border-top: 1px solid var(--accent-soft); margin: 4px 0;"></div>
-        <button type="button" class="cyber-dropdown-item" style="color: var(--accent-primary);" data-action="open-create-subject" data-context="import">
+        <div class="cyber-dropdown-divider"></div>
+        <button type="button" class="cyber-dropdown-item cyber-dropdown-item--accent" data-action="open-create-subject" data-context="import">
           <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
         </button>
       `;
@@ -491,7 +491,7 @@ export const importModule = {
           alertBox.innerHTML = `
             <div class="validation-alert-box">
               <div class="validation-alert-title">Lỗi dữ liệu:</div>
-              <p style="color: var(--text-secondary); font-size: 0.9rem;">${this._escapeHtml(err.message)}</p>
+              <p class="import-error-desc">${this._escapeHtml(err.message)}</p>
             </div>
           `;
           alertBox.style.display = 'block';
@@ -542,8 +542,8 @@ export const importModule = {
         `;
       });
       menuHtml += `
-        <div style="border-top: 1px solid var(--accent-soft); margin: 4px 0;"></div>
-        <button type="button" class="cyber-dropdown-item" style="color: var(--accent-primary);" data-action="open-create-subject" data-context="lms">
+        <div class="cyber-dropdown-divider"></div>
+        <button type="button" class="cyber-dropdown-item cyber-dropdown-item--accent" data-action="open-create-subject" data-context="lms">
           <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
         </button>
       `;
@@ -759,7 +759,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     const questions = this._lmsParsedQuestions;
     if (!questions || questions.length === 0) {
-      listEl.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 24px;">Không có câu hỏi nào trong danh sách xem trước.</p>';
+      listEl.innerHTML = '<p class="lms-empty-msg">Không có câu hỏi nào trong danh sách xem trước.</p>';
       return;
     }
 
@@ -799,7 +799,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       } else {
         optionsHtml = `
           <div class="lms-numeric-row">
-            <span style="font-size: 0.9rem; font-weight: 600; color: var(--accent);">Đáp án số:</span>
+            <span class="lms-numeric-label">Đáp án số:</span>
             <input type="text" class="lms-numeric-input" value="${this._escapeHtml(q.correct_answer !== null && q.correct_answer !== undefined ? String(q.correct_answer) : '')}" placeholder="Nhập số đúng (ví dụ: 3.14 hoặc 12,5)" data-input-action="lms-numeric-answer" data-idx="${idx}">
           </div>
         `;
@@ -818,7 +818,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       cardEl.innerHTML = `
         <div class="lms-preview-card-header">
           <div class="lms-card-badges">
-            <span style="font-weight: 700; font-size: 0.95rem;">Câu ${idx + 1}</span>
+            <span class="lms-card-index-label">Câu ${idx + 1}</span>
             <span class="source-badge source-badge-lms">Nguồn: LMS</span>
             ${reviewBadge}
           </div>
@@ -840,7 +840,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
                 </button>
               </div>
             </div>
-            <select class="lms-type-select" style="display: none;" data-change-action="lms-type-change" data-idx="${idx}">
+            <select class="lms-type-select is-hidden" data-change-action="lms-type-change" data-idx="${idx}">
               <option value="multiple_choice" ${!isNumeric ? 'selected' : ''}>Trắc nghiệm</option>
               <option value="numeric" ${isNumeric ? 'selected' : ''}>Điền số</option>
             </select>
@@ -855,7 +855,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         ${optionsHtml}
 
         <div class="lms-meta-row">
-          <input type="text" class="form-control" style="font-size: 0.85rem;" placeholder="Chủ đề (Topic)" value="${this._escapeHtml(q.topic || '')}" data-input-action="lms-topic-change" data-idx="${idx}">
+          <input type="text" class="form-control lms-compact-input" placeholder="Chủ đề (Topic)" value="${this._escapeHtml(q.topic || '')}" data-input-action="lms-topic-change" data-idx="${idx}">
           
           <div class="cyber-dropdown lms-diff-cyber-dropdown" id="lms-diff-dropdown-${idx}">
             <button type="button" class="cyber-dropdown-trigger lms-diff-dropdown-trigger" data-action="toggle-lms-card-diff-dd" data-idx="${idx}">
@@ -880,13 +880,13 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
               </button>
             </div>
           </div>
-          <select class="form-control lms-difficulty-select" style="display: none;" data-change-action="lms-diff-change" data-idx="${idx}">
+          <select class="form-control lms-difficulty-select is-hidden" data-change-action="lms-diff-change" data-idx="${idx}">
             <option value="" ${!q.difficulty ? 'selected' : ''}>Độ khó (Tùy chọn)</option>
             <option value="easy" ${q.difficulty === 'easy' ? 'selected' : ''}>Dễ (Easy)</option>
             <option value="medium" ${q.difficulty === 'medium' ? 'selected' : ''}>Trung bình (Medium)</option>
             <option value="hard" ${q.difficulty === 'hard' ? 'selected' : ''}>Khó (Hard)</option>
           </select>
-          <input type="text" class="form-control" style="font-size: 0.85rem;" placeholder="Giải thích chi tiết (tùy chọn)" value="${this._escapeHtml(q.explanation || '')}" data-input-action="lms-explanation-change" data-idx="${idx}">
+          <input type="text" class="form-control lms-compact-input" placeholder="Giải thích chi tiết (tùy chọn)" value="${this._escapeHtml(q.explanation || '')}" data-input-action="lms-explanation-change" data-idx="${idx}">
         </div>
       `;
 

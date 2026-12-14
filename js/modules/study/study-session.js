@@ -460,7 +460,7 @@ export const studySessionModule = {
 
     sounds.playFanfare();
 
-    const modal = document.getElementById('modal-session-complete');
+    const modal = this.ensureModalMounted?.('modal-session-complete') || document.getElementById('modal-session-complete');
     const ratioEl = document.getElementById('complete-correct-ratio');
     const msgEl = document.getElementById('complete-message');
     const resultFill = document.getElementById('result-battery-fill');

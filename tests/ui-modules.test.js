@@ -811,9 +811,9 @@ Phương án tối ưu là gì?`;
   const renderedTable = formatRichText(simplexTable);
   assert(renderedTable.includes('<div class="table-scroll"><table class="md-table">'), 'Table rendered inside .table-scroll with .md-table');
   assert(renderedTable.includes('<thead><tr>'), 'Table contains <thead> and <tr>');
-  assert(renderedTable.includes('<th style="text-align: left;">Biến cơ sở</th>'), 'Header alignment style="text-align: left;" applied');
-  assert(renderedTable.includes('<th style="text-align: center;">Hệ số</th>'), 'Header alignment style="text-align: center;" applied');
-  assert(renderedTable.includes('<th style="text-align: right;">'), 'Header alignment style="text-align: right;" applied');
+  assert(renderedTable.includes('<th class="text-left">Biến cơ sở</th>'), 'Header alignment class="text-left" applied');
+  assert(renderedTable.includes('<th class="text-center">Hệ số</th>'), 'Header alignment class="text-center" applied');
+  assert(renderedTable.includes('<th class="text-right">'), 'Header alignment class="text-right" applied');
   assert(renderedTable.includes('<tbody><tr>'), 'Table contains <tbody> and <tr>');
   assert(renderedTable.includes('x_1') || renderedTable.includes('katex'), 'KaTeX rendered inside table header cell $x_1$');
   assert(renderedTable.includes('x_3') || renderedTable.includes('katex'), 'KaTeX rendered inside table body cell $x_3$');
@@ -1082,7 +1082,7 @@ test("[L2705] KaTeX Bracket SVG Isolation, Display Math Compaction, Baseline Ali
   assert(styleClean38.includes('.bank-question-text') && styleClean38.includes('line-height: 1.55'), 'Bank question text specifies line-height 1.55');
   assert(styleCss.includes('.bank-option-text'), 'Bank option text class is defined');
   assert(styleCss.includes('vertical-align: baseline !important') && styleCss.includes('.katex'), 'KaTeX formula aligns to baseline naturally with text');
-  assert(appJs.includes('class="bank-question-text"'), 'renderQuestionBank applies bank-question-text');
+  assert(appJs.includes('class="bank-question-text'), 'renderQuestionBank applies bank-question-text');
   assert(appJs.includes('bank-option-text'), 'renderQuestionBank applies bank-option-text');
 
   // 4. Item 4: White Text on Dark Themes, Dark Text on Light Themes & Green Highlight
@@ -1091,7 +1091,7 @@ test("[L2705] KaTeX Bracket SVG Isolation, Display Math Compaction, Baseline Ali
   assert(styleCss.includes('.quiz-option-btn.correct .katex') && styleCss.includes('color: #ffffff !important;'), 'Dark theme correct option KaTeX formula enforces bright white text');
   assert(styleClean38.includes('[data-theme="white-orange"] .quiz-option-btn.correct') && styleClean38.includes('color: #1c1410;'), 'Light theme correct option enforces high-contrast dark text');
   assert(styleCss.includes('.opt-status-icon') && styleCss.includes('.quiz-option-btn.correct .opt-status-icon') && appJs.includes('opt-status-icon') && appJs.includes('✓'), 'Correct options have green checkmark ✓ indicator via .opt-status-icon');
-  assert(appJs.includes("i === ansIdx ? 'var(--success-bg") || appJs.includes("bank-option-cell ${i === ansIdx ? 'correct is-correct'"), 'renderQuestionBank applies correct class to right answer');
+  assert(appJs.includes("i === ansIdx ? 'var(--success-bg") || appJs.includes("bank-option-cell") && appJs.includes("'correct is-correct'"), 'renderQuestionBank applies correct class to right answer');
 
   // 5. Item 5: Locked Strict 5-Rule Prompt Template & Anti-duplicate Options
   const lockedPrompt = AIParser.generateAIPromptTemplate();
@@ -2174,7 +2174,9 @@ test("[L4479] Wave 2s Audit P2/P3 Polish, Keyboard A11y, Empty States & Hygiene"
   assert(popoverSubBlock.includes('font-size: 0.75rem;') && styleCss.includes('.m3e-theme-subtitle'),
     '[P2-6] .ascii-popover-sub and .m3e-theme-subtitle enforce >= 0.75rem typography');
   assert(
-    indexHtml.includes('width: 36px; height: 36px; min-width: 36px; min-height: 36px;') &&
+    indexHtml.includes('restore-banner-close') &&
+    styleCss.includes('.restore-banner-close') &&
+    styleCss.includes('width: 36px; height: 36px; min-width: 36px; min-height: 36px;') &&
     styleCss.includes('#session-restore-banner .icon-btn'),
     '[P2-6] #session-restore-banner close button target size upgraded to 36px'
   );

@@ -280,7 +280,7 @@ export const richTextModule = {
     }
     if (card && (card.hasDuplicateOptions || (card.question && card.question.includes('[Cần kiểm tra: trùng đáp án]')))) {
       html += `
-        <div class="card-missing-image-badge card-duplicate-warning-badge" role="alert" style="margin-top: 6px;">
+        <div class="card-missing-image-badge card-duplicate-warning-badge" role="alert">
           <span class="missing-image-icon">⚠️</span>
           <span class="missing-image-text">Cần kiểm tra: Câu hỏi có phương án trùng lặp nội dung — bấm biểu tượng ✏️ <strong>Sửa thẻ</strong> để điều chỉnh</span>
         </div>
@@ -380,7 +380,7 @@ export const richTextModule = {
 
           const qEl = cardEl.querySelector?.('.bank-question-text');
           if (qEl) {
-            qEl.innerHTML = this.formatRichText(updatedCard.question);
+            this.setSafeHtml(qEl, this.formatRichText(updatedCard.question));
           }
 
           const optCells = cardEl.querySelectorAll?.('.bank-option-text');
@@ -392,7 +392,7 @@ export const richTextModule = {
               const rawOpt = updatedCard.rawOptions && updatedCard.rawOptions[i];
               const opt = updatedCard.options && updatedCard.options[i];
               const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
-              optTextEl.innerHTML = `${cleanText ? this.formatRichText(cleanText) : ''}${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}`;
+              this.setSafeHtml(optTextEl, `${cleanText ? this.formatRichText(cleanText) : ''}${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}`);
               const optCell = typeof optTextEl.closest === 'function'
                 ? optTextEl.closest('.bank-option-cell')
                 : optTextEl.parentElement;
@@ -549,7 +549,7 @@ export const richTextModule = {
       headers.forEach(hRow => {
         html += '<tr>';
         hRow.forEach((cell, idx) => {
-          const align = alignments[idx] ? ` style="text-align: ${alignments[idx]};"` : '';
+          const align = alignments[idx] ? ` class="text-${alignments[idx]}"` : '';
           const content = this._renderTableCell(cell);
           html += `<th${align}>${content}</th>`;
         });
@@ -564,7 +564,7 @@ export const richTextModule = {
         if (bRow.length === 1 && !bRow[0]) return;
         html += '<tr>';
         bRow.forEach((cell, idx) => {
-          const align = alignments[idx] ? ` style="text-align: ${alignments[idx]};"` : '';
+          const align = alignments[idx] ? ` class="text-${alignments[idx]}"` : '';
           const content = this._renderTableCell(cell);
           html += `<td${align}>${content}</td>`;
         });
@@ -1019,6 +1019,96 @@ export const richTextModule = {
     return finalHtml;
   },
 
+  // --- CSP-SAFE KATEX / RICH-TEXT DOM HYDRATION ---
+  _rewriteInlineStyleAttrsToData(html) {
+    if (!html || typeof html !== 'string' || !/\bstyle\s*=/i.test(html)) return html;
+    return html.replace(/<([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?)>/g, (tagMatch, tagName, attrs) => {
+      if (!attrs || !/\bstyle\s*=/i.test(attrs)) return tagMatch;
+      const nextAttrs = attrs.replace(
+        /(^|\s)style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+        (_, ws, dq, sq) => {
+          const val = dq !== undefined ? dq : String(sq || '').replace(/"/g, '&quot;');
+          return `${ws}data-csp-style="${val}"`;
+        }
+      );
+      return `<${tagName}${nextAttrs}>`;
+    });
+  },
+
+  _applyCssTextViaCssom(el, cssText) {
+    if (!el || !el.style || !cssText) return;
+    const decls = String(cssText).split(';');
+    for (let i = 0; i < decls.length; i++) {
+      const decl = decls[i].trim();
+      if (!decl) continue;
+      const colonIdx = decl.indexOf(':');
+      if (colonIdx === -1) continue;
+      const prop = decl.slice(0, colonIdx).trim();
+      let val = decl.slice(colonIdx + 1).trim();
+      if (!prop || !val) continue;
+      let priority = '';
+      if (/\s*!important\s*$/i.test(val)) {
+        val = val.replace(/\s*!important\s*$/i, '').trim();
+        priority = 'important';
+      }
+      if (!val) continue;
+      if (typeof el.style.setProperty === 'function') {
+        el.style.setProperty(prop, val, priority);
+      } else {
+        const camel = prop.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        el.style[camel] = priority ? `${val} !important` : val;
+      }
+    }
+  },
+
+  hydrateInlineStyles(root) {
+    if (!root) return root;
+    const applyEl = (node) => {
+      if (!node || typeof node.getAttribute !== 'function') return;
+      const cssText = node.getAttribute('data-csp-style');
+      if (typeof node.removeAttribute === 'function') node.removeAttribute('data-csp-style');
+      if (cssText) this._applyCssTextViaCssom(node, cssText);
+    };
+    if (typeof root.hasAttribute === 'function' && root.hasAttribute('data-csp-style')) {
+      applyEl(root);
+    }
+    if (typeof root.querySelectorAll === 'function') {
+      const nodes = root.querySelectorAll('[data-csp-style]');
+      for (let i = 0; i < nodes.length; i++) applyEl(nodes[i]);
+    }
+    return root;
+  },
+
+  createSafeFragment(html) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    const tpl = document.createElement('template');
+    if (!tpl || !('content' in tpl)) return null;
+    tpl.innerHTML = this._rewriteInlineStyleAttrsToData(html == null ? '' : String(html));
+    this.hydrateInlineStyles(tpl.content);
+    return tpl.content;
+  },
+
+  setSafeHtml(el, html) {
+    if (!el) return el;
+    const str = html == null ? '' : String(html);
+    if (!str || !/\bstyle\s*=/i.test(str)) {
+      el.innerHTML = str;
+      return el;
+    }
+    const frag = this.createSafeFragment(str);
+    if (frag) {
+      if (typeof el.replaceChildren === 'function') {
+        el.replaceChildren(frag);
+      } else {
+        el.textContent = '';
+        if (typeof el.appendChild === 'function') el.appendChild(frag);
+      }
+      return el;
+    }
+    el.innerHTML = str;
+    return el;
+  },
+
   // --- KATEX MATH RENDERING ---
   renderMath(container) {
     if (typeof renderMathInElement === 'function' && container) {
@@ -1038,6 +1128,7 @@ export const richTextModule = {
         console.warn('KaTeX rendering error:', err);
       }
     }
+    this.hydrateInlineStyles(container);
   },
 
   _makeRichTextNonce() {

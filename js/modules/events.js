@@ -1077,7 +1077,7 @@ export const eventsModule = {
       }
 
       const asciiPopover = document.getElementById('ascii-scene-popover');
-      if (asciiPopover && asciiPopover.style.display !== 'none') {
+      if (asciiPopover && !asciiPopover.classList.contains('is-hidden') && asciiPopover.style.display !== 'none') {
         const quickCtrl = document.getElementById('ascii-scene-quick-ctrl');
         if (quickCtrl && !quickCtrl.contains(e.target)) {
           this.closeAsciiScenePopover();
@@ -1093,7 +1093,7 @@ export const eventsModule = {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         const asciiPopover = document.getElementById('ascii-scene-popover');
-        if (asciiPopover && asciiPopover.style.display !== 'none') {
+        if (asciiPopover && !asciiPopover.classList.contains('is-hidden') && asciiPopover.style.display !== 'none') {
           this.closeAsciiScenePopover();
         }
       }

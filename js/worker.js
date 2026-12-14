@@ -608,7 +608,7 @@ function _wRenderMarkdownTable(tableStr, katexEngine) {
     headers.forEach(hRow => {
       html += '<tr>';
       hRow.forEach((cell, idx) => {
-        const align = alignments[idx] ? ` style="text-align: ${alignments[idx]};"` : '';
+        const align = alignments[idx] ? ` class="text-${alignments[idx]}"` : '';
         html += `<th${align}>${_wRenderTableCell(cell, katexEngine)}</th>`;
       });
       html += '</tr>';
@@ -621,7 +621,7 @@ function _wRenderMarkdownTable(tableStr, katexEngine) {
       if (bRow.length === 1 && !bRow[0]) return;
       html += '<tr>';
       bRow.forEach((cell, idx) => {
-        const align = alignments[idx] ? ` style="text-align: ${alignments[idx]};"` : '';
+        const align = alignments[idx] ? ` class="text-${alignments[idx]}"` : '';
         html += `<td${align}>${_wRenderTableCell(cell, katexEngine)}</td>`;
       });
       html += '</tr>';

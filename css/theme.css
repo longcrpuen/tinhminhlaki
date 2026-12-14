@@ -319,6 +319,9 @@
     display: none;
     background: #000000;
     contain: strict;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    will-change: transform;
   }
 }
 @layer layout {
@@ -420,8 +423,6 @@
   .app-sidebar::before { display: none; content: none; }
   .app-sidebar {
     background: var(--sidebar-glass-bg);
-    backdrop-filter: blur(16px) saturate(190%);
-    -webkit-backdrop-filter: blur(16px) saturate(190%);
     border: 1.5px solid var(--sidebar-glass-border);
     box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.60), inset -1.5px 0 2px rgba(255, 255, 255, 0.30), 0 18px 42px -10px rgba(0, 0, 0, 0.28);
     color: var(--text-primary);
@@ -637,8 +638,8 @@
     padding: 8px 16px;
     border-radius: 9999px;
     background: var(--surface-card);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border: 1.5px solid var(--glass-border);
     box-shadow: var(--card-shadow);
     max-width: 100%;
@@ -688,6 +689,8 @@
     transform-origin: bottom;
     transform: scaleY(0.22);
     transition: transform 0.2s ease;
+  }
+  .hero-lofi-bar.playing .lofi-eq-bars span {
     will-change: transform;
   }
   .hero-lofi-bar.playing .lofi-eq-bars span:nth-child(1) { animation: lofiEqPulse1 0.75s ease-in-out infinite alternate; }
@@ -820,8 +823,6 @@
   .modal-overlay .modal-box, .confirm-dialog-box {
     position: relative;
     border-radius: 32px;
-    backdrop-filter: blur(16px) saturate(210%) brightness(1.08);
-    -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.08);
     overflow: hidden;
   }
   .modal-box {
@@ -889,8 +890,8 @@
     gap: 12px;
     border-radius: 9999px;
     background: var(--surface-card);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border: 1.5px solid var(--glass-border);
     box-shadow: var(--card-shadow);
     max-width: 100%;
@@ -1143,8 +1144,6 @@
   html[data-theme="dark"] .quiz-option-btn:hover:not([disabled]):not(.correct):not(.is-correct):not(.incorrect):not(.selected):not(.exam-option-selected), html[data-color-mode="purple-pink"] .quiz-option-btn:hover:not([disabled]):not(.correct):not(.is-correct):not(.incorrect):not(.selected):not(.exam-option-selected), html[data-theme="purple-pink"] .quiz-option-btn:hover:not([disabled]):not(.correct):not(.is-correct):not(.incorrect):not(.selected):not(.exam-option-selected), html[data-theme="violet-rose"] .quiz-option-btn:hover:not([disabled]):not(.correct):not(.is-correct):not(.incorrect):not(.selected):not(.exam-option-selected), body[data-theme="violet-rose"] .quiz-option-btn:hover:not([disabled]):not(.correct):not(.is-correct):not(.incorrect):not(.selected):not(.exam-option-selected) { background: rgba(192, 132, 252, 0.16); border-color: rgba(232, 121, 249, 0.48); }
   html[data-color-mode="purple-pink"] .modal-overlay .modal-box, html[data-theme="purple-pink"] .modal-overlay .modal-box, html[data-theme="violet-rose"] .modal-overlay .modal-box, html[data-color-mode="purple-pink"] .modal-box, html[data-theme="violet-rose"] .modal-box, html[data-color-mode="purple-pink"] .confirm-dialog-box, html[data-theme="purple-pink"] .confirm-dialog-box, html[data-theme="violet-rose"] .confirm-dialog-box {
     background: linear-gradient(145deg, rgba(64, 48, 98, 0.56) 0%, rgba(32, 22, 54, 0.46) 55%, rgba(44, 30, 74, 0.52) 100%);
-    backdrop-filter: blur(16px) saturate(210%) brightness(1.08);
-    -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.08);
     border-top: 1px solid rgba(255, 255, 255, 0.44);
     border-left: 1px solid rgba(233, 213, 255, 0.32);
     border-right: 1px solid rgba(233, 213, 255, 0.10);
@@ -1218,8 +1217,6 @@
   }
   html[data-theme="purple-pink"] .modal-box {
     background: linear-gradient( 145deg, rgba(64, 48, 98, 0.56) 0%, rgba(32, 22, 54, 0.46) 55%, rgba(44, 30, 74, 0.52) 100% );
-    backdrop-filter: blur(16px) saturate(210%) brightness(1.08);
-    -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.08);
     border-top: 1px solid rgba(255, 255, 255, 0.44);
     border-left: 1px solid rgba(233, 213, 255, 0.32);
     border-right: 1px solid rgba(233, 213, 255, 0.10);
@@ -2030,7 +2027,7 @@
     --lg-card-rest-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 8px 20px -6px rgba(0, 0, 0, 0.60);
     --lg-card-hover-bg: rgba(24, 28, 36, 0.58);
     --lg-card-hover-border: rgba(52, 211, 153, 0.48);
-    --lg-card-hover-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.25), 0 14px 34px -10px rgba(16, 185, 129, 0.20);
+    --lg-card-hover-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.28);
     --glass-block-rest-bg: var(--lg-card-rest-bg);
     --glass-block-hover-bg: var(--lg-card-hover-bg);
     --lg-directional-bevel: inset 1.5px 1.5px 1.5px rgba(255, 255, 255, 0.48), inset -1px -1.5px 2px rgba(255, 255, 255, 0.12), inset 0 12px 24px -10px rgba(255, 255, 255, 0.08);
@@ -2184,7 +2181,7 @@
   }
 }
 @layer perf {
-  .bank-card-item, .deck-card, .study-mode-card, .mode-card, .subject-group, .subject-group-header, .stat-card, .lms-preview-card, .exam-lms-item, body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .app-sidebar, html[data-theme] body.disable-backdrop-blur .modal-box, html[data-theme] body.disable-backdrop-blur .app-sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .bank-card-item, .deck-card, .study-mode-card, .mode-card, .subject-group, .subject-group-header, .stat-card, .lms-preview-card, .exam-lms-item, body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .modal-box, html body.disable-backdrop-blur .app-sidebar, html[data-theme] body.disable-backdrop-blur .modal-box, html[data-theme] body.disable-backdrop-blur .app-sidebar, body.disable-backdrop-blur .app-topbar, body.disable-backdrop-blur .bottom-nav, body.disable-backdrop-blur .restore-banner, body.disable-backdrop-blur .toast, body.disable-backdrop-blur .focus-exit-btn, body.disable-backdrop-blur .exam-palette-bar, body.disable-backdrop-blur .editorial-hero-stage, body.perf-lite *, body.perf-lite *::before, body.perf-lite *::after { backdrop-filter: none; -webkit-backdrop-filter: none; }
   body.perf-lite, html body.perf-lite {
     --glass-slab-blur: none;
     --lg-card-rest-shadow: none;

@@ -36,13 +36,20 @@ async function main() {
     console.error('❌ dist/index.html missing. Run `node scripts/build.js` before `node scripts/smoke-test-prod.js`.');
     process.exit(1);
   }
+  const headersRaw = fs.readFileSync(path.join(ROOT_DIR, '_headers'), 'utf8');
+  const cspMatch = headersRaw.match(/Content-Security-Policy:\s*(.+)/);
+  assert(cspMatch && cspMatch[1], '_headers must define Content-Security-Policy');
+  const enforcedCsp = cspMatch[1].trim();
+  assert(!enforcedCsp.includes("'unsafe-inline'"), '_headers CSP must enforce strict style-src without unsafe-inline');
+
   try {
     fs.rmSync(USER_DATA_DIR, { recursive: true, force: true });
   } catch (_) {}
 
-  // 1. Start Server serving dist/
-  console.log(`📡 Launching server on port ${PROD_PORT} serving dist/...`);
-  const serverProcess = spawn(process.execPath, ['server.js', 'dist', String(PROD_PORT)], {
+  // 1. Start backend static server serving dist/ and wrap with _headers CSP proxy on PROD_PORT
+  const BACKEND_PORT = PROD_PORT + 1;
+  console.log(`📡 Launching server on port ${PROD_PORT} (backend ${BACKEND_PORT}) serving dist/ with strict CSP...`);
+  const serverProcess = spawn(process.execPath, ['server.js', 'dist', String(BACKEND_PORT)], {
     cwd: ROOT_DIR
   });
 
@@ -57,6 +64,26 @@ async function main() {
       });
     }
   });
+
+  const proxyServer = http.createServer((req, res) => {
+    const proxyReq = http.request({
+      hostname: '127.0.0.1',
+      port: BACKEND_PORT,
+      path: req.url,
+      method: req.method,
+      headers: req.headers
+    }, (proxyRes) => {
+      const headers = { ...proxyRes.headers, 'content-security-policy': enforcedCsp };
+      res.writeHead(proxyRes.statusCode || 200, headers);
+      proxyRes.pipe(res, { end: true });
+    });
+    proxyReq.on('error', (err) => {
+      res.writeHead(502);
+      res.end(String(err));
+    });
+    req.pipe(proxyReq, { end: true });
+  });
+  await new Promise((resolve) => proxyServer.listen(PROD_PORT, '127.0.0.1', resolve));
 
   // 2. Launch Chrome Headless on about:blank so CDP domains attach before document navigation starts
   console.log(`🌐 Launching Chrome Headless with remote debugging on port ${DEBUG_PORT}...`);
@@ -172,6 +199,18 @@ async function main() {
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Log.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `
+        window.__cspViolations = [];
+        document.addEventListener('securitypolicyviolation', (e) => {
+          window.__cspViolations.push({
+            directive: e.violatedDirective || e.effectiveDirective || '',
+            blockedURI: e.blockedURI || '',
+            sample: e.sample || ''
+          });
+        });
+      `
+    });
 
     // Navigate after CDP listeners are active and wait for load + Dashboard boot
     const initialLoad = waitForLoadEvent(10000);
@@ -182,6 +221,65 @@ async function main() {
       10000
     );
     assert(bootReady, 'Dashboard must finish booting before running smoke tests');
+
+    console.log('\n--- Test 0 (Wave G3): Strict CSP, Lazy Modals & KaTeX DOM Hydration ---');
+    const g3Result = await send('Runtime.evaluate', {
+      expression: `(async () => {
+        const lazyIds = [
+          'modal-exam-setup', 'modal-topic-picker', 'modal-sprint-setup', 'modal-session-complete',
+          'modal-free-setup', 'modal-blind-setup', 'modal-edit-card', 'modal-create-subject',
+          'modal-manage-subject', 'modal-bulk-reassign-decks', 'modal-confirm-delete-deck',
+          'modal-suggest-merge-subjects', 'modal-duplicate-scanner'
+        ];
+        const initiallyUnmounted = lazyIds.every(id => !document.getElementById(id) && Boolean(document.getElementById('tpl-' + id)));
+        const liveModalsMounted = Boolean(document.getElementById('modal-confirm-dialog')) && Boolean(document.getElementById('modal-lightbox'));
+        const inlineStyleTagsInitial = document.querySelectorAll('style').length;
+
+        // Mount and open several lazy modals under strict CSP
+        await App.openExamModal();
+        const examMounted = Boolean(document.getElementById('modal-exam-setup'));
+        App.closeAllModals();
+
+        await App.openSprintModal();
+        const sprintMounted = Boolean(document.getElementById('modal-sprint-setup'));
+        App.closeAllModals();
+
+        App.openCreateSubjectModal();
+        const createSubjMounted = Boolean(document.getElementById('modal-create-subject'));
+        App.closeAllModals();
+
+        await App.openDuplicateScannerModal();
+        const dedupMounted = Boolean(document.getElementById('modal-duplicate-scanner'));
+        App.closeAllModals();
+
+        // Test KaTeX math rendering through setSafeHtml under strict style-src 'self'
+        const mathHost = document.createElement('div');
+        mathHost.id = 'g3-katex-smoke-host';
+        document.body.appendChild(mathHost);
+        App.setSafeHtml(mathHost, App.formatRichText('Công thức: $x^2 + \\\\frac{1}{2}$'));
+        const hasKatex = Boolean(mathHost.querySelector('.katex'));
+        const leftoverCspAttr = mathHost.querySelectorAll('[data-csp-style]').length;
+        mathHost.remove();
+
+        return {
+          initiallyUnmounted,
+          liveModalsMounted,
+          inlineStyleTagsInitial,
+          lazyOpened: examMounted && sprintMounted && createSubjMounted && dedupMounted,
+          hasKatex,
+          leftoverCspAttr,
+          cspViolations: (window.__cspViolations || []).slice()
+        };
+      })()`,
+      returnByValue: true,
+      awaitPromise: true
+    });
+    const g3Val = g3Result.result.value || {};
+    check('All 13 secondary modals are unmounted in <template> on boot; live modals present', g3Val.initiallyUnmounted && g3Val.liveModalsMounted);
+    check('Zero inline <style> tags on initial page boot', g3Val.inlineStyleTagsInitial === 0, `(count: ${g3Val.inlineStyleTagsInitial})`);
+    check('Lazy modals mount on demand and KaTeX renders via CSSOM', g3Val.lazyOpened && g3Val.hasKatex && g3Val.leftoverCspAttr === 0);
+    check('Zero CSP violations during Wave G3 modal/KaTeX check', Array.isArray(g3Val.cspViolations) && g3Val.cspViolations.length === 0,
+      `(violations: ${JSON.stringify(g3Val.cspViolations || [])})`);
 
     console.log('\n--- Test 1: Navigation Tabs (7 Core Views) ---');
     const navResult = await send('Runtime.evaluate', {
@@ -387,7 +485,14 @@ async function main() {
     const mbVal = mbResult.result.value;
     check('Mobile (375x667): Sidebar is hidden, bottom-nav is visible with exactly 5 items', mbVal.sidebarHidden && mbVal.bottomNavVisible && mbVal.visibleItemsCount === 5);
 
-    console.log('\n--- Test 7: Zero Uncaught Console Errors Check ---');
+    console.log('\n--- Test 7: Zero Uncaught Console Errors & Zero CSP Violations Check ---');
+    const finalCspRes = await send('Runtime.evaluate', {
+      expression: 'window.__cspViolations || []',
+      returnByValue: true
+    });
+    const finalViolations = (finalCspRes && finalCspRes.result && finalCspRes.result.value) || [];
+    check('Zero CSP securitypolicyviolation events across entire smoke test', finalViolations.length === 0,
+      `(violations: ${JSON.stringify(finalViolations)})`);
     check('Zero uncaught exceptions or error logs during entire smoke test', consoleErrors.length === 0, `(errors: ${consoleErrors.join(', ')})`);
 
     ws.close();
@@ -395,6 +500,7 @@ async function main() {
     console.error('Smoke test error:', err);
     failedCount++;
   } finally {
+    try { proxyServer.close(); } catch (_) {}
     try { chromeProcess.kill(); } catch (_) {}
     try { serverProcess.kill(); } catch (_) {}
   }

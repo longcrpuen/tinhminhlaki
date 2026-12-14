@@ -252,6 +252,7 @@ export const examModule = {
   },
 
   async openExamModal(deckId = null) {
+    this.ensureModalMounted?.('modal-exam-setup');
     this.currentDeckIdForExam = deckId;
     this.selectedExamCountMode = '10';
 
@@ -850,7 +851,11 @@ export const examModule = {
 
     document.getElementById('exam-q-counter').textContent = `Câu ${current} / ${total}`;
     const examQText = document.getElementById('exam-q-text');
-    if (examQText) examQText.innerHTML = this.formatRichText(card.question);
+    if (examQText) {
+      const qHtml = this.formatRichText(card.question);
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(examQText, qHtml);
+      else examQText.innerHTML = qHtml;
+    }
 
     const examImgWrap = document.getElementById('exam-q-image-wrap');
     if (examImgWrap) {
@@ -923,13 +928,15 @@ export const examModule = {
         const optImg = opt.image || (card.rawOptions && card.rawOptions[opt.origIdx]?.image) || null;
         const optImgHtml = optImg ? this.renderCardImageHtml(optImg, 'Đáp án ' + letter, true) : '';
 
-        btn.innerHTML = `
+        const optBtnHtml = `
           <span class="quiz-option-letter select-none">${letter}.</span>
           <div class="quiz-option-content">
             ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
             ${optImgHtml}
           </div>
         `;
+        if (typeof this.setSafeHtml === 'function') this.setSafeHtml(btn, optBtnHtml);
+        else btn.innerHTML = optBtnHtml;
         btn.addEventListener('click', () => {
           this.selectExamOption(idx);
         });
@@ -984,19 +991,20 @@ export const examModule = {
         const userAns = session.userAnswers[idx];
         const qImgs = this.getCardImages(card);
         const isFlagged = this._isExamQuestionFlagged(session, idx);
+        const hasUserAns = userAns !== undefined && userAns !== '';
         html += `
-          <div class="quiz-card exam-lms-item" id="exam-q-item-${idx}" style="margin-bottom: 20px;">
+          <div class="quiz-card exam-lms-item exam-lms-item--spaced" id="exam-q-item-${idx}">
             <div class="exam-lms-item-header">
               <span class="exam-lms-item-num">Câu ${idx + 1} / ${total}</span>
               <div class="exam-lms-item-actions">
-                <span id="exam-status-badge-${idx}" class="subject-badge" style="font-size: 0.75rem; ${userAns !== undefined && userAns !== '' ? '' : 'display: none;'}">Đã trả lời</span>
+                <span id="exam-status-badge-${idx}" class="subject-badge exam-status-badge${hasUserAns ? '' : ' is-hidden'}">Đã trả lời</span>
                 <button type="button" id="btn-exam-flag-${idx}" class="btn btn-secondary exam-flag-btn${isFlagged ? ' flagged' : ''}" data-action="exam-toggle-flag" data-qidx="${idx}" aria-pressed="${isFlagged ? 'true' : 'false'}">
                   <svg class="mono-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
                   <span class="exam-flag-btn-label">${isFlagged ? 'Đã đánh dấu' : 'Đánh dấu'}</span>
                 </button>
               </div>
             </div>
-            <h3 class="quiz-question-text" style="font-size: 1.05rem; margin-bottom: 16px;">
+            <h3 class="quiz-question-text exam-lms-question-text">
               ${this.formatRichText(card.question)}
             </h3>
             ${qImgs.length > 0 ? this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false) : this.renderMissingImageBadgeHtml(card)}
@@ -1053,7 +1061,8 @@ export const examModule = {
         html += `</div>`;
       });
 
-      listEl.innerHTML = html;
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(listEl, html);
+      else listEl.innerHTML = html;
       if (typeof this.hydrateMediaImages === 'function') {
         this.hydrateMediaImages(listEl);
       }
@@ -1077,7 +1086,10 @@ export const examModule = {
           if (paletteBtn) paletteBtn.classList.add('answered');
 
           const statusBadge = document.getElementById(`exam-status-badge-${cardIdx}`);
-          if (statusBadge) statusBadge.style.display = 'inline-flex';
+          if (statusBadge) {
+            statusBadge.classList.remove('is-hidden');
+            statusBadge.style.display = 'inline-flex';
+          }
 
           const newAnsweredCount = Object.keys(session.userAnswers).filter(k => session.userAnswers[k] !== undefined && session.userAnswers[k] !== '').length;
           if (counterEl) counterEl.textContent = `Đã làm: ${newAnsweredCount} / ${total}`;
@@ -1525,7 +1537,7 @@ export const examModule = {
     }
 
     const total = session.cards?.length || items.length;
-    listEl.innerHTML = filtered.map((item, pos) => {
+    const reviewHtml = filtered.map((item, pos) => {
       const idx = Number.isInteger(item.index) ? item.index : pos;
       const card = item.card || {};
       const qImgs = this.getCardImages(card);
@@ -1576,6 +1588,8 @@ export const examModule = {
         </article>
       `;
     }).join('');
+    if (typeof this.setSafeHtml === 'function') this.setSafeHtml(listEl, reviewHtml);
+    else listEl.innerHTML = reviewHtml;
 
     if (typeof this.hydrateMediaImages === 'function') {
       this.hydrateMediaImages(listEl);

@@ -178,11 +178,11 @@ export const bankModule = {
         `;
       });
       menuHtml += `
-        <div style="border-top: 1px solid var(--accent-soft); margin: 4px 0;"></div>
+        <div class="cyber-dropdown-divider"></div>
         <button type="button" class="cyber-dropdown-item ${this.currentBankSubjectId === '__all__' ? 'active' : ''}" data-action="select-bank-subject" data-subject-id="__all__">
           <span>${this.getMonoSvg('globe')} Tất cả môn</span>
         </button>
-        <button type="button" class="cyber-dropdown-item" style="color: var(--accent-primary);" data-action="open-create-subject" data-context="bank">
+        <button type="button" class="cyber-dropdown-item cyber-dropdown-item--accent" data-action="open-create-subject" data-context="bank">
           <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
         </button>
       `;
@@ -565,12 +565,18 @@ export const bankModule = {
     const appendCardSlice = (slice, isInitial = false, offset = 0) => {
       if (!slice || slice.length === 0) return;
       const fragment = document.createDocumentFragment();
-      const tempWrap = document.createElement('div');
-      tempWrap.innerHTML = slice.map((card, idx) =>
+      const safeHtml = slice.map((card, idx) =>
         this._generateBankCardHtml(card, decksMap, isCardBookmarked, isCardFlagged, isInitial ? (offset + idx) : idx % 4)
       ).join('');
-
-      const newCards = Array.from(tempWrap.children);
+      const safeFrag = typeof this.createSafeFragment === 'function' ? this.createSafeFragment(safeHtml) : null;
+      let newCards;
+      if (safeFrag) {
+        newCards = Array.from(safeFrag.children);
+      } else {
+        const tempWrap = document.createElement('div');
+        tempWrap.innerHTML = safeHtml;
+        newCards = Array.from(tempWrap.children);
+      }
       newCards.forEach((cardEl, localIdx) => {
         const delayMs = isInitial ? Math.min((offset + localIdx) * 18, 90) : 0;
         cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
@@ -906,7 +912,7 @@ export const bankModule = {
     const isNeedsReview = reviewReasons.length > 0;
     const reviewTooltip = reviewReasons.join(' • ') || 'Cần kiểm tra lại';
     const reviewBadge = isNeedsReview
-      ? `<span class="badge-review-flag" title="${this._escapeHtml(reviewTooltip)}"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>Cần kiểm tra</span>`
+      ? `<span class="badge-review-flag" title="${this._escapeHtml(reviewTooltip)}"><svg class="mono-icon mono-icon--12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>Cần kiểm tra</span>`
       : '';
 
     const leechThreshold = (typeof SRS !== 'undefined' && Number.isFinite(SRS.LEECH_THRESHOLD)) ? SRS.LEECH_THRESHOLD : 6;
@@ -925,9 +931,9 @@ export const bankModule = {
       const diffMs = card.srs.dueDate - Date.now();
       const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
       if (diffDays <= 0) {
-        srsCountdown = '<span style="color: #F59E0B; font-weight: 600;">Cần ôn hôm nay</span>';
+        srsCountdown = '<span class="bank-srs-due">Cần ôn hôm nay</span>';
       } else {
-        srsCountdown = `<span style="color: var(--text-muted);">Còn ${diffDays} ngày nữa cần ôn</span>`;
+        srsCountdown = `<span class="bank-srs-future">Còn ${diffDays} ngày nữa cần ôn</span>`;
       }
     }
 
@@ -935,7 +941,7 @@ export const bankModule = {
     const isActiveDeck = Boolean(rawDeckId && this.bankFilters?.deckId === rawDeckId);
     const escapedDeckName = this._escapeHtml(deckName);
     const escapedDeckIdAttr = this._escapeHtml(rawDeckId);
-    const deckBadgeIcon = '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+    const deckBadgeIcon = '<svg class="mono-icon mono-icon--13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
     const deckBadgeHtml = rawDeckId
       ? `<button type="button" class="bank-deck-badge${isActiveDeck ? ' is-active' : ''}" data-action="select-bank-deck" data-deck-id="${escapedDeckIdAttr}" title="Lọc nhanh theo bộ thẻ: ${escapedDeckName}" aria-label="Lọc nhanh theo bộ thẻ ${escapedDeckName}" aria-pressed="${isActiveDeck ? 'true' : 'false'}">${deckBadgeIcon}<span>${escapedDeckName}</span></button>`
       : `<span class="bank-deck-badge is-static">${deckBadgeIcon}<span>${escapedDeckName}</span></span>`;
@@ -945,17 +951,17 @@ export const bankModule = {
     return `
       <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}${isSuspended ? ' is-suspended' : ''}" id="bank-item-${safeCardIdAttr}">
         <div class="bank-card-header">
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <div class="bank-card-badges-row">
             ${sourceBadge}
             ${reviewBadge}
             ${leechBadge}
             ${suspendedBadge}
-            <span class="topic-badge"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(displayTopic)}</span>
+            <span class="topic-badge"><svg class="mono-icon mono-icon--13-gap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(displayTopic)}</span>
             <span class="difficulty-badge difficulty-${diff}">● ${diffLabel}</span>
             ${deckBadgeHtml}
-            <span style="font-size: 0.78rem;">${srsCountdown}</span>
+            <span class="bank-srs-countdown">${srsCountdown}</span>
           </div>
-          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+          <div class="bank-card-actions-row">
             <button type="button" class="btn-card-action ${isBookmarked ? 'active-bookmark' : ''}" title="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" aria-label="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" data-action="toggle-bank-card-bookmark" data-card-id="${safeCardIdAttr}">
               ${isBookmarked ? this.getMonoSvg('star', 'mono-icon') : '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>'}
             </button>
@@ -974,13 +980,13 @@ export const bankModule = {
           </div>
         </div>
 
-        <div class="bank-question-text" style="font-size: 1.05rem; font-weight: 700; margin-bottom: 12px; line-height: 1.55; display: block;">
+        <div class="bank-question-text bank-question-text--card">
           ${this.formatRichText(card.question)}
         </div>
         ${this.renderCardImagesHtml(card, 'Hình câu hỏi', true)}${this.renderMissingImageBadgeHtml(card)}
 
         ${card.type === 'numeric' ? `
-          <div style="padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.9rem; background: var(--accent-subtle-bg); border: 1px solid var(--accent-border); color: var(--accent); font-weight: 600; margin-bottom: 12px;">
+          <div class="bank-numeric-answer">
             <b>Đáp án số chính xác:</b> ${this._escapeHtml(card.correct_answer !== null && card.correct_answer !== undefined ? String(card.correct_answer) : '')}
           </div>
         ` : (() => {
@@ -993,9 +999,9 @@ export const bankModule = {
               const rawOpt = card.rawOptions && card.rawOptions[i];
               const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
               return `
-              <div class="bank-option-cell ${i === ansIdx ? 'correct is-correct' : ''}" style="padding: 8px 12px; border-radius: var(--radius-sm); font-size: 0.88rem; background: ${i === ansIdx ? 'var(--success-bg, rgba(16, 185, 129, 0.16))' : 'var(--bg-surface-elevated)'}; border: 1px solid ${i === ansIdx ? 'var(--success-border, #10b981)' : 'var(--border-color)'}; color: var(--text-primary); font-weight: ${i === ansIdx ? '600' : '400'}; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; gap: 10px;">
+              <div class="bank-option-cell bank-option-cell--card ${i === ansIdx ? 'correct is-correct' : ''}">
                 <span class="quiz-option-letter select-none">${letter}.</span>
-                <div class="quiz-option-text bank-option-text" style="display: block; flex: 1 1 auto; min-width: 0; line-height: 1.55;">
+                <div class="quiz-option-text bank-option-text bank-option-text--card">
                   ${cleanText ? this.formatRichText(cleanText) : ''}
                   ${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}
                 </div>
@@ -1008,8 +1014,8 @@ export const bankModule = {
         })()}
 
         ${card.explanation ? `
-          <div style="font-size: 0.85rem; color: var(--text-secondary); background: var(--bg-surface-elevated); padding: 10px 14px; border-radius: var(--radius-sm); border-left: 3px solid var(--accent);">
-            <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;margin-right:4px;vertical-align:-2px;"><line x1="9" y1="18" x2="15" y2="18"></line><line x1="10" y1="22" x2="14" y2="22"></line><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path></svg><b>Giải thích:</b> ${this.formatRichText(card.explanation)}
+          <div class="bank-explanation-box">
+            <svg class="mono-icon mono-icon--14-gap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="9" y1="18" x2="15" y2="18"></line><line x1="10" y1="22" x2="14" y2="22"></line><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path></svg><b>Giải thích:</b> ${this.formatRichText(card.explanation)}
           </div>
         ` : ''}
       </div>

@@ -872,9 +872,9 @@ class LofiMusicPlayer {
                 role="option"
                 aria-selected="${idx === this.currentTrackIndex ? 'true' : 'false'}"
                 data-action="lofi-select-track" data-idx="${idx}">
-          <span style="font-weight: 700; opacity: 0.6; margin-right: 6px;">${idx + 1}.</span>
-          <span style="flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this._escapeHtml(t.title)}</span>
-          ${idx === this.currentTrackIndex ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-left: 8px;"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+          <span class="lofi-track-index">${idx + 1}.</span>
+          <span class="lofi-track-title">${this._escapeHtml(t.title)}</span>
+          ${idx === this.currentTrackIndex ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="lofi-track-check"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
         </button>
       `).join('');
     }
