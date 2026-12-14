@@ -230,8 +230,8 @@ test('[Wave E3-2] Daily new-card cap setting, local-date counter, study/dashboar
 
     // 3. Only first SRS review in Study/Flashcard increments counter (not requeue, not Cram)
     ls.removeItem(NEW_STUDIED_TODAY_KEY);
-    const newCard = { id: 'nc1', deckId: 'd1', question: 'Q', options: ['A', 'B'], answerIndex: 0, srs: { state: 'new', dueDate: null }, stats: {} };
-    const cramNewCard = { id: 'nc2', deckId: 'd1', question: 'Q2', options: ['A', 'B'], answerIndex: 0, srs: { state: 'new', dueDate: null }, stats: {} };
+    const newCard = { id: 'nc1', deckId: 'd1', subjectId: 's1', question: 'Q', options: ['A', 'B'], answerIndex: 0, srs: { state: 'new', dueDate: null }, stats: {} };
+    const cramNewCard = { id: 'nc2', deckId: 'd1', subjectId: 's1', question: 'Q2', options: ['A', 'B'], answerIndex: 0, srs: { state: 'new', dueDate: null }, stats: {} };
 
     // Cram mode must NOT increment new-studied-today or mutate card.srs
     await harness._applyStudyAnswerPersistence(

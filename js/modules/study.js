@@ -39,8 +39,11 @@ export const studyModule = {
     const pickerModal = document.getElementById('modal-topic-picker');
     if (pickerModal) this._closeModal(pickerModal);
 
-    const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {};
-    let sessionCards = await db.getDueCards(null, targetSubjId === 'all' ? null : targetSubjId, 15 * 60 * 1000, capOpts);
+    const scopedSubjId = targetSubjId === 'all' ? null : targetSubjId;
+    const capOpts = typeof this.getDueCardsCapOptions === 'function'
+      ? this.getDueCardsCapOptions(new Date(), scopedSubjId)
+      : {};
+    let sessionCards = await db.getDueCards(null, scopedSubjId, 15 * 60 * 1000, capOpts);
     let title = `Ôn Tập Môn: ${subjectName}`;
     if (!sessionCards || sessionCards.length === 0) {
       sessionCards = await db.getCardsBySubject(targetSubjId);
@@ -105,7 +108,20 @@ export const studyModule = {
         cards = deckId ? await db.getCardsByDeck(deckId) : (options.subjectId ? await db.getCardsBySubject(options.subjectId) : await db.getAllCards());
       }
     } else if (mode === 'srs') {
-      const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {};
+      let resolvedSubjectId = (options.subjectId && options.subjectId !== 'all') ? options.subjectId : null;
+      if (!resolvedSubjectId && deckId) {
+        if (typeof db.getDeck === 'function') {
+          const deckObj = await db.getDeck(deckId);
+          resolvedSubjectId = deckObj?.subjectId || null;
+        } else if (typeof db.getAllDecks === 'function') {
+          const allDecks = await db.getAllDecks();
+          const deckObj = (allDecks || []).find(d => d && d.id === deckId);
+          resolvedSubjectId = deckObj?.subjectId || null;
+        }
+      }
+      const capOpts = typeof this.getDueCardsCapOptions === 'function'
+        ? this.getDueCardsCapOptions(new Date(), resolvedSubjectId)
+        : {};
       cards = await db.getDueCards(deckId, options.subjectId, 15 * 60 * 1000, capOpts);
       if (cards.length === 0) {
         cards = deckId ? await db.getCardsByDeck(deckId) : (options.subjectId ? await db.getCardsBySubject(options.subjectId) : await db.getAllCards());
@@ -2011,7 +2027,8 @@ export const studyModule = {
     const nextSrs = SRS.calculateNext(card.srs, rating);
     card.srs = nextSrs;
     if (wasNewCard && typeof this.incrementNewCardsStudiedToday === 'function') {
-      this.incrementNewCardsStudiedToday();
+      const cardSubjectId = card.subjectId || (session?.subjectId && session.subjectId !== 'all' ? session.subjectId : null);
+      this.incrementNewCardsStudiedToday(new Date(), cardSubjectId);
     }
     card.stats = card.stats || {};
     card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;

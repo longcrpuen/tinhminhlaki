@@ -88,42 +88,67 @@ function parseLmsQuestions(cleanedText) {
 }
 
 // --- 2. SM-2 SRS ALGORITHM ---
-function calculateSRS(currentSrs = {}, rating = 3) {
-  let rep = currentSrs.repetition || 0;
-  let interval = currentSrs.interval || 0;
-  let ef = currentSrs.easeFactor || 2.5;
-  let state = currentSrs.state || 'new';
+function computeRolloverDueDate(nowMs, intervalDays) {
+  const d = new Date(nowMs);
+  const daysToAdd = Math.round(intervalDays);
+  const studyDayOffset = d.getHours() < 4 ? -1 : 0;
+  return new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + studyDayOffset + daysToAdd,
+    4, 0, 0, 0
+  ).getTime();
+}
+
+function calculateSRS(currentSrs = {}, rating = 3, options = {}) {
+  const srs = currentSrs && typeof currentSrs === 'object' ? currentSrs : {};
+  const opts = options && typeof options === 'object' ? options : {};
+  let rep = srs.repetition || 0;
+  let interval = srs.interval || 0;
+  let ef = srs.easeFactor || 2.5;
+  let state = srs.state || 'new';
 
   const sm2Quality = rating === 1 ? 1 : rating === 2 ? 2 : rating === 3 ? 4 : 5;
   ef = ef + (0.1 - (5 - sm2Quality) * (0.08 + (5 - sm2Quality) * 0.02));
   if (ef < 1.3) ef = 1.3;
+  if (rating === 3 && rep >= 2 && ef < 2.5) {
+    ef = Math.min(2.5, ef + 0.05);
+  }
   ef = Math.round(ef * 100) / 100;
 
   let nextDueDate;
-  const now = Date.now();
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  const shouldFuzz = opts.fuzz !== false;
 
-  if (rating < 3) {
+  if (rating === 1) {
     rep = 0;
-    if (rating === 1) {
-      interval = 0;
-      nextDueDate = now + 10 * 60 * 1000;
-      state = 'learning';
-    } else {
-      interval = 1;
-      nextDueDate = now + 1 * 86400 * 1000;
-      state = 'learning';
-    }
+    interval = 0;
+    nextDueDate = now + 10 * 60 * 1000;
+    state = 'learning';
+  } else if (rating === 2 && rep === 0) {
+    rep = 0;
+    interval = 0.5;
+    nextDueDate = now + 12 * 60 * 60 * 1000;
+    state = 'learning';
   } else {
-    if (rep === 0) {
-      interval = 1;
+    if (rating === 2) {
+      interval = Math.max(1, Math.max(Math.floor(interval) + 1, Math.round(interval * 1.2)));
+    } else if (rep === 0) {
+      interval = rating === 4 ? 4 : 1;
+      rep = 1;
     } else if (rep === 1) {
-      interval = rating === 4 ? 4 : 3;
+      interval = rating === 4 ? 6 : 3;
+      rep = 2;
     } else {
       const bonus = rating === 4 ? 1.3 : 1.0;
-      interval = Math.round(interval * ef * bonus);
+      interval = Math.max(1, Math.max(Math.floor(interval) + 1, Math.round(interval * ef * bonus)));
+      rep += 1;
     }
-    rep += 1;
-    nextDueDate = now + interval * 86400 * 1000;
+
+    if (shouldFuzz && interval >= 7) {
+      interval = Math.max(7, Math.round(interval * (0.95 + Math.random() * 0.1)));
+    }
+    nextDueDate = computeRolloverDueDate(now, interval);
     state = interval >= 21 ? 'mastered' : 'review';
   }
 
@@ -137,7 +162,7 @@ function calculateSRS(currentSrs = {}, rating = 3) {
 }
 
 // --- 3. STATISTICAL AGGREGATION ---
-function computeStatsData(cards = [], logs = []) {
+function computeStatsData(cards = [], logs = [], allLogStats = null) {
   const states = { new: 0, learning: 0, review: 0, mastered: 0 };
   const topicMap = {};
   const subjectMap = {};
@@ -182,8 +207,11 @@ function computeStatsData(cards = [], logs = []) {
     heatmapMap[dateKey] = (heatmapMap[dateKey] || 0) + 1;
   }
 
-  const totalReviews = logs.length;
-  const correctReviews = logs.filter(l => l.isCorrect).length;
+  const hasAllLogStats = allLogStats && Number.isFinite(allLogStats.totalReviews);
+  const totalReviews = hasAllLogStats ? allLogStats.totalReviews : logs.length;
+  const correctReviews = hasAllLogStats
+    ? (Number.isFinite(allLogStats.correctReviews) ? allLogStats.correctReviews : 0)
+    : logs.filter(l => l.isCorrect).length;
   const accPct = totalReviews > 0 ? Math.round((correctReviews / totalReviews) * 100) : 0;
 
   return {
@@ -736,11 +764,11 @@ if (typeof self !== 'undefined') {
         break;
       }
       case 'CALCULATE_SRS': {
-        result = calculateSRS(payload.currentSrs, payload.rating);
+        result = calculateSRS(payload.currentSrs, payload.rating, payload.options);
         break;
       }
       case 'COMPUTE_STATS': {
-        result = computeStatsData(payload.cards || [], payload.logs || []);
+        result = computeStatsData(payload.cards || [], payload.logs || [], payload.allLogStats || null);
         break;
       }
       case 'RENDER_KATEX_BATCH':
@@ -763,6 +791,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     cleanRawText,
     parseLmsQuestions,
+    computeRolloverDueDate,
     calculateSRS,
     computeStatsData,
     renderKatexBatch,

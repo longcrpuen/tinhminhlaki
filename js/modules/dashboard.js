@@ -136,32 +136,63 @@ export const dashboardModule = {
 
     this.updateHeroQuote();
 
-    const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions() : {};
+    const nowDate = new Date();
+    const nowTs = nowDate.getTime();
+    const learnAheadMs = 15 * 60 * 1000;
+    const formatLocalDateKey = (input) => {
+      if (typeof db !== 'undefined' && db && typeof db._formatLocalDateKey === 'function') {
+        return db._formatLocalDateKey(input);
+      }
+      if (typeof this._getLocalDateKey === 'function') {
+        return this._getLocalDateKey(input);
+      }
+      const d = input instanceof Date ? input : new Date(input);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const sevenDaysStartMs = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() - 6,
+      0, 0, 0, 0
+    ).getTime();
+
+    const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions(nowDate) : {};
     const [subjects, decks, allCards, streakData, dailyGoal, logs, cappedDueCards] = await Promise.all([
       db.getAllSubjects(),
       db.getAllDecks(),
       db.getAllCards(),
       db.getMeta('streak', { count: 0 }),
       db.getMeta('dailyGoal', 20),
-      db.getRecentLogs(200),
+      typeof db.getLogsSince === 'function' ? db.getLogsSince(sevenDaysStartMs) : db.getRecentLogs(200),
       typeof db.getDueCards === 'function'
-        ? db.getDueCards(null, null, 15 * 60 * 1000, capOpts)
+        ? db.getDueCards(null, null, learnAheadMs, capOpts)
         : Promise.resolve(null)
     ]);
     if (seq !== this._renderSeq.dashboard) return;
 
-    const nowTs = Date.now();
-    let fallbackDueCount = 0;
+    let fallbackDueNonNew = 0;
+    let fallbackNewCount = 0;
     let totalCardReviews = 0;
     let masteredCount = 0;
     let nonLapsedCount = 0;
     let learnedCount = 0;
+    const deckSubjectMap = new Map();
+    for (let i = 0; i < (decks || []).length; i++) {
+      const d = decks[i];
+      if (d && d.id) deckSubjectMap.set(d.id, d.subjectId || 'subj_unassigned');
+    }
     const cardsByDeckMap = new Map();
 
     for (let i = 0; i < allCards.length; i++) {
       const c = allCards[i];
-      const isDue = !c.srs?.dueDate || c.srs.dueDate <= nowTs;
-      if (isDue) fallbackDueCount++;
+      const isNew = !c.srs?.dueDate || c.srs.state === 'new';
+      const isLearningDue = !isNew && c.srs.state === 'learning' && c.srs.dueDate <= nowTs + learnAheadMs;
+      const isReviewDue = !isNew && c.srs.state !== 'learning' && c.srs.dueDate <= nowTs;
+      if (isNew) {
+        fallbackNewCount++;
+      } else if (isLearningDue || isReviewDue) {
+        fallbackDueNonNew++;
+      }
       if (c.stats && Number.isFinite(c.stats.reviewsCount)) {
         totalCardReviews += c.stats.reviewsCount;
       }
@@ -176,13 +207,43 @@ export const dashboardModule = {
       if (c.deckId) {
         let stat = cardsByDeckMap.get(c.deckId);
         if (!stat) {
-          stat = { count: 0, due: 0 };
+          stat = { count: 0, dueNonNew: 0, newCount: 0, due: 0, subjectId: c.subjectId || null };
           cardsByDeckMap.set(c.deckId, stat);
         }
         stat.count++;
-        if (isDue) stat.due++;
+        if (!stat.subjectId && c.subjectId) stat.subjectId = c.subjectId;
+        if (isNew) {
+          stat.newCount++;
+        } else if (isLearningDue || isReviewDue) {
+          stat.dueNonNew++;
+        }
       }
     }
+
+    const newCardLimit = (capOpts && Number.isInteger(capOpts.newCardLimit) && capOpts.newCardLimit > 0)
+      ? capOpts.newCardLimit
+      : 0;
+    const remainingBySubject = new Map();
+    const getRemainingNewForSubject = (subjId) => {
+      if (newCardLimit <= 0) return Infinity;
+      const key = subjId || '__global__';
+      if (remainingBySubject.has(key)) return remainingBySubject.get(key);
+      const subjCapOpts = typeof this.getDueCardsCapOptions === 'function'
+        ? this.getDueCardsCapOptions(nowDate, subjId)
+        : capOpts;
+      const studiedRaw = Number(subjCapOpts?.newStudiedToday);
+      const studiedToday = Number.isFinite(studiedRaw) && studiedRaw > 0 ? Math.floor(studiedRaw) : 0;
+      const rem = Math.max(0, newCardLimit - studiedToday);
+      remainingBySubject.set(key, rem);
+      return rem;
+    };
+    for (const [deckId, stat] of cardsByDeckMap.entries()) {
+      const deckSubjId = deckSubjectMap.get(deckId) || stat.subjectId || null;
+      const remainingNew = getRemainingNewForSubject(deckSubjId);
+      stat.due = stat.dueNonNew + Math.min(stat.newCount, remainingNew);
+    }
+
+    const fallbackDueCount = fallbackDueNonNew + Math.min(fallbackNewCount, getRemainingNewForSubject(null));
     const dueCardsCount = Array.isArray(cappedDueCards) ? cappedDueCards.length : fallbackDueCount;
     await this.updateGlobalStats(streakData, dueCardsCount);
     if (seq !== this._renderSeq.dashboard) return;
@@ -195,12 +256,12 @@ export const dashboardModule = {
     const subjectsMap = {};
     (subjects || []).forEach(s => { subjectsMap[s.id] = s; });
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = formatLocalDateKey(nowDate);
     const logsByDate = new Map();
     for (let i = 0; i < logs.length; i++) {
       const l = logs[i];
       if (l && l.timestamp) {
-        const dateKey = new Date(l.timestamp).toISOString().slice(0, 10);
+        const dateKey = formatLocalDateKey(l.timestamp);
         logsByDate.set(dateKey, (logsByDate.get(dateKey) || 0) + 1);
       }
     }
@@ -265,12 +326,10 @@ export const dashboardModule = {
     const miniHeatmapEl = document.getElementById('mini-heatmap-days');
     if (miniHeatmapEl) {
       const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-      const now = new Date();
       const dots = [];
       for (let i = 6; i >= 0; i--) {
-        const d = new Date(now);
-        d.setDate(now.getDate() - i);
-        const dateStr = d.toISOString().slice(0, 10);
+        const d = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
+        const dateStr = formatLocalDateKey(d);
         const isToday = (i === 0);
         const dayReviewCount = logsByDate.get(dateStr) || 0;
         const isActive = dayReviewCount > 0 || (isToday && todayReviews > 0);

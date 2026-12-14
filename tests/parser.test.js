@@ -39,7 +39,7 @@ test("[L40] SRS Engine (SM-2 Algorithm)", async () => {
 
   // Interval preview strings
   assert(SRS.getIntervalPreview(cardSrs, 1) === '< 10 phút', 'Interval preview for Again');
-  assert(SRS.getIntervalPreview(cardSrs, 2) === '1 ngày', 'Interval preview for Hard');
+  assert(SRS.getIntervalPreview(cardSrs, 2) === '12 giờ', 'Interval preview for Hard on new card');
 });
 
 test("[L66] AI Parser (JSON Format)", async () => {

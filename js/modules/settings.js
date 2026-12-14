@@ -266,41 +266,63 @@ export const settingsModule = {
     return normalized;
   },
 
-  getNewCardsStudiedToday(nowInput = new Date()) {
+  _readNewStudiedRecord(nowInput = new Date()) {
     const todayKey = this._getLocalDateKey(nowInput);
+    const empty = { date: todayKey, count: 0, bySubject: {} };
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
         const raw = localStorage.getItem(NEW_STUDIED_TODAY_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.date === todayKey && Number.isInteger(parsed.count) && parsed.count >= 0) {
-            return parsed.count;
+          if (parsed && parsed.date === todayKey) {
+            const count = Number.isInteger(parsed.count) && parsed.count >= 0 ? parsed.count : 0;
+            const bySubject = {};
+            if (parsed.bySubject && typeof parsed.bySubject === 'object' && !Array.isArray(parsed.bySubject)) {
+              for (const [k, v] of Object.entries(parsed.bySubject)) {
+                if (k && Number.isInteger(v) && v >= 0) bySubject[k] = v;
+              }
+            }
+            return { date: todayKey, count, bySubject };
           }
         }
       }
     } catch (_) {}
-    return 0;
+    return empty;
   },
 
-  incrementNewCardsStudiedToday(nowInput = new Date()) {
-    const todayKey = this._getLocalDateKey(nowInput);
-    const next = this.getNewCardsStudiedToday(nowInput) + 1;
+  getNewCardsStudiedToday(nowInput = new Date(), subjectId = null) {
+    const record = this._readNewStudiedRecord(nowInput);
+    const normalizedSubj = (subjectId && subjectId !== 'all') ? String(subjectId) : null;
+    if (normalizedSubj) {
+      return record.bySubject[normalizedSubj] || 0;
+    }
+    return record.count;
+  },
+
+  incrementNewCardsStudiedToday(nowInput = new Date(), subjectId = null) {
+    const record = this._readNewStudiedRecord(nowInput);
+    record.count += 1;
+    const normalizedSubj = (subjectId && subjectId !== 'all') ? String(subjectId) : null;
+    if (normalizedSubj) {
+      record.bySubject[normalizedSubj] = (record.bySubject[normalizedSubj] || 0) + 1;
+    }
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
-        localStorage.setItem(NEW_STUDIED_TODAY_KEY, JSON.stringify({ date: todayKey, count: next }));
+        localStorage.setItem(NEW_STUDIED_TODAY_KEY, JSON.stringify(record));
       }
     } catch (_) {}
     if (typeof document !== 'undefined') {
       this.syncNewCardsPerDayUI();
     }
-    return next;
+    return normalizedSubj ? record.bySubject[normalizedSubj] : record.count;
   },
 
-  getDueCardsCapOptions(nowInput = new Date()) {
+  getDueCardsCapOptions(nowInput = new Date(), subjectId = null) {
     const limit = this.getNewCardsPerDayLimit();
+    const normalizedSubj = (subjectId && subjectId !== 'all') ? String(subjectId) : null;
     return {
       newCardLimit: limit,
-      newStudiedToday: limit > 0 ? this.getNewCardsStudiedToday(nowInput) : 0
+      newStudiedToday: limit > 0 ? this.getNewCardsStudiedToday(nowInput, normalizedSubj) : 0
     };
   },
 

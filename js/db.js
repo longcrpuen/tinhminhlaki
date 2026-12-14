@@ -2009,7 +2009,8 @@ class QuizDatabase {
     }
     const now = Date.now();
     const aheadMs = Number.isFinite(learnAheadMs) && learnAheadMs >= 0 ? learnAheadMs : 15 * 60 * 1000;
-    const dueReviews = [];
+    const learningDue = [];
+    const reviewDue = [];
     const newCards = [];
 
     for (let i = 0; i < all.length; i++) {
@@ -2017,11 +2018,14 @@ class QuizDatabase {
       if (!c.srs?.dueDate || c.srs.state === 'new') {
         newCards.push(c);
       } else if (c.srs.state === 'learning') {
-        if (c.srs.dueDate <= now + aheadMs) dueReviews.push(c);
+        if (c.srs.dueDate <= now + aheadMs) learningDue.push(c);
       } else if (c.srs.dueDate <= now) {
-        dueReviews.push(c);
+        reviewDue.push(c);
       }
     }
+
+    learningDue.sort((a, b) => (a.srs?.dueDate || 0) - (b.srs?.dueDate || 0));
+    reviewDue.sort((a, b) => (a.srs?.dueDate || 0) - (b.srs?.dueDate || 0));
 
     const rawLimit = options && typeof options === 'object' ? options.newCardLimit : undefined;
     let includedNew = newCards;
@@ -2032,7 +2036,7 @@ class QuizDatabase {
       includedNew = remainingNew > 0 ? newCards.slice(0, remainingNew) : [];
     }
 
-    return dueReviews.concat(includedNew);
+    return learningDue.concat(reviewDue, includedNew);
   }
 
   /**
@@ -2397,9 +2401,17 @@ class QuizDatabase {
    * Luôn trả về danh sách dạng mảng: Array<{ date: string, count: number, level: number }>
    */
   async getContributionHeatmapData(days = 84) {
+    const safeDays = Number.isInteger(days) && days > 0 ? days : 84;
     try {
       await this.init();
-      const logs = await this.getRecentLogs(2000);
+      const now = new Date();
+      const windowStartTs = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() - (safeDays - 1),
+        0, 0, 0, 0
+      ).getTime();
+      const logs = await this.getLogsSince(windowStartTs);
       const reviewsByDate = {};
 
       // Accumulate logs safely using local date key
@@ -2413,8 +2425,7 @@ class QuizDatabase {
       }
 
       const result = [];
-      const now = new Date();
-      for (let i = days - 1; i >= 0; i--) {
+      for (let i = safeDays - 1; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
         const dateStr = this._formatLocalDateKey(d);
         const count = reviewsByDate[dateStr] || 0;
@@ -2431,7 +2442,7 @@ class QuizDatabase {
       console.error('[db.getContributionHeatmapData] Lỗi truy vấn logs, trả về mảng rỗng mặc định:', err);
       const fallback = [];
       const now = new Date();
-      for (let i = days - 1; i >= 0; i--) {
+      for (let i = safeDays - 1; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
         fallback.push({ date: this._formatLocalDateKey(d), count: 0, level: 0 });
       }
@@ -2463,6 +2474,72 @@ class QuizDatabase {
     }
     await this.updateStreak();
     return entry;
+  }
+
+  async getLogsSince(startTimestamp = 0) {
+    try {
+      await this.init();
+      const startTs = Number.isFinite(Number(startTimestamp)) ? Number(startTimestamp) : 0;
+      const tx = this._tx('logs', 'readonly');
+      const store = tx.objectStore('logs');
+      const index = store.index('timestamp');
+      const range = (typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.lowerBound === 'function')
+        ? IDBKeyRange.lowerBound(startTs)
+        : null;
+      return new Promise((resolve) => {
+        const results = [];
+        const cursorReq = index.openCursor(range, 'prev');
+        cursorReq.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (cursor) {
+            const val = cursor.value;
+            if (val && val.timestamp >= startTs) {
+              results.push(val);
+              cursor.continue();
+            } else {
+              resolve(results);
+            }
+          } else {
+            resolve(results);
+          }
+        };
+        cursorReq.onerror = () => resolve(results);
+        tx.onerror = () => resolve(results);
+        tx.onabort = () => resolve(results);
+      });
+    } catch (err) {
+      console.warn('[db.getLogsSince] Lỗi đọc logs:', err);
+      return [];
+    }
+  }
+
+  async getAllLogStats() {
+    try {
+      await this.init();
+      const tx = this._tx('logs', 'readonly');
+      const store = tx.objectStore('logs');
+      return new Promise((resolve) => {
+        let totalReviews = 0;
+        let correctReviews = 0;
+        const cursorReq = store.openCursor();
+        cursorReq.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (cursor) {
+            totalReviews++;
+            if (cursor.value && cursor.value.isCorrect) correctReviews++;
+            cursor.continue();
+          } else {
+            resolve({ totalReviews, correctReviews });
+          }
+        };
+        cursorReq.onerror = () => resolve({ totalReviews, correctReviews });
+        tx.onerror = () => resolve({ totalReviews, correctReviews });
+        tx.onabort = () => resolve({ totalReviews, correctReviews });
+      });
+    } catch (err) {
+      console.warn('[db.getAllLogStats] Lỗi đọc thống kê logs:', err);
+      return { totalReviews: 0, correctReviews: 0 };
+    }
   }
 
   async getRecentLogs(limit = 100) {

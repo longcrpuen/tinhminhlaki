@@ -4,18 +4,28 @@ export const statsModule = {
     const seq = ++this._renderSeq.stats;
     const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
 
-    const [allCards, logs, streak, subjects, decks] = await Promise.all([
+    const nowDate = new Date();
+    const oneYearAgoTs = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() - 365,
+      0, 0, 0, 0
+    ).getTime();
+
+    const [allCards, logs, allLogStats, streak, subjects, decks] = await Promise.all([
       db.getAllCards(),
-      db.getRecentLogs(2000),
+      typeof db.getLogsSince === 'function' ? db.getLogsSince(oneYearAgoTs) : db.getRecentLogs(2000),
+      typeof db.getAllLogStats === 'function' ? db.getAllLogStats() : Promise.resolve(null),
       db.getMeta('streak', { count: 0, history: [] }),
       db.getAllSubjects(),
       db.getAllDecks()
     ]);
     if (seq !== this._renderSeq.stats) return;
 
+    const hasLifetimeStats = Boolean(allLogStats && Number.isFinite(allLogStats.totalReviews));
     let states = null;
     let accPct = 0;
-    let totalReviews = logs.length;
+    let totalReviews = hasLifetimeStats ? allLogStats.totalReviews : logs.length;
     let statsWorkerRes = null;
 
     if (typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.USE_WEB_WORKER) {
@@ -40,7 +50,11 @@ export const statsModule = {
           const l = logs[i];
           lightLogs[i] = { timestamp: l.timestamp, isCorrect: l.isCorrect };
         }
-        statsWorkerRes = await this.callWorker('COMPUTE_STATS', { cards: lightCards, logs: lightLogs });
+        statsWorkerRes = await this.callWorker('COMPUTE_STATS', {
+          cards: lightCards,
+          logs: lightLogs,
+          allLogStats
+        });
         if (seq !== this._renderSeq.stats) return;
         if (statsWorkerRes && statsWorkerRes.states) {
           states = statsWorkerRes.states;
@@ -54,7 +68,7 @@ export const statsModule = {
 
     if (!states) {
       if (typeof this.computeStatsData === 'function') {
-        const fallback = this.computeStatsData(allCards, logs);
+        const fallback = this.computeStatsData(allCards, logs, allLogStats);
         states = fallback.states;
         accPct = fallback.accPct;
         totalReviews = fallback.totalReviews;
@@ -68,6 +82,12 @@ export const statsModule = {
         const correctReviews = logs.filter(l => l.isCorrect).length;
         accPct = totalReviews > 0 ? Math.round((correctReviews / totalReviews) * 100) : 0;
       }
+    }
+
+    if (hasLifetimeStats) {
+      totalReviews = allLogStats.totalReviews;
+      const lifetimeCorrect = Number.isFinite(allLogStats.correctReviews) ? allLogStats.correctReviews : 0;
+      accPct = totalReviews > 0 ? Math.round((lifetimeCorrect / totalReviews) * 100) : 0;
     }
 
     const totalBreakdown = (states.new || 0) + (states.learning || 0) + (states.review || 0) + (states.mastered || 0);
