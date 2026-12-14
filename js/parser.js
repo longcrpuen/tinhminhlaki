@@ -96,6 +96,43 @@ function stripCitationArtifacts(text) {
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : (typeof window !== 'undefined' ? window : this)));
 
+function extractClozeBlanks(text) {
+  if (!text || typeof text !== 'string') return [];
+  const blanks = [];
+  const re = /\{\{c(\d+)::([\s\S]*?)\}\}/gi;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const inner = m[2];
+    const sepIdx = inner.indexOf('::');
+    const answer = (sepIdx === -1 ? inner : inner.slice(0, sepIdx)).trim();
+    const hint = sepIdx === -1 ? '' : inner.slice(sepIdx + 2).trim();
+    if (!answer) continue;
+    blanks.push({
+      index: blanks.length,
+      num: Number(m[1]) || (blanks.length + 1),
+      answer,
+      hint,
+      raw: m[0]
+    });
+  }
+  return blanks;
+}
+
+function hasClozeSyntax(text) {
+  return extractClozeBlanks(text).length > 0;
+}
+
+function normalizeCardType(rawType) {
+  const t = String(rawType || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!t) return '';
+  if (t === 'multi_select' || t === 'multiselect' || t === 'multiple_select') return 'multi_select';
+  if (t === 'short_text' || t === 'shorttext') return 'short_text';
+  if (t === 'cloze' || t === 'cloze_deletion' || t === 'fill_in_blank') return 'cloze';
+  if (t === 'numeric' || t === 'number') return 'numeric';
+  if (t === 'multiple_choice' || t === 'mcq') return 'multiple_choice';
+  return '';
+}
+
 /**
  * Smart AI Parser for TinhMinhLaKey
  * Supports the Standard JSON Format (with LaTeX Math $...$ and $$...$$),
@@ -103,6 +140,9 @@ function stripCitationArtifacts(text) {
  * and backwards-compatible plaintext/Markdown format.
  */
 const AIParser = {
+  extractClozeBlanks,
+  hasClozeSyntax,
+  normalizeCardType,
   stripCitationArtifacts(text) {
     return stripCitationArtifacts(text);
   },
@@ -456,6 +496,7 @@ const AIParser = {
   _isSingleQuestionObject(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
     const hasQuestion = typeof data.question === 'string' && data.question.trim().length > 0;
+    if (!hasQuestion) return false;
     const hasOptionsArray = Array.isArray(data.options) && data.options.length >= 2;
     const hasOptionsMap = Boolean(
       data.options &&
@@ -463,7 +504,9 @@ const AIParser = {
       !Array.isArray(data.options) &&
       Object.keys(data.options).length >= 2
     );
-    return hasQuestion && (hasOptionsArray || hasOptionsMap);
+    const normType = normalizeCardType(data.type);
+    const isNonMcqType = normType === 'numeric' || normType === 'short_text' || normType === 'cloze';
+    return hasOptionsArray || hasOptionsMap || isNonMcqType || hasClozeSyntax(data.question);
   },
 
   _extractExpectedCount(data) {
@@ -1225,7 +1268,18 @@ const AIParser = {
       }
       const questionImage = questionImages[0] || null;
 
-      // 2. Validate 'options' field (must have >= 2 choices; also rescue object-map { a: "...", b: "..." })
+      // Common metadata fields
+      const topic = this.stripCitationArtifacts((q.topic || q.category || q.tag || 'Chung').trim());
+      let difficulty = (q.difficulty || 'medium').trim().toLowerCase();
+      if (!['easy', 'medium', 'hard'].includes(difficulty)) {
+        difficulty = 'medium';
+      }
+      const explanation = this.stripCitationArtifacts((q.explanation || q.explain || q.note || '').trim());
+      const source = (q.source && ['ai', 'lms', 'manual'].includes(q.source)) ? q.source : 'ai';
+      let cleanQuestion = this.stripCitationArtifacts(q.question.trim());
+
+      // Detect card type (multiple_choice, multi_select, numeric, short_text, cloze)
+      const explicitType = normalizeCardType(q.type);
       let rawOptionsList = q.options;
       if (!Array.isArray(rawOptionsList) && rawOptionsList && typeof rawOptionsList === 'object') {
         rawOptionsList = Object.entries(rawOptionsList).map(([k, v]) => {
@@ -1235,7 +1289,95 @@ const AIParser = {
           return { id: k, text: String(v ?? '') };
         });
       }
+      const hasRawOptions = Array.isArray(rawOptionsList) && rawOptionsList.length > 0;
 
+      // Branch A: Cloze deletion ({{c1::answer}} or {{c1::answer::hint}})
+      if (explicitType === 'cloze' || (!explicitType && !hasRawOptions && hasClozeSyntax(cleanQuestion))) {
+        const blanks = extractClozeBlanks(cleanQuestion);
+        let clozeAnswers = [];
+        if (Array.isArray(q.cloze_answers) && q.cloze_answers.length > 0) {
+          clozeAnswers = q.cloze_answers.map(a => this.stripCitationArtifacts(String(a ?? '').trim())).filter(Boolean);
+        } else if (blanks.length > 0) {
+          clozeAnswers = blanks.map(b => this.stripCitationArtifacts(b.answer));
+        } else {
+          const fallbackAns = q.correct_answer ?? q.correctAnswer ?? q.answer;
+          if (fallbackAns !== undefined && fallbackAns !== null && String(fallbackAns).trim()) {
+            clozeAnswers = [this.stripCitationArtifacts(String(fallbackAns).trim())];
+          }
+        }
+        if (clozeAnswers.length === 0) {
+          errors.push({
+            index: qIndex,
+            id: qId,
+            message: `Câu hỏi Cloze số ${qIndex} (id: "${qId}") chưa có phần {{c1::đáp án}} hoặc 'cloze_answers'.`
+          });
+          return;
+        }
+        const rawCorrectStr = q.correct_answer ?? q.correctAnswer ?? q.answer;
+        const correctAnswer = (rawCorrectStr !== undefined && rawCorrectStr !== null && String(rawCorrectStr).trim())
+          ? this.stripCitationArtifacts(String(rawCorrectStr).trim())
+          : (clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; '));
+
+        validCards.push({
+          id: qId,
+          type: 'cloze',
+          question: cleanQuestion,
+          image: questionImage,
+          images: questionImages,
+          options: [],
+          rawOptions: [],
+          answerIndex: -1,
+          correct_option_id: null,
+          correctOptionId: null,
+          cloze_answers: clozeAnswers,
+          correct_answer: correctAnswer,
+          explanation,
+          topic,
+          difficulty,
+          tag: topic,
+          source,
+          hasDuplicateOptions: false
+        });
+        return;
+      }
+
+      // Branch B & C: Numeric & Short-Text
+      if (explicitType === 'numeric' || explicitType === 'short_text') {
+        const rawAns = q.correct_answer !== undefined
+          ? q.correct_answer
+          : (q.correctAnswer !== undefined ? q.correctAnswer : q.answer);
+        const ansStr = (rawAns !== undefined && rawAns !== null) ? String(rawAns).trim() : '';
+        if (!ansStr) {
+          errors.push({
+            index: qIndex,
+            id: qId,
+            message: `Câu hỏi ${explicitType} số ${qIndex} (id: "${qId}") bị thiếu 'correct_answer'.`
+          });
+          return;
+        }
+        validCards.push({
+          id: qId,
+          type: explicitType,
+          question: cleanQuestion,
+          image: questionImage,
+          images: questionImages,
+          options: [],
+          rawOptions: [],
+          answerIndex: -1,
+          correct_option_id: null,
+          correctOptionId: null,
+          correct_answer: explicitType === 'short_text' ? this.stripCitationArtifacts(ansStr) : ansStr,
+          explanation,
+          topic,
+          difficulty,
+          tag: topic,
+          source,
+          hasDuplicateOptions: false
+        });
+        return;
+      }
+
+      // 2. Validate 'options' field (must have >= 2 choices)
       if (!Array.isArray(rawOptionsList) || rawOptionsList.length < 2) {
         errors.push({
           index: qIndex,
@@ -1245,7 +1387,7 @@ const AIParser = {
         return;
       }
 
-      // Normalize options to [{ id, text, (image) }]
+      // Normalize options to [{ id, text, (image), (_rawIsCorrect) }]
       const normalizedOptions = [];
       const optionIds = new Set();
       const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
@@ -1255,12 +1397,14 @@ const AIParser = {
         let optId = '';
         let optText = '';
         let optImg = null;
+        let rawIsCorrect = false;
 
         if (typeof opt === 'object' && opt !== null) {
           optId = opt.id !== undefined ? String(opt.id).trim().toLowerCase() : defaultLetters[i];
           optText = opt.text !== undefined ? String(opt.text).trim() : '';
           const rawOptImg = typeof opt.image === 'string' ? opt.image : (typeof opt.img === 'string' ? opt.img : '');
           optImg = globalThis.TinhMinhSecurity.sanitizeImageUrl(rawOptImg, { allowBlob: false }) || null;
+          rawIsCorrect = opt.isCorrect === true || opt.is_correct === true;
         } else {
           optId = defaultLetters[i];
           optText = String(opt).trim();
@@ -1282,6 +1426,9 @@ const AIParser = {
         if (optImg) {
           optEntry.image = optImg;
         }
+        if (rawIsCorrect) {
+          optEntry._rawIsCorrect = true;
+        }
         normalizedOptions.push(optEntry);
       }
 
@@ -1299,6 +1446,120 @@ const AIParser = {
         }
       }
 
+      if (hasDuplicateOptions && !cleanQuestion.includes('[Cần kiểm tra: trùng đáp án]')) {
+        cleanQuestion = `${cleanQuestion} [Cần kiểm tra: trùng đáp án]`;
+      }
+
+      // Convert options for display: normalize to single clean "A. Text"
+      const displayOptions = normalizedOptions.map((opt, idx) => {
+        let clean = String(opt.text ?? '').trim();
+        const letter = (defaultLetters[idx] || `${idx + 1}`).toUpperCase();
+        // Chỉ bóc tiền tố nếu chuỗi thực sự chứa định dạng trắc nghiệm rõ ràng: "A. ", "b) ", "C: "
+        // Tuyệt đối không dùng while hay regex nuốt biến đơn như "r x s", "r – s" hay mũi tên "A -> BC"
+        const prefixMatch = clean.match(/^(?:[A-Da-d])[\.\)\:]\s+(.*)$/s);
+        if (prefixMatch && prefixMatch[1].trim().length > 0) {
+          clean = prefixMatch[1].trim();
+        }
+        return clean ? `${letter}. ${clean}` : `${letter}.`;
+      });
+
+      const resolveSingleOptionId = (rawVal) => {
+        if (rawVal === undefined || rawVal === null) return null;
+        if (typeof rawVal === 'number' && rawVal >= 0 && rawVal < normalizedOptions.length) {
+          return normalizedOptions[rawVal].id;
+        }
+        const cleaned = String(rawVal).trim().toLowerCase();
+        if (!cleaned) return null;
+        if (optionIds.has(cleaned)) return cleaned;
+        const strippedLetterMatch = cleaned.match(/^(?:option[\s_-]*)?([a-g])(?:[\.\)\:]\s*|$)/i);
+        if (strippedLetterMatch && optionIds.has(strippedLetterMatch[1].toLowerCase())) {
+          return strippedLetterMatch[1].toLowerCase();
+        }
+        return null;
+      };
+
+      const flaggedCorrectIndices = normalizedOptions
+        .map((o, i) => (o._rawIsCorrect ? i : -1))
+        .filter((i) => i !== -1);
+      const rawMultiIds = Array.isArray(q.correct_option_ids)
+        ? q.correct_option_ids
+        : (Array.isArray(q.correctOptionIds)
+          ? q.correctOptionIds
+          : (Array.isArray(q.correct_option_id) ? q.correct_option_id : null));
+
+      const isMultiSelect =
+        explicitType === 'multi_select' ||
+        rawMultiIds !== null ||
+        flaggedCorrectIndices.length >= 2;
+
+      if (isMultiSelect) {
+        let candidateTokens = rawMultiIds;
+        if (!Array.isArray(candidateTokens) || candidateTokens.length === 0) {
+          if (flaggedCorrectIndices.length > 0) {
+            candidateTokens = flaggedCorrectIndices;
+          } else {
+            const rawSingleFallback = q.correct_option_id ?? q.correctOptionId ?? q.correct_answer ?? q.correctAnswer ?? q.answer;
+            if (typeof rawSingleFallback === 'string' && rawSingleFallback.trim()) {
+              candidateTokens = rawSingleFallback.split(/[,;|\s]+/).filter(Boolean);
+            } else if (typeof rawSingleFallback === 'number') {
+              candidateTokens = [rawSingleFallback];
+            } else {
+              candidateTokens = [];
+            }
+          }
+        }
+
+        const matchedIndicesSet = new Set();
+        candidateTokens.forEach((tok) => {
+          const resolvedId = resolveSingleOptionId(tok);
+          if (resolvedId) {
+            const idx = normalizedOptions.findIndex(o => o.id === resolvedId);
+            if (idx !== -1) matchedIndicesSet.add(idx);
+          }
+        });
+        const matchedIndices = Array.from(matchedIndicesSet).sort((a, b) => a - b);
+
+        if (matchedIndices.length === 0) {
+          errors.push({
+            index: qIndex,
+            id: qId,
+            message: `Câu hỏi nhiều đáp án số ${qIndex} (id: "${qId}") không có đáp án đúng hợp lệ trong 'correct_option_ids' hoặc 'isCorrect'.`
+          });
+          return;
+        }
+
+        const correctIdsUpper = matchedIndices.map(i => (defaultLetters[i] || String.fromCharCode(97 + i)).toUpperCase());
+        const firstLower = defaultLetters[matchedIndices[0]] || 'a';
+        normalizedOptions.forEach((opt, i) => {
+          delete opt._rawIsCorrect;
+          opt.isCorrect = matchedIndicesSet.has(i);
+        });
+
+        validCards.push({
+          id: qId,
+          type: 'multi_select',
+          question: cleanQuestion,
+          image: questionImage,
+          images: questionImages,
+          options: displayOptions,
+          rawOptions: normalizedOptions,
+          answerIndex: matchedIndices[0],
+          correct_option_id: firstLower,
+          correctOptionId: firstLower,
+          correct_option_ids: correctIdsUpper,
+          correctOptionIds: [...correctIdsUpper],
+          explanation,
+          topic,
+          difficulty,
+          tag: topic,
+          source,
+          hasDuplicateOptions
+        });
+        return;
+      }
+
+      normalizedOptions.forEach((opt) => { delete opt._rawIsCorrect; });
+
       // 3. Validate 'correct_option_id' (or fallback camelCase / correct_answer / answer)
       const rawCorrectField = q.correct_option_id !== undefined
         ? q.correct_option_id
@@ -1308,24 +1569,12 @@ const AIParser = {
             ? q.correct_answer
             : (q.correctAnswer !== undefined ? q.correctAnswer : undefined)));
 
-      let correctId = null;
-      if (rawCorrectField !== undefined && rawCorrectField !== null) {
-        if (typeof rawCorrectField === 'number' && rawCorrectField >= 0 && rawCorrectField < normalizedOptions.length) {
-          correctId = normalizedOptions[rawCorrectField].id;
-        } else {
-          const cleanedCorrect = String(rawCorrectField).trim().toLowerCase();
-          if (optionIds.has(cleanedCorrect)) {
-            correctId = cleanedCorrect;
-          } else {
-            // Cứu trường hợp AI thêm dấu chấm/ngoặc vào ID đáp án như "B." hoặc "D)" hoặc "option_a"
-            const strippedLetterMatch = cleanedCorrect.match(/^(?:option[\s_-]*)?([a-g])(?:[\.\)\:]\s*|$)/i);
-            if (strippedLetterMatch && optionIds.has(strippedLetterMatch[1].toLowerCase())) {
-              correctId = strippedLetterMatch[1].toLowerCase();
-            } else {
-              correctId = cleanedCorrect;
-            }
-          }
-        }
+      let correctId = resolveSingleOptionId(rawCorrectField);
+      if (!correctId && rawCorrectField !== undefined && rawCorrectField !== null) {
+        correctId = String(rawCorrectField).trim().toLowerCase();
+      }
+      if ((!correctId || !optionIds.has(correctId)) && flaggedCorrectIndices.length === 1) {
+        correctId = normalizedOptions[flaggedCorrectIndices[0]].id;
       }
 
       // Backward-compatible fallbacks for answer
@@ -1363,46 +1612,22 @@ const AIParser = {
       // Find answer index
       const answerIndex = normalizedOptions.findIndex(o => o.id === correctId);
 
-      // 4. Extract optional fields (topic, difficulty, explanation)
-      const topic = this.stripCitationArtifacts((q.topic || q.category || q.tag || 'Chung').trim());
-      let difficulty = (q.difficulty || 'medium').trim().toLowerCase();
-      if (!['easy', 'medium', 'hard'].includes(difficulty)) {
-        difficulty = 'medium';
-      }
-
-      const explanation = this.stripCitationArtifacts((q.explanation || q.explain || q.note || '').trim());
-      let cleanQuestion = this.stripCitationArtifacts(q.question.trim());
-      if (hasDuplicateOptions && !cleanQuestion.includes('[Cần kiểm tra: trùng đáp án]')) {
-        cleanQuestion = `${cleanQuestion} [Cần kiểm tra: trùng đáp án]`;
-      }
-
-      // Convert options for display: normalize to single clean "A. Text"
-      const displayOptions = normalizedOptions.map((opt, idx) => {
-        let clean = String(opt.text ?? '').trim();
-        const letter = (defaultLetters[idx] || `${idx + 1}`).toUpperCase();
-        // Chỉ bóc tiền tố nếu chuỗi thực sự chứa định dạng trắc nghiệm rõ ràng: "A. ", "b) ", "C: "
-        // Tuyệt đối không dùng while hay regex nuốt biến đơn như "r x s", "r – s" hay mũi tên "A -> BC"
-        const prefixMatch = clean.match(/^(?:[A-Da-d])[\.\)\:]\s+(.*)$/s);
-        if (prefixMatch && prefixMatch[1].trim().length > 0) {
-          clean = prefixMatch[1].trim();
-        }
-        return clean ? `${letter}. ${clean}` : `${letter}.`;
-      });
-
       validCards.push({
         id: qId,
+        type: 'multiple_choice',
         question: cleanQuestion,
         image: questionImage,
         images: questionImages,
         options: displayOptions,
         rawOptions: normalizedOptions,
         answerIndex: answerIndex,
+        correct_option_id: correctId,
         correctOptionId: correctId,
         explanation: explanation,
         topic: topic,
         difficulty: difficulty,
         tag: topic, // alias for UI compatibility
-        source: (q.source && ['ai', 'lms', 'manual'].includes(q.source)) ? q.source : 'ai',
+        source: source,
         hasDuplicateOptions: hasDuplicateOptions
       });
     });
@@ -1987,8 +2212,39 @@ function parseQuestions(cleanedText) {
       }
     });
 
-    // Kiểm tra câu hỏi điền số (numeric) nếu không có phương án a/b/c/d
+    // Kiểm tra câu hỏi Cloze / điền ngắn (short_text) / điền số (numeric) nếu không có phương án a/b/c/d
     if (options.length === 0) {
+      const clozeBlanks = extractClozeBlanks(questionText);
+      if (clozeBlanks.length > 0) {
+        const clozeAnswers = clozeBlanks.map(b => b.answer);
+        const clozeCard = {
+          question: questionText,
+          options: [],
+          correct_option_id: null,
+          explanation: '',
+          difficulty: null,
+          needs_review: needsReview,
+
+          id: `lms_q_${blockNumber}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          index: blockNumber,
+          type: 'cloze',
+          rawOptions: [],
+          correctOptionId: null,
+          answerIndex: -1,
+          cloze_answers: clozeAnswers,
+          correct_answer: clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; '),
+          source: 'lms',
+          topic: '',
+          needsReview: needsReview,
+          reviewWarning: reviewWarning || (needsReview ? '⚠️ Cần kiểm tra' : ''),
+          reviewReason: reviewWarning || (needsReview ? 'Cần kiểm tra' : '')
+        };
+        parsedQuestions.push(clozeCard);
+        return;
+      }
+
+      const isNonNumericAnswer = Boolean(numericCorrectAnswer) && !/^[+-]?(?:\d[\d.,\s/]*%?)$/.test(numericCorrectAnswer);
+      const detectedType = isNonNumericAnswer ? 'short_text' : 'numeric';
       const numericCard = {
         question: questionText,
         options: [],
@@ -2000,7 +2256,7 @@ function parseQuestions(cleanedText) {
         // Thuộc tính tương thích hệ thống
         id: `lms_q_${blockNumber}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         index: blockNumber,
-        type: 'numeric',
+        type: detectedType,
         rawOptions: [],
         correctOptionId: null,
         answerIndex: -1,
@@ -2032,9 +2288,10 @@ function parseQuestions(cleanedText) {
       // Thuộc tính tương thích giao diện và lưu trữ
       id: `lms_q_${blockNumber}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       index: blockNumber,
-      type: 'multiple_choice',
+      type: hasMultipleCorrect ? 'multi_select' : 'multiple_choice',
       rawOptions: options,
       correctOptionId: null,
+      ...(hasMultipleCorrect ? { correct_option_ids: [], correctOptionIds: [] } : {}),
       answerIndex: -1,
       correct_answer: '',
       source: 'lms',
@@ -2114,7 +2371,7 @@ const LMSParser = {
     let tokenIdx = 0;
 
     cards.forEach(card => {
-      if (card.type === 'numeric') return; // Bỏ qua câu hỏi điền số
+      if (card.type === 'numeric' || card.type === 'short_text' || card.type === 'cloze' || card.type === 'multi_select') return;
       if (tokenIdx >= tokens.length) return;
 
       const targetLetter = tokens[tokenIdx++];
@@ -2146,6 +2403,9 @@ if (typeof window !== 'undefined') {
   window.LMSParser = LMSParser;
   window.cleanRawText = cleanRawText;
   window.parseQuestions = parseQuestions;
+  window.extractClozeBlanks = extractClozeBlanks;
+  window.hasClozeSyntax = hasClozeSyntax;
+  window.normalizeCardType = normalizeCardType;
   window.stripCitationArtifacts = stripCitationArtifacts;
   window.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
   window.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
@@ -2155,6 +2415,9 @@ if (typeof self !== 'undefined') {
   self.LMSParser = LMSParser;
   self.cleanRawText = cleanRawText;
   self.parseQuestions = parseQuestions;
+  self.extractClozeBlanks = extractClozeBlanks;
+  self.hasClozeSyntax = hasClozeSyntax;
+  self.normalizeCardType = normalizeCardType;
   self.stripCitationArtifacts = stripCitationArtifacts;
   self.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
   self.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
@@ -2163,6 +2426,9 @@ if (typeof global !== 'undefined') {
   global.LMSParser = LMSParser;
   global.cleanRawText = cleanRawText;
   global.parseQuestions = parseQuestions;
+  global.extractClozeBlanks = extractClozeBlanks;
+  global.hasClozeSyntax = hasClozeSyntax;
+  global.normalizeCardType = normalizeCardType;
   global.stripCitationArtifacts = stripCitationArtifacts;
   global.sanitizeImageUrl = globalThis.TinhMinhSecurity.sanitizeImageUrl;
   global.isAllowedImageUrl = globalThis.TinhMinhSecurity.isAllowedImageUrl;
@@ -2173,6 +2439,9 @@ if (typeof module !== 'undefined' && module.exports) {
     LMSParser,
     cleanRawText,
     parseQuestions,
+    extractClozeBlanks,
+    hasClozeSyntax,
+    normalizeCardType,
     stripCitationArtifacts,
     sanitizeImageUrl: globalThis.TinhMinhSecurity.sanitizeImageUrl,
     isAllowedImageUrl: globalThis.TinhMinhSecurity.isAllowedImageUrl

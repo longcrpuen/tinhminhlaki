@@ -200,9 +200,8 @@
   
       let mergedCount = 0;
       for (const group of dupGroups) {
-        const targetId = group.primary.id;
         for (const dup of group.duplicates) {
-          await this.mergeSubjects(dup.id, targetId);
+          await this.mergeSubjects(dup.id, group.primary.id);
           mergedCount++;
         }
       }
@@ -229,7 +228,7 @@
      * @returns {boolean} true nếu thẻ vừa được sửa và cần lưu lại vào IndexedDB
      */
     healCorruptedCardOptions(card) {
-      if (!card || card.type === 'numeric' || !Array.isArray(card.options) || card.options.length === 0) {
+      if (!card || card.type === 'numeric' || card.type === 'short_text' || card.type === 'cloze' || !Array.isArray(card.options) || card.options.length === 0) {
         return false;
       }
   
@@ -237,6 +236,22 @@
       const lowerLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
       let mutated = false;
   
+      if (card.type === 'multi_select') {
+        const rawIds = Array.isArray(card.correct_option_ids) ? card.correct_option_ids : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
+        const validSet = new Set(rawIds.map(id => lowerLetters.indexOf(String(id || '').trim().toLowerCase())).filter(i => i !== -1 && i < card.options.length));
+        if (validSet.size === 0 && Array.isArray(card.rawOptions)) card.rawOptions.forEach((ro, i) => { if (ro?.isCorrect === true && i < card.options.length) validSet.add(i); });
+        const sorted = Array.from(validSet).sort((a, b) => a - b);
+        const expectedIds = sorted.map(i => defaultLetters[i] || `${i + 1}`);
+        const prev = Array.isArray(card.correct_option_ids) ? card.correct_option_ids : [];
+        if (prev.length !== expectedIds.length || prev.some((v, i) => v !== expectedIds[i])) { card.correct_option_ids = expectedIds; mutated = true; }
+        const prevC = Array.isArray(card.correctOptionIds) ? card.correctOptionIds : [];
+        if (prevC.length !== expectedIds.length || prevC.some((v, i) => v !== expectedIds[i])) { card.correctOptionIds = [...expectedIds]; mutated = true; }
+        if (Array.isArray(card.rawOptions)) card.rawOptions.forEach((ro, i) => { if (ro && typeof ro === 'object' && Boolean(ro.isCorrect) !== validSet.has(i)) { ro.isCorrect = validSet.has(i); mutated = true; } });
+        const firstIdx = sorted.length > 0 ? sorted[0] : -1;
+        if (card.answerIndex !== firstIdx) { card.answerIndex = firstIdx; mutated = true; }
+        return mutated;
+      }
+
       // Bước 1: Giải quyết index đáp án đúng chuẩn xác từ correct_option_id / correctOptionId / answerIndex
       let resolvedAnswerIdx = typeof card.answerIndex === 'number' && card.answerIndex >= 0 ? card.answerIndex : 0;
       const rawCid = card.correct_option_id ?? card.correctOptionId ?? null;
@@ -434,6 +449,19 @@
             c.topic = this._cleanCitationText(c.topic);
             changed = true;
           }
+          if (typeof c.correct_answer === 'string' && hasCiteRegex.test(c.correct_answer)) { c.correct_answer = this._cleanCitationText(c.correct_answer); changed = true; }
+          if (Array.isArray(c.cloze_answers) && c.cloze_answers.some(a => typeof a === 'string' && hasCiteRegex.test(a))) {
+            c.cloze_answers = c.cloze_answers.map(a => (typeof a === 'string' && hasCiteRegex.test(a) ? this._cleanCitationText(a) : a));
+            changed = true;
+          }
+          if (c.type === 'cloze' && (!Array.isArray(c.cloze_answers) || c.cloze_answers.length === 0) && typeof c.question === 'string') {
+            const extracted = Array.from(c.question.matchAll(/\{\{c\d+::([\s\S]*?)\}\}/gi), m => m[1].split('::')[0].trim()).filter(Boolean);
+            if (extracted.length > 0) {
+              c.cloze_answers = extracted;
+              if (!c.correct_answer) c.correct_answer = extracted.length === 1 ? extracted[0] : extracted.join(' ; ');
+              changed = true;
+            }
+          }
           if (Array.isArray(c.options)) {
             let optNeedsClean = false;
             for (let oi = 0; oi < c.options.length; oi++) {
@@ -606,17 +634,11 @@
         targetDecks = decks.filter((d) => (d.subjectId || 'subj_unassigned') === subjectId);
         const deckIdSet = new Set(targetDecks.map((d) => d.id));
         targetCards = cards.filter((c) => (c.subjectId || 'subj_unassigned') === subjectId || deckIdSet.has(c.deckId));
-        extraMeta = {
-          exportScope: 'subject',
-          exportSubjectId: targetSubj.id,
-          exportSubjectName: targetSubj.name
-        };
+        extraMeta = { exportScope: 'subject', exportSubjectId: targetSubj.id, exportSubjectName: targetSubj.name };
       } else if (scope === 'deck') {
         const deckId = options.deckId || '';
         const targetDeck = decks.find((d) => d && d.id === deckId);
-        if (!targetDeck) {
-          throw new Error('Không tìm thấy bộ thẻ cần xuất dữ liệu.');
-        }
+        if (!targetDeck) throw new Error('Không tìm thấy bộ thẻ cần xuất dữ liệu.');
         const parentSubjectId = targetDeck.subjectId || 'subj_unassigned';
         const parentSubj = subjects.find((s) => s && s.id === parentSubjectId)
           || subjects.find((s) => s && s.id === 'subj_unassigned')
@@ -624,12 +646,7 @@
         targetSubjects = [parentSubj];
         targetDecks = [targetDeck];
         targetCards = cards.filter((c) => c.deckId === deckId);
-        extraMeta = {
-          exportScope: 'deck',
-          exportDeckId: targetDeck.id,
-          exportDeckName: targetDeck.name,
-          exportSubjectId: parentSubj.id
-        };
+        extraMeta = { exportScope: 'deck', exportDeckId: targetDeck.id, exportDeckName: targetDeck.name, exportSubjectId: parentSubj.id };
       }
   
       const hasMedia = this._hasMediaStore();
@@ -750,15 +767,7 @@
         const rawSubj = rawSubjects[i];
         if (!rawSubj || typeof rawSubj !== 'object') continue;
         const safeSubjId = remapEntityId(subjectIdMap, usedSubjIds, 'subj', rawSubj.id, `subj_idx_${i}`);
-        const subjRecord = {
-          ...rawSubj,
-          id: safeSubjId,
-          createdAt: rawSubj.createdAt || now,
-          order: rawSubj.order !== undefined ? rawSubj.order : 100,
-          color: rawSubj.color || '#8b5cf6',
-          icon: rawSubj.icon || '📚',
-          updatedAt: now
-        };
+        const subjRecord = { ...rawSubj, id: safeSubjId, createdAt: rawSubj.createdAt || now, order: rawSubj.order !== undefined ? rawSubj.order : 100, color: rawSubj.color || '#8b5cf6', icon: rawSubj.icon || '📚', updatedAt: now };
         subjectsToWrite.push(subjRecord);
         validSubjectIds.add(safeSubjId);
       }
@@ -788,13 +797,7 @@
           needsDefaultSubject = true;
         }
         resolvedDeckSubjectMap.set(safeDeckId, safeSubjectId);
-        const deckCopy = {
-          ...rawDeck,
-          id: safeDeckId,
-          subjectId: safeSubjectId,
-          createdAt: rawDeck.createdAt || now,
-          updatedAt: now
-        };
+        const deckCopy = { ...rawDeck, id: safeDeckId, subjectId: safeSubjectId, createdAt: rawDeck.createdAt || now, updatedAt: now };
         decksToImport.push(deckCopy);
       }
   
@@ -840,39 +843,20 @@
           if (safeSubjectId === 'subj_unassigned') needsDefaultSubject = true;
         }
   
-        const cardCopy = {
-          ...rawCard,
-          id: safeCardId,
-          deckId: safeDeckId,
-          subjectId: safeSubjectId,
-          createdAt: rawCard.createdAt || now,
-          updatedAt: now
-        };
-        if (!cardCopy.srs) {
-          cardCopy.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' };
-        }
-        if (!cardCopy.stats) {
-          cardCopy.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
-        }
-        if (Array.isArray(rawCard.rawOptions)) {
-          cardCopy.rawOptions = rawCard.rawOptions.map(o => (o && typeof o === 'object' ? { ...o } : o));
-        }
-        if (Array.isArray(rawCard.options)) {
-          cardCopy.options = rawCard.options.map(o => (o && typeof o === 'object' ? { ...o } : o));
+        const cardCopy = { ...rawCard, id: safeCardId, deckId: safeDeckId, subjectId: safeSubjectId, createdAt: rawCard.createdAt || now, updatedAt: now };
+        if (!cardCopy.srs) cardCopy.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' };
+        if (!cardCopy.stats) cardCopy.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
+        if (Array.isArray(rawCard.rawOptions)) cardCopy.rawOptions = rawCard.rawOptions.map(o => (o && typeof o === 'object' ? { ...o } : o));
+        if (Array.isArray(rawCard.options)) cardCopy.options = rawCard.options.map(o => (o && typeof o === 'object' ? { ...o } : o));
+        for (const k of ['correct_option_ids', 'correctOptionIds', 'cloze_answers']) {
+          if (Array.isArray(rawCard[k])) cardCopy[k] = rawCard[k].slice();
         }
         this._syncCardImages(cardCopy);
         cardsToImport.push(cardCopy);
       }
   
       if (needsDefaultSubject && !validSubjectIds.has('subj_unassigned')) {
-        subjectsToWrite.push({
-          id: 'subj_unassigned',
-          name: 'Chưa phân loại',
-          color: '#8b5cf6',
-          icon: '📁',
-          order: 9999,
-          createdAt: now
-        });
+        subjectsToWrite.push({ id: 'subj_unassigned', name: 'Chưa phân loại', color: '#8b5cf6', icon: '📁', order: 9999, createdAt: now });
         validSubjectIds.add('subj_unassigned');
       }
   
@@ -1045,25 +1029,16 @@
             }
           });
         }
-        for (const subj of subjectsToWrite) {
-          await this.saveSubject(subj);
-        }
-        for (const deck of decksToImport) {
-          await this.saveDeck(deck, { skipCardSync: true });
-        }
+        for (const subj of subjectsToWrite) await this.saveSubject(subj);
+        for (const deck of decksToImport) await this.saveDeck(deck, { skipCardSync: true });
         await this.saveCardsBatch(cardsToImport);
-  
-        if (data.streak) {
-          await this.setMeta('streak', data.streak);
-        }
+        if (data.streak) await this.setMeta('streak', data.streak);
         if (data.settings) {
           if (data.settings.theme) await this.setMeta('theme', data.settings.theme);
           if (data.settings.soundEnabled !== undefined) await this.setMeta('soundEnabled', data.settings.soundEnabled);
           if (data.settings.dailyGoal) await this.setMeta('dailyGoal', data.settings.dailyGoal);
         }
-        if (typeof this._invalidateLifetimeLogStats === 'function') {
-          await this._invalidateLifetimeLogStats();
-        }
+        if (typeof this._invalidateLifetimeLogStats === 'function') await this._invalidateLifetimeLogStats();
       }
   
       await this.ensureDataIntegrity({ force: true });

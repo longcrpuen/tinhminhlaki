@@ -1087,16 +1087,8 @@ export const studySessionModule = {
       if (explanation && shuffledOptions && Number.isInteger(entry.index) && typeof this.getOptionLetterMap === 'function' && typeof this.remapExplanationLetters === 'function') {
         explanation = this.remapExplanationLetters(explanation, this.getOptionLetterMap(card, entry.index));
       }
-      items.push({
-        card,
-        selectedIdx: entry.selectedIdx,
-        userVal: entry.userVal,
-        isAnswered: entry.selectedIdx !== undefined || (entry.userVal !== undefined && String(entry.userVal).trim() !== ''),
-        isCorrect: Boolean(entry.isCorrect),
-        flagged: isFlagged,
-        shuffledOptions,
-        explanation
-      });
+      const isAns = entry.selectedIdx !== undefined || (Array.isArray(entry.selectedIndices) && entry.selectedIndices.length > 0) || (entry.userVal !== undefined && String(entry.userVal).trim() !== '') || (Array.isArray(entry.userVals) && entry.userVals.some(v => String(v ?? '').trim() !== ''));
+      items.push({ card, selectedIdx: entry.selectedIdx, selectedIndices: entry.selectedIndices, userVal: entry.userVal, userVals: entry.userVals, isAnswered: isAns, isCorrect: Boolean(entry.isCorrect), flagged: isFlagged, shuffledOptions, explanation });
     });
 
     (session.cards || []).forEach((card, idx) => {
@@ -1113,16 +1105,7 @@ export const studySessionModule = {
       if (explanation && shuffledOptions && typeof this.getOptionLetterMap === 'function' && typeof this.remapExplanationLetters === 'function') {
         explanation = this.remapExplanationLetters(explanation, this.getOptionLetterMap(card, idx));
       }
-      items.push({
-        card,
-        selectedIdx: Number.isInteger(ans?.selectedIdx) ? ans.selectedIdx : undefined,
-        userVal: ans?.userVal,
-        isAnswered: Boolean(ans),
-        isCorrect: ans ? Boolean(ans.isCorrect) : true,
-        flagged: isFlagged,
-        shuffledOptions,
-        explanation
-      });
+      items.push({ card, selectedIdx: Number.isInteger(ans?.selectedIdx) ? ans.selectedIdx : undefined, selectedIndices: Array.isArray(ans?.selectedIndices) ? ans.selectedIndices : undefined, userVal: ans?.userVal, userVals: Array.isArray(ans?.userVals) ? ans.userVals : undefined, isAnswered: Boolean(ans), isCorrect: ans ? Boolean(ans.isCorrect) : true, flagged: isFlagged, shuffledOptions, explanation });
     });
 
     return items;

@@ -836,13 +836,19 @@
                 </div>
 
                 <div id="quiz-options-container" class="quiz-options-list"></div>
+                <div id="quiz-multi-submit-wrap" class="quiz-multi-submit-wrap is-hidden">
+                  <button type="button" id="btn-quiz-multi-submit" class="btn btn-primary btn-multi-submit" data-action="submit-multi-select-answer" disabled>
+                    Xác nhận đáp án
+                  </button>
+                </div>
 
-                <!-- Numeric Answer Input Box (For type: 'numeric') -->
+                <!-- Numeric / Short-Text / Cloze Answer Input Box -->
                 <div id="quiz-numeric-container" class="quiz-numeric-box is-hidden">
                   <div class="numeric-input-card">
-                    <label for="quiz-numeric-input" class="numeric-label">
+                    <label for="quiz-numeric-input" id="quiz-numeric-label" class="numeric-label">
                       Nhập đáp án số:
                     </label>
+                    <div id="quiz-cloze-inputs" class="quiz-cloze-inputs is-hidden"></div>
                     <div class="numeric-input-row">
                       <input type="text" inputmode="decimal" id="quiz-numeric-input" class="numeric-input" placeholder="Ví dụ: 3.14 hoặc 12,5" autocomplete="off" data-keydown-action="quiz-numeric-enter">
                       <button type="button" id="btn-quiz-numeric-submit" class="btn btn-primary btn-numeric-submit" data-action="submit-numeric-answer">
@@ -1041,6 +1047,7 @@
             <div id="exam-single-card-wrap">
               <div class="quiz-card">
                 <div class="exam-single-card-meta">
+                  <span id="exam-card-type-badge" class="exam-card-type-badge"></span>
                   <span id="exam-single-flag-hint" class="exam-flag-status" hidden>Đã đánh dấu</span>
                   <button type="button" id="btn-exam-flag" class="btn btn-secondary exam-flag-btn" data-action="exam-toggle-flag" aria-pressed="false">
                     <svg class="mono-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
@@ -1051,12 +1058,13 @@
                 <div id="exam-q-image-wrap" class="card-question-image-wrap is-hidden"></div>
                 <div id="exam-options-container" class="quiz-options-list"></div>
                 
-                <!-- Exam Numeric Answer Box -->
+                <!-- Exam Numeric / Short-Text / Cloze Answer Box -->
                 <div id="exam-numeric-container" class="quiz-numeric-box is-hidden">
                   <div class="numeric-input-card">
-                    <label for="exam-numeric-input" class="numeric-label">
+                    <label for="exam-numeric-input" id="exam-numeric-label" class="numeric-label">
                       Nhập đáp án số:
                     </label>
+                    <div id="exam-cloze-inputs" class="quiz-cloze-inputs is-hidden"></div>
                     <div class="numeric-input-row">
                       <input type="text" inputmode="decimal" id="exam-numeric-input" class="numeric-input" placeholder="Ví dụ: 3.14 hoặc 12,5" autocomplete="off" data-input-action="exam-numeric-input">
                     </div>
@@ -2700,10 +2708,54 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         </div>
 
         <div class="form-group">
+          <label class="form-label" id="edit-card-type-label">Loại câu hỏi:</label>
+          <div class="cyber-dropdown u-w-100pct" id="edit-card-type-dropdown-wrap">
+            <button type="button" class="cyber-dropdown-trigger" id="edit-card-type-dropdown-trigger" data-action="toggle-edit-type-dd" aria-expanded="false" aria-controls="edit-card-type-dropdown-menu">
+              <span class="cyber-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></span>
+              <span class="cyber-dropdown-label" id="edit-card-type-dropdown-label">Trắc nghiệm</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="edit-card-type-dropdown-menu">
+              <button type="button" class="cyber-dropdown-item active" data-action="select-edit-type" data-type="multiple_choice">
+                <span>Trắc nghiệm</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-type" data-type="multi_select">
+                <span>Chọn nhiều</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-type" data-type="numeric">
+                <span>Điền số</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-type" data-type="short_text">
+                <span>Điền ngắn</span>
+              </button>
+              <button type="button" class="cyber-dropdown-item" data-action="select-edit-type" data-type="cloze">
+                <span>Cloze</span>
+              </button>
+            </div>
+          </div>
+          <select id="edit-card-type" class="form-control is-hidden" data-change-action="edit-type-change">
+            <option value="multiple_choice" selected>Trắc nghiệm</option>
+            <option value="multi_select">Chọn nhiều</option>
+            <option value="numeric">Điền số</option>
+            <option value="short_text">Điền ngắn</option>
+            <option value="cloze">Cloze</option>
+          </select>
+        </div>
+
+        <div class="form-group">
           <label class="form-label" for="edit-card-question">
             Nội dung câu hỏi: <span class="u-fs-0-78rem u-c-text-muted">(Hỗ trợ công thức LaTeX $...$)</span>
           </label>
-          <textarea id="edit-card-question" class="form-control" rows="3" placeholder="Nhập câu hỏi... (Có thể dán Ctrl+V ảnh tại đây)"></textarea>
+          <textarea id="edit-card-question" class="form-control" rows="3" placeholder="Nhập câu hỏi... (Có thể dán Ctrl+V ảnh tại đây)" data-input-action="edit-question-input"></textarea>
+          <div id="edit-card-cloze-helper" class="edit-card-cloze-helper is-hidden">
+            <div class="edit-card-cloze-helper-row">
+              <span class="edit-card-helper-hint">Cú pháp Cloze: <code>{{c1::đáp án}}</code> hoặc <code>{{c1::đáp án::gợi ý}}</code></span>
+              <button type="button" class="btn btn-secondary u-p-2px-8px u-fs-0-74rem" data-action="insert-edit-cloze-tag">+ Chèn {{c1::...}}</button>
+            </div>
+            <div id="edit-card-cloze-detected" class="edit-card-helper-hint"></div>
+          </div>
           <div id="edit-card-img-zone-question" class="card-image-upload-zone card-image-upload-zone-multi" tabindex="0">
             <input class="is-hidden" type="file" id="edit-card-img-file-question" accept="image/*" multiple data-change-action="card-image-file" data-key="question">
             <div id="edit-card-img-preview-question" class="card-image-preview-list is-hidden"></div>
@@ -2715,11 +2767,12 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           </div>
         </div>
 
-        <div class="form-group">
+        <div id="edit-card-options-section" class="form-group">
           <label class="form-label">Các lựa chọn trả lời:</label>
           <div class="u-d-flex u-flex-column u-gap-10px">
             <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
               <div class="u-d-flex u-items-center u-gap-8px">
+                <label class="edit-card-multi-check is-hidden"><input type="checkbox" id="edit-card-multi-a" data-opt="a" aria-label="Đáp án A đúng"><span>Đúng</span></label>
                 <span class="u-fw-700 u-w-24px">A:</span>
                 <input type="text" id="edit-card-opt-a" class="form-control" placeholder="Đáp án A (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
@@ -2738,6 +2791,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
               <div class="u-d-flex u-items-center u-gap-8px">
+                <label class="edit-card-multi-check is-hidden"><input type="checkbox" id="edit-card-multi-b" data-opt="b" aria-label="Đáp án B đúng"><span>Đúng</span></label>
                 <span class="u-fw-700 u-w-24px">B:</span>
                 <input type="text" id="edit-card-opt-b" class="form-control" placeholder="Đáp án B (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
@@ -2756,6 +2810,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
               <div class="u-d-flex u-items-center u-gap-8px">
+                <label class="edit-card-multi-check is-hidden"><input type="checkbox" id="edit-card-multi-c" data-opt="c" aria-label="Đáp án C đúng"><span>Đúng</span></label>
                 <span class="u-fw-700 u-w-24px">C:</span>
                 <input type="text" id="edit-card-opt-c" class="form-control" placeholder="Đáp án C (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
@@ -2774,6 +2829,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
             <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
               <div class="u-d-flex u-items-center u-gap-8px">
+                <label class="edit-card-multi-check is-hidden"><input type="checkbox" id="edit-card-multi-d" data-opt="d" aria-label="Đáp án D đúng"><span>Đúng</span></label>
                 <span class="u-fw-700 u-w-24px">D:</span>
                 <input type="text" id="edit-card-opt-d" class="form-control" placeholder="Đáp án D (LaTeX $...$, dán Ctrl+V ảnh)">
               </div>
@@ -2792,7 +2848,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           </div>
         </div>
 
-        <div class="form-group">
+        <div id="edit-card-correct-single-section" class="form-group">
           <label class="form-label" id="edit-card-correct-label">Đáp án đúng:</label>
           <div class="cyber-dropdown u-w-100pct" id="edit-card-correct-dropdown-wrap">
             <button type="button" class="cyber-dropdown-trigger" id="edit-card-correct-dropdown-trigger" data-action="toggle-edit-correct-dd" aria-expanded="false" aria-controls="edit-card-correct-dropdown-menu">
@@ -2823,6 +2879,12 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             <option value="c">C</option>
             <option value="d">D</option>
           </select>
+        </div>
+
+        <div id="edit-card-answer-section" class="form-group is-hidden">
+          <label class="form-label" id="edit-card-answer-label" for="edit-card-correct-answer">Đáp án đúng:</label>
+          <input type="text" id="edit-card-correct-answer" class="form-control" placeholder="Nhập đáp án đúng...">
+          <div id="edit-card-answer-hint" class="edit-card-helper-hint"></div>
         </div>
 
         <div class="form-group">
