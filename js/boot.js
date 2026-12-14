@@ -1,5 +1,35 @@
 (function () {
   try {
+    if (
+      typeof window !== 'undefined' &&
+      window.location &&
+      window.location.search &&
+      window.history &&
+      typeof window.history.replaceState === 'function' &&
+      typeof URLSearchParams === 'function'
+    ) {
+      var params = new URLSearchParams(window.location.search);
+      var keysToDelete = [];
+      params.forEach(function (_val, key) {
+        if (key === 'fbclid' || key === 'gclid' || key.indexOf('utm_') === 0) {
+          keysToDelete.push(key);
+        }
+      });
+      if (keysToDelete.length > 0) {
+        for (var ki = 0; ki < keysToDelete.length; ki++) {
+          params.delete(keysToDelete[ki]);
+        }
+        var cleanSearch = params.toString();
+        var cleanUrl =
+          (window.location.pathname || '/') +
+          (cleanSearch ? '?' + cleanSearch : '') +
+          (window.location.hash || '');
+        window.history.replaceState(null, '', cleanUrl);
+      }
+    }
+  } catch (e) {}
+
+  try {
     try {
       var legacyKeyPairs = [
         ['mindsparks_theme', 'tinhminh_theme'],

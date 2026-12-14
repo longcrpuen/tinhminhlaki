@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.21.0';
+const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.21.1';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
@@ -111,29 +111,45 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
     );
 
     if (isCoreCodeAsset) {
-      const fallbackToCache = (fallbackResponse) =>
-        caches.match(event.request).then((cachedResponse) => {
+      const isNavigate = event.request.mode === 'navigate';
+      const baseHref = self.location.href || (self.location.origin ? self.location.origin + '/' : '');
+      const fetchTarget = isNavigate
+        ? (baseHref ? new URL('./index.html', baseHref).href : './index.html')
+        : event.request;
+
+      const fallbackToCache = (fallbackResponse) => {
+        if (isNavigate) {
+          return caches.match('./index.html').then((indexRes) => indexRes || fallbackResponse);
+        }
+        return caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
           if (cachedResponse) return cachedResponse;
-          if (
-            event.request.mode === 'navigate' ||
-            event.request.headers?.get?.('accept')?.includes('text/html')
-          ) {
+          if (event.request.headers?.get?.('accept')?.includes('text/html')) {
             return caches.match('./index.html').then((indexRes) => indexRes || fallbackResponse);
           }
           return fallbackResponse;
         });
+      };
 
       event.respondWith(
-        fetch(event.request.mode === 'navigate' ? event.request.url : event.request, { cache: 'no-cache' })
+        fetch(fetchTarget, { cache: 'no-cache' })
           .then((networkResponse) => {
             if (networkResponse && networkResponse.ok) {
+              let responseToReturn = networkResponse;
+              if (isNavigate && networkResponse.redirected) {
+                responseToReturn = new Response(networkResponse.body, {
+                  status: networkResponse.status,
+                  statusText: networkResponse.statusText,
+                  headers: networkResponse.headers
+                });
+              }
               if (networkResponse.status === 200 && networkResponse.type === 'basic') {
-                const responseToCache = networkResponse.clone();
+                const cacheKey = isNavigate ? './index.html' : event.request;
+                const responseToCache = responseToReturn.clone();
                 event.waitUntil(
-                  caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
+                  caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, responseToCache))
                 );
               }
-              return networkResponse;
+              return responseToReturn;
             }
             return fallbackToCache(networkResponse || Response.error());
           })

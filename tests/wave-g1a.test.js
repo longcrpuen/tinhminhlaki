@@ -161,7 +161,7 @@ test('[Wave G1a-3] Lean sw.js precache excludes heavy non-default assets & runti
   delete require.cache[require.resolve(swPath)];
   const { CACHE_VERSION_PREFIX, STATIC_ASSETS } = require(swPath);
 
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.21.0', '[G1a-3-1] sw.js CACHE_VERSION_PREFIX bumped to tinhminhlakey-v4.21.0');
+  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.21.1', '[G1a-3-1] sw.js CACHE_VERSION_PREFIX bumped to tinhminhlakey-v4.21.1');
   assert(STATIC_ASSETS.includes('./backgrounds/bg-2.webp'), '[G1a-3-2] sw.js precaches default ./backgrounds/bg-2.webp');
   assert(!STATIC_ASSETS.includes('./js/ascii-bg.js'), '[G1a-3-3] sw.js excludes ./js/ascii-bg.js from initial precache');
   assert(!STATIC_ASSETS.includes('./backgrounds/bg-noir-mono.webp'), '[G1a-3-4] sw.js excludes ./backgrounds/bg-noir-mono.webp from initial precache');
@@ -378,4 +378,138 @@ test('[Wave G1a-4] BroadcastChannel multi-tab sync broadcasts once, avoids echo 
     global.document = prevDocument;
     global.db = prevDb;
   }
+});
+
+test('[Wave G1a-5] sw.js navigate ?fbclid= hotfix unwraps redirected responses & boot.js strips tracking params', async () => {
+  // 1. sw.js navigate handling with ?fbclid=... & redirected: true
+  const listeners = {};
+  const cacheStore = new Map();
+  const fetchTargets = [];
+  const cachePutKeys = [];
+
+  class MockResponse {
+    constructor(body, init = {}) {
+      this.body = body;
+      this.status = init.status ?? 200;
+      this.statusText = init.statusText ?? 'OK';
+      this.headers = init.headers ?? {};
+      this.ok = this.status >= 200 && this.status < 300;
+      this.type = 'default';
+      this.redirected = false;
+    }
+    clone() {
+      return new MockResponse(this.body, {
+        status: this.status,
+        statusText: this.statusText,
+        headers: this.headers
+      });
+    }
+  }
+  MockResponse.error = () => ({ status: 0, ok: false, type: 'error' });
+
+  const swSandbox = {
+    URL,
+    Promise,
+    Response: MockResponse,
+    self: {
+      location: { origin: 'https://tinhminh.example', href: 'https://tinhminh.example/sw.js' },
+      navigator: { onLine: true },
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      skipWaiting: () => {},
+      clients: { claim: () => Promise.resolve() }
+    },
+    caches: {
+      open: async () => ({
+        addAll: async () => {},
+        put: async (req, res) => {
+          const key = typeof req === 'string' ? req : req.url;
+          cachePutKeys.push(key);
+          cacheStore.set(key, res);
+        }
+      }),
+      match: async (req) => cacheStore.get(typeof req === 'string' ? req : req.url),
+      keys: async () => [],
+      delete: async () => true
+    },
+    fetch: async (req) => {
+      const target = typeof req === 'string' ? req : req.url;
+      fetchTargets.push(target);
+      if (!swSandbox.self.navigator.onLine) throw new Error('Offline');
+      return {
+        status: 200,
+        statusText: 'OK',
+        ok: true,
+        type: 'basic',
+        redirected: true,
+        headers: { 'content-type': 'text/html' },
+        body: '<!doctype html><html>app</html>',
+        clone() { return { ...this }; }
+      };
+    }
+  };
+  vm.runInNewContext(readProjectFile('sw.js'), swSandbox, { filename: 'sw.js' });
+
+  const dispatchNavigate = async (url) => {
+    let responsePromise = null;
+    const waits = [];
+    listeners.fetch({
+      request: { method: 'GET', url, mode: 'navigate', headers: { get: () => 'text/html' } },
+      respondWith: (p) => { responsePromise = p; },
+      waitUntil: (p) => { waits.push(p); }
+    });
+    const res = await responsePromise;
+    await Promise.all(waits);
+    return res;
+  };
+
+  const navRes = await dispatchNavigate('https://tinhminh.example/?fbclid=IwAR0xyz&utm_source=facebook');
+  assert.strictEqual(fetchTargets.length, 1, '[G1a-5-1] Navigate triggers single fetch');
+  assert.strictEqual(fetchTargets[0], 'https://tinhminh.example/index.html', '[G1a-5-2] Navigate fetches ./index.html without ?fbclid= or ?utm_*');
+  assert(!fetchTargets[0].includes('fbclid'), '[G1a-5-3] Fetch target never includes fbclid');
+  assert.strictEqual(navRes.redirected, false, '[G1a-5-4] Redirected navigate response is unwrapped to non-redirected Response');
+  assert.strictEqual(navRes.status, 200, '[G1a-5-5] Unwrapped navigate response preserves 200 status');
+  assert.deepStrictEqual(cachePutKeys, ['./index.html'], '[G1a-5-6] Clean navigate response is cached under ./index.html, never ?fbclid=');
+
+  swSandbox.self.navigator.onLine = false;
+  const offlineNavRes = await dispatchNavigate('https://tinhminh.example/?fbclid=IwAR0offline');
+  assert.strictEqual(offlineNavRes.body, '<!doctype html><html>app</html>', '[G1a-5-7] Offline navigate fallback serves cached ./index.html');
+
+  // 2. js/boot.js strips fbclid, gclid, utm_* without disturbing other params or hash
+  const bootSrc = readProjectFile('js/boot.js');
+  const runBootWithSearch = (search, hash) => {
+    const replaceCalls = [];
+    const rootEl = {
+      classList: { add: () => {}, remove: () => {} },
+      setAttribute: () => {},
+      getAttribute: () => null,
+      style: { setProperty: () => {}, removeProperty: () => {} }
+    };
+    const bootCtx = {
+      URL,
+      URLSearchParams,
+      location: { hostname: 'tinhminh.example', href: `https://tinhminh.example/${search}${hash}` },
+      window: {
+        location: { pathname: '/', search, hash },
+        history: { replaceState: (...args) => replaceCalls.push(args) }
+      },
+      document: {
+        documentElement: rootEl,
+        readyState: 'complete',
+        querySelector: () => null,
+        getElementById: () => null,
+        addEventListener: () => {}
+      },
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      navigator: {}
+    };
+    vm.runInNewContext(bootSrc, bootCtx, { filename: 'js/boot.js' });
+    return replaceCalls;
+  };
+
+  const stripped = runBootWithSearch('?fbclid=IwAR123&deck=bio&utm_source=fb&utm_medium=social&gclid=999', '#study');
+  assert.strictEqual(stripped.length, 1, '[G1a-5-8] boot.js calls history.replaceState once when tracking params exist');
+  assert.deepStrictEqual(stripped[0], [null, '', '/?deck=bio#study'], '[G1a-5-9] boot.js strips fbclid/gclid/utm_* while preserving deck param and hash');
+
+  const untouched = runBootWithSearch('?deck=bio', '#decks');
+  assert.strictEqual(untouched.length, 0, '[G1a-5-10] boot.js does not call replaceState when no tracking params are present');
 });

@@ -1036,7 +1036,7 @@ test('[Wave F2-6] Lazy ascii-bg.js loading, SW v4.20.0, safe legacy DB check & s
 
     assert(!/<script[^>]+src=["']\.\/js\/ascii-bg\.js["']/i.test(indexHtml), '[F2-6-1] index.html does not statically include ./js/ascii-bg.js');
     assert(!swExports.STATIC_ASSETS.includes('./js/ascii-bg.js'), '[F2-6-2] sw.js excludes ./js/ascii-bg.js from initial STATIC_ASSETS precache (cached on first load)');
-    assert(/^tinhminhlakey-v4\.2[0-9]\.0$/.test(swExports.CACHE_VERSION_PREFIX), '[F2-6-3] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.20.0 or newer');
+    assert(/^tinhminhlakey-v4\.2[0-9]\.[0-9]+$/.test(swExports.CACHE_VERSION_PREFIX), '[F2-6-3] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.20.0 or newer');
     assert(dbSrc.includes('const DB_VERSION = 3;'), '[F2-6-4] DB_VERSION remains untouched at 3');
     assert(!/\)\s+:/.test(styleCss), '[F2-6-5] css/style.css introduces zero `) :` descendant selectors');
 
