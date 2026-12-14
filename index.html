@@ -769,10 +769,6 @@
               <button id="btn-exit-study" class="btn btn-secondary u-p-6px-14px u-fs-0-85rem" data-action="exit-study" data-target-view="decks">
                 ← Thoát
               </button>
-              <button id="btn-study-undo" type="button" class="btn btn-secondary btn-study-undo lg-pill-btn" data-action="undo-study-action" title="Hoàn tác câu vừa chấm (Ctrl+Z)" hidden disabled>
-                <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>
-                <span>Hoàn tác</span>
-              </button>
               <div class="quiz-progress-track">
                 <div id="study-progress-fill" class="quiz-progress-fill u-w-0pct"></div>
               </div>
@@ -801,24 +797,22 @@
             <!-- MODE A: Multiple Choice Quiz Area -->
             <div id="study-quiz-area">
               <div class="quiz-card">
-                <!-- Top Meta Header (Badges on Left, Next Button on Right) -->
+                <!-- Top Meta Header (Badges on Left, Utility Actions & Next Button on Right) -->
                 <div class="quiz-card-meta-header">
                   <!-- Left Side: Topic & Difficulty Badges -->
                   <div id="quiz-card-tag" class="quiz-card-tags"></div>
 
-                  <!-- Right Side: Next Button (Visible once answered, strictly text 'Tiếp theo') -->
-                  <button id="btn-quiz-card-next" class="btn-quiz-card-next" title="Câu tiếp theo" data-action="next-study-question" style="display: none;">
-                    Tiếp theo
-                  </button>
-                </div>
-
-                <!-- Secondary Action Toolbar (Star, Flag, Edit, Focus aligned to the right) -->
-                <div class="card-actions-toolbar">
-                  <div class="card-utility-actions-group u-ml-auto">
-                    <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
-                    <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
-                    <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
-                    <button type="button" id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" aria-label="Bật hoặc tắt chế độ tập trung" data-action="toggle-focus-mode"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
+                  <!-- Right Side: Utility Actions (Star, Flag, Edit, Focus) & Next Button -->
+                  <div class="quiz-card-meta-actions">
+                    <div class="card-utility-actions-group">
+                      <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
+                      <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                      <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
+                      <button type="button" id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" aria-label="Bật hoặc tắt chế độ tập trung" data-action="toggle-focus-mode"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
+                    </div>
+                    <button id="btn-quiz-card-next" class="btn-quiz-card-next" title="Câu tiếp theo" data-action="next-study-question" style="display: none;">
+                      Tiếp theo
+                    </button>
                   </div>
                 </div>
                 <h3 id="quiz-card-question" class="quiz-question-text">Câu hỏi đang tải...</h3>
@@ -871,6 +865,10 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                     <span>Câu trước</span>
                   </button>
+                  <button id="btn-quiz-undo" type="button" class="btn btn-secondary btn-study-undo lg-pill-btn" data-action="undo-study-action" data-stop-propagation="true" title="Hoàn tác câu vừa chấm (Ctrl+Z)" hidden disabled>
+                    <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>
+                    <span>Hoàn tác</span>
+                  </button>
                   <button id="btn-quiz-next" class="btn btn-primary btn-quiz-next u-ml-auto" data-action="next-study-question" data-stop-propagation="true">
                     Câu tiếp theo
                   </button>
@@ -890,6 +888,10 @@
                   <button id="btn-flashcard-next" type="button" class="btn-card-action btn-card-nav lg-pill-btn" title="Sang thẻ tiếp theo (Phím →)" data-action="next-flashcard-review" data-stop-propagation="true" style="display: none;">
                     <span>Câu tiếp</span>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
+                  <button id="btn-flashcard-undo" type="button" class="btn-card-action btn-card-nav btn-study-undo lg-pill-btn" data-action="undo-study-action" data-stop-propagation="true" title="Hoàn tác thẻ vừa chấm (Ctrl+Z)" hidden disabled>
+                    <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>
+                    <span>Hoàn tác</span>
                   </button>
                 </div>
                 <div class="card-utility-actions-group">
@@ -2388,6 +2390,38 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
         <p class="u-fs-0-9rem u-c-text-secondary u-mb-16px u-lh-1-5">
           Trộn ngẫu nhiên câu hỏi trong kho kiến thức để rèn luyện phản xạ không giới hạn. Bật lọc câu chưa học để ưu tiên các thẻ mới theo từng lượt nhỏ.
         </p>
+        <div class="form-group u-mb-12px">
+          <label class="form-label" id="free-subject-label" for="free-subject-select">Môn học:</label>
+          <div class="cyber-dropdown u-w-100pct" id="free-subject-dropdown-wrap">
+            <button type="button" class="cyber-dropdown-trigger" id="free-subject-dropdown-trigger" data-action="toggle-free-subject-dd" aria-expanded="false" aria-controls="free-subject-dropdown-menu" aria-labelledby="free-subject-label free-subject-dropdown-label">
+              <span class="cyber-dropdown-icon" id="free-subject-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+              <span class="cyber-dropdown-label" id="free-subject-dropdown-label">Tất cả môn</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="free-subject-dropdown-menu"></div>
+          </div>
+          <select id="free-subject-select" class="form-control" style="display: none;" data-change-action="free-subject-change">
+            <option value="all" selected>Tất cả môn</option>
+          </select>
+        </div>
+        <div class="form-group u-mb-12px">
+          <label class="form-label" id="free-deck-label" for="free-deck-select">Bộ thẻ:</label>
+          <div class="cyber-dropdown u-w-100pct" id="free-deck-dropdown-wrap">
+            <button type="button" class="cyber-dropdown-trigger" id="free-deck-dropdown-trigger" data-action="toggle-free-deck-dd" aria-expanded="false" aria-controls="free-deck-dropdown-menu" aria-labelledby="free-deck-label free-deck-dropdown-label">
+              <span class="cyber-dropdown-icon" id="free-deck-dropdown-icon"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="16" height="14" rx="2" ry="2"></rect><path d="M6 3h12a2 2 0 0 1 2 2v12"></path></svg></span>
+              <span class="cyber-dropdown-label" id="free-deck-dropdown-label">Tất cả bộ thẻ</span>
+              <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+              </svg>
+            </button>
+            <div class="cyber-dropdown-menu u-w-100pct u-min-w-100pct u-bs-border-box" id="free-deck-dropdown-menu"></div>
+          </div>
+          <select id="free-deck-select" class="form-control" style="display: none;" data-change-action="free-deck-change">
+            <option value="all" selected>Tất cả bộ thẻ</option>
+          </select>
+        </div>
         <div id="free-available-count" class="modal-subject-meta u-mb-12px">Khả dụng: 0 câu hỏi</div>
         <div class="unseen-batch-group" data-scope="free">
           <label class="unseen-batch-toggle" for="free-unseen-only-toggle">

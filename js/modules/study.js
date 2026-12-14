@@ -65,6 +65,9 @@ export const studyModule = {
       if (groupEl && toggleEl) {
         groupEl.classList?.toggle('is-unseen-active', Boolean(toggleEl.checked));
       }
+      if (sc === 'free' && this._freeModalCache) {
+        this._syncFreeAvailableCountUI?.();
+      }
     }
   },
 
@@ -96,11 +99,28 @@ export const studyModule = {
 
   _syncStudyUndoButtonUI(session = this.activeSession) {
     if (typeof document === 'undefined') return;
-    const btn = document.getElementById('btn-study-undo');
-    if (!btn) return;
     const hasSnapshot = Boolean(session && session.lastActionSnapshot);
-    btn.hidden = !hasSnapshot;
-    btn.disabled = !hasSnapshot;
+    const seen = new Set();
+    const btns = [];
+    ['btn-quiz-undo', 'btn-flashcard-undo'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && !seen.has(el)) {
+        seen.add(el);
+        btns.push(el);
+      }
+    });
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.btn-study-undo').forEach((el) => {
+        if (el && !seen.has(el)) {
+          seen.add(el);
+          btns.push(el);
+        }
+      });
+    }
+    btns.forEach((btn) => {
+      btn.hidden = !hasSnapshot;
+      btn.disabled = !hasSnapshot;
+    });
   },
 
   _syncQuizGuessOverrideUI(session = this.activeSession) {
@@ -907,7 +927,8 @@ export const studyModule = {
 
       if (footerActions) {
         const canGoPrev = (this.activeSession?.currentIndex || 0) > 0;
-        if (canGoPrev && !isBlindUnrevealed) {
+        const hasUndo = Boolean(this.activeSession?.lastActionSnapshot);
+        if ((canGoPrev || hasUndo) && !isBlindUnrevealed) {
           footerActions.classList.add('show');
           footerActions.style.removeProperty('display');
         } else {
@@ -2754,30 +2775,244 @@ export const studyModule = {
   },
 
   // --- FREE PRACTICE LAUNCH MODAL (MODE 1) ---
-  async openFreeModal(deckId = null) {
-    this.currentDeckIdForFree = deckId || null;
-    let cards = [];
-    if (typeof db !== 'undefined' && db) {
-      if (deckId && typeof db.getCardsByDeck === 'function') {
-        cards = await db.getCardsByDeck(deckId);
-      } else if (typeof db.getAllCards === 'function') {
-        cards = await db.getAllCards();
-      }
-    }
-    cards = Array.isArray(cards) ? cards : [];
-    const unseenCount = cards.filter((c) => this.isCardUnseen(c)).length;
+  _getFreeModalFilteredCards() {
+    const cache = this._freeModalCache || {};
+    const allCards = Array.isArray(cache.allCards) ? cache.allCards : [];
+    const decks = Array.isArray(cache.decks) ? cache.decks : [];
+    const selectedDeck = this.selectedFreeDeckId || 'all';
+    const selectedSubj = this.selectedFreeSubjectId || 'all';
 
-    const availEl = typeof document !== 'undefined' ? document.getElementById('free-available-count') : null;
+    let filteredCards = allCards;
+    if (selectedDeck && selectedDeck !== 'all') {
+      filteredCards = allCards.filter((c) => String(c.deckId) === String(selectedDeck));
+    } else if (selectedSubj && selectedSubj !== 'all') {
+      const subjectDeckIds = new Set(
+        decks
+          .filter((d) => (d.subjectId || 'subj_unassigned') === selectedSubj)
+          .map((d) => String(d.id))
+      );
+      filteredCards = allCards.filter((c) => {
+        const cardSubj = c.subjectId || 'subj_unassigned';
+        return cardSubj === selectedSubj || subjectDeckIds.has(String(c.deckId));
+      });
+    }
+    const unseenCards = filteredCards.filter((c) => this.isCardUnseen(c));
+    return { filteredCards, unseenCards };
+  },
+
+  _renderFreeSubjectDropdown() {
+    if (typeof document === 'undefined') return;
+    const cache = this._freeModalCache || {};
+    const subjects = Array.isArray(cache.subjects) ? cache.subjects : [];
+    const allCards = Array.isArray(cache.allCards) ? cache.allCards : [];
+    const countsBySubject = cache.countsBySubject || new Map();
+    const selectedId = this.selectedFreeSubjectId || 'all';
+    const matchedSubj = selectedId === 'all' ? null : subjects.find((s) => String(s.id) === String(selectedId));
+    const esc = (v) => (typeof this._escapeHtml === 'function' ? this._escapeHtml(v) : String(v ?? ''));
+    const globeSvg = typeof this.getMonoSvg === 'function' ? this.getMonoSvg('globe') : '';
+
+    const menuEl = document.getElementById('free-subject-dropdown-menu');
+    if (menuEl) {
+      const allBtn = `
+        <button type="button" class="cyber-dropdown-item${selectedId === 'all' ? ' active' : ''}" data-action="select-free-subject" data-subject-id="all" data-label="Tất cả môn">
+          <span>${globeSvg} Tất cả môn</span><span style="opacity:0.75;font-size:0.78rem;">(${allCards.length})</span>
+        </button>
+      `;
+      const subjBtns = subjects.map((s) => {
+        const isActive = String(s.id) === String(selectedId);
+        const count = typeof countsBySubject.get === 'function' ? (countsBySubject.get(s.id) ?? 0) : (countsBySubject[s.id] ?? 0);
+        const iconHtml = typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(s.icon) : '';
+        return `
+          <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="select-free-subject" data-subject-id="${esc(s.id)}" data-label="${esc(s.name)}">
+            <span>${iconHtml} ${esc(s.name)}</span><span style="opacity:0.75;font-size:0.78rem;">(${count})</span>
+          </button>
+        `;
+      }).join('');
+      menuEl.innerHTML = allBtn + subjBtns;
+    }
+
+    const selectEl = document.getElementById('free-subject-select');
+    if (selectEl) {
+      selectEl.innerHTML = `<option value="all">Tất cả môn</option>` +
+        subjects.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+      selectEl.value = selectedId;
+    }
+
+    const iconEl = document.getElementById('free-subject-dropdown-icon');
+    if (iconEl) {
+      iconEl.innerHTML = selectedId === 'all'
+        ? globeSvg
+        : (typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(matchedSubj?.icon) : '');
+    }
+
+    const labelEl = document.getElementById('free-subject-dropdown-label');
+    if (labelEl) {
+      labelEl.textContent = selectedId === 'all' ? 'Tất cả môn' : (matchedSubj?.name || 'Tất cả môn');
+    }
+  },
+
+  _renderFreeDeckDropdown() {
+    if (typeof document === 'undefined') return;
+    const cache = this._freeModalCache || {};
+    const decks = Array.isArray(cache.decks) ? cache.decks : [];
+    const allCards = Array.isArray(cache.allCards) ? cache.allCards : [];
+    const selectedSubj = this.selectedFreeSubjectId || 'all';
+    const filteredDecks = selectedSubj === 'all'
+      ? decks
+      : decks.filter((d) => (d.subjectId || 'subj_unassigned') === selectedSubj);
+
+    if (this.selectedFreeDeckId && this.selectedFreeDeckId !== 'all') {
+      const stillExists = filteredDecks.some((d) => String(d.id) === String(this.selectedFreeDeckId));
+      if (!stillExists) this.selectedFreeDeckId = 'all';
+    }
+    const selectedDeckId = this.selectedFreeDeckId || 'all';
+    const matchedDeck = selectedDeckId === 'all'
+      ? null
+      : filteredDecks.find((d) => String(d.id) === String(selectedDeckId));
+
+    const countByDeck = new Map();
+    allCards.forEach((c) => {
+      const key = String(c.deckId || '');
+      countByDeck.set(key, (countByDeck.get(key) || 0) + 1);
+    });
+    const scopeTotal = selectedSubj === 'all'
+      ? allCards.length
+      : filteredDecks.reduce((sum, d) => sum + (countByDeck.get(String(d.id)) || 0), 0);
+
+    const esc = (v) => (typeof this._escapeHtml === 'function' ? this._escapeHtml(v) : String(v ?? ''));
+    const menuEl = document.getElementById('free-deck-dropdown-menu');
+    if (menuEl) {
+      const allBtn = `
+        <button type="button" class="cyber-dropdown-item${selectedDeckId === 'all' ? ' active' : ''}" data-action="select-free-deck" data-deck-id="all" data-label="Tất cả bộ thẻ">
+          <span>Tất cả bộ thẻ</span><span style="opacity:0.75;font-size:0.78rem;">(${scopeTotal})</span>
+        </button>
+      `;
+      const deckBtns = filteredDecks.map((d) => {
+        const isActive = String(d.id) === String(selectedDeckId);
+        const count = countByDeck.get(String(d.id)) || 0;
+        return `
+          <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="select-free-deck" data-deck-id="${esc(d.id)}" data-label="${esc(d.name)}">
+            <span>${esc(d.name)}</span><span style="opacity:0.75;font-size:0.78rem;">(${count})</span>
+          </button>
+        `;
+      }).join('');
+      menuEl.innerHTML = allBtn + deckBtns;
+    }
+
+    const selectEl = document.getElementById('free-deck-select');
+    if (selectEl) {
+      selectEl.innerHTML = `<option value="all">Tất cả bộ thẻ</option>` +
+        filteredDecks.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
+      selectEl.value = selectedDeckId;
+    }
+
+    const labelEl = document.getElementById('free-deck-dropdown-label');
+    if (labelEl) {
+      labelEl.textContent = selectedDeckId === 'all' ? 'Tất cả bộ thẻ' : (matchedDeck?.name || 'Tất cả bộ thẻ');
+    }
+  },
+
+  _syncFreeAvailableCountUI() {
+    if (typeof document === 'undefined') return;
+    const { filteredCards, unseenCards } = this._getFreeModalFilteredCards();
+    const freeUnseenToggle = document.getElementById('free-unseen-only-toggle');
+    const unseenOnly = Boolean(freeUnseenToggle?.checked);
+
+    const availEl = document.getElementById('free-available-count');
     if (availEl) {
-      availEl.textContent = `Khả dụng: ${cards.length} câu hỏi • Chưa học: ${unseenCount} câu`;
+      availEl.textContent = unseenOnly
+        ? `Khả dụng: ${unseenCards.length} câu chưa học (trong ${filteredCards.length} câu hỏi)`
+        : `Khả dụng: ${filteredCards.length} câu hỏi • Chưa học: ${unseenCards.length} câu`;
+    }
+    this._syncStartButtonState?.('btn-free-start', unseenOnly ? unseenCards.length : filteredCards.length);
+  },
+
+  toggleFreeSubjectDropdown(e) {
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('free-subject-dropdown-wrap', e);
+    } else if (typeof this._toggleCyberDropdownById === 'function') {
+      this._toggleCyberDropdownById('free-subject-dropdown-wrap', e);
+    }
+  },
+
+  selectFreeSubject(subjectId, label) {
+    const targetSubj = subjectId || 'all';
+    this.selectedFreeSubjectId = targetSubj;
+    this.selectedFreeDeckId = 'all';
+    this.currentDeckIdForFree = null;
+
+    this._renderFreeSubjectDropdown();
+    if (label && targetSubj !== 'all' && typeof document !== 'undefined') {
+      const labelEl = document.getElementById('free-subject-dropdown-label');
+      if (labelEl) labelEl.textContent = label;
+    }
+    this._renderFreeDeckDropdown();
+    this._syncFreeAvailableCountUI();
+    this.closeAllCyberDropdowns?.();
+  },
+
+  toggleFreeDeckDropdown(e) {
+    if (typeof this._toggleModalCyberDropdownById === 'function') {
+      this._toggleModalCyberDropdownById('free-deck-dropdown-wrap', e);
+    } else if (typeof this._toggleCyberDropdownById === 'function') {
+      this._toggleCyberDropdownById('free-deck-dropdown-wrap', e);
+    }
+  },
+
+  selectFreeDeck(deckId, label) {
+    const targetDeck = deckId || 'all';
+    this.selectedFreeDeckId = targetDeck;
+    this.currentDeckIdForFree = targetDeck === 'all' ? null : targetDeck;
+
+    this._renderFreeDeckDropdown();
+    if (label && targetDeck !== 'all' && typeof document !== 'undefined') {
+      const labelEl = document.getElementById('free-deck-dropdown-label');
+      if (labelEl) labelEl.textContent = label;
+    }
+    this._syncFreeAvailableCountUI();
+    this.closeAllCyberDropdowns?.();
+  },
+
+  async openFreeModal(deckId = null) {
+    let subjects = [];
+    let decks = [];
+    let allCards = [];
+    if (typeof db !== 'undefined' && db) {
+      [subjects, decks, allCards] = await Promise.all([
+        typeof db.getAllSubjects === 'function' ? db.getAllSubjects() : [],
+        typeof db.getAllDecks === 'function' ? db.getAllDecks() : [],
+        typeof db.getAllCards === 'function'
+          ? db.getAllCards()
+          : (deckId && typeof db.getCardsByDeck === 'function' ? db.getCardsByDeck(deckId) : [])
+      ]);
+    }
+    subjects = Array.isArray(subjects) ? subjects : [];
+    decks = Array.isArray(decks) ? decks : [];
+    allCards = Array.isArray(allCards) ? allCards : [];
+
+    const countsBySubject = this._buildSubjectCardCounts(allCards, decks);
+    this._freeModalCache = { subjects, decks, allCards, countsBySubject };
+
+    if (deckId) {
+      const matchedDeck = decks.find((d) => String(d.id) === String(deckId));
+      this.selectedFreeSubjectId = matchedDeck ? (matchedDeck.subjectId || 'subj_unassigned') : 'all';
+      this.selectedFreeDeckId = String(deckId);
+      this.currentDeckIdForFree = String(deckId);
+    } else {
+      this.selectedFreeSubjectId = 'all';
+      this.selectedFreeDeckId = 'all';
+      this.currentDeckIdForFree = null;
     }
 
     const freeUnseenToggle = typeof document !== 'undefined' ? document.getElementById('free-unseen-only-toggle') : null;
     if (freeUnseenToggle) freeUnseenToggle.checked = false;
     this._unseenBatchSizes = this._unseenBatchSizes || { free: '50', topic: '50', blind: '50' };
     this._unseenBatchSizes.free = '50';
+
+    this._renderFreeSubjectDropdown();
+    this._renderFreeDeckDropdown();
     this.syncUnseenBatchControlsUI('free');
-    this._syncStartButtonState?.('btn-free-start', cards.length);
+    this._syncFreeAvailableCountUI();
 
     const modal = typeof document !== 'undefined' ? document.getElementById('modal-free-setup') : null;
     if (modal && typeof this._showModal === 'function') this._showModal(modal);
@@ -2787,7 +3022,14 @@ export const studyModule = {
     const freeUnseenEl = typeof document !== 'undefined' ? document.getElementById('free-unseen-only-toggle') : null;
     const unseenOnly = Boolean(freeUnseenEl?.checked);
     const batchSize = this._unseenBatchSizes?.free ?? '50';
-    const res = await this.startSession(this.currentDeckIdForFree || null, 'free', { unseenOnly, batchSize });
+    const subjSelectVal = typeof document !== 'undefined' ? document.getElementById('free-subject-select')?.value : '';
+    const deckSelectVal = typeof document !== 'undefined' ? document.getElementById('free-deck-select')?.value : '';
+    const rawSubj = this.selectedFreeSubjectId || subjSelectVal || 'all';
+    const rawDeck = this.selectedFreeDeckId || this.currentDeckIdForFree || deckSelectVal || 'all';
+    const deckId = rawDeck && rawDeck !== 'all' ? rawDeck : null;
+    const subjectId = rawSubj && rawSubj !== 'all' ? rawSubj : null;
+
+    const res = await this.startSession(deckId, 'free', { subjectId, unseenOnly, batchSize });
     if (res === null || res === undefined) return res;
     const modal = typeof document !== 'undefined' ? document.getElementById('modal-free-setup') : null;
     if (modal && typeof this._closeModal === 'function') this._closeModal(modal);

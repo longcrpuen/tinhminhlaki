@@ -79,6 +79,18 @@ export const eventsModule = {
         case 'open-free-modal':
           this.openFreeModal(ds.deckId || null);
           break;
+        case 'toggle-free-subject-dd':
+          this.toggleFreeSubjectDropdown(e);
+          break;
+        case 'select-free-subject':
+          this.selectFreeSubject(ds.subjectId ?? 'all', ds.label || '');
+          break;
+        case 'toggle-free-deck-dd':
+          this.toggleFreeDeckDropdown(e);
+          break;
+        case 'select-free-deck':
+          this.selectFreeDeck(ds.deckId ?? 'all', ds.label || '');
+          break;
         case 'start-free-modal':
           this.startFreeFromModal();
           break;
@@ -801,6 +813,12 @@ export const eventsModule = {
           break;
         case 'toggle-unseen-batch':
           if (ds.scope) this.syncUnseenBatchControlsUI(ds.scope);
+          break;
+        case 'free-subject-change':
+          this.selectFreeSubject(el.value || 'all');
+          break;
+        case 'free-deck-change':
+          this.selectFreeDeck(el.value || 'all');
           break;
         case 'toggle-dedup-card':
           if (ds.cardId) this.toggleDedupCardSelection(ds.cardId, el.checked);

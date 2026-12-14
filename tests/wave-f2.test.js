@@ -147,8 +147,11 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     assert.strictEqual(settingsHarness.decrementNewCardsStudiedToday(day, 'subj_math'), 0, '[F2-1-10] decrement stays clamped at 0');
 
     // 3. Flashcard rateFlashcard + undoLastStudyAction
+    const quizUndoBtn = makeMockEl('button', 'btn-quiz-undo');
+    const fcUndoBtn = makeMockEl('button', 'btn-flashcard-undo');
     const els = new Map([
-      ['btn-study-undo', makeMockEl('button', 'btn-study-undo')],
+      ['btn-quiz-undo', quizUndoBtn],
+      ['btn-flashcard-undo', fcUndoBtn],
       ['active-flashcard', makeMockEl('div', 'active-flashcard')],
       ['study-counter', makeMockEl('span', 'study-counter')],
       ['study-progress-fill', makeMockEl('div', 'study-progress-fill')],
@@ -212,8 +215,9 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     studyHarness.rateFlashcard(3);
     assert.strictEqual(studyHarness.activeSession.currentIndex, 1, '[F2-1-11] rateFlashcard advances currentIndex to 1');
     assert.strictEqual(studyHarness.activeSession.correctCount, 1, '[F2-1-12] rateFlashcard increments correctCount');
-    assert.strictEqual(els.get('btn-study-undo').hidden, false, '[F2-1-13] Undo button becomes visible after rating');
-    assert.strictEqual(els.get('btn-study-undo').disabled, false, '[F2-1-14] Undo button is enabled after rating');
+    assert.strictEqual(els.get('btn-flashcard-undo').hidden, false, '[F2-1-13] Flashcard Undo button becomes visible after rating');
+    assert.strictEqual(els.get('btn-flashcard-undo').disabled, false, '[F2-1-14] Flashcard Undo button is enabled after rating');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, false, '[F2-1-14b] Quiz Undo button syncs visibility with snapshot');
 
     const undoneFc = await studyHarness.undoLastStudyAction();
     assert.strictEqual(undoneFc, true, '[F2-1-15] undoLastStudyAction returns true for flashcard');
@@ -225,7 +229,8 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     assert.deepStrictEqual(committed.cards.get('c_undo_1').srs, initialSrs, '[F2-1-21] Undo persists restored SRS to DB');
     assert.strictEqual(committed.logs.size, 0, '[F2-1-22] Undo deletes review log from DB');
     assert.strictEqual(studyHarness.getNewCardsStudiedToday(new Date(), 'subj_math'), 0, '[F2-1-23] Undo decrements newStudiedToday back to 0');
-    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-24] Undo button hides after 1-step undo');
+    assert.strictEqual(els.get('btn-flashcard-undo').hidden, true, '[F2-1-24] Flashcard Undo button hides after 1-step undo');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, true, '[F2-1-24b] Quiz Undo button hides after 1-step undo');
     assert.strictEqual(toasts.at(-1)?.msg, 'Đã hoàn tác câu vừa chấm', '[F2-1-25] Undo shows expected toast');
     assert.strictEqual(await studyHarness.undoLastStudyAction(), false, '[F2-1-26] Second undo is strictly a no-op');
 
@@ -247,8 +252,8 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     await studyHarness.handleQuizAnswer(1, 1, card1, optList);
     assert.strictEqual(committed.logs.size, 1, '[F2-1-27] Quiz answer wrote 1 log');
     assert.strictEqual(studyHarness.getNewCardsStudiedToday(new Date(), 'subj_math'), 1, '[F2-1-28] Quiz answer incremented newStudiedToday to 1');
-    assert.strictEqual(els.get('btn-study-undo').hidden, false, '[F2-1-28b] Undo button becomes visible after handleQuizAnswer');
-    assert.strictEqual(els.get('btn-study-undo').disabled, false, '[F2-1-28c] Undo button is enabled after handleQuizAnswer');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, false, '[F2-1-28b] Quiz Undo button becomes visible after handleQuizAnswer');
+    assert.strictEqual(els.get('btn-quiz-undo').disabled, false, '[F2-1-28c] Quiz Undo button is enabled after handleQuizAnswer');
 
     // Setup keyboard listener and test input guard vs Ctrl+Z
     studyHarness.initScrollTopButton = () => {};
@@ -287,7 +292,7 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     assert.deepStrictEqual(committed.cards.get('c_undo_1').srs, initialSrs, '[F2-1-34] Ctrl+Z restores Quiz card SRS in DB');
     assert.strictEqual(committed.logs.size, 0, '[F2-1-35] Ctrl+Z deletes Quiz log from DB');
     assert.strictEqual(studyHarness.getNewCardsStudiedToday(new Date(), 'subj_math'), 0, '[F2-1-36] Ctrl+Z decrements newStudiedToday');
-    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-37] Undo button hides after Ctrl+Z undo');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, true, '[F2-1-37] Quiz Undo button hides after Ctrl+Z undo');
     assert.strictEqual(toasts.at(-1)?.msg, 'Đã hoàn tác câu vừa chấm', '[F2-1-38] Ctrl+Z shows undo toast');
 
     // 5. Numeric Quiz submitNumericAnswer + Cmd+Z / Undo button visibility & new session reset
@@ -316,8 +321,8 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
       answeredList: []
     };
     await studyHarness.submitNumericAnswer();
-    assert.strictEqual(els.get('btn-study-undo').hidden, false, '[F2-1-39] Undo button becomes visible after submitNumericAnswer');
-    assert.strictEqual(els.get('btn-study-undo').disabled, false, '[F2-1-40] Undo button is enabled after submitNumericAnswer');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, false, '[F2-1-39] Quiz Undo button becomes visible after submitNumericAnswer');
+    assert.strictEqual(els.get('btn-quiz-undo').disabled, false, '[F2-1-40] Quiz Undo button is enabled after submitNumericAnswer');
     let preventedCmdZ = false;
     winListeners.keydown({
       key: 'Z',
@@ -331,24 +336,49 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     });
     await new Promise((r) => setTimeout(r, 30));
     assert.strictEqual(preventedCmdZ, true, '[F2-1-41] Cmd+Z triggers undo after numeric answer');
-    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-42] Undo button hides after numeric Cmd+Z undo');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, true, '[F2-1-42] Quiz Undo button hides after numeric Cmd+Z undo');
     assert.strictEqual(toasts.at(-1)?.msg, 'Đã hoàn tác câu vừa chấm', '[F2-1-43] Numeric Cmd+Z shows undo toast');
     assert.strictEqual(committed.logs.size, 0, '[F2-1-44] Numeric Cmd+Z deletes log from DB');
 
-    // Starting a new session hides Undo button even if previously visible
-    els.get('btn-study-undo').hidden = false;
-    els.get('btn-study-undo').disabled = false;
+    // Starting a new session hides both Undo buttons even if previously visible
+    els.get('btn-quiz-undo').hidden = false;
+    els.get('btn-quiz-undo').disabled = false;
+    els.get('btn-flashcard-undo').hidden = false;
+    els.get('btn-flashcard-undo').disabled = false;
     studyHarness.navigateTo = () => {};
     await studyHarness.startSession(null, 'free');
-    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-45] Starting new session hides Undo button');
-    assert.strictEqual(els.get('btn-study-undo').disabled, true, '[F2-1-46] Starting new session disables Undo button');
+    assert.strictEqual(els.get('btn-quiz-undo').hidden, true, '[F2-1-45] Starting new session hides Quiz Undo button');
+    assert.strictEqual(els.get('btn-quiz-undo').disabled, true, '[F2-1-46] Starting new session disables Quiz Undo button');
+    assert.strictEqual(els.get('btn-flashcard-undo').hidden, true, '[F2-1-46b] Starting new session hides Flashcard Undo button');
 
-    // Static CSS & HTML contract: sticky study header, fixed toast container, visible Undo button
+    // Static CSS & HTML contract: flat non-sticky study header, fixed toast container, relocated Undo buttons, single-row quiz meta header & filled active bookmark/flag icons
     const styleCss = readProjectFile('css/style.css');
     const indexHtml = readProjectFile('index.html');
-    assert(styleCss.includes('.toast-container, #app-toast-container { position: fixed;'), '[F2-1-47] Toast container has fixed positioning in css/style.css');
-    assert(styleCss.includes('#view-study .quiz-header-bar { position: sticky;'), '[F2-1-48] Study header bar stays sticky in viewport for Undo visibility');
-    assert(indexHtml.includes('id="btn-study-undo"'), '[F2-1-49] #btn-study-undo exists in shared study header bar');
+    assert(styleCss.includes('.toast-container, #app-toast-container { position: fixed;'), '[F2-1-47] Toast container keeps fixed positioning in css/style.css');
+    assert(!styleCss.includes('#view-study .quiz-header-bar { position: sticky;'), '[F2-1-48] Reverted sticky dark-box regression on #view-study .quiz-header-bar');
+    assert(styleCss.includes('body.quiz-active, body.flashcard-active { height: auto; min-height: 100%; max-height: none; overflow-x: clip; overflow-y: auto; }'), '[F2-1-48b] Restored body.quiz-active overflow-y: auto');
+    const studyHeaderMatch = indexHtml.match(/<section id="view-study"[\s\S]*?<div class="quiz-header-bar">([\s\S]*?)<\/div>\s*\r?\n\s*<!-- Per-Question/);
+    assert(studyHeaderMatch && !studyHeaderMatch[1].includes('btn-study-undo'), '[F2-1-49] Study top .quiz-header-bar no longer contains #btn-study-undo');
+    const quizFooterMatch = indexHtml.match(/<div class="quiz-footer-actions[^"]*">([\s\S]*?)<\/div>/);
+    assert(quizFooterMatch && quizFooterMatch[1].includes('id="btn-quiz-undo"') && quizFooterMatch[1].includes('data-action="undo-study-action"'), '[F2-1-50] Quiz Undo button relocated into .quiz-footer-actions');
+    const fcNavMatch = indexHtml.match(/<div class="card-nav-actions-group">([\s\S]*?)<\/div>/);
+    assert(fcNavMatch && fcNavMatch[1].includes('id="btn-flashcard-undo"') && fcNavMatch[1].includes('data-action="undo-study-action"'), '[F2-1-51] Flashcard Undo button relocated into Flashcard nav control row');
+    const quizAreaMatch = indexHtml.match(/<div id="study-quiz-area">([\s\S]*?)<!-- MODE B:/);
+    assert(quizAreaMatch && !quizAreaMatch[1].includes('card-actions-toolbar'), '[F2-1-52] Removed redundant .card-actions-toolbar inside #study-quiz-area');
+    const quizMetaHeaderMatch = indexHtml.match(/<div class="quiz-card-meta-header">([\s\S]*?)<h3 id="quiz-card-question"/);
+    assert(
+      quizMetaHeaderMatch &&
+      quizMetaHeaderMatch[1].includes('id="quiz-card-tag"') &&
+      quizMetaHeaderMatch[1].includes('class="card-utility-actions-group"') &&
+      quizMetaHeaderMatch[1].includes('id="btn-card-bookmark"') &&
+      quizMetaHeaderMatch[1].includes('id="btn-card-flag"') &&
+      quizMetaHeaderMatch[1].includes('id="btn-card-edit"') &&
+      quizMetaHeaderMatch[1].includes('id="btn-card-focus"') &&
+      quizMetaHeaderMatch[1].includes('id="btn-quiz-card-next"'),
+      '[F2-1-53] Merged .quiz-card-meta-header holds tags on left and utility actions + next button on right'
+    );
+    assert(styleCss.includes('.btn-card-action.active-bookmark svg { fill: currentColor; }'), '[F2-1-54] Active bookmark star SVG is filled with currentColor');
+    assert(styleCss.includes('.btn-card-action.active-flag svg { fill: currentColor; }'), '[F2-1-55] Active flag SVG is filled with currentColor');
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
@@ -667,17 +697,67 @@ test('[Wave F2-3] Unseen-first batch filtering, 30/50/100/all slicing & 0-unseen
     assert(!modesGridMatch[1].includes('unseen-batch-group'), '[F2-3-18] Dashboard mode cards have zero exposed inline unseen-batch controls');
     assert(modesGridMatch[1].includes('id="btn-mode-free"') && modesGridMatch[1].includes('data-action="open-free-modal"'), '[F2-3-19] Mode 1 card triggers open-free-modal launch popup');
     assert(modesGridMatch[1].includes('id="btn-mode-blind"') && modesGridMatch[1].includes('data-action="open-blind-modal"'), '[F2-3-20] Mode 6 card triggers open-blind-modal launch popup');
-    assert(indexHtml.includes('id="modal-free-setup"') && indexHtml.includes('id="free-unseen-only-toggle"') && indexHtml.includes('id="btn-free-start"'), '[F2-3-21] Mode 1 launch popup modal contains unseen toggle, batch selector, and start button');
+    assert(
+      indexHtml.includes('id="modal-free-setup"') &&
+      indexHtml.includes('id="free-subject-select"') &&
+      indexHtml.includes('id="free-deck-select"') &&
+      indexHtml.includes('Tất cả môn') &&
+      indexHtml.includes('Tất cả bộ thẻ') &&
+      indexHtml.includes('id="free-unseen-only-toggle"') &&
+      indexHtml.includes('id="btn-free-start"'),
+      '[F2-3-21] Mode 1 launch popup modal contains Subject/Deck selectors, unseen toggle, batch selector, and start button'
+    );
     assert(indexHtml.includes('id="modal-blind-setup"') && indexHtml.includes('id="blind-unseen-only-toggle"') && indexHtml.includes('id="btn-blind-start"'), '[F2-3-22] Mode 6 launch popup modal contains unseen toggle, batch selector, and start button');
 
-    // Behavioral flow: openFreeModal -> toggle unseen -> select 30 -> startFreeFromModal
-    global.db.getAllCards = async () => allMixed;
+    // Behavioral flow: openFreeModal -> Subject & Deck filtering -> dynamic count -> startFreeFromModal
+    const multiSubjects = [
+      { id: 's1', name: 'Toán học', icon: 'math' },
+      { id: 's2', name: 'Vật lý', icon: 'zap' }
+    ];
+    const multiDecks = [
+      { id: 'd1', name: 'Đại số', subjectId: 's1' },
+      { id: 'd2', name: 'Giải tích', subjectId: 's1' },
+      { id: 'd3', name: 'Cơ học', subjectId: 's2' }
+    ];
+    const s2Unseen = Array.from({ length: 12 }, (_, i) => ({
+      id: `s2_u_${i}`,
+      deckId: 'd3',
+      subjectId: 's2',
+      srs: { state: 'new', dueDate: null },
+      stats: { reviewsCount: 0 }
+    }));
+    const s2Seen = Array.from({ length: 8 }, (_, i) => ({
+      id: `s2_s_${i}`,
+      deckId: 'd3',
+      subjectId: 's2',
+      srs: { state: 'review', dueDate: Date.now() + 86400000 },
+      stats: { reviewsCount: 2 }
+    }));
+    const combinedCards = [...allMixed, ...s2Unseen, ...s2Seen];
+    global.db.getAllSubjects = async () => multiSubjects;
+    global.db.getAllDecks = async () => multiDecks;
+    global.db.getAllCards = async () => combinedCards;
+    global.db.getCardsBySubject = async (subjId) => combinedCards.filter((c) => c.subjectId === subjId);
+    global.db.getCardsByDeck = async (dId) => combinedCards.filter((c) => c.deckId === dId);
+
     const freeModalEl = makeMockEl('div', 'modal-free-setup');
     const freeAvailEl = makeMockEl('div', 'free-available-count');
     const freeStartBtn = makeMockEl('button', 'btn-free-start');
+    const freeSubjSelect = makeMockEl('select', 'free-subject-select');
+    const freeSubjMenu = makeMockEl('div', 'free-subject-dropdown-menu');
+    const freeSubjLabel = makeMockEl('span', 'free-subject-dropdown-label');
+    const freeDeckSelect = makeMockEl('select', 'free-deck-select');
+    const freeDeckMenu = makeMockEl('div', 'free-deck-dropdown-menu');
+    const freeDeckLabel = makeMockEl('span', 'free-deck-dropdown-label');
     els.set('modal-free-setup', freeModalEl);
     els.set('free-available-count', freeAvailEl);
     els.set('btn-free-start', freeStartBtn);
+    els.set('free-subject-select', freeSubjSelect);
+    els.set('free-subject-dropdown-menu', freeSubjMenu);
+    els.set('free-subject-dropdown-label', freeSubjLabel);
+    els.set('free-deck-select', freeDeckSelect);
+    els.set('free-deck-dropdown-menu', freeDeckMenu);
+    els.set('free-deck-dropdown-label', freeDeckLabel);
     let shownModal = null;
     let closedModal = null;
     studyHarness._showModal = (m) => { shownModal = m; };
@@ -687,14 +767,42 @@ test('[Wave F2-3] Unseen-first batch filtering, 30/50/100/all slicing & 0-unseen
     assert.strictEqual(shownModal, freeModalEl, '[F2-3-23] openFreeModal opens #modal-free-setup');
     assert.strictEqual(freeToggle.checked, false, '[F2-3-24] openFreeModal resets unseen toggle to false');
     assert.strictEqual(studyHarness._unseenBatchSizes.free, '50', '[F2-3-25] openFreeModal defaults batch size to 50');
-    assert(freeAvailEl.textContent.includes('80') && freeAvailEl.textContent.includes('65'), '[F2-3-26] openFreeModal displays total and unseen counts');
+    assert.strictEqual(freeSubjSelect.value, 'all', '[F2-3-25b] openFreeModal defaults Subject to all');
+    assert.strictEqual(freeSubjLabel.textContent, 'Tất cả môn', '[F2-3-25c] openFreeModal defaults Subject label to Tất cả môn');
+    assert.strictEqual(freeDeckSelect.value, 'all', '[F2-3-25d] openFreeModal defaults Deck to all');
+    assert.strictEqual(freeDeckLabel.textContent, 'Tất cả bộ thẻ', '[F2-3-25e] openFreeModal defaults Deck label to Tất cả bộ thẻ');
+    assert(freeAvailEl.textContent.includes('100') && freeAvailEl.textContent.includes('77'), '[F2-3-26] openFreeModal displays total (100) and unseen (77) counts');
 
+    // Selecting Subject s2 filters Deck list to only Cơ học (d3) and updates count to 20 total / 12 unseen
+    studyHarness.selectFreeSubject('s2', 'Vật lý');
+    assert.strictEqual(freeSubjSelect.value, 's2', '[F2-3-26b] selectFreeSubject updates Subject select value');
+    assert(freeDeckMenu.innerHTML.includes('Cơ học') && !freeDeckMenu.innerHTML.includes('Đại số'), '[F2-3-26c] Deck selector filters strictly by selected Subject');
+    assert(freeAvailEl.textContent.includes('20') && freeAvailEl.textContent.includes('12'), '[F2-3-26d] #free-available-count updates dynamically on Subject change');
+
+    // Toggling Chỉ câu chưa học updates #free-available-count dynamically
     freeToggle.checked = true;
+    studyHarness.syncUnseenBatchControlsUI('free');
+    assert(freeAvailEl.textContent.includes('12 câu chưa học'), '[F2-3-26e] #free-available-count updates dynamically when unseen toggle changes');
+
+    // Selecting Deck d3 + starting passes deckId='d3' & subjectId='s2'
+    studyHarness.selectFreeDeck('d3', 'Cơ học');
+    assert.strictEqual(freeDeckSelect.value, 'd3', '[F2-3-26f] selectFreeDeck updates Deck select value');
     studyHarness.setUnseenBatchSize('free', '30');
     await studyHarness.startFreeFromModal();
     assert.strictEqual(closedModal, freeModalEl, '[F2-3-27] startFreeFromModal closes modal after starting session');
-    assert.strictEqual(studyHarness.activeSession.cards.length, 30, '[F2-3-28] startFreeFromModal respects unseen toggle + 30 batch size');
-    assert(studyHarness.activeSession.cards.every((c) => studyHarness.isCardUnseen(c)), '[F2-3-29] startFreeFromModal session contains only unseen cards');
+    assert.strictEqual(studyHarness.activeSession.deckId, 'd3', '[F2-3-27b] startFreeFromModal passes selected deckId');
+    assert.strictEqual(studyHarness.activeSession.subjectId, 's2', '[F2-3-27c] startFreeFromModal passes selected subjectId');
+    assert.strictEqual(studyHarness.activeSession.cards.length, 12, '[F2-3-28] startFreeFromModal respects Deck + unseen filter (12 unseen in d3)');
+    assert(studyHarness.activeSession.cards.every((c) => studyHarness.isCardUnseen(c) && c.deckId === 'd3'), '[F2-3-29] startFreeFromModal session contains only unseen cards from selected deck');
+
+    // Starting with Subject s1 + All decks passes deckId=null, subjectId='s1', batchSize=30
+    studyHarness.selectFreeSubject('s1', 'Toán học');
+    freeToggle.checked = true;
+    studyHarness.setUnseenBatchSize('free', '30');
+    await studyHarness.startFreeFromModal();
+    assert.strictEqual(studyHarness.activeSession.deckId, null, '[F2-3-30] Subject-only selection passes deckId=null');
+    assert.strictEqual(studyHarness.activeSession.subjectId, 's1', '[F2-3-31] Subject-only selection passes subjectId=s1');
+    assert.strictEqual(studyHarness.activeSession.cards.length, 30, '[F2-3-32] Subject-only unseen batch slices to 30');
   } finally {
     global.document = prevDoc;
     global.db = prevDb;
