@@ -12,10 +12,12 @@ const { SRS } = loadLegacyGlobals();
 const worker = require(path.join(ROOT_DIR, 'js/worker.js'));
 const { QuizDatabase } = require(path.join(ROOT_DIR, 'js/db.js'));
 const {
+  NEW_CARDS_PER_DAY_KEY,
   NEW_STUDIED_TODAY_KEY,
   settingsModule
 } = require(path.join(ROOT_DIR, 'js/modules/settings.js'));
 const { dashboardModule } = require(path.join(ROOT_DIR, 'js/modules/dashboard.js'));
+const { decksModule } = require(path.join(ROOT_DIR, 'js/modules/decks.js'));
 const { statsModule } = require(path.join(ROOT_DIR, 'js/modules/stats.js'));
 const { studyModule } = require(path.join(ROOT_DIR, 'js/modules/study.js'));
 
@@ -626,4 +628,260 @@ test('[Wave F1-6] KaTeX fonts trimmed to WOFF2-only, katex.min.css cleaned, SW b
 
   const dbSource = fs.readFileSync(path.join(ROOT_DIR, 'js', 'db.js'), 'utf8');
   assert(dbSource.includes('const DB_VERSION = 3;'), '[F1-6-8] DB_VERSION remains untouched at 3');
+});
+
+test('[Wave F1-7] Split dueNonNew/newCount summaries, Decks & Dashboard daily new-card cap parity, and hidden-card exclusion', async () => {
+  const prevLS = global.localStorage;
+  const prevDoc = global.document;
+  const prevDb = global.db;
+  const prevSRS = global.SRS;
+  const prevRAF = global.requestAnimationFrame;
+  const prevCancelRAF = global.cancelAnimationFrame;
+
+  try {
+    const ls = createMockLocalStorage();
+    global.localStorage = ls;
+    global.SRS = SRS;
+    global.requestAnimationFrame = (cb) => { cb(); return 1; };
+    global.cancelAnimationFrame = () => {};
+
+    // (a) Verify getSubjectSummaries() splits dueNonNew & newCount, honors 15m learn-ahead, and excludes suspended/buried
+    const { inst } = createTransactionalIdb();
+    const now = Date.now();
+    await inst.saveSubject({ id: 'subj_a', name: 'Môn A', icon: 'book', color: '#8b5cf6', order: 1 });
+    await inst.saveDeck({ id: 'd_mix', name: 'Mixed Deck', subjectId: 'subj_a' });
+
+    const mixCards = Array.from({ length: 45 }, (_, idx) => ({
+      id: `mix_new_${idx}`,
+      deckId: 'd_mix',
+      subjectId: 'subj_a',
+      question: `New ${idx}`,
+      srs: { state: 'new', dueDate: null }
+    }));
+    mixCards.push(
+      { id: 'mix_learn_due', deckId: 'd_mix', subjectId: 'subj_a', question: 'Learn due', srs: { state: 'learning', dueDate: now + 5 * 60 * 1000 } },
+      { id: 'mix_learn_later', deckId: 'd_mix', subjectId: 'subj_a', question: 'Learn later', srs: { state: 'learning', dueDate: now + 20 * 60 * 1000 } },
+      { id: 'mix_rev_due', deckId: 'd_mix', subjectId: 'subj_a', question: 'Rev due', srs: { state: 'review', dueDate: now - 1000 } },
+      { id: 'mix_rev_later', deckId: 'd_mix', subjectId: 'subj_a', question: 'Rev later', srs: { state: 'review', dueDate: now + 60 * 60 * 1000 } },
+      { id: 'mix_susp', deckId: 'd_mix', subjectId: 'subj_a', question: 'Suspended', srs: { state: 'new', dueDate: null, suspended: true } },
+      { id: 'mix_buried', deckId: 'd_mix', subjectId: 'subj_a', question: 'Buried', srs: { state: 'review', dueDate: now - 1000, buriedUntil: now + 60 * 60 * 1000 } }
+    );
+    await inst.saveCardsBatch(mixCards);
+    inst.invalidateSubjectCache();
+
+    const summaries = await inst.getSubjectSummaries();
+    const subjA = summaries.find(s => s.id === 'subj_a');
+    assert(subjA, '[F1-7-1] Subject A summary exists');
+    assert.strictEqual(subjA.dueNonNew, 2, '[F1-7-2] Subject dueNonNew includes 15m learn-ahead + overdue review, excludes buried/future');
+    assert.strictEqual(subjA.newCount, 45, '[F1-7-3] Subject newCount counts non-hidden new cards (45)');
+    assert.strictEqual(subjA.dueCards, 47, '[F1-7-4] Subject dueCards preserves uncapped total (47)');
+    assert.strictEqual(subjA.decks[0].count, 51, '[F1-7-5] Deck count includes all 51 cards');
+    assert.strictEqual(subjA.decks[0].dueNonNew, 2, '[F1-7-6] Deck dueNonNew equals 2');
+    assert.strictEqual(subjA.decks[0].newCount, 45, '[F1-7-7] Deck newCount equals 45');
+    assert.strictEqual(subjA.decks[0].due, 47, '[F1-7-8] Deck raw due matches uncapped getDueCards (47)');
+
+    const uncappedDue = await inst.getDueCards('d_mix', null, 15 * 60 * 1000, {});
+    assert.strictEqual(uncappedDue.length, 47, '[F1-7-9] Uncapped getDueCards returns 47 cards');
+
+    // (b) 25/30 new cards studied today + deck with 45 new cards + 2 hidden cards -> Decks, Dashboard & getDueCards all compute 5
+    const { inst: capDb } = createTransactionalIdb();
+    await capDb.saveSubject({ id: 'subj_cap', name: 'Giải Tích', icon: 'book', color: '#8b5cf6', order: 1 });
+    await capDb.saveDeck({ id: 'd_cap', name: '45 New Deck', subjectId: 'subj_cap' });
+    const capCards = Array.from({ length: 45 }, (_, idx) => ({
+      id: `cap_new_${idx}`,
+      deckId: 'd_cap',
+      subjectId: 'subj_cap',
+      question: `Cap New ${idx}`,
+      srs: { state: 'new', dueDate: null }
+    }));
+    capCards.push(
+      { id: 'cap_susp_new', deckId: 'd_cap', subjectId: 'subj_cap', question: 'Susp new', srs: { state: 'new', dueDate: null, suspended: true } },
+      { id: 'cap_buried_rev', deckId: 'd_cap', subjectId: 'subj_cap', question: 'Buried rev', srs: { state: 'review', dueDate: now - 1000, buriedUntil: now + 60 * 60 * 1000 } }
+    );
+    await capDb.saveCardsBatch(capCards);
+    capDb.invalidateSubjectCache();
+    capDb.getLogsSince = async () => [];
+
+    const nowDate = new Date();
+    const localKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`;
+    ls.setItem(NEW_CARDS_PER_DAY_KEY, '30');
+    ls.setItem(NEW_STUDIED_TODAY_KEY, JSON.stringify({
+      date: localKey,
+      count: 25,
+      bySubject: { subj_cap: 25 }
+    }));
+
+    global.db = capDb;
+
+    const createDomNode = (id = '') => {
+      const classes = new Set();
+      const attrs = new Map();
+      const node = {
+        id,
+        innerHTML: '',
+        textContent: '',
+        style: { display: '', setProperty() {} },
+        children: [],
+        classList: {
+          add(...cls) { cls.forEach(c => classes.add(c)); },
+          remove(...cls) { cls.forEach(c => classes.delete(c)); },
+          contains(c) { return classes.has(c); },
+          toggle(c, force) {
+            if (force === undefined) {
+              if (classes.has(c)) { classes.delete(c); return false; }
+              classes.add(c); return true;
+            }
+            if (force) classes.add(c); else classes.delete(c);
+            return Boolean(force);
+          }
+        },
+        setAttribute(k, v) { attrs.set(k, String(v)); },
+        getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+        appendChild(child) {
+          if (child && child.__isFrag) {
+            node.children.push(...child.children);
+          } else {
+            node.children.push(child);
+          }
+          return child;
+        },
+        querySelector() { return null; },
+        querySelectorAll(sel) {
+          if (sel === '.decks-grid[data-subject-grid]') {
+            const matches = [];
+            const re = /data-subject-grid="([^"]+)"/g;
+            let m;
+            while ((m = re.exec(node.innerHTML)) !== null) {
+              const gridNode = createDomNode();
+              gridNode.setAttribute('data-subject-grid', m[1]);
+              matches.push(gridNode);
+            }
+            return matches;
+          }
+          return [];
+        }
+      };
+      return node;
+    };
+
+    const decksContainer = createDomNode('decks-list-container');
+    const decksQuickbar = createDomNode('decks-subject-quickbar');
+    const collapsedBody = createDomNode('subject-body-subj_cap');
+    const collapsedGrid = createDomNode();
+    collapsedBody.querySelector = (sel) => (sel === '.decks-grid' ? collapsedGrid : null);
+    const dashDeckGrid = createDomNode('dashboard-decks-grid');
+    const elDueToday = createDomNode('stat-due-today');
+    const globalDueBadge = createDomNode();
+
+    global.document = {
+      activeElement: null,
+      body: createDomNode('body'),
+      getElementById(id) {
+        if (id === 'decks-list-container') return decksContainer;
+        if (id === 'decks-subject-quickbar') return decksQuickbar;
+        if (id === 'subject-body-subj_cap') return collapsedBody;
+        if (id === 'dashboard-decks-grid') return dashDeckGrid;
+        if (id === 'stat-due-today') return elDueToday;
+        return null;
+      },
+      querySelector: () => null,
+      querySelectorAll: (sel) => (sel === '.due-count-badge' ? [globalDueBadge] : []),
+      createElement() {
+        const div = createDomNode();
+        Object.defineProperty(div, 'innerHTML', {
+          get() { return this._html || ''; },
+          set(val) {
+            this._html = val;
+            this.children = val ? [createDomNode()] : [];
+          }
+        });
+        return div;
+      },
+      createDocumentFragment() {
+        return { __isFrag: true, children: [], appendChild(c) { this.children.push(c); } };
+      }
+    };
+
+    const deckRenderCalls = [];
+    const dashRenderCalls = [];
+    const harness = Object.assign(
+      Object.create(null),
+      settingsModule,
+      dashboardModule,
+      decksModule,
+      {
+        currentView: 'decks',
+        collapsedSubjectIds: new Set(),
+        _selectedDecksSubjectId: 'all',
+        _decksSearchQuery: '',
+        _viewRendered: { dashboard: false, decks: false, bank: false, stats: false },
+        _renderedViewRevision: { dashboard: 0, decks: 0, bank: 0, stats: 0 },
+        _renderSeq: { dashboard: 0, decks: 0, bank: 0, stats: 0 },
+        _escapeHtml: (s) => String(s ?? ''),
+        renderSubjectIcon: () => '',
+        getMonoSvg: () => '',
+        updateHeroQuote() {},
+        observeUnrevealedItems() {},
+        observeArriveGroups() {},
+        syncNewCardsPerDayUI() {},
+        _createDeckCardHtml(deck, total, due, subj, opts) {
+          if (opts && opts.showDelete) {
+            deckRenderCalls.push({ id: deck.id, total, due });
+          } else {
+            dashRenderCalls.push({ id: deck.id, total, due });
+          }
+          return `<div class="deck-card" data-due="${due}"></div>`;
+        }
+      }
+    );
+
+    const capOpts = harness.getDueCardsCapOptions(nowDate, 'subj_cap');
+    const dueDeckSession = await capDb.getDueCards('d_cap', undefined, 15 * 60 * 1000, capOpts);
+    const dueSubjSession = await capDb.getDueCards(null, 'subj_cap', 15 * 60 * 1000, capOpts);
+    assert.strictEqual(dueDeckSession.length, 5, '[F1-7-10] startSession(deck) gets 5 due cards with 25/30 quota');
+    assert.strictEqual(dueSubjSession.length, 5, '[F1-7-11] startSubjectSession(subj_cap) gets 5 due cards with 25/30 quota');
+
+    // Expanded Decks view
+    await harness.renderDecks();
+    assert(decksContainer.innerHTML.includes('5 cần ôn'), '[F1-7-12] Decks subject header displays capped "5 cần ôn"');
+    assert.deepStrictEqual(deckRenderCalls, [{ id: 'd_cap', total: 47, due: 5 }], '[F1-7-13] Expanded deck card displays 5 due');
+
+    // Collapsed Decks view + lazy expand
+    deckRenderCalls.length = 0;
+    harness.collapsedSubjectIds.add('subj_cap');
+    await harness.renderDecks();
+    assert(decksContainer.innerHTML.includes('5 cần ôn'), '[F1-7-14] Collapsed subject header still displays capped "5 cần ôn"');
+    assert.strictEqual(deckRenderCalls.length, 0, '[F1-7-15] Collapsed deck card deferred until expand');
+    harness.toggleSubjectCollapse('subj_cap');
+    assert.deepStrictEqual(deckRenderCalls, [{ id: 'd_cap', total: 47, due: 5 }], '[F1-7-16] Lazy-expanded collapsed deck card displays 5 due');
+
+    // Dashboard view + fallback hidden-card exclusion
+    await harness.renderDashboard();
+    assert.deepStrictEqual(dashRenderCalls, [{ id: 'd_cap', total: 47, due: 5 }], '[F1-7-17] Dashboard deck card displays 5 due');
+    assert.strictEqual(elDueToday.textContent, 5, '[F1-7-18] Dashboard stat-due-today displays 5');
+
+    // Verify Dashboard fallback count also excludes suspended/buried when getDueCards is absent
+    const origGetDueCards = capDb.getDueCards;
+    capDb.getDueCards = undefined;
+    dashRenderCalls.length = 0;
+    ls.setItem(NEW_CARDS_PER_DAY_KEY, '0'); // unlimited -> 45 non-hidden new cards (suspended/buried still excluded)
+    await harness.renderDashboard();
+    assert.strictEqual(elDueToday.textContent, 45, '[F1-7-19] Dashboard fallback excludes suspended & buried cards (45 not 47)');
+    assert.deepStrictEqual(dashRenderCalls, [{ id: 'd_cap', total: 47, due: 45 }], '[F1-7-20] Dashboard deck badge excludes suspended & buried cards');
+    capDb.getDueCards = origGetDueCards;
+
+    // Changing setting-new-cards-limit invalidates both _viewRendered.dashboard and _viewRendered.decks
+    harness._viewRendered.dashboard = true;
+    harness._viewRendered.decks = true;
+    harness.setNewCardsPerDayLimit(50, { silent: true });
+    assert.strictEqual(harness._viewRendered.dashboard, false, '[F1-7-21] setNewCardsPerDayLimit invalidates dashboard view cache');
+    assert.strictEqual(harness._viewRendered.decks, false, '[F1-7-22] setNewCardsPerDayLimit invalidates decks view cache');
+  } finally {
+    global.localStorage = prevLS;
+    global.document = prevDoc;
+    global.db = prevDb;
+    global.SRS = prevSRS;
+    global.requestAnimationFrame = prevRAF;
+    global.cancelAnimationFrame = prevCancelRAF;
+  }
 });

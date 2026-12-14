@@ -78,6 +78,24 @@ export const decksModule = {
     }
   },
 
+  _getRemainingNewForSubject(nowDate, subjectId) {
+    if (typeof this.getDueCardsCapOptions !== 'function') return Infinity;
+    const capOpts = this.getDueCardsCapOptions(nowDate, subjectId);
+    const rawLimit = Number(capOpts?.newCardLimit);
+    if (!Number.isInteger(rawLimit) || rawLimit <= 0) return Infinity;
+    const studiedRaw = Number(capOpts?.newStudiedToday);
+    const studiedToday = Number.isFinite(studiedRaw) && studiedRaw > 0 ? Math.floor(studiedRaw) : 0;
+    return Math.max(0, rawLimit - studiedToday);
+  },
+
+  _computeCappedDueCount(dueNonNew, newCount, fallbackDue, remainingNew) {
+    if (dueNonNew === undefined && newCount === undefined) {
+      return fallbackDue || 0;
+    }
+    const rem = typeof remainingNew === 'number' ? remainingNew : Infinity;
+    return (dueNonNew || 0) + Math.min(newCount || 0, rem);
+  },
+
   onDecksSearchInput(query) {
     this._decksSearchQuery = (query || '').trim().toLowerCase();
     if (this._decksSearchDebounceTimer) {
@@ -207,6 +225,7 @@ export const decksModule = {
     }
 
     let html = '';
+    const nowDate = new Date();
     const expandedDeckQueue = [];
     this._pendingCollapsedSubjectDecks = new Map();
 
@@ -216,6 +235,8 @@ export const decksModule = {
       }
 
       const isCollapsed = this.collapsedSubjectIds.has(s.id);
+      const remainingNew = this._getRemainingNewForSubject(nowDate, s.id);
+      const cappedSubjectDue = this._computeCappedDueCount(s.dueNonNew, s.newCount, s.dueCards, remainingNew);
 
       html += `
         <div class="subject-group" data-subject-id="${this._escapeHtml(s.id)}">
@@ -225,7 +246,7 @@ export const decksModule = {
               <span class="subject-name">${this._escapeHtml(s.name)}</span>
               <span class="subject-badge">${s.decksCount} bộ thẻ</span>
               <span class="subject-badge">${s.totalCards} câu</span>
-              <span class="subject-badge subject-badge--accent">${s.dueCards} cần ôn</span>
+              <span class="subject-badge subject-badge--accent">${cappedSubjectDue} cần ôn</span>
             </div>
             <div class="subject-group-actions" data-stop-propagation="true">
               ${s.totalCards > 0 ? `
@@ -257,13 +278,15 @@ export const decksModule = {
         if (isCollapsed) {
           this._pendingCollapsedSubjectDecks.set(s.id, {
             rawSubj: s,
+            remainingNew,
             items: s.decks.slice()
           });
         } else {
           for (const item of s.decks) {
+            const cappedDue = this._computeCappedDueCount(item.dueNonNew, item.newCount, item.due, remainingNew);
             expandedDeckQueue.push({
               subjectId: s.id,
-              html: this._createDeckCardHtml(item.deck, item.count, item.due, s, { showDelete: true })
+              html: this._createDeckCardHtml(item.deck, item.count, cappedDue, s, { showDelete: true })
             });
           }
         }
@@ -557,10 +580,14 @@ export const decksModule = {
         this._pendingCollapsedSubjectDecks.delete(subjectId);
         const grid = body.querySelector('.decks-grid');
         if (grid && pending && Array.isArray(pending.items)) {
+          const rem = typeof pending.remainingNew === 'number'
+            ? pending.remainingNew
+            : this._getRemainingNewForSubject(new Date(), subjectId);
           const tempWrap = document.createElement('div');
-          tempWrap.innerHTML = pending.items.map((item) =>
-            this._createDeckCardHtml(item.deck, item.count, item.due, pending.rawSubj, { showDelete: true })
-          ).join('');
+          tempWrap.innerHTML = pending.items.map((item) => {
+            const cappedDue = this._computeCappedDueCount(item.dueNonNew, item.newCount, item.due, rem);
+            return this._createDeckCardHtml(item.deck, item.count, cappedDue, pending.rawSubj, { showDelete: true });
+          }).join('');
           const frag = document.createDocumentFragment();
           Array.from(tempWrap.children).forEach((cardEl, idx) => {
             cardEl.style.setProperty('--bank-float-delay', `${Math.min(idx * 18, 90)}ms`);

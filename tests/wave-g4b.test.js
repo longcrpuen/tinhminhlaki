@@ -223,7 +223,10 @@ test('[Wave G4b-3] Strict CSP, SW v4.28.1, TTS cyber-dropdown, sparse backup sel
 
   // 1. SW version & precache entries
   const { CACHE_VERSION_PREFIX, STATIC_ASSETS } = require(path.join(ROOT, 'sw.js'));
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.28.1', 'sw.js bumped to tinhminhlakey-v4.28.1');
+  assert(
+    /^tinhminhlakey-v4\.(28\.[1-9]\d*|29\.\d+|[3-9]\d+\.\d+)$/.test(CACHE_VERSION_PREFIX),
+    'sw.js bumped to tinhminhlakey-v4.28.1 or newer'
+  );
   assert.strictEqual(STATIC_ASSETS.length, 63, 'sw.js STATIC_ASSETS preserves 63 precached entries');
   assert(STATIC_ASSETS.includes('./js/modules/tts.js'), 'sw.js STATIC_ASSETS includes ./js/modules/tts.js');
 

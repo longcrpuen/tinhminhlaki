@@ -227,31 +227,26 @@
         this.getAllDecks(),
         this.getAllCards()
       ]);
-      const now = Date.now();
-  
-      // Map decks by deckId in O(N)
+      const now = Date.now(), learnAheadMs = 15 * 60 * 1000;
       const deckStatsMap = new Map();
       for (let i = 0; i < decks.length; i++) {
         const d = decks[i];
-        deckStatsMap.set(d.id, {
-          deck: d,
-          subjectId: d.subjectId || 'subj_unassigned',
-          count: 0,
-          due: 0
-        });
+        deckStatsMap.set(d.id, { deck: d, subjectId: d.subjectId || 'subj_unassigned', count: 0, due: 0, dueNonNew: 0, newCount: 0 });
       }
-  
-      // Single pass over cards in O(N)
       for (let i = 0; i < cards.length; i++) {
-        const c = cards[i];
+        const c = cards[i], dStat = deckStatsMap.get(c.deckId);
+        if (!dStat) continue;
+        dStat.count++;
         const isHidden = typeof SRS !== 'undefined' && typeof SRS.isCardHiddenFromDue === 'function'
           ? SRS.isCardHiddenFromDue(c.srs, now)
           : Boolean(c.srs?.suspended) || (Number.isFinite(c.srs?.buriedUntil) && c.srs.buriedUntil > now);
-        const isDue = !isHidden && (!c.srs?.dueDate || c.srs.dueDate <= now);
-        const dStat = deckStatsMap.get(c.deckId);
-        if (dStat) {
-          dStat.count++;
-          if (isDue) dStat.due++;
+        if (isHidden) continue;
+        if (!c.srs?.dueDate || c.srs.state === 'new') {
+          dStat.newCount++;
+          dStat.due++;
+        } else if (c.srs.state === 'learning' ? c.srs.dueDate <= now + learnAheadMs : c.srs.dueDate <= now) {
+          dStat.dueNonNew++;
+          dStat.due++;
         }
       }
   
@@ -272,9 +267,13 @@
         const sDecks = subjectDecksMap.get(s.id) || [];
         let totalCards = 0;
         let dueCards = 0;
+        let dueNonNew = 0;
+        let newCount = 0;
         for (let j = 0; j < sDecks.length; j++) {
           totalCards += sDecks[j].count;
           dueCards += sDecks[j].due;
+          dueNonNew += sDecks[j].dueNonNew;
+          newCount += sDecks[j].newCount;
         }
         summaries.push({
           id: s.id,
@@ -285,6 +284,8 @@
           decksCount: sDecks.length,
           totalCards: totalCards,
           dueCards: dueCards,
+          dueNonNew: dueNonNew,
+          newCount: newCount,
           decks: sDecks
         });
       }

@@ -11,6 +11,9 @@ export const dashboardModule = {
   currentDashboardSubjectFilter: 'all',
 
   async updateGlobalStats(cachedStreak, cachedDueCount) {
+    if ((cachedDueCount === undefined || cachedDueCount === null) && this._viewRendered && typeof this._viewRendered === 'object') {
+      this._viewRendered.decks = false;
+    }
     const streakData = (cachedStreak !== undefined && cachedStreak !== null)
       ? cachedStreak
       : await db.getMeta('streak', { count: 0 });
@@ -185,9 +188,12 @@ export const dashboardModule = {
 
     for (let i = 0; i < allCards.length; i++) {
       const c = allCards[i];
-      const isNew = !c.srs?.dueDate || c.srs.state === 'new';
-      const isLearningDue = !isNew && c.srs.state === 'learning' && c.srs.dueDate <= nowTs + learnAheadMs;
-      const isReviewDue = !isNew && c.srs.state !== 'learning' && c.srs.dueDate <= nowTs;
+      const isHidden = (typeof SRS !== 'undefined' && typeof SRS.isCardHiddenFromDue === 'function')
+        ? SRS.isCardHiddenFromDue(c.srs, nowTs)
+        : Boolean(c.srs?.suspended) || (Number.isFinite(c.srs?.buriedUntil) && c.srs.buriedUntil > nowTs);
+      const isNew = !isHidden && (!c.srs?.dueDate || c.srs.state === 'new');
+      const isLearningDue = !isHidden && !isNew && c.srs.state === 'learning' && c.srs.dueDate <= nowTs + learnAheadMs;
+      const isReviewDue = !isHidden && !isNew && c.srs.state !== 'learning' && c.srs.dueDate <= nowTs;
       if (isNew) {
         fallbackNewCount++;
       } else if (isLearningDue || isReviewDue) {
