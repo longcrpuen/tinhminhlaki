@@ -947,12 +947,88 @@ export const bankModule = {
       : `<span class="bank-deck-badge is-static">${deckBadgeIcon}<span>${escapedDeckName}</span></span>`;
 
     const safeCardIdAttr = this._escapeHtml(card.id);
+    const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card.type || 'multiple_choice');
+    const typeBadge = typeof this.getCardTypeBadgeHtml === 'function'
+      ? this.getCardTypeBadgeHtml(card)
+      : (card.type === 'numeric' ? '<span class="topic-badge topic-badge--numeric">Điền số</span>' : '');
+    const questionHtml = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
+      ? this.formatClozeQuestion(card.question, { mode: 'bank' })
+      : this.formatRichText(card.question);
+
+    let answerSectionHtml = '';
+    if (cardType === 'numeric') {
+      answerSectionHtml = `
+        <div class="bank-numeric-answer">
+          <b>Đáp án số chính xác:</b> ${this._escapeHtml(card.correct_answer !== null && card.correct_answer !== undefined ? String(card.correct_answer) : '')}
+        </div>
+      `;
+    } else if (cardType === 'short_text') {
+      const synonyms = String(card.correct_answer ?? '')
+        .split('|')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const pillsHtml = synonyms.length > 0
+        ? synonyms.map(ans => `<span class="bank-answer-pill">${this.formatRichText(ans)}</span>`).join('')
+        : '<span class="bank-answer-pill">—</span>';
+      answerSectionHtml = `
+        <div class="bank-short-text-answer">
+          <b class="bank-answer-label">Đáp án chấp nhận:</b>
+          <div class="bank-answer-pills">${pillsHtml}</div>
+        </div>
+      `;
+    } else if (cardType === 'cloze') {
+      const blanks = typeof this._getClozeExpectedBlanks === 'function'
+        ? this._getClozeExpectedBlanks(card)
+        : [];
+      const pillsHtml = blanks.map((b, bIdx) => {
+        const displayB = b.includes('|') ? b.split('|').map(s => s.trim()).filter(Boolean).join(' / ') : b;
+        return `<span class="bank-answer-pill"><span class="bank-cloze-idx">c${bIdx + 1}:</span> ${this.formatRichText(displayB)}</span>`;
+      }).join('');
+      answerSectionHtml = blanks.length > 0 ? `
+        <div class="bank-cloze-summary">
+          <b class="bank-answer-label">Đáp án chỗ trống:</b>
+          <div class="bank-answer-pills">${pillsHtml}</div>
+        </div>
+      ` : '';
+    } else {
+      const isMulti = cardType === 'multi_select';
+      const correctSet = new Set(
+        typeof this.getCorrectOptionIndices === 'function'
+          ? this.getCorrectOptionIndices(card)
+          : [ansIdx]
+      );
+      const hasWideOpt = (card.options || []).some(opt => this.isWideMatrixOrTableOption(opt));
+      answerSectionHtml = `
+        <div class="bank-card-options-grid${hasWideOpt ? ' layout-single-column quiz-options--single-col' : ''}" data-has-wide-option="${hasWideOpt ? '1' : '0'}">
+          ${(card.options || []).map((opt, i) => {
+            const rawText = this.getCardRawOptionAt(card, i);
+            const { letter, cleanText } = this.cleanOptionText(rawText, i);
+            const rawOpt = card.rawOptions && card.rawOptions[i];
+            const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
+            const isCorrect = correctSet.has(i);
+            const multiCls = isMulti ? ' bank-option-cell--multi' : '';
+            return `
+            <div class="bank-option-cell bank-option-cell--card${multiCls} ${isCorrect ? 'correct is-correct' : ''}">
+              ${isMulti ? `<span class="quiz-option-checkbox" aria-hidden="true"></span>` : ''}
+              <span class="quiz-option-letter select-none">${letter}.</span>
+              <div class="quiz-option-text bank-option-text bank-option-text--card">
+                ${cleanText ? this.formatRichText(cleanText) : ''}
+                ${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}
+              </div>
+              ${isCorrect ? '<span class="opt-status-icon" aria-hidden="true">✓</span>' : ''}
+            </div>
+          `;
+          }).join('')}
+        </div>
+      `;
+    }
 
     return `
       <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}${isSuspended ? ' is-suspended' : ''}" id="bank-item-${safeCardIdAttr}">
         <div class="bank-card-header">
           <div class="bank-card-badges-row">
             ${sourceBadge}
+            ${typeBadge}
             ${reviewBadge}
             ${leechBadge}
             ${suspendedBadge}
@@ -981,37 +1057,11 @@ export const bankModule = {
         </div>
 
         <div class="bank-question-text bank-question-text--card">
-          ${this.formatRichText(card.question)}
+          ${questionHtml}
         </div>
         ${this.renderCardImagesHtml(card, 'Hình câu hỏi', true)}${this.renderMissingImageBadgeHtml(card)}
 
-        ${card.type === 'numeric' ? `
-          <div class="bank-numeric-answer">
-            <b>Đáp án số chính xác:</b> ${this._escapeHtml(card.correct_answer !== null && card.correct_answer !== undefined ? String(card.correct_answer) : '')}
-          </div>
-        ` : (() => {
-          const hasWideOpt = (card.options || []).some(opt => this.isWideMatrixOrTableOption(opt));
-          return `
-          <div class="bank-card-options-grid${hasWideOpt ? ' layout-single-column quiz-options--single-col' : ''}" data-has-wide-option="${hasWideOpt ? '1' : '0'}">
-            ${(card.options || []).map((opt, i) => {
-              const rawText = this.getCardRawOptionAt(card, i);
-              const { letter, cleanText } = this.cleanOptionText(rawText, i);
-              const rawOpt = card.rawOptions && card.rawOptions[i];
-              const optImg = (rawOpt && rawOpt.image) || (typeof opt === 'object' && opt !== null ? opt.image : null) || null;
-              return `
-              <div class="bank-option-cell bank-option-cell--card ${i === ansIdx ? 'correct is-correct' : ''}">
-                <span class="quiz-option-letter select-none">${letter}.</span>
-                <div class="quiz-option-text bank-option-text bank-option-text--card">
-                  ${cleanText ? this.formatRichText(cleanText) : ''}
-                  ${optImg ? this.renderCardImageHtml(optImg, 'Hình đáp án ' + letter, true) : ''}
-                </div>
-                ${i === ansIdx ? '<span class="opt-status-icon" aria-hidden="true">✓</span>' : ''}
-              </div>
-            `;
-            }).join('')}
-          </div>
-        `;
-        })()}
+        ${answerSectionHtml}
 
         ${card.explanation ? `
           <div class="bank-explanation-box">

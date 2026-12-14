@@ -1131,6 +1131,85 @@ export const richTextModule = {
     this.hydrateInlineStyles(container);
   },
 
+  extractClozeBlanks(text) {
+    if (!text || typeof text !== 'string') return [];
+    const blanks = [];
+    const re = /\{\{c(\d+)::([\s\S]*?)\}\}/gi;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const inner = m[2];
+      const sepIdx = inner.indexOf('::');
+      const answer = (sepIdx === -1 ? inner : inner.slice(0, sepIdx)).trim();
+      const hint = sepIdx === -1 ? '' : inner.slice(sepIdx + 2).trim();
+      if (!answer) continue;
+      blanks.push({
+        index: blanks.length,
+        num: Number(m[1]) || (blanks.length + 1),
+        answer,
+        hint,
+        raw: m[0]
+      });
+    }
+    return blanks;
+  },
+
+  getCardTypeBadgeHtml(card) {
+    const t = card && card.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
+    if (t === 'numeric') return '<span class="topic-badge topic-badge--numeric">Điền số</span>';
+    if (t === 'multi_select') return '<span class="topic-badge topic-badge--multi-select">Chọn nhiều</span>';
+    if (t === 'short_text') return '<span class="topic-badge topic-badge--short-text">Điền ngắn</span>';
+    if (t === 'cloze') return '<span class="topic-badge topic-badge--cloze">Cloze</span>';
+    return '';
+  },
+
+  formatClozeQuestion(text, { mode = 'masked', userAnswers = null, results = null } = {}) {
+    if (text === null || text === undefined) return '';
+    const raw = String(text);
+    if (!/\{\{c\d+::[\s\S]*?\}\}/i.test(raw)) {
+      return this.formatRichText(raw);
+    }
+
+    const nonce = this._makeRichTextNonce();
+    const tokens = [];
+    const placeholderText = raw.replace(/\{\{c(\d+)::([\s\S]*?)\}\}/gi, (full, numStr, inner) => {
+      const sepIdx = inner.indexOf('::');
+      const answer = (sepIdx === -1 ? inner : inner.slice(0, sepIdx)).trim();
+      const hint = sepIdx === -1 ? '' : inner.slice(sepIdx + 2).trim();
+      if (!answer) return full;
+
+      const idx = tokens.length;
+      const token = `@@@CLOZE_${nonce}_${idx}@@@`;
+      let replacementHtml = '';
+
+      if (mode === 'masked') {
+        const label = hint ? this._escapeHtml(hint) : '...';
+        replacementHtml = `<span class="cloze-blank" data-cloze-idx="${idx}">[ ${label} ]</span>`;
+      } else {
+        const displayAnswer = answer.includes('|')
+          ? answer.split('|').map(s => s.trim()).filter(Boolean).join(' / ')
+          : answer;
+        const renderedAns = this.formatRichText(displayAnswer);
+        const resVal = Array.isArray(results) ? results[idx] : undefined;
+        const resCls = resVal === true ? ' is-correct' : (resVal === false ? ' is-incorrect' : '');
+        const bankCls = mode === 'bank' ? ' cloze-reveal--bank' : '';
+        const userTip = (resVal === false && Array.isArray(userAnswers) && userAnswers[idx] !== undefined && String(userAnswers[idx]).trim() !== '')
+          ? ` title="Bạn nhập: ${this._escapeHtml(String(userAnswers[idx]).trim())}"`
+          : '';
+        replacementHtml = `<span class="cloze-reveal${bankCls}${resCls}" data-cloze-idx="${idx}"${userTip}>${renderedAns}</span>`;
+      }
+
+      tokens.push([token, replacementHtml]);
+      return token;
+    });
+
+    let html = this.formatRichText(placeholderText);
+    for (let i = 0; i < tokens.length; i++) {
+      const [token, replacementHtml] = tokens[i];
+      html = html.replace(token, () => replacementHtml);
+    }
+    return html;
+  },
+
   _makeRichTextNonce() {
     if (typeof crypto !== 'undefined') {
       if (typeof crypto.randomUUID === 'function') {

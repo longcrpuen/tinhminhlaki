@@ -1,4 +1,112 @@
 export const studyFlashcardModule = {
+  getCardType(card) {
+    if (!card || typeof card !== 'object') return 'multiple_choice';
+    const raw = String(card.type || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (raw === 'multi_select' || raw === 'multiselect' || raw === 'multiple_select') return 'multi_select';
+    if (raw === 'short_text' || raw === 'shorttext') return 'short_text';
+    if (raw === 'cloze' || raw === 'cloze_deletion' || raw === 'fill_in_blank') return 'cloze';
+    if (raw === 'numeric' || raw === 'number') return 'numeric';
+    return 'multiple_choice';
+  },
+
+  _getClozeExpectedBlanks(card) {
+    if (!card || typeof card !== 'object') return [];
+    if (Array.isArray(card.cloze_answers) && card.cloze_answers.length > 0) {
+      return card.cloze_answers.map(a => String(a ?? '').trim()).filter(Boolean);
+    }
+    if (typeof this.extractClozeBlanks === 'function') {
+      const blanks = this.extractClozeBlanks(card.question || '');
+      if (blanks.length > 0) return blanks.map(b => b.answer);
+    }
+    if (card.correct_answer !== undefined && card.correct_answer !== null && String(card.correct_answer).trim()) {
+      return [String(card.correct_answer).trim()];
+    }
+    return [];
+  },
+
+  _formatAcceptedAnswerDisplay(spec) {
+    const raw = String(spec ?? '').trim();
+    if (!raw || !raw.includes('|')) return raw;
+    return raw.split('|').map(s => s.trim()).filter(Boolean).join(' / ');
+  },
+
+  normalizeTextAnswer(val) {
+    if (val === undefined || val === null) return '';
+    return String(val).normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  },
+
+  compareTextAnswer(userVal, expectedSpec) {
+    const normUser = this.normalizeTextAnswer(userVal);
+    if (!normUser) return false;
+    const candidates = Array.isArray(expectedSpec)
+      ? expectedSpec.flatMap(item => String(item ?? '').split('|'))
+      : String(expectedSpec ?? '').split('|');
+    return candidates.some((cand) => {
+      const normCand = this.normalizeTextAnswer(cand);
+      return Boolean(normCand) && normCand === normUser;
+    });
+  },
+
+  _evaluateClozeAnswers(userVals, expectedBlanks) {
+    const blanks = Array.isArray(expectedBlanks)
+      ? expectedBlanks.map(b => String(b ?? '').trim()).filter(Boolean)
+      : (expectedBlanks ? [String(expectedBlanks).trim()] : []);
+    if (blanks.length === 0) return { isCorrect: false, perBlank: [], expectedBlanks: [] };
+    let vals;
+    if (Array.isArray(userVals)) vals = userVals;
+    else if (blanks.length > 1 && typeof userVals === 'string') vals = userVals.split(/[\r\n,;]+/).map(s => s.trim());
+    else vals = [userVals];
+    const perBlank = blanks.map((exp, idx) => this.compareTextAnswer(vals[idx] ?? '', exp));
+    return { isCorrect: perBlank.every(Boolean), perBlank, expectedBlanks: blanks };
+  },
+
+  compareClozeAnswers(userVals, expectedBlanks) {
+    return this._evaluateClozeAnswers(userVals, expectedBlanks).isCorrect;
+  },
+
+  compareMultiSelectAnswer(selectedIndices, correctIndices) {
+    const sel = Array.from(new Set((Array.isArray(selectedIndices) ? selectedIndices : []).filter(Number.isInteger))).sort((a, b) => a - b);
+    const cor = Array.from(new Set((Array.isArray(correctIndices) ? correctIndices : []).filter(Number.isInteger))).sort((a, b) => a - b);
+    return sel.length > 0 && sel.length === cor.length && sel.every((val, i) => val === cor[i]);
+  },
+
+  getCorrectOptionIndices(card) {
+    const cardType = this.getCardType(card);
+    if (!card || cardType === 'numeric' || cardType === 'short_text' || cardType === 'cloze') return [];
+    const opts = card.options || card.rawOptions || [];
+    if (cardType !== 'multi_select') {
+      const singleIdx = this.getCorrectOptionIndex(card);
+      return singleIdx >= 0 ? [singleIdx] : [];
+    }
+    const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const rawIds = Array.isArray(card.correct_option_ids)
+      ? card.correct_option_ids
+      : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
+    const matched = new Set();
+    rawIds.forEach((rawId) => {
+      if (typeof rawId === 'number' && Number.isInteger(rawId) && rawId >= 0 && rawId < opts.length) {
+        matched.add(rawId);
+        return;
+      }
+      const targetId = String(rawId ?? '').trim().toLowerCase();
+      if (!targetId) return;
+      const byObjId = opts.findIndex((o, idx) => (typeof o === 'object' && o !== null && o.id !== undefined) ? String(o.id).trim().toLowerCase() === targetId : letters[idx] === targetId);
+      if (byObjId !== -1) { matched.add(byObjId); return; }
+      const letterIdx = letters.indexOf(targetId);
+      if (letterIdx !== -1 && letterIdx < opts.length) matched.add(letterIdx);
+    });
+    if (matched.size === 0 && Array.isArray(card.rawOptions)) {
+      card.rawOptions.forEach((ro, idx) => {
+        if (ro && ro.isCorrect === true && idx < opts.length) matched.add(idx);
+      });
+    }
+    if (matched.size === 0) {
+      const fallbackIdx = this.getCorrectOptionIndex(card);
+      if (fallbackIdx >= 0 && fallbackIdx < opts.length) matched.add(fallbackIdx);
+    }
+    return Array.from(matched).sort((a, b) => a - b);
+  },
+
   nextFlashcardReview(event) {
     if (event && typeof event.stopPropagation === 'function') {
       event.stopPropagation();
@@ -50,8 +158,11 @@ export const studyFlashcardModule = {
     const tagFront = document.getElementById('flashcard-tag-front');
     const diff = this.normalizeDifficulty(card.difficulty);
     const diffLabel = diff === 'easy' ? 'Dễ' : diff === 'hard' ? 'Khó' : 'Trung bình';
+    const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card.type || 'multiple_choice');
     if (tagFront) {
-      const typeBadge = card.type === 'numeric' ? '<span class="topic-badge topic-badge--numeric">Điền số</span>' : '';
+      const typeBadge = typeof this.getCardTypeBadgeHtml === 'function'
+        ? this.getCardTypeBadgeHtml(card)
+        : (card.type === 'numeric' ? '<span class="topic-badge topic-badge--numeric">Điền số</span>' : '');
       tagFront.innerHTML = `
         <span class="topic-badge"><svg class="mono-icon mono-icon--13-gap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(card.topic || card.tag || 'Chung')}</span>
         <span class="difficulty-badge difficulty-${diff}">● ${diffLabel}</span>
@@ -61,7 +172,9 @@ export const studyFlashcardModule = {
 
     const qEl = document.getElementById('flashcard-question-text');
     if (qEl) {
-      const qHtml = this.formatRichText(card.question);
+      const qHtml = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
+        ? this.formatClozeQuestion(card.question, { mode: 'masked' })
+        : this.formatRichText(card.question);
       if (typeof this.setSafeHtml === 'function') this.setSafeHtml(qEl, qHtml);
       else qEl.innerHTML = qHtml;
     }
@@ -87,23 +200,49 @@ export const studyFlashcardModule = {
       }
     }
 
-    let correctOpt;
+    let correctOptHtml = '';
     let correctOptImg = null;
-    if (card.type === 'numeric') {
-      correctOpt = (card.correct_answer !== undefined ? card.correct_answer : '');
+    if (cardType === 'numeric') {
+      correctOptHtml = this.formatRichText(card.correct_answer !== undefined ? card.correct_answer : '');
+    } else if (cardType === 'short_text') {
+      const synonyms = String(card.correct_answer ?? '')
+        .split('|')
+        .map(s => s.trim())
+        .filter(Boolean);
+      correctOptHtml = synonyms.length > 0
+        ? `<div class="flashcard-short-answers">${synonyms.map(ans => `<span class="bank-answer-pill">${this.formatRichText(ans)}</span>`).join('')}</div>`
+        : '';
+    } else if (cardType === 'cloze') {
+      correctOptHtml = typeof this.formatClozeQuestion === 'function'
+        ? this.formatClozeQuestion(card.question, { mode: 'revealed' })
+        : this.formatRichText(card.correct_answer || '');
+    } else if (cardType === 'multi_select') {
+      const indices = typeof this.getCorrectOptionIndices === 'function'
+        ? this.getCorrectOptionIndices(card)
+        : [this.getCorrectOptionIndex(card)].filter(i => i >= 0);
+      const itemsHtml = indices.map((cIdx) => {
+        const rawAns = this.getCardRawOptionAt(card, cIdx);
+        const { letter, cleanText } = this.cleanOptionText(rawAns, cIdx);
+        const rawOpt = card.rawOptions && card.rawOptions[cIdx];
+        const img = (rawOpt && rawOpt.image) || (card.options && card.options[cIdx] && card.options[cIdx].image) || null;
+        if (!correctOptImg && img) correctOptImg = img;
+        const labelStr = cleanText ? `${letter}. ${cleanText}` : `${letter}.`;
+        return `<div class="flashcard-multi-answer-item"><span class="flashcard-multi-check" aria-hidden="true">✓</span><span>${this.formatRichText(labelStr)}</span></div>`;
+      }).join('');
+      correctOptHtml = `<div class="flashcard-multi-answers">${itemsHtml}</div>`;
     } else {
       const cIdx = this.getCorrectOptionIndex(card);
       const rawAns = this.getCardRawOptionAt(card, cIdx);
       const { letter, cleanText } = this.cleanOptionText(rawAns, cIdx);
-      correctOpt = cleanText ? `${letter}. ${cleanText}` : `${letter}.`;
+      const correctOpt = cleanText ? `${letter}. ${cleanText}` : `${letter}.`;
+      correctOptHtml = this.formatRichText(correctOpt);
       const rawOpt = card.rawOptions && card.rawOptions[cIdx];
       correctOptImg = (rawOpt && rawOpt.image) || (card.options && card.options[cIdx] && card.options[cIdx].image) || null;
     }
     const ansEl = document.getElementById('flashcard-answer-text');
     if (ansEl) {
-      const ansHtml = this.formatRichText(correctOpt);
-      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(ansEl, ansHtml);
-      else ansEl.innerHTML = ansHtml;
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(ansEl, correctOptHtml);
+      else ansEl.innerHTML = correctOptHtml;
     }
 
     const backImgEl = document.getElementById('flashcard-back-image');

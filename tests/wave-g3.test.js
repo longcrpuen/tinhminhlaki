@@ -281,7 +281,8 @@ test('[Wave G3] GPU tuning, perf-lite parity, content-visibility offscreen lists
   const swJs = readFile('sw.js');
 
   // Cache prefix bumped
-  assert(swJs.includes("const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.26.0'"), 'sw.js cache version bumped to v4.26.0');
+  const { CACHE_VERSION_PREFIX } = require(path.join(ROOT, 'sw.js'));
+  assert.match(CACHE_VERSION_PREFIX, /^tinhminhlakey-v4\.(2[6-9]|[3-9][0-9])\.[0-9]+$/, 'sw.js cache version is v4.26.0 or newer');
 
   // No static will-change: transform, opacity or always-on skeletons/timers
   assert(!/will-change\s*:\s*transform\s*,\s*opacity/i.test(styleCss), 'style.css never contains will-change: transform, opacity');

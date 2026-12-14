@@ -771,24 +771,32 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       cardEl.className = `lms-preview-card ${isNeedsReview ? 'needs-review' : ''}`;
       cardEl.dataset.index = idx;
 
-      const isNumeric = q.type === 'numeric';
+      const qType = q.type || 'multiple_choice';
       const warningText = q.reviewWarning || q.reviewReason || (isNeedsReview ? 'Cần kiểm tra lại' : '');
       const reviewBadge = isNeedsReview
         ? `<span class="badge-review-flag" title="${this._escapeHtml(warningText)}">Cần kiểm tra (${this._escapeHtml(warningText)})</span>`
         : '';
 
       let optionsHtml = '';
-      if (!isNumeric) {
+      if (qType === 'multiple_choice' || qType === 'multi_select') {
+        const isMulti = qType === 'multi_select';
+        const multiSet = new Set(
+          (Array.isArray(q.correct_option_ids) ? q.correct_option_ids : (Array.isArray(q.correctOptionIds) ? q.correctOptionIds : []))
+            .map(id => String(id).trim().toLowerCase())
+        );
         optionsHtml = `
           <div class="lms-options-group">
             ${(q.options || []).map((opt, optIdx) => {
-              const optId = String(opt.id || defaultLetters[optIdx].toLowerCase());
+              const optId = String(opt.id || defaultLetters[optIdx].toLowerCase()).toLowerCase();
               const safeOptIdAttr = this._escapeHtml(optId);
-              const isCorrect = q.correct_option_id === optId;
+              const isCorrect = isMulti ? multiSet.has(optId) : (q.correct_option_id === optId);
               const letterLabel = this._escapeHtml(defaultLetters[optIdx] || optId.toUpperCase());
+              const controlHtml = isMulti
+                ? `<input type="checkbox" class="lms-option-checkbox" name="lms_correct_${idx}_${safeOptIdAttr}" value="${safeOptIdAttr}" ${isCorrect ? 'checked' : ''} data-change-action="lms-checkbox-change" data-idx="${idx}" data-opt-id="${safeOptIdAttr}">`
+                : `<input type="radio" class="lms-option-radio" name="lms_correct_${idx}" value="${safeOptIdAttr}" ${isCorrect ? 'checked' : ''} data-change-action="lms-radio-change" data-idx="${idx}" data-opt-id="${safeOptIdAttr}">`;
               return `
                 <label class="lms-option-row ${isCorrect ? 'is-correct' : ''}">
-                  <input type="radio" class="lms-option-radio" name="lms_correct_${idx}" value="${safeOptIdAttr}" ${isCorrect ? 'checked' : ''} data-change-action="lms-radio-change" data-idx="${idx}" data-opt-id="${safeOptIdAttr}">
+                  ${controlHtml}
                   <span class="lms-option-letter">${letterLabel}.</span>
                   <input type="text" class="lms-option-text-input" value="${this._escapeHtml(opt.text || '')}" placeholder="Nội dung phương án ${letterLabel}" data-input-action="lms-opt-text" data-idx="${idx}" data-opt-id="${safeOptIdAttr}">
                 </label>
@@ -796,11 +804,23 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             }).join('')}
           </div>
         `;
+      } else if (qType === 'cloze') {
+        const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(q.question || '') : [];
+        const hintText = blanks.length > 0
+          ? `Đã nhận diện ${blanks.length} chỗ trống: ${blanks.map((b, i) => `c${i + 1}: "${b.answer}"`).join(' | ')}`
+          : 'Dùng cú pháp {{c1::đáp án}} hoặc {{c1::đáp án::gợi ý}} trong câu hỏi.';
+        optionsHtml = `
+          <div class="lms-cloze-hint-row">
+            <span class="lms-numeric-label">Cloze:</span>
+            <span class="edit-card-helper-hint">${this._escapeHtml(hintText)}</span>
+          </div>
+        `;
       } else {
+        const isShort = qType === 'short_text';
         optionsHtml = `
           <div class="lms-numeric-row">
-            <span class="lms-numeric-label">Đáp án số:</span>
-            <input type="text" class="lms-numeric-input" value="${this._escapeHtml(q.correct_answer !== null && q.correct_answer !== undefined ? String(q.correct_answer) : '')}" placeholder="Nhập số đúng (ví dụ: 3.14 hoặc 12,5)" data-input-action="lms-numeric-answer" data-idx="${idx}">
+            <span class="lms-numeric-label">${isShort ? 'Đáp án ngắn:' : 'Đáp án số:'}</span>
+            <input type="text" class="lms-numeric-input" value="${this._escapeHtml(q.correct_answer !== null && q.correct_answer !== undefined ? String(q.correct_answer) : '')}" placeholder="${isShort ? 'Nhập đáp án (nhiều đáp án cách bởi |)' : 'Nhập số đúng (ví dụ: 3.14 hoặc 12,5)'}" data-input-action="lms-numeric-answer" data-idx="${idx}">
           </div>
         `;
       }
@@ -812,8 +832,15 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
         'medium': 'Trung bình (Medium)',
         'hard': 'Khó (Hard)'
       };
-      const typeLabel = isNumeric ? 'Điền số' : 'Trắc nghiệm';
-      const typeIcon = isNumeric ? 'Điền số' : 'Trắc nghiệm';
+      const typeLabelMap = {
+        multiple_choice: 'Trắc nghiệm',
+        multi_select: 'Chọn nhiều',
+        numeric: 'Điền số',
+        short_text: 'Điền ngắn',
+        cloze: 'Cloze'
+      };
+      const typeLabel = typeLabelMap[qType] || 'Trắc nghiệm';
+      const typeIcon = typeLabel;
 
       cardEl.innerHTML = `
         <div class="lms-preview-card-header">
@@ -832,17 +859,29 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
                 </svg>
               </button>
               <div class="cyber-dropdown-menu" id="lms-type-menu-${idx}">
-                <button type="button" class="cyber-dropdown-item ${!isNumeric ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="multiple_choice">
+                <button type="button" class="cyber-dropdown-item ${qType === 'multiple_choice' ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="multiple_choice">
                   <span>Trắc nghiệm</span>
                 </button>
-                <button type="button" class="cyber-dropdown-item ${isNumeric ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="numeric">
+                <button type="button" class="cyber-dropdown-item ${qType === 'multi_select' ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="multi_select">
+                  <span>Chọn nhiều</span>
+                </button>
+                <button type="button" class="cyber-dropdown-item ${qType === 'numeric' ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="numeric">
                   <span>Điền số</span>
+                </button>
+                <button type="button" class="cyber-dropdown-item ${qType === 'short_text' ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="short_text">
+                  <span>Điền ngắn</span>
+                </button>
+                <button type="button" class="cyber-dropdown-item ${qType === 'cloze' ? 'active' : ''}" data-action="select-lms-card-type" data-idx="${idx}" data-type="cloze">
+                  <span>Cloze</span>
                 </button>
               </div>
             </div>
             <select class="lms-type-select is-hidden" data-change-action="lms-type-change" data-idx="${idx}">
-              <option value="multiple_choice" ${!isNumeric ? 'selected' : ''}>Trắc nghiệm</option>
-              <option value="numeric" ${isNumeric ? 'selected' : ''}>Điền số</option>
+              <option value="multiple_choice" ${qType === 'multiple_choice' ? 'selected' : ''}>Trắc nghiệm</option>
+              <option value="multi_select" ${qType === 'multi_select' ? 'selected' : ''}>Chọn nhiều</option>
+              <option value="numeric" ${qType === 'numeric' ? 'selected' : ''}>Điền số</option>
+              <option value="short_text" ${qType === 'short_text' ? 'selected' : ''}>Điền ngắn</option>
+              <option value="cloze" ${qType === 'cloze' ? 'selected' : ''}>Cloze</option>
             </select>
             <button type="button" class="lms-card-delete-btn" title="Xóa câu hỏi này" data-action="delete-lms-card" data-idx="${idx}">
               Xóa
@@ -950,19 +989,53 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
   },
 
   onLmsTypeChange(idx, newType) {
-    if (this._lmsParsedQuestions[idx]) {
-      this._lmsParsedQuestions[idx].type = newType;
-      if (newType === 'multiple_choice' && (!this._lmsParsedQuestions[idx].options || this._lmsParsedQuestions[idx].options.length === 0)) {
-        this._lmsParsedQuestions[idx].options = [
-          { id: 'a', text: '' },
-          { id: 'b', text: '' },
-          { id: 'c', text: '' },
-          { id: 'd', text: '' }
-        ];
-        this._lmsParsedQuestions[idx].correct_option_id = 'a';
+    const q = this._lmsParsedQuestions?.[idx];
+    if (!q) return;
+    q.type = newType;
+    if ((newType === 'multiple_choice' || newType === 'multi_select') && (!q.options || q.options.length === 0)) {
+      q.options = [
+        { id: 'a', text: '' },
+        { id: 'b', text: '' },
+        { id: 'c', text: '' },
+        { id: 'd', text: '' }
+      ];
+      q.correct_option_id = 'a';
+      if (newType === 'multi_select') {
+        q.correct_option_ids = ['A'];
+        q.correctOptionIds = ['A'];
       }
-      this.renderLmsPreview();
+    } else if (newType === 'multi_select' && (!Array.isArray(q.correct_option_ids) || q.correct_option_ids.length === 0) && q.correct_option_id) {
+      const upper = String(q.correct_option_id).trim().toUpperCase();
+      q.correct_option_ids = [upper];
+      q.correctOptionIds = [upper];
     }
+    this.renderLmsPreview();
+  },
+
+  onLmsCheckboxChange(cardIdx, optId, checked) {
+    const q = this._lmsParsedQuestions?.[cardIdx];
+    if (!q) return;
+    const upper = String(optId || '').trim().toUpperCase();
+    const cur = Array.isArray(q.correct_option_ids) ? q.correct_option_ids.map(x => String(x).trim().toUpperCase()) : [];
+    const set = new Set(cur);
+    if (checked) set.add(upper);
+    else set.delete(upper);
+    const nextUpper = Array.from(set).sort();
+    q.correct_option_ids = nextUpper;
+    q.correctOptionIds = [...nextUpper];
+    const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const firstLower = nextUpper[0] ? nextUpper[0].toLowerCase() : null;
+    q.correct_option_id = firstLower;
+    q.correctOptionId = firstLower;
+    q.answerIndex = firstLower ? letters.indexOf(firstLower) : -1;
+    if (Array.isArray(q.options)) {
+      q.options.forEach((o) => {
+        if (o && typeof o === 'object') {
+          o.isCorrect = set.has(String(o.id || '').trim().toUpperCase());
+        }
+      });
+    }
+    this.renderLmsPreview();
   },
 
   onLmsRadioChange(cardIdx, optId) {
@@ -1066,28 +1139,68 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
       const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
       const cardsToSave = questions.map((q) => {
-        const isNumeric = q.type === 'numeric';
-        const rawOptions = (!isNumeric && q.options) ? q.options.map((o, optIdx) => ({
-          id: o.id || defaultLetters[optIdx] || `${optIdx + 1}`,
-          text: o.text || (typeof o === 'string' ? o : '')
-        })) : [];
+        const qType = q.type || 'multiple_choice';
+        const isInputType = qType === 'numeric' || qType === 'short_text' || qType === 'cloze';
+        const isMulti = qType === 'multi_select';
+        const multiUpperSet = new Set(
+          (Array.isArray(q.correct_option_ids) ? q.correct_option_ids : (Array.isArray(q.correctOptionIds) ? q.correctOptionIds : []))
+            .map(id => String(id).trim().toUpperCase())
+        );
+
+        const rawOptions = (!isInputType && q.options) ? q.options.map((o, optIdx) => {
+          const optId = String(o.id || defaultLetters[optIdx] || `${optIdx + 1}`).toLowerCase();
+          const entry = {
+            id: optId,
+            text: o.text || (typeof o === 'string' ? o : '')
+          };
+          if (isMulti) {
+            entry.isCorrect = multiUpperSet.has(optId.toUpperCase());
+          }
+          return entry;
+        }) : [];
 
         const optStrings = rawOptions.map(o => o.text);
-        const chosenId = q.correct_option_id || 'a';
-        const ansIdx = rawOptions.findIndex(o => o.id === chosenId);
+        let chosenId = q.correct_option_id || 'a';
+        let ansIdx = rawOptions.findIndex(o => o.id === chosenId);
+        let correctIdsUpper = null;
+        if (isMulti) {
+          correctIdsUpper = rawOptions
+            .filter(o => o.isCorrect)
+            .map(o => o.id.toUpperCase());
+          if (correctIdsUpper.length === 0 && rawOptions.length > 0) {
+            correctIdsUpper = [rawOptions[0].id.toUpperCase()];
+            rawOptions[0].isCorrect = true;
+          }
+          chosenId = correctIdsUpper[0] ? correctIdsUpper[0].toLowerCase() : null;
+          ansIdx = chosenId ? rawOptions.findIndex(o => o.id === chosenId) : -1;
+        }
+
+        let clozeAnswers = null;
+        let correctAnswer = null;
+        if (qType === 'cloze') {
+          const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(q.question || '') : [];
+          clozeAnswers = blanks.length > 0
+            ? blanks.map(b => b.answer)
+            : (Array.isArray(q.cloze_answers) ? q.cloze_answers.slice() : []);
+          correctAnswer = clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; ');
+        } else if (qType === 'numeric' || qType === 'short_text') {
+          correctAnswer = (q.correct_answer !== undefined && q.correct_answer !== null) ? String(q.correct_answer).trim() : '';
+        }
 
         return {
           id: db.generateUniqueCardId(),
           deckId: targetDeckId,
           subjectId: targetSubjectId,
-          type: isNumeric ? 'numeric' : 'multiple_choice',
+          type: qType,
           question: q.question,
-          options: isNumeric ? [] : optStrings,
-          rawOptions: isNumeric ? [] : rawOptions,
-          correct_option_id: isNumeric ? null : chosenId,
-          correctOptionId: isNumeric ? null : chosenId,
-          correct_answer: isNumeric ? (q.correct_answer !== undefined && q.correct_answer !== null ? String(q.correct_answer).trim() : '') : null,
-          answerIndex: ansIdx !== -1 ? ansIdx : 0,
+          options: isInputType ? [] : optStrings,
+          rawOptions: isInputType ? [] : rawOptions,
+          correct_option_id: isInputType ? null : chosenId,
+          correctOptionId: isInputType ? null : chosenId,
+          ...(isMulti ? { correct_option_ids: correctIdsUpper, correctOptionIds: [...correctIdsUpper] } : {}),
+          correct_answer: correctAnswer,
+          ...(clozeAnswers ? { cloze_answers: clozeAnswers } : {}),
+          answerIndex: isInputType ? -1 : (ansIdx !== -1 ? ansIdx : 0),
           explanation: q.explanation || '',
           topic: q.topic || batchTopic || 'LMS',
           tag: q.topic || batchTopic || 'LMS',

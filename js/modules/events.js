@@ -292,6 +292,9 @@ export const eventsModule = {
         case 'submit-numeric-answer':
           this.submitNumericAnswer();
           break;
+        case 'submit-multi-select-answer':
+          this.submitMultiSelectAnswer();
+          break;
         case 'flip-flashcard':
           this.flipFlashcard();
           break;
@@ -628,6 +631,15 @@ export const eventsModule = {
         case 'select-edit-diff':
           if (ds.diff) this.selectEditCardDifficulty(ds.diff);
           break;
+        case 'toggle-edit-type-dd':
+          this.toggleEditCardTypeDropdown(e);
+          break;
+        case 'select-edit-type':
+          if (ds.type) this.selectEditCardType(ds.type);
+          break;
+        case 'insert-edit-cloze-tag':
+          this.insertEditCardClozeTag();
+          break;
         case 'toggle-edit-correct-dd':
           this.toggleEditCardCorrectDropdown(e);
           break;
@@ -813,6 +825,14 @@ export const eventsModule = {
             this.onLmsRadioChange(parseInt(ds.idx, 10), ds.optId);
           }
           break;
+        case 'lms-checkbox-change':
+          if (ds.idx !== undefined && ds.optId !== undefined) {
+            this.onLmsCheckboxChange(parseInt(ds.idx, 10), ds.optId, el.checked);
+          }
+          break;
+        case 'edit-type-change':
+          this.selectEditCardType(el.value);
+          break;
         case 'lms-type-change':
           if (ds.idx !== undefined) this.onLmsTypeChange(parseInt(ds.idx, 10), el.value);
           break;
@@ -859,6 +879,12 @@ export const eventsModule = {
         case 'exam-numeric-input':
           this.onExamNumericInput(e);
           break;
+        case 'exam-cloze-input':
+          this.onExamClozeInput(e);
+          break;
+        case 'edit-question-input':
+          this.updateEditCardClozePreview();
+          break;
         case 'lofi-volume-input':
           if (window.LofiPlayer) {
             window.LofiPlayer.setVolume(el.value / 100);
@@ -894,6 +920,17 @@ export const eventsModule = {
       const el = e.target;
       if (!el || !el.dataset || !el.dataset.keydownAction) return;
       if (el.dataset.keydownAction === 'quiz-numeric-enter' && e.key === 'Enter') {
+        if (el.classList && el.classList.contains('quiz-cloze-input')) {
+          const idx = parseInt(el.dataset.clozeIdx || '0', 10);
+          const allCloze = Array.from(document.querySelectorAll('#quiz-cloze-inputs .quiz-cloze-input'));
+          const next = allCloze[idx + 1];
+          if (next && !String(next.value || '').trim()) {
+            e.preventDefault();
+            next.focus();
+            return;
+          }
+        }
+        e.preventDefault();
         this.submitNumericAnswer();
       }
     });
@@ -1274,7 +1311,10 @@ export const eventsModule = {
       const hasOpenDropdown = !!document.querySelector('.cyber-dropdown.open');
       const noMod = !e.ctrlKey && !e.metaKey && !e.altKey;
       const keyLower = String(e.key || '').toLowerCase();
-      const optionKeyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+      const optionKeyMap = {
+        '1': 0, '2': 1, '3': 2, '4': 3, '5': 4, '6': 5, '7': 6, '8': 7, '9': 8,
+        a: 0, b: 1, c: 2, d: 3
+      };
 
       if (!isInput && (!hasOpenModal || canUndoOverCompleteModal) && !hasOpenDropdown && this.currentView === 'study' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (keyLower === 'z' || e.code === 'KeyZ')) {
         if (this.activeSession?.lastActionSnapshot || this.activeSession?._undoStack?.length) {
@@ -1337,6 +1377,18 @@ export const eventsModule = {
               e.preventDefault();
               this.nextStudyQuestion();
               return;
+            }
+            if (isEnter) {
+              const curCard = this.activeSession.cards?.[this.activeSession.currentIndex];
+              const curType = typeof this.getCardType === 'function' ? this.getCardType(curCard) : curCard?.type;
+              if (curType === 'multi_select') {
+                const pending = this.activeSession.pendingMultiSelect?.[this.activeSession.currentIndex];
+                if (Array.isArray(pending) && pending.length > 0) {
+                  e.preventDefault();
+                  this.submitMultiSelectAnswer();
+                  return;
+                }
+              }
             }
           } else if (Object.prototype.hasOwnProperty.call(optionKeyMap, keyLower)) {
             // On unanswered MCQ with visible options, A-D selects option 0-3; otherwise B toggles bookmark

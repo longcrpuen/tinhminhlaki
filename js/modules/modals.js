@@ -1514,12 +1514,19 @@ export const modalsModule = {
     document.getElementById('edit-card-id').value = '';
     document.getElementById('edit-card-topic').value = '';
     this.selectEditCardDifficulty('medium');
+    this.selectEditCardType('multiple_choice');
     document.getElementById('edit-card-question').value = '';
 
     document.getElementById('edit-card-opt-a').value = '';
     document.getElementById('edit-card-opt-b').value = '';
     document.getElementById('edit-card-opt-c').value = '';
     document.getElementById('edit-card-opt-d').value = '';
+    ['a', 'b', 'c', 'd'].forEach((k) => {
+      const cb = document.getElementById(`edit-card-multi-${k}`);
+      if (cb) cb.checked = false;
+    });
+    const ansInput = document.getElementById('edit-card-correct-answer');
+    if (ansInput) ansInput.value = '';
 
     this.selectEditCardCorrect('a');
     document.getElementById('edit-card-explanation').value = '';
@@ -1554,10 +1561,12 @@ export const modalsModule = {
     const title = document.querySelector('#modal-edit-card .modal-title');
     if (title) title.textContent = 'Sửa Nhanh Nội Dung Câu Hỏi';
 
+    const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card.type || 'multiple_choice');
     document.getElementById('edit-card-id').value = card.id;
     document.getElementById('edit-card-topic').value = card.topic || card.tag || '';
     this.selectEditCardDifficulty(card.difficulty || 'medium');
     document.getElementById('edit-card-question').value = card.question || '';
+    this.selectEditCardType(cardType);
 
     ['a', 'b', 'c', 'd'].forEach((letterKey, i) => {
       const el = document.getElementById(`edit-card-opt-${letterKey}`);
@@ -1572,6 +1581,24 @@ export const modalsModule = {
     const ansIdx = this.getCorrectOptionIndex(card);
     const curCorrect = letters[ansIdx] || 'a';
     this.selectEditCardCorrect(curCorrect);
+
+    const multiCorrectSet = new Set(
+      typeof this.getCorrectOptionIndices === 'function'
+        ? this.getCorrectOptionIndices(card)
+        : (ansIdx >= 0 ? [ansIdx] : [])
+    );
+    letters.forEach((letterKey, i) => {
+      const cb = document.getElementById(`edit-card-multi-${letterKey}`);
+      if (cb) cb.checked = cardType === 'multi_select' && multiCorrectSet.has(i);
+    });
+
+    const ansInput = document.getElementById('edit-card-correct-answer');
+    if (ansInput) {
+      ansInput.value = (cardType === 'numeric' || cardType === 'short_text')
+        ? String(card.correct_answer ?? '')
+        : '';
+    }
+    this.updateEditCardClozePreview();
 
     document.getElementById('edit-card-explanation').value = card.explanation || '';
 
@@ -1722,6 +1749,100 @@ export const modalsModule = {
     this._resetAllModalCyberDropdownMenus();
   },
 
+  toggleEditCardTypeDropdown(e) {
+    this._toggleModalCyberDropdownById('edit-card-type-dropdown-wrap', e);
+  },
+
+  selectEditCardType(cardType) {
+    const typeLabelMap = {
+      multiple_choice: 'Trắc nghiệm',
+      multi_select: 'Chọn nhiều',
+      numeric: 'Điền số',
+      short_text: 'Điền ngắn',
+      cloze: 'Cloze'
+    };
+    const normalized = Object.prototype.hasOwnProperty.call(typeLabelMap, cardType) ? cardType : 'multiple_choice';
+    const select = document.getElementById('edit-card-type');
+    if (select) select.value = normalized;
+    const label = document.getElementById('edit-card-type-dropdown-label');
+    if (label) label.textContent = typeLabelMap[normalized];
+    const menu = document.getElementById('edit-card-type-dropdown-menu');
+    if (menu) {
+      menu.querySelectorAll('.cyber-dropdown-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.type === normalized);
+      });
+    }
+
+    const isOptionType = normalized === 'multiple_choice' || normalized === 'multi_select';
+    const isInputAnsType = normalized === 'numeric' || normalized === 'short_text';
+    const optionsSection = document.getElementById('edit-card-options-section');
+    const singleCorrectSection = document.getElementById('edit-card-correct-single-section');
+    const answerSection = document.getElementById('edit-card-answer-section');
+    const clozeHelper = document.getElementById('edit-card-cloze-helper');
+    const multiChecks = document.querySelectorAll('.edit-card-multi-check');
+
+    if (optionsSection) optionsSection.classList.toggle('is-hidden', !isOptionType);
+    if (singleCorrectSection) singleCorrectSection.classList.toggle('is-hidden', normalized !== 'multiple_choice');
+    if (answerSection) answerSection.classList.toggle('is-hidden', !isInputAnsType);
+    if (clozeHelper) clozeHelper.classList.toggle('is-hidden', normalized !== 'cloze');
+    multiChecks.forEach(el => el.classList.toggle('is-hidden', normalized !== 'multi_select'));
+
+    if (isInputAnsType) {
+      const ansLabel = document.getElementById('edit-card-answer-label');
+      const ansInput = document.getElementById('edit-card-correct-answer');
+      const ansHint = document.getElementById('edit-card-answer-hint');
+      if (ansLabel) ansLabel.textContent = normalized === 'numeric' ? 'Đáp án số đúng:' : 'Đáp án ngắn đúng:';
+      if (ansInput) {
+        ansInput.placeholder = normalized === 'numeric'
+          ? 'Ví dụ: 3.14 hoặc 12,5 hoặc 3/4'
+          : 'Ví dụ: TCP|Transmission Control Protocol';
+      }
+      if (ansHint) {
+        ansHint.textContent = normalized === 'numeric'
+          ? 'Hỗ trợ số thập phân, phân số (3/4) và phần trăm (25%).'
+          : 'Ngăn cách nhiều đáp án đồng nghĩa bằng dấu | (không phân biệt hoa thường).';
+      }
+    }
+    if (normalized === 'cloze') {
+      this.updateEditCardClozePreview();
+    }
+
+    this.closeAllCyberDropdowns?.();
+    this._resetAllModalCyberDropdownMenus?.();
+  },
+
+  updateEditCardClozePreview() {
+    const qEl = document.getElementById('edit-card-question');
+    const detectedEl = document.getElementById('edit-card-cloze-detected');
+    if (!qEl || !detectedEl) return;
+    const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(qEl.value || '') : [];
+    if (blanks.length === 0) {
+      detectedEl.textContent = 'Chưa phát hiện chỗ trống {{c1::...}} trong nội dung câu hỏi.';
+    } else {
+      const summary = blanks.map((b, i) => `c${i + 1}: "${b.answer}"${b.hint ? ` (${b.hint})` : ''}`).join(' • ');
+      detectedEl.textContent = `Đã nhận diện ${blanks.length} chỗ trống: ${summary}`;
+    }
+  },
+
+  insertEditCardClozeTag() {
+    const qEl = document.getElementById('edit-card-question');
+    if (!qEl) return;
+    const val = qEl.value || '';
+    const existingCount = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(val).length : 0;
+    const nextNum = existingCount + 1;
+    const start = typeof qEl.selectionStart === 'number' ? qEl.selectionStart : val.length;
+    const end = typeof qEl.selectionEnd === 'number' ? qEl.selectionEnd : val.length;
+    const selected = val.slice(start, end).trim();
+    const tag = `{{c${nextNum}::${selected || 'đáp án'}}}`;
+    qEl.value = val.slice(0, start) + tag + val.slice(end);
+    const cursorPos = start + tag.length;
+    if (typeof qEl.setSelectionRange === 'function') {
+      qEl.focus();
+      qEl.setSelectionRange(cursorPos, cursorPos);
+    }
+    this.updateEditCardClozePreview();
+  },
+
   toggleEditCardCorrectDropdown(e) {
     this._toggleModalCyberDropdownById('edit-card-correct-dropdown-wrap', e);
   },
@@ -1752,6 +1873,7 @@ export const modalsModule = {
       return;
     }
 
+    const cardType = document.getElementById('edit-card-type')?.value || 'multiple_choice';
     const q = document.getElementById('edit-card-question').value;
     const a = document.getElementById('edit-card-opt-a').value;
     const b = document.getElementById('edit-card-opt-b').value;
@@ -1759,6 +1881,7 @@ export const modalsModule = {
     const d = document.getElementById('edit-card-opt-d').value;
     const exp = document.getElementById('edit-card-explanation').value;
     const correct = document.getElementById('edit-card-correct').value.toUpperCase();
+    const ansInputVal = document.getElementById('edit-card-correct-answer')?.value || '';
 
     const qImgs = this.getCardImages({ images: this._editCardImages?.question });
     const aImg = this._editCardImages?.['a'];
@@ -1766,19 +1889,45 @@ export const modalsModule = {
     const cImg = this._editCardImages?.['c'];
     const dImg = this._editCardImages?.['d'];
 
+    const questionPreview = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
+      ? this.formatClozeQuestion(q, { mode: 'revealed' })
+      : this.formatRichText(q);
+
+    let answerPreviewHtml = '';
+    if (cardType === 'numeric' || cardType === 'short_text') {
+      answerPreviewHtml = `
+        <div class="edit-preview-heading">Đáp án đúng:</div>
+        <div class="edit-preview-options">${this.formatRichText(ansInputVal)}</div>
+      `;
+    } else if (cardType === 'cloze') {
+      const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(q) : [];
+      answerPreviewHtml = `
+        <div class="edit-preview-heading">Chỗ trống Cloze (${blanks.length}):</div>
+        <div class="edit-preview-options">${blanks.map((bl, idx) => `<div><b>c${idx + 1}:</b> ${this.formatRichText(bl.answer)}</div>`).join('') || '<i>Chưa có chỗ trống</i>'}</div>
+      `;
+    } else {
+      const isMulti = cardType === 'multi_select';
+      const isRight = (letterKey) => isMulti
+        ? Boolean(document.getElementById(`edit-card-multi-${letterKey}`)?.checked)
+        : correct === letterKey.toUpperCase();
+      answerPreviewHtml = `
+        <div class="edit-preview-heading">Các lựa chọn:</div>
+        <div class="edit-preview-options">
+          <div><b>A:</b> ${this.formatRichText(a)} ${isRight('a') ? '✓' : ''} ${aImg ? this.renderCardImageHtml(aImg, 'Ảnh A', true) : ''}</div>
+          <div><b>B:</b> ${this.formatRichText(b)} ${isRight('b') ? '✓' : ''} ${bImg ? this.renderCardImageHtml(bImg, 'Ảnh B', true) : ''}</div>
+          ${c || cImg ? `<div><b>C:</b> ${this.formatRichText(c)} ${isRight('c') ? '✓' : ''} ${cImg ? this.renderCardImageHtml(cImg, 'Ảnh C', true) : ''}</div>` : ''}
+          ${d || dImg ? `<div><b>D:</b> ${this.formatRichText(d)} ${isRight('d') ? '✓' : ''} ${dImg ? this.renderCardImageHtml(dImg, 'Ảnh D', true) : ''}</div>` : ''}
+        </div>
+      `;
+    }
+
     const previewHtml = `
       <div class="edit-preview-heading">Câu hỏi:</div>
       <div class="edit-preview-question">
-        ${this.formatRichText(q)}
+        ${questionPreview}
         ${qImgs.length ? this.renderCardImagesHtml(qImgs, 'Ảnh câu hỏi', true) : ''}
       </div>
-      <div class="edit-preview-heading">Các lựa chọn:</div>
-      <div class="edit-preview-options">
-        <div><b>A:</b> ${this.formatRichText(a)} ${correct === 'A' ? '✓' : ''} ${aImg ? this.renderCardImageHtml(aImg, 'Ảnh A', true) : ''}</div>
-        <div><b>B:</b> ${this.formatRichText(b)} ${correct === 'B' ? '✓' : ''} ${bImg ? this.renderCardImageHtml(bImg, 'Ảnh B', true) : ''}</div>
-        ${c || cImg ? `<div><b>C:</b> ${this.formatRichText(c)} ${correct === 'C' ? '✓' : ''} ${cImg ? this.renderCardImageHtml(cImg, 'Ảnh C', true) : ''}</div>` : ''}
-        ${d || dImg ? `<div><b>D:</b> ${this.formatRichText(d)} ${correct === 'D' ? '✓' : ''} ${dImg ? this.renderCardImageHtml(dImg, 'Ảnh D', true) : ''}</div>` : ''}
-      </div>
+      ${answerPreviewHtml}
       <div class="edit-preview-heading">Giải thích:</div>
       <div>${this.formatRichText(exp)}</div>
     `;
@@ -1794,6 +1943,7 @@ export const modalsModule = {
 
   async saveCardEdit() {
     const cardId = document.getElementById('edit-card-id').value;
+    const cardType = document.getElementById('edit-card-type')?.value || 'multiple_choice';
 
     const topic = document.getElementById('edit-card-topic').value.trim() || 'Chung';
     const difficulty = document.getElementById('edit-card-difficulty').value;
@@ -1809,57 +1959,108 @@ export const modalsModule = {
     const imgB = this._editCardImages?.['b'] || null;
     const imgC = this._editCardImages?.['c'] || null;
     const imgD = this._editCardImages?.['d'] || null;
+    const explanation = document.getElementById('edit-card-explanation').value.trim();
 
     if (!question) {
       this.showToast('Vui lòng nhập nội dung câu hỏi.', 'warning');
       return;
     }
 
-    const options = [optA, optB];
-    if (optC || imgC) options.push(optC);
-    if (optD || imgD) options.push(optD);
-
-    if (options.length < 2) {
-      this.showToast('Cần ít nhất 2 lựa chọn A và B.', 'warning');
-      return;
-    }
-
-    const letterMap = { a: 0, b: 1, c: 2, d: 3 };
-    const correctLetter = document.getElementById('edit-card-correct').value;
-    let answerIndex = letterMap[correctLetter] ?? 0;
-    if (answerIndex >= options.length) answerIndex = 0;
-
-    const explanation = document.getElementById('edit-card-explanation').value.trim();
-
     const defaultLetters = ['a', 'b', 'c', 'd'];
-    const cleanOpts = options.map((t, idx) => this.cleanOptionText(t, idx).cleanText);
-    const formattedOpts = cleanOpts.map((t, idx) => {
-      const letter = defaultLetters[idx].toUpperCase();
-      return t ? `${letter}. ${t}` : `${letter}.`;
-    });
-    const rawOpts = cleanOpts.map((t, idx) => {
-      const optImage = (idx === 0 ? imgA : (idx === 1 ? imgB : (idx === 2 ? imgC : imgD)));
-      const entry = { id: defaultLetters[idx], text: t };
-      if (optImage) entry.image = optImage;
-      return entry;
-    });
-    const chosenId = defaultLetters[answerIndex] || 'a';
-    const seenCleanOpts = new Set();
+    let formattedOpts = [];
+    let rawOpts = [];
+    let optTextsForImgCheck = [];
+    let answerIndex = -1;
+    let chosenId = null;
+    let correctIdsUpper = null;
+    let correctAnswer = null;
+    let clozeAnswers = null;
     let hasDuplicateOptions = false;
-    for (let i = 0; i < cleanOpts.length; i++) {
-      const normOpt = String(cleanOpts[i] || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (normOpt) {
-        if (seenCleanOpts.has(normOpt)) {
-          hasDuplicateOptions = true;
-          break;
+
+    if (cardType === 'numeric' || cardType === 'short_text') {
+      const rawAns = document.getElementById('edit-card-correct-answer')?.value?.trim() || '';
+      if (!rawAns) {
+        this.showToast(cardType === 'numeric' ? 'Vui lòng nhập đáp án số đúng.' : 'Vui lòng nhập đáp án ngắn đúng.', 'warning');
+        return;
+      }
+      correctAnswer = rawAns;
+    } else if (cardType === 'cloze') {
+      const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(question) : [];
+      if (blanks.length === 0) {
+        this.showToast('Câu hỏi Cloze cần ít nhất 1 chỗ trống dạng {{c1::đáp án}}.', 'warning');
+        return;
+      }
+      clozeAnswers = blanks.map(b => b.answer);
+      correctAnswer = clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; ');
+    } else {
+      const options = [optA, optB];
+      if (optC || imgC) options.push(optC);
+      if (optD || imgD) options.push(optD);
+
+      if (options.length < 2) {
+        this.showToast('Cần ít nhất 2 lựa chọn A và B.', 'warning');
+        return;
+      }
+
+      const cleanOpts = options.map((t, idx) => this.cleanOptionText(t, idx).cleanText);
+      optTextsForImgCheck = cleanOpts;
+      formattedOpts = cleanOpts.map((t, idx) => {
+        const letter = defaultLetters[idx].toUpperCase();
+        return t ? `${letter}. ${t}` : `${letter}.`;
+      });
+
+      if (cardType === 'multi_select') {
+        const checkedIndices = [];
+        for (let i = 0; i < cleanOpts.length; i++) {
+          if (document.getElementById(`edit-card-multi-${defaultLetters[i]}`)?.checked) {
+            checkedIndices.push(i);
+          }
         }
-        seenCleanOpts.add(normOpt);
+        if (checkedIndices.length === 0) {
+          this.showToast('Chọn nhiều cần đánh dấu ít nhất 1 đáp án đúng.', 'warning');
+          return;
+        }
+        const checkedSet = new Set(checkedIndices);
+        answerIndex = checkedIndices[0];
+        chosenId = defaultLetters[answerIndex];
+        correctIdsUpper = checkedIndices.map(i => defaultLetters[i].toUpperCase());
+        rawOpts = cleanOpts.map((t, idx) => {
+          const optImage = (idx === 0 ? imgA : (idx === 1 ? imgB : (idx === 2 ? imgC : imgD)));
+          const entry = { id: defaultLetters[idx], text: t, isCorrect: checkedSet.has(idx) };
+          if (optImage) entry.image = optImage;
+          return entry;
+        });
+      } else {
+        const letterMap = { a: 0, b: 1, c: 2, d: 3 };
+        const correctLetter = document.getElementById('edit-card-correct').value;
+        answerIndex = letterMap[correctLetter] ?? 0;
+        if (answerIndex >= options.length) answerIndex = 0;
+        chosenId = defaultLetters[answerIndex] || 'a';
+        rawOpts = cleanOpts.map((t, idx) => {
+          const optImage = (idx === 0 ? imgA : (idx === 1 ? imgB : (idx === 2 ? imgC : imgD)));
+          const entry = { id: defaultLetters[idx], text: t };
+          if (optImage) entry.image = optImage;
+          return entry;
+        });
+      }
+
+      const seenCleanOpts = new Set();
+      for (let i = 0; i < cleanOpts.length; i++) {
+        const normOpt = String(cleanOpts[i] || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (normOpt) {
+          if (seenCleanOpts.has(normOpt)) {
+            hasDuplicateOptions = true;
+            break;
+          }
+          seenCleanOpts.add(normOpt);
+        }
       }
     }
 
     try {
       if (cardId) {
         const updates = {
+          type: cardType,
           topic,
           tag: topic,
           difficulty,
@@ -1870,16 +2071,30 @@ export const modalsModule = {
           answerIndex,
           correct_option_id: chosenId,
           correctOptionId: chosenId,
+          correct_option_ids: correctIdsUpper,
+          correctOptionIds: correctIdsUpper ? [...correctIdsUpper] : null,
+          correct_answer: correctAnswer,
+          cloze_answers: clozeAnswers,
           explanation,
           hasDuplicateOptions,
           needsReview: false,
           needs_review: false,
           reviewReason: '',
           reviewWarning: '',
-          ...(this._hasMissingImageTag(question) || cleanOpts.some(t => this._hasMissingImageTag(t)) ? { ignoreMissingImage: false } : {})
+          ...(this._hasMissingImageTag(question) || optTextsForImgCheck.some(t => this._hasMissingImageTag(t)) ? { ignoreMissingImage: false } : {})
         };
 
         const savedCard = await db.updateCardContent(cardId, updates);
+        if (savedCard && typeof savedCard === 'object') {
+          savedCard.type = cardType;
+          savedCard.correct_option_ids = correctIdsUpper;
+          savedCard.correctOptionIds = correctIdsUpper ? [...correctIdsUpper] : null;
+          savedCard.correct_answer = correctAnswer;
+          savedCard.cloze_answers = clozeAnswers ? [...clozeAnswers] : null;
+          if (typeof db.saveCard === 'function') {
+            await db.saveCard(savedCard);
+          }
+        }
 
         if (this.activeSession && Array.isArray(this.activeSession.cards)) {
           const idx = this.activeSession.cards.findIndex(c => c.id === cardId);
@@ -1891,14 +2106,19 @@ export const modalsModule = {
             }
             const existingShuffled = this.activeSession.cardShuffledOptions?.[idx];
             if (Array.isArray(existingShuffled)) {
-              if (existingShuffled.length === formattedOpts.length) {
+              if ((cardType === 'multiple_choice' || cardType === 'multi_select') && existingShuffled.length === formattedOpts.length) {
+                const correctSet = new Set(
+                  cardType === 'multi_select'
+                    ? (rawOpts.map((ro, i) => (ro.isCorrect ? i : -1)).filter(i => i !== -1))
+                    : [answerIndex]
+                );
                 existingShuffled.forEach((optObj) => {
                   const origIdx = optObj.originalIdx;
                   if (origIdx >= 0 && origIdx < formattedOpts.length) {
                     optObj.id = defaultLetters[origIdx];
                     optObj.text = formattedOpts[origIdx];
                     optObj.image = rawOpts[origIdx]?.image || null;
-                    optObj.isCorrect = origIdx === answerIndex;
+                    optObj.isCorrect = correctSet.has(origIdx);
                   }
                 });
               } else {
@@ -1906,7 +2126,7 @@ export const modalsModule = {
               }
             }
             const answeredState = this.activeSession.userAnswers?.[idx];
-            if (answeredState) {
+            if (answeredState && cardType === 'multiple_choice') {
               const updatedShuffled = this.activeSession.cardShuffledOptions?.[idx];
               const newCorrectDisplayIdx = Array.isArray(updatedShuffled)
                 ? updatedShuffled.findIndex(o => o.isCorrect)
@@ -1952,6 +2172,7 @@ export const modalsModule = {
           id: db.generateUniqueCardId(),
           deckId: targetDeckId,
           subjectId: targetSubjectId,
+          type: cardType,
           question,
           images: questionImages,
           options: formattedOpts,
@@ -1959,6 +2180,9 @@ export const modalsModule = {
           answerIndex,
           correct_option_id: chosenId,
           correctOptionId: chosenId,
+          ...(correctIdsUpper ? { correct_option_ids: correctIdsUpper, correctOptionIds: [...correctIdsUpper] } : {}),
+          ...(correctAnswer !== null ? { correct_answer: correctAnswer } : {}),
+          ...(clozeAnswers ? { cloze_answers: clozeAnswers } : {}),
           explanation,
           topic,
           tag: topic,

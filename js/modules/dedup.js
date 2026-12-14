@@ -27,7 +27,11 @@ function _extractMathAndTokens(rawText) {
 
 export function normalizeQuestionStem(rawText) {
   if (rawText === null || rawText === undefined) return '';
-  const { text: stashed, mathTokens } = _extractMathAndTokens(rawText);
+  let input = String(rawText);
+  if (/\{\{c\d+::[\s\S]*?\}\}/i.test(input)) {
+    input = input.replace(/\{\{c\d+::[\s\S]*?\}\}/gi, ' __CLOZE_BLANK__ ');
+  }
+  const { text: stashed, mathTokens } = _extractMathAndTokens(input);
 
   let text = stashed.trim();
   const leadingNumberRe = /^(?:\s*(?:(?:câu|cau|question|bài|bai|q)\s*#?\s*\d+\s*[:.)\-–—]?|\(?\d+\)?\s*[:.)\-–—]))+\s*/i;
@@ -227,16 +231,53 @@ function _normalizeOptionText(rawText) {
   return text;
 }
 
-function _extractCardOptionsAndAnswer(card) {
+export function parseCardAnswers(card) {
   if (!card || typeof card !== 'object') {
-    return { type: 'mcq', options: [], correctIndex: -1, correctAnswerText: '' };
+    return { type: 'mcq', options: [], correctIndex: -1, correctIndices: [], correctAnswerText: '', clozeAnswers: [] };
   }
-  if (card.type === 'numeric') {
+  const rawType = String(card.type || '').trim().toLowerCase();
+  if (rawType === 'numeric') {
     return {
       type: 'numeric',
       options: [],
       correctIndex: -1,
-      correctAnswerText: String(card.correct_answer ?? '').trim()
+      correctIndices: [],
+      correctAnswerText: String(card.correct_answer ?? '').trim(),
+      clozeAnswers: []
+    };
+  }
+  if (rawType === 'short_text') {
+    return {
+      type: 'short_text',
+      options: [],
+      correctIndex: -1,
+      correctIndices: [],
+      correctAnswerText: String(card.correct_answer ?? '').trim(),
+      clozeAnswers: []
+    };
+  }
+  if (rawType === 'cloze') {
+    let blanks = Array.isArray(card.cloze_answers) ? card.cloze_answers.map(a => String(a ?? '').trim()).filter(Boolean) : [];
+    if (blanks.length === 0 && typeof card.question === 'string') {
+      const re = /\{\{c\d+::([\s\S]*?)\}\}/gi;
+      let m;
+      while ((m = re.exec(card.question)) !== null) {
+        const inner = m[1];
+        const sep = inner.indexOf('::');
+        const ans = (sep === -1 ? inner : inner.slice(0, sep)).trim();
+        if (ans) blanks.push(ans);
+      }
+    }
+    if (blanks.length === 0 && card.correct_answer) {
+      blanks = [String(card.correct_answer).trim()];
+    }
+    return {
+      type: 'cloze',
+      options: [],
+      correctIndex: -1,
+      correctIndices: [],
+      correctAnswerText: blanks.join(' | '),
+      clozeAnswers: blanks
     };
   }
 
@@ -272,6 +313,36 @@ function _extractCardOptionsAndAnswer(card) {
     });
   }
 
+  if (rawType === 'multi_select') {
+    const lowerLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const rawIds = Array.isArray(card.correct_option_ids)
+      ? card.correct_option_ids
+      : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
+    const matched = new Set();
+    rawIds.forEach((rawId) => {
+      const targetId = String(rawId ?? '').trim().toLowerCase();
+      if (!targetId) return;
+      const byId = normalizedOptions.findIndex(item => item.id === targetId);
+      if (byId !== -1) { matched.add(byId); return; }
+      const lIdx = lowerLetters.indexOf(targetId);
+      if (lIdx !== -1 && lIdx < normalizedOptions.length) matched.add(lIdx);
+    });
+    if (matched.size === 0 && rawOpts.length > 0) {
+      rawOpts.forEach((ro, idx) => {
+        if (ro && ro.isCorrect === true && idx < normalizedOptions.length) matched.add(idx);
+      });
+    }
+    const correctIndices = Array.from(matched).sort((a, b) => a - b);
+    return {
+      type: 'multi_select',
+      options: normalizedOptions,
+      correctIndex: correctIndices.length > 0 ? correctIndices[0] : -1,
+      correctIndices,
+      correctAnswerText: '',
+      clozeAnswers: []
+    };
+  }
+
   let correctIndex = -1;
   if (normalizedOptions.length > 0) {
     const rawId = card.correct_option_id ?? card.correctOptionId ?? null;
@@ -298,8 +369,14 @@ function _extractCardOptionsAndAnswer(card) {
     type: 'mcq',
     options: normalizedOptions,
     correctIndex,
-    correctAnswerText: ''
+    correctIndices: correctIndex >= 0 ? [correctIndex] : [],
+    correctAnswerText: '',
+    clozeAnswers: []
   };
+}
+
+function _extractCardOptionsAndAnswer(card) {
+  return parseCardAnswers(card);
 }
 
 export function analyzeClusterAnswers(cards = []) {
@@ -309,7 +386,7 @@ export function analyzeClusterAnswers(cards = []) {
   }
 
   const signatures = list.map((card) => {
-    const parsed = _extractCardOptionsAndAnswer(card);
+    const parsed = parseCardAnswers(card);
     if (parsed.type === 'numeric') {
       return {
         type: 'numeric',
@@ -317,11 +394,42 @@ export function analyzeClusterAnswers(cards = []) {
         correctSig: _normalizeOptionText(parsed.correctAnswerText)
       };
     }
+    if (parsed.type === 'short_text') {
+      const parts = String(parsed.correctAnswerText || '')
+        .split('|')
+        .map(p => _normalizeOptionText(p))
+        .filter(Boolean)
+        .sort();
+      return {
+        type: 'short_text',
+        optionsSig: '',
+        correctSig: parts.join('\u001f')
+      };
+    }
+    if (parsed.type === 'cloze') {
+      const normBlanks = (parsed.clozeAnswers || []).map(b => _normalizeOptionText(b));
+      return {
+        type: 'cloze',
+        optionsSig: '',
+        correctSig: normBlanks.join('\u001f')
+      };
+    }
     const normOpts = parsed.options.map((opt) => {
       const txt = _normalizeOptionText(opt.cleanText);
       return opt.image ? `${txt}[img:${opt.image}]` : txt;
     });
     const sortedOpts = [...normOpts].sort();
+    if (parsed.type === 'multi_select') {
+      const correctParts = (parsed.correctIndices || [])
+        .filter(i => i >= 0 && i < normOpts.length)
+        .map(i => normOpts[i])
+        .sort();
+      return {
+        type: 'multi_select',
+        optionsSig: sortedOpts.join('\u001f'),
+        correctSig: correctParts.join('\u001f')
+      };
+    }
     const correctSig = parsed.correctIndex >= 0 && parsed.correctIndex < normOpts.length
       ? normOpts[parsed.correctIndex]
       : '';
@@ -800,16 +908,20 @@ export const dedupModule = {
     const qImagesHtml = this._renderDedupCardQuestionImagesHtml(c);
 
     let answersHtml = '';
-    if (parsed.type === 'numeric') {
+    if (parsed.type === 'numeric' || parsed.type === 'short_text' || parsed.type === 'cloze') {
+      const ansLabel = parsed.type === 'numeric'
+        ? 'Đáp án số:'
+        : (parsed.type === 'short_text' ? 'Đáp án ngắn:' : 'Đáp án Cloze:');
       answersHtml = `
         <div class="dedup-compare-numeric">
-          <span class="dedup-compare-section-label">Đáp án số:</span>
+          <span class="dedup-compare-section-label">${ansLabel}</span>
           <span>${this._renderDedupRichText(parsed.correctAnswerText)}</span>
         </div>
       `;
     } else if (parsed.options.length > 0) {
+      const correctSet = new Set(parsed.correctIndices || (parsed.correctIndex >= 0 ? [parsed.correctIndex] : []));
       const optRows = parsed.options.map((opt, i) => {
-        const isCorrect = i === parsed.correctIndex;
+        const isCorrect = correctSet.has(i);
         const optImgHtml = opt.image && typeof this.renderCardImageHtml === 'function'
           ? this.renderCardImageHtml(opt.image, `Hình đáp án ${opt.letter}`, true)
           : '';

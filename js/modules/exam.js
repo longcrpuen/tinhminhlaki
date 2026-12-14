@@ -24,7 +24,8 @@ function _stripLeadingOptionPrefix(rawOpt) {
 }
 
 function _resolvePureCorrectIndex(card) {
-  if (!card || card.type === 'numeric') return -1;
+  const cType = card?.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
+  if (!card || cType === 'numeric' || cType === 'short_text' || cType === 'cloze') return -1;
   const opts = card.options || card.rawOptions || [];
   const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
   const rawId = card.correct_option_id ?? card.correctOptionId ?? null;
@@ -46,6 +47,39 @@ function _resolvePureCorrectIndex(card) {
   return 0;
 }
 
+function _resolvePureCorrectIndices(card) {
+  const cType = card?.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
+  if (!card || cType === 'numeric' || cType === 'short_text' || cType === 'cloze') return [];
+  if (cType !== 'multi_select') {
+    const idx = _resolvePureCorrectIndex(card);
+    return idx >= 0 ? [idx] : [];
+  }
+  const opts = card.options || card.rawOptions || [];
+  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  const rawIds = Array.isArray(card.correct_option_ids)
+    ? card.correct_option_ids
+    : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
+  const set = new Set();
+  rawIds.forEach((rawId) => {
+    if (typeof rawId === 'number' && Number.isInteger(rawId) && rawId >= 0 && rawId < opts.length) {
+      set.add(rawId);
+      return;
+    }
+    const targetId = String(rawId ?? '').trim().toLowerCase();
+    if (!targetId) return;
+    const byId = opts.findIndex((o, idx) => (typeof o === 'object' && o !== null && o.id !== undefined) ? String(o.id).trim().toLowerCase() === targetId : letters[idx] === targetId);
+    if (byId !== -1) { set.add(byId); return; }
+    const lIdx = letters.indexOf(targetId);
+    if (lIdx !== -1 && lIdx < opts.length) set.add(lIdx);
+  });
+  if (set.size === 0 && Array.isArray(card.rawOptions)) {
+    card.rawOptions.forEach((ro, idx) => {
+      if (ro && ro.isCorrect === true && idx < opts.length) set.add(idx);
+    });
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
 function _dedupeAIReviewItems(items) {
   if (!Array.isArray(items) || items.length === 0) return [];
   const byId = new Map();
@@ -63,15 +97,26 @@ function _dedupeAIReviewItems(items) {
       (Array.isArray(rawItem.statuses) && rawItem.statuses.includes('Đánh dấu'))
     );
 
-    const isNumeric = card.type === 'numeric';
+    const cType = card?.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
+    const isInputType = cType === 'numeric' || cType === 'short_text' || cType === 'cloze';
     const rawVal = rawItem.userVal !== undefined ? rawItem.userVal : rawItem.userAns;
-    const hasNumericAns = isNumeric && rawItem.isAnswered !== false && rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '';
-    const selectedIdx = !isNumeric
+    const valStr = Array.isArray(rawVal)
+      ? rawVal.map(v => String(v ?? '').trim()).filter(Boolean).join(' | ')
+      : (rawVal !== undefined && rawVal !== null ? String(rawVal).trim() : '');
+    const hasInputAns = isInputType && rawItem.isAnswered !== false && valStr !== '';
+    const selectedIndices = cType === 'multi_select'
+      ? (Array.isArray(rawItem.selectedIndices)
+          ? rawItem.selectedIndices.filter(Number.isInteger)
+          : (Array.isArray(rawItem.userAns) ? rawItem.userAns.filter(Number.isInteger) : []))
+      : null;
+    const selectedIdx = (!isInputType && cType !== 'multi_select')
       ? (Number.isInteger(rawItem.selectedIdx)
           ? rawItem.selectedIdx
           : (Number.isInteger(rawItem.userAns) && rawItem.isAnswered !== false ? rawItem.userAns : null))
       : null;
-    const hasAnswer = isNumeric ? hasNumericAns : selectedIdx !== null;
+    const hasAnswer = isInputType
+      ? hasInputAns
+      : (cType === 'multi_select' ? (Array.isArray(selectedIndices) && selectedIndices.length > 0) : selectedIdx !== null);
     const shuffledOptions = Array.isArray(rawItem.shuffledOptions) && rawItem.shuffledOptions.length > 0
       ? rawItem.shuffledOptions
       : null;
@@ -83,7 +128,8 @@ function _dedupeAIReviewItems(items) {
       existing.isFlagged = existing.isFlagged || isFlagged;
       if (!existing.hasAnswer && hasAnswer) {
         existing.selectedIdx = selectedIdx;
-        existing.userVal = hasNumericAns ? String(rawVal).trim() : '';
+        existing.selectedIndices = selectedIndices;
+        existing.userVal = hasInputAns ? valStr : '';
         existing.shuffledOptions = shuffledOptions || existing.shuffledOptions;
         existing.hasAnswer = true;
       }
@@ -96,7 +142,8 @@ function _dedupeAIReviewItems(items) {
         isWrong,
         isFlagged,
         selectedIdx,
-        userVal: hasNumericAns ? String(rawVal).trim() : '',
+        selectedIndices,
+        userVal: hasInputAns ? valStr : '',
         hasAnswer,
         shuffledOptions,
         explanation
@@ -145,10 +192,15 @@ export function formatCardsForAIReview(items, { title, mode } = {}) {
     lines.push(`### Câu ${idx + 1}${badges.length ? ` [${badges.join(' • ')}]` : ''}`);
     lines.push(String(card.question || '').trim());
 
-    if (card.type === 'numeric') {
-      lines.push('- **Dạng câu hỏi:** Trả lời số');
+    const cType = card.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
+    if (cType === 'numeric' || cType === 'short_text' || cType === 'cloze') {
+      const typeLabel = cType === 'numeric' ? 'Trả lời số' : (cType === 'short_text' ? 'Điền ngắn' : 'Cloze');
+      const expectedAns = cType === 'cloze' && Array.isArray(card.cloze_answers) && card.cloze_answers.length > 0
+        ? card.cloze_answers.join(' | ')
+        : String(card.correct_answer ?? '').trim();
+      lines.push(`- **Dạng câu hỏi:** ${typeLabel}`);
       lines.push(`- **Bạn trả lời:** ${rec.hasAnswer ? rec.userVal : 'Chưa trả lời'}`);
-      lines.push(`- **Đáp án đúng:** ${String(card.correct_answer ?? '').trim()}`);
+      lines.push(`- **Đáp án đúng:** ${expectedAns}`);
     } else {
       let optList;
       if (rec.shuffledOptions) {
@@ -158,10 +210,10 @@ export function formatCardsForAIReview(items, { title, mode } = {}) {
         }));
       } else {
         const rawOpts = card.options || card.rawOptions || [];
-        const correctIdx = _resolvePureCorrectIndex(card);
+        const correctSet = new Set(_resolvePureCorrectIndices(card));
         optList = rawOpts.map((o, pos) => ({
           text: _stripLeadingOptionPrefix(o),
-          isCorrect: pos === correctIdx
+          isCorrect: correctSet.has(pos)
         }));
       }
 
@@ -169,16 +221,25 @@ export function formatCardsForAIReview(items, { title, mode } = {}) {
         lines.push(`- **${getLetter(pos)}.** ${opt.text}`);
       });
 
-      if (rec.selectedIdx !== null && rec.selectedIdx >= 0 && rec.selectedIdx < optList.length) {
-        lines.push(`- **Bạn chọn:** ${getLetter(rec.selectedIdx)}. ${optList[rec.selectedIdx].text}`);
+      if (cType === 'multi_select') {
+        const pickedList = (rec.selectedIndices || []).filter(i => i >= 0 && i < optList.length);
+        lines.push(`- **Bạn chọn:** ${pickedList.length > 0 ? pickedList.map(i => `${getLetter(i)}. ${optList[i].text}`).join(' | ') : 'Chưa trả lời'}`);
+        const correctList = optList.map((o, i) => (o.isCorrect ? `${getLetter(i)}. ${o.text}` : null)).filter(Boolean);
+        if (correctList.length > 0) {
+          lines.push(`- **Đáp án đúng:** ${correctList.join(' | ')}`);
+        }
       } else {
-        lines.push('- **Bạn chọn:** Chưa trả lời');
-      }
+        if (rec.selectedIdx !== null && rec.selectedIdx >= 0 && rec.selectedIdx < optList.length) {
+          lines.push(`- **Bạn chọn:** ${getLetter(rec.selectedIdx)}. ${optList[rec.selectedIdx].text}`);
+        } else {
+          lines.push('- **Bạn chọn:** Chưa trả lời');
+        }
 
-      if (optList.length > 0) {
-        const foundCorrect = optList.findIndex(o => o.isCorrect);
-        const cPos = foundCorrect !== -1 ? foundCorrect : 0;
-        lines.push(`- **Đáp án đúng:** ${getLetter(cPos)}. ${optList[cPos].text}`);
+        if (optList.length > 0) {
+          const foundCorrect = optList.findIndex(o => o.isCorrect);
+          const cPos = foundCorrect !== -1 ? foundCorrect : 0;
+          lines.push(`- **Đáp án đúng:** ${getLetter(cPos)}. ${optList[cPos].text}`);
+        }
       }
     }
 
@@ -663,6 +724,9 @@ export const examModule = {
 
   _isExamCardAnswered(session, idx) {
     const val = session?.userAnswers?.[idx];
+    if (Array.isArray(val)) {
+      return val.some(v => typeof v === 'number' || String(v ?? '').trim() !== '');
+    }
     return val !== undefined && val !== null && val !== '';
   },
 
@@ -848,11 +912,21 @@ export const examModule = {
     const card = session.cards[session.currentIndex];
     const total = session.cards.length;
     const current = session.currentIndex + 1;
+    const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
 
     document.getElementById('exam-q-counter').textContent = `Câu ${current} / ${total}`;
+    const typeBadgeEl = document.getElementById('exam-card-type-badge');
+    if (typeBadgeEl) {
+      const badgeHtml = typeof this.getCardTypeBadgeHtml === 'function' ? this.getCardTypeBadgeHtml(card) : '';
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(typeBadgeEl, badgeHtml);
+      else typeBadgeEl.innerHTML = badgeHtml;
+    }
+
     const examQText = document.getElementById('exam-q-text');
     if (examQText) {
-      const qHtml = this.formatRichText(card.question);
+      const qHtml = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
+        ? this.formatClozeQuestion(card.question, { mode: 'masked' })
+        : this.formatRichText(card.question);
       if (typeof this.setSafeHtml === 'function') this.setSafeHtml(examQText, qHtml);
       else examQText.innerHTML = qHtml;
     }
@@ -881,26 +955,85 @@ export const examModule = {
     const optContainer = document.getElementById('exam-options-container');
     const numericContainer = document.getElementById('exam-numeric-container');
     const numericInput = document.getElementById('exam-numeric-input');
+    const numericLabel = document.getElementById('exam-numeric-label');
+    const examClozeInputs = document.getElementById('exam-cloze-inputs');
+    const isInputType = card.type === 'numeric' || cardType === 'short_text' || cardType === 'cloze';
 
-    if (card.type === 'numeric') {
+    if (isInputType) {
       if (optContainer) optContainer.style.display = 'none';
-      if (numericContainer) numericContainer.style.display = 'block';
-      if (numericInput) {
-        numericInput.value = session.userAnswers[session.currentIndex] !== undefined ? session.userAnswers[session.currentIndex] : '';
-        numericInput.focus();
+      if (numericContainer) {
+        numericContainer.classList.remove('is-hidden');
+        numericContainer.style.display = 'block';
+      }
+      const expectedBlanks = cardType === 'cloze' && typeof this._getClozeExpectedBlanks === 'function'
+        ? this._getClozeExpectedBlanks(card)
+        : [];
+      const isMultiBlankCloze = cardType === 'cloze' && expectedBlanks.length >= 2;
+      const clozeMeta = cardType === 'cloze' && typeof this.extractClozeBlanks === 'function'
+        ? this.extractClozeBlanks(card.question || '')
+        : [];
+
+      if (numericLabel) {
+        numericLabel.textContent = cardType === 'numeric'
+          ? 'Nhập đáp án số:'
+          : (cardType === 'short_text'
+            ? 'Nhập câu trả lời ngắn:'
+            : (isMultiBlankCloze ? 'Điền các chỗ trống theo thứ tự:' : 'Điền từ / cụm từ còn thiếu:'));
+      }
+
+      if (isMultiBlankCloze && examClozeInputs) {
+        if (numericInput) numericInput.classList.add('is-hidden');
+        examClozeInputs.classList.remove('is-hidden');
+        const curArr = Array.isArray(session.userAnswers[session.currentIndex]) ? session.userAnswers[session.currentIndex] : [];
+        const fieldsHtml = expectedBlanks.map((_, bIdx) => {
+          const hint = clozeMeta[bIdx]?.hint || '';
+          const ph = hint ? `Gợi ý: ${hint}` : `Nhập đáp án chỗ trống ${bIdx + 1}...`;
+          return `
+            <div class="quiz-cloze-field">
+              <label class="quiz-cloze-label" for="exam-cloze-input-${bIdx}">Chỗ trống ${bIdx + 1}:</label>
+              <input type="text" id="exam-cloze-input-${bIdx}" class="numeric-input exam-cloze-input" data-cloze-idx="${bIdx}" data-input-action="exam-cloze-input" placeholder="${this._escapeHtml(ph)}" value="${this._escapeHtml(String(curArr[bIdx] ?? ''))}" autocomplete="off">
+            </div>
+          `;
+        }).join('');
+        if (typeof this.setSafeHtml === 'function') this.setSafeHtml(examClozeInputs, fieldsHtml);
+        else examClozeInputs.innerHTML = fieldsHtml;
+      } else {
+        if (examClozeInputs) {
+          examClozeInputs.classList.add('is-hidden');
+          examClozeInputs.innerHTML = '';
+        }
+        if (numericInput) {
+          numericInput.classList.remove('is-hidden');
+          numericInput.inputMode = cardType === 'numeric' ? 'decimal' : 'text';
+          const firstHint = clozeMeta[0]?.hint || '';
+          numericInput.placeholder = cardType === 'numeric'
+            ? 'Ví dụ: 3.14 hoặc 12,5'
+            : (cardType === 'cloze'
+              ? (firstHint ? `Gợi ý: ${firstHint}` : 'Nhập từ / cụm từ còn thiếu...')
+              : 'Nhập câu trả lời ngắn...');
+          numericInput.value = session.userAnswers[session.currentIndex] !== undefined ? String(session.userAnswers[session.currentIndex]) : '';
+          numericInput.focus();
+        }
       }
     } else {
-      if (numericContainer) numericContainer.style.display = 'none';
+      if (numericContainer) {
+        numericContainer.classList.add('is-hidden');
+        numericContainer.style.display = 'none';
+      }
       if (optContainer) {
         optContainer.style.removeProperty('display');
         optContainer.classList.remove('layout-single-column');
         optContainer.innerHTML = '';
       }
 
+      const isMulti = cardType === 'multi_select';
       session.cardShuffledOptions = session.cardShuffledOptions || {};
       let shuffledList = session.cardShuffledOptions[session.currentIndex];
       if (!shuffledList) {
-        const correctIdx = this.getCorrectOptionIndex(card);
+        const correctIndices = typeof this.getCorrectOptionIndices === 'function'
+          ? this.getCorrectOptionIndices(card)
+          : [this.getCorrectOptionIndex(card)].filter(i => i >= 0);
+        const correctSet = new Set(correctIndices);
         shuffledList = (card.options || []).map((text, idx) => {
           const rawOpt = card.rawOptions && card.rawOptions[idx];
           const optImg = (rawOpt && rawOpt.image) || (typeof text === 'object' && text !== null ? text.image : null) || null;
@@ -908,18 +1041,29 @@ export const examModule = {
             text: typeof text === 'string' ? text : (text?.text || ''),
             image: optImg,
             origIdx: idx,
-            isCorrect: idx === correctIdx
+            isCorrect: correctSet.has(idx)
           };
         });
         this._shuffleArray(shuffledList);
         session.cardShuffledOptions[session.currentIndex] = shuffledList;
       }
 
+      const selectedMultiSet = new Set(
+        isMulti && Array.isArray(session.userAnswers[session.currentIndex])
+          ? session.userAnswers[session.currentIndex]
+          : []
+      );
+
       shuffledList.forEach((opt, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'quiz-option-btn';
-        if (session.userAnswers[session.currentIndex] === idx) {
+        btn.className = isMulti ? 'quiz-option-btn quiz-option-btn--multi' : 'quiz-option-btn';
+        const isSelected = isMulti ? selectedMultiSet.has(idx) : (session.userAnswers[session.currentIndex] === idx);
+        if (isMulti) {
+          btn.setAttribute('role', 'checkbox');
+          btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+        }
+        if (isSelected) {
           btn.classList.add('selected');
           btn.classList.add('exam-option-selected');
         }
@@ -927,8 +1071,10 @@ export const examModule = {
         const { letter, cleanText } = this.cleanOptionText(opt.text, idx);
         const optImg = opt.image || (card.rawOptions && card.rawOptions[opt.origIdx]?.image) || null;
         const optImgHtml = optImg ? this.renderCardImageHtml(optImg, 'Đáp án ' + letter, true) : '';
+        const checkboxHtml = isMulti ? '<span class="quiz-option-checkbox" aria-hidden="true"></span>' : '';
 
         const optBtnHtml = `
+          ${checkboxHtml}
           <span class="quiz-option-letter select-none">${letter}.</span>
           <div class="quiz-option-content">
             ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
@@ -976,7 +1122,14 @@ export const examModule = {
     if (submitHeaderBtn) submitHeaderBtn.style.display = 'inline-flex';
 
     const total = session.cards.length;
-    const answeredCount = Object.keys(session.userAnswers).filter(k => session.userAnswers[k] !== undefined && session.userAnswers[k] !== '').length;
+    const countAnswered = () => {
+      let c = 0;
+      for (let i = 0; i < total; i++) {
+        if (this._isExamCardAnswered(session, i)) c++;
+      }
+      return c;
+    };
+    const answeredCount = countAnswered();
     const counterEl = document.getElementById('exam-q-counter');
     if (counterEl) counterEl.textContent = `Đã làm: ${answeredCount} / ${total}`;
 
@@ -988,14 +1141,23 @@ export const examModule = {
       session.cardShuffledOptions = session.cardShuffledOptions || {};
 
       session.cards.forEach((card, idx) => {
+        const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
         const userAns = session.userAnswers[idx];
         const qImgs = this.getCardImages(card);
         const isFlagged = this._isExamQuestionFlagged(session, idx);
-        const hasUserAns = userAns !== undefined && userAns !== '';
+        const hasUserAns = this._isExamCardAnswered(session, idx);
+        const typeBadge = typeof this.getCardTypeBadgeHtml === 'function' ? this.getCardTypeBadgeHtml(card) : '';
+        const qRendered = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
+          ? this.formatClozeQuestion(card.question, { mode: 'masked' })
+          : this.formatRichText(card.question);
+
         html += `
           <div class="quiz-card exam-lms-item exam-lms-item--spaced" id="exam-q-item-${idx}">
             <div class="exam-lms-item-header">
-              <span class="exam-lms-item-num">Câu ${idx + 1} / ${total}</span>
+              <div class="exam-lms-item-title-group">
+                <span class="exam-lms-item-num">Câu ${idx + 1} / ${total}</span>
+                ${typeBadge}
+              </div>
               <div class="exam-lms-item-actions">
                 <span id="exam-status-badge-${idx}" class="subject-badge exam-status-badge${hasUserAns ? '' : ' is-hidden'}">Đã trả lời</span>
                 <button type="button" id="btn-exam-flag-${idx}" class="btn btn-secondary exam-flag-btn${isFlagged ? ' flagged' : ''}" data-action="exam-toggle-flag" data-qidx="${idx}" aria-pressed="${isFlagged ? 'true' : 'false'}">
@@ -1005,24 +1167,66 @@ export const examModule = {
               </div>
             </div>
             <h3 class="quiz-question-text exam-lms-question-text">
-              ${this.formatRichText(card.question)}
+              ${qRendered}
             </h3>
             ${qImgs.length > 0 ? this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false) : this.renderMissingImageBadgeHtml(card)}
         `;
 
-        if (card.type === 'numeric') {
-          html += `
-            <div class="numeric-input-card">
-              <label class="numeric-label">Nhập đáp án số:</label>
-              <div class="numeric-input-row">
-                <input type="text" inputmode="decimal" class="numeric-input exam-lms-numeric-input" data-card-idx="${idx}" placeholder="Ví dụ: 3.14 hoặc 12,5" value="${userAns !== undefined ? this._escapeHtml(String(userAns)) : ''}">
+        if (cardType === 'numeric' || cardType === 'short_text' || cardType === 'cloze') {
+          const expectedBlanks = cardType === 'cloze' && typeof this._getClozeExpectedBlanks === 'function'
+            ? this._getClozeExpectedBlanks(card)
+            : [];
+          const isMultiBlankCloze = cardType === 'cloze' && expectedBlanks.length >= 2;
+          const clozeMeta = cardType === 'cloze' && typeof this.extractClozeBlanks === 'function'
+            ? this.extractClozeBlanks(card.question || '')
+            : [];
+
+          if (isMultiBlankCloze) {
+            const curArr = Array.isArray(userAns) ? userAns : [];
+            html += `
+              <div class="numeric-input-card">
+                <label class="numeric-label">Điền các chỗ trống theo thứ tự:</label>
+                <div class="quiz-cloze-inputs">
+                  ${expectedBlanks.map((_, bIdx) => {
+                    const hint = clozeMeta[bIdx]?.hint || '';
+                    const ph = hint ? `Gợi ý: ${hint}` : `Nhập đáp án chỗ trống ${bIdx + 1}...`;
+                    return `
+                      <div class="quiz-cloze-field">
+                        <label class="quiz-cloze-label">Chỗ trống ${bIdx + 1}:</label>
+                        <input type="text" class="numeric-input exam-lms-cloze-input" data-card-idx="${idx}" data-cloze-idx="${bIdx}" placeholder="${this._escapeHtml(ph)}" value="${this._escapeHtml(String(curArr[bIdx] ?? ''))}">
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
               </div>
-            </div>
-          `;
+            `;
+          } else {
+            const lbl = cardType === 'numeric'
+              ? 'Nhập đáp án số:'
+              : (cardType === 'short_text' ? 'Nhập câu trả lời ngắn:' : 'Điền từ / cụm từ còn thiếu:');
+            const firstHint = clozeMeta[0]?.hint || '';
+            const ph = cardType === 'numeric'
+              ? 'Ví dụ: 3.14 hoặc 12,5'
+              : (cardType === 'cloze'
+                ? (firstHint ? `Gợi ý: ${firstHint}` : 'Nhập từ / cụm từ còn thiếu...')
+                : 'Nhập câu trả lời ngắn...');
+            html += `
+              <div class="numeric-input-card">
+                <label class="numeric-label">${lbl}</label>
+                <div class="numeric-input-row">
+                  <input type="text" inputmode="${cardType === 'numeric' ? 'decimal' : 'text'}" class="numeric-input exam-lms-numeric-input" data-card-idx="${idx}" placeholder="${this._escapeHtml(ph)}" value="${userAns !== undefined ? this._escapeHtml(String(userAns)) : ''}">
+                </div>
+              </div>
+            `;
+          }
         } else {
+          const isMulti = cardType === 'multi_select';
           let shuffledList = session.cardShuffledOptions[idx];
           if (!shuffledList) {
-            const correctIdx = this.getCorrectOptionIndex(card);
+            const correctIndices = typeof this.getCorrectOptionIndices === 'function'
+              ? this.getCorrectOptionIndices(card)
+              : [this.getCorrectOptionIndex(card)].filter(i => i >= 0);
+            const correctSet = new Set(correctIndices);
             shuffledList = (card.options || []).map((text, origIdx) => {
               const rawOpt = card.rawOptions && card.rawOptions[origIdx];
               const optImg = (rawOpt && rawOpt.image) || (typeof text === 'object' && text !== null ? text.image : null) || null;
@@ -1030,7 +1234,7 @@ export const examModule = {
                 text: typeof text === 'string' ? text : (text?.text || ''),
                 image: optImg,
                 origIdx: origIdx,
-                isCorrect: origIdx === correctIdx
+                isCorrect: correctSet.has(origIdx)
               };
             });
             this._shuffleArray(shuffledList);
@@ -1039,14 +1243,19 @@ export const examModule = {
 
           const hasWideOption = (card.options || []).some(opt => this.isWideMatrixOrTableOption(opt));
           const singleColClass = hasWideOption ? ' layout-single-column quiz-options--single-col' : '';
+          const selectedMultiSet = new Set(isMulti && Array.isArray(userAns) ? userAns : []);
           html += `<div class="quiz-options-list${singleColClass}" id="exam-lms-options-${idx}">`;
           shuffledList.forEach((opt, optIdx) => {
-            const isSelected = userAns === optIdx;
+            const isSelected = isMulti ? selectedMultiSet.has(optIdx) : (userAns === optIdx);
             const { letter, cleanText } = this.cleanOptionText(opt.text, optIdx);
             const optImg = opt.image || (card.rawOptions && card.rawOptions[opt.origIdx]?.image) || null;
             const optImgHtml = optImg ? this.renderCardImageHtml(optImg, 'Đáp án ' + letter, true) : '';
+            const multiCls = isMulti ? ' quiz-option-btn--multi' : '';
+            const roleAttrs = isMulti ? ` role="checkbox" aria-checked="${isSelected ? 'true' : 'false'}"` : '';
+            const checkboxHtml = isMulti ? '<span class="quiz-option-checkbox" aria-hidden="true"></span>' : '';
             html += `
-              <button type="button" class="quiz-option-btn exam-lms-opt-btn ${isSelected ? 'selected exam-option-selected' : ''}" data-card-idx="${idx}" data-opt-idx="${optIdx}">
+              <button type="button" class="quiz-option-btn exam-lms-opt-btn${multiCls} ${isSelected ? 'selected exam-option-selected' : ''}" data-card-idx="${idx}" data-opt-idx="${optIdx}" data-multi="${isMulti ? '1' : '0'}"${roleAttrs}>
+                ${checkboxHtml}
                 <span class="quiz-option-letter select-none">${letter}.</span>
                 <div class="quiz-option-content">
                   ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
@@ -1071,28 +1280,47 @@ export const examModule = {
         btn.addEventListener('click', () => {
           const cardIdx = parseInt(btn.getAttribute('data-card-idx'), 10);
           const optIdx = parseInt(btn.getAttribute('data-opt-idx'), 10);
-          session.userAnswers[cardIdx] = optIdx;
-
+          const isMulti = btn.getAttribute('data-multi') === '1';
           const optsBox = document.getElementById(`exam-lms-options-${cardIdx}`);
-          if (optsBox) {
-            optsBox.querySelectorAll('.exam-lms-opt-btn').forEach(b => {
-              const isMatch = b === btn;
-              b.classList.toggle('selected', isMatch);
-              b.classList.toggle('exam-option-selected', isMatch);
-            });
+
+          if (isMulti) {
+            const curArr = Array.isArray(session.userAnswers[cardIdx]) ? session.userAnswers[cardIdx] : [];
+            const set = new Set(curArr);
+            if (set.has(optIdx)) set.delete(optIdx);
+            else set.add(optIdx);
+            const nextArr = Array.from(set).sort((a, b) => a - b);
+            session.userAnswers[cardIdx] = nextArr;
+            if (optsBox) {
+              optsBox.querySelectorAll('.exam-lms-opt-btn').forEach(b => {
+                const oIdx = parseInt(b.getAttribute('data-opt-idx'), 10);
+                const active = set.has(oIdx);
+                b.classList.toggle('selected', active);
+                b.classList.toggle('exam-option-selected', active);
+                b.setAttribute('aria-checked', active ? 'true' : 'false');
+              });
+            }
+          } else {
+            session.userAnswers[cardIdx] = optIdx;
+            if (optsBox) {
+              optsBox.querySelectorAll('.exam-lms-opt-btn').forEach(b => {
+                const isMatch = b === btn;
+                b.classList.toggle('selected', isMatch);
+                b.classList.toggle('exam-option-selected', isMatch);
+              });
+            }
           }
 
+          const isAnsweredNow = this._isExamCardAnswered(session, cardIdx);
           const paletteBtn = document.getElementById(`exam-palette-btn-${cardIdx}`);
-          if (paletteBtn) paletteBtn.classList.add('answered');
+          if (paletteBtn) paletteBtn.classList.toggle('answered', isAnsweredNow);
 
           const statusBadge = document.getElementById(`exam-status-badge-${cardIdx}`);
           if (statusBadge) {
-            statusBadge.classList.remove('is-hidden');
-            statusBadge.style.display = 'inline-flex';
+            statusBadge.classList.toggle('is-hidden', !isAnsweredNow);
+            statusBadge.style.display = isAnsweredNow ? 'inline-flex' : 'none';
           }
 
-          const newAnsweredCount = Object.keys(session.userAnswers).filter(k => session.userAnswers[k] !== undefined && session.userAnswers[k] !== '').length;
-          if (counterEl) counterEl.textContent = `Đã làm: ${newAnsweredCount} / ${total}`;
+          if (counterEl) counterEl.textContent = `Đã làm: ${countAnswered()} / ${total}`;
           this.saveActiveSessionState?.();
         });
       });
@@ -1107,14 +1335,51 @@ export const examModule = {
           if (paletteBtn) paletteBtn.classList.toggle('answered', val !== '');
 
           const statusBadge = document.getElementById(`exam-status-badge-${cardIdx}`);
-          if (statusBadge) statusBadge.style.display = val !== '' ? 'inline-flex' : 'none';
+          if (statusBadge) {
+            statusBadge.classList.toggle('is-hidden', val === '');
+            statusBadge.style.display = val !== '' ? 'inline-flex' : 'none';
+          }
 
-          const newAnsweredCount = Object.keys(session.userAnswers).filter(k => session.userAnswers[k] !== undefined && session.userAnswers[k] !== '').length;
-          if (counterEl) counterEl.textContent = `Đã làm: ${newAnsweredCount} / ${total}`;
+          if (counterEl) counterEl.textContent = `Đã làm: ${countAnswered()} / ${total}`;
+          this.saveActiveSessionState?.();
+        });
+      });
+
+      listEl.querySelectorAll('.exam-lms-cloze-input').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const cardIdx = parseInt(input.getAttribute('data-card-idx'), 10);
+          const clozeIdx = parseInt(input.getAttribute('data-cloze-idx'), 10);
+          const arr = Array.isArray(session.userAnswers[cardIdx]) ? session.userAnswers[cardIdx].slice() : [];
+          arr[clozeIdx] = e.target.value.trim();
+          session.userAnswers[cardIdx] = arr;
+
+          const isAnsweredNow = this._isExamCardAnswered(session, cardIdx);
+          const paletteBtn = document.getElementById(`exam-palette-btn-${cardIdx}`);
+          if (paletteBtn) paletteBtn.classList.toggle('answered', isAnsweredNow);
+
+          const statusBadge = document.getElementById(`exam-status-badge-${cardIdx}`);
+          if (statusBadge) {
+            statusBadge.classList.toggle('is-hidden', !isAnsweredNow);
+            statusBadge.style.display = isAnsweredNow ? 'inline-flex' : 'none';
+          }
+
+          if (counterEl) counterEl.textContent = `Đã làm: ${countAnswered()} / ${total}`;
           this.saveActiveSessionState?.();
         });
       });
     }
+  },
+
+  onExamClozeInput(event) {
+    if (!this.activeSession || !event?.target) return;
+    const idx = this.activeSession.currentIndex;
+    const clozeIdx = parseInt(event.target.dataset?.clozeIdx || '0', 10);
+    const arr = Array.isArray(this.activeSession.userAnswers[idx]) ? this.activeSession.userAnswers[idx].slice() : [];
+    arr[clozeIdx] = String(event.target.value || '').trim();
+    this.activeSession.userAnswers[idx] = arr;
+    const paletteBtn = typeof document !== 'undefined' ? document.getElementById(`exam-palette-btn-${idx}`) : null;
+    if (paletteBtn) paletteBtn.classList.toggle('answered', this._isExamCardAnswered(this.activeSession, idx));
+    this.saveActiveSessionState?.();
   },
 
   onExamNumericInput(event) {
@@ -1191,12 +1456,36 @@ export const examModule = {
     const persistTasks = [];
 
     session.cards.forEach((card, idx) => {
+      const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
       const ans = session.userAnswers[idx];
-      const isAnswered = ans !== undefined && ans !== null && ans !== '';
+      const isAnswered = this._isExamCardAnswered(session, idx);
       let isCorrect = false;
+      let clozePerBlank = null;
 
-      if (card.type === 'numeric') {
+      if (cardType === 'numeric') {
         isCorrect = this.compareNumericAnswer(ans, card.correct_answer);
+      } else if (cardType === 'short_text') {
+        isCorrect = typeof this.compareTextAnswer === 'function'
+          ? this.compareTextAnswer(ans, card.correct_answer)
+          : false;
+      } else if (cardType === 'cloze') {
+        const expectedBlanks = typeof this._getClozeExpectedBlanks === 'function'
+          ? this._getClozeExpectedBlanks(card)
+          : [];
+        if (typeof this._evaluateClozeAnswers === 'function') {
+          const evalRes = this._evaluateClozeAnswers(ans, expectedBlanks);
+          isCorrect = evalRes.isCorrect;
+          clozePerBlank = evalRes.perBlank;
+        }
+      } else if (cardType === 'multi_select') {
+        const shuffledList = session.cardShuffledOptions?.[idx];
+        const correctIndices = Array.isArray(shuffledList) && shuffledList.length > 0
+          ? shuffledList.map((o, pos) => (o && o.isCorrect ? pos : -1)).filter(pos => pos !== -1)
+          : (typeof this.getCorrectOptionIndices === 'function' ? this.getCorrectOptionIndices(card) : []);
+        const selectedIndices = Array.isArray(ans) ? ans : [];
+        isCorrect = typeof this.compareMultiSelectAnswer === 'function'
+          ? this.compareMultiSelectAnswer(selectedIndices, correctIndices)
+          : false;
       } else {
         const shuffledList = session.cardShuffledOptions?.[idx];
         if (shuffledList && isAnswered) {
@@ -1211,6 +1500,8 @@ export const examModule = {
         index: idx,
         card,
         userAns: ans,
+        ...(cardType === 'multi_select' ? { selectedIndices: Array.isArray(ans) ? ans : [] } : {}),
+        ...(clozePerBlank ? { perBlank: clozePerBlank } : {}),
         isAnswered,
         isCorrect,
         flagged: flagSet.has(idx)
@@ -1437,23 +1728,48 @@ export const examModule = {
   },
 
   _buildExamReviewOptionsHtml(card, idx, item, session) {
+    const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
+    const isMulti = cardType === 'multi_select';
     const shuffled = session.cardShuffledOptions?.[idx];
-    const correctIdx = this.getCorrectOptionIndex(card);
+    const correctSet = new Set(
+      typeof this.getCorrectOptionIndices === 'function'
+        ? this.getCorrectOptionIndices(card)
+        : [this.getCorrectOptionIndex(card)].filter(i => i >= 0)
+    );
     const list = Array.isArray(shuffled) && shuffled.length > 0
       ? shuffled
       : (card.options || []).map((opt, i) => ({
           text: typeof opt === 'string' ? opt : (opt?.text || ''),
           image: card.rawOptions?.[i]?.image || (typeof opt === 'object' && opt !== null ? opt.image : null) || null,
-          isCorrect: i === correctIdx
+          isCorrect: correctSet.has(i)
         }));
+    const pickedMultiSet = new Set(isMulti && Array.isArray(item.userAns) ? item.userAns : []);
     return list.map((opt, pos) => {
       const { letter, cleanText } = this.cleanOptionText(opt.text, pos);
-      const isPicked = item.isAnswered && item.userAns === pos;
-      const state = opt.isCorrect ? ' is-correct' : (isPicked ? ' is-wrong' : '');
-      const icon = opt.isCorrect ? '✓' : (isPicked ? '✕' : '');
+      const isPicked = isMulti ? pickedMultiSet.has(pos) : (item.isAnswered && item.userAns === pos);
+      let state = '';
+      let icon = '';
+      if (isMulti) {
+        if (opt.isCorrect && isPicked) {
+          state = ' is-correct';
+          icon = '✓';
+        } else if (opt.isCorrect && !isPicked) {
+          state = ' is-missed-correct';
+          icon = '!';
+        } else if (!opt.isCorrect && isPicked) {
+          state = ' is-wrong';
+          icon = '✕';
+        }
+      } else {
+        state = opt.isCorrect ? ' is-correct' : (isPicked ? ' is-wrong' : '');
+        icon = opt.isCorrect ? '✓' : (isPicked ? '✕' : '');
+      }
       const imgHtml = opt.image ? this.renderCardImageHtml(opt.image, 'Đáp án ' + letter, true) : '';
+      const multiCls = isMulti ? ' exam-review-opt--multi' : '';
+      const checkboxHtml = isMulti ? '<span class="quiz-option-checkbox" aria-hidden="true"></span>' : '';
       return `
-        <div class="exam-review-opt${state}${isPicked ? ' is-picked' : ''}">
+        <div class="exam-review-opt${multiCls}${state}${isPicked ? ' is-picked' : ''}">
+          ${checkboxHtml}
           <span class="quiz-option-letter select-none">${letter}.</span>
           <div class="quiz-option-content">
             ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
@@ -1540,23 +1856,30 @@ export const examModule = {
     const reviewHtml = filtered.map((item, pos) => {
       const idx = Number.isInteger(item.index) ? item.index : pos;
       const card = item.card || {};
+      const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
       const qImgs = this.getCardImages(card);
       const qImgHtml = qImgs.length > 0
         ? this.renderCardImagesHtml(qImgs, 'Hình câu hỏi', false)
         : this.renderMissingImageBadgeHtml(card);
 
       let answersHtml;
-      if (card.type === 'numeric') {
+      if (cardType === 'numeric' || cardType === 'short_text' || cardType === 'cloze') {
+        const userDisplay = Array.isArray(item.userAns)
+          ? item.userAns.map(v => String(v ?? '').trim() || '∅').join(' | ')
+          : String(item.userAns ?? '');
         const mine = item.isAnswered
-          ? `<span>${this._escapeHtml(String(item.userAns))}</span>`
+          ? `<span>${this._escapeHtml(userDisplay)}</span>`
           : '<span class="exam-review-unanswered">Chưa trả lời</span>';
+        const expectedDisplay = cardType === 'cloze' && typeof this._getClozeExpectedBlanks === 'function'
+          ? this._getClozeExpectedBlanks(card).map(b => (typeof this._formatAcceptedAnswerDisplay === 'function' ? this._formatAcceptedAnswerDisplay(b) : b)).join(' | ')
+          : (typeof this._formatAcceptedAnswerDisplay === 'function' ? this._formatAcceptedAnswerDisplay(card.correct_answer ?? '') : String(card.correct_answer ?? ''));
         answersHtml = `
           <div class="exam-review-answers">
             <div class="exam-review-answer-row exam-review-answer-user">
               <span class="exam-review-answer-label">Bạn nhập:</span> ${mine}
             </div>
             <div class="exam-review-answer-row exam-review-answer-correct">
-              <span class="exam-review-answer-label">Đáp án đúng:</span> <span>${this._escapeHtml(String(card.correct_answer ?? ''))}</span>
+              <span class="exam-review-answer-label">Đáp án đúng:</span> <span>${this._escapeHtml(expectedDisplay)}</span>
             </div>
           </div>`;
       } else {
@@ -1568,17 +1891,26 @@ export const examModule = {
       const statusLabel = item.isCorrect ? 'Đúng' : (item.isAnswered ? 'Sai' : 'Bỏ trống');
       const statusCls = item.isCorrect ? 'is-correct' : 'is-incorrect';
       const flagPill = item.flagged ? '<span class="exam-review-flag-pill">Đã đánh dấu</span>' : '';
+      const typeBadge = typeof this.getCardTypeBadgeHtml === 'function' ? this.getCardTypeBadgeHtml(card) : '';
+      const promptHtml = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
+        ? this.formatClozeQuestion(card.question || '', {
+            mode: 'revealed',
+            userAnswers: Array.isArray(item.userAns) ? item.userAns : (item.userAns !== undefined ? [item.userAns] : null),
+            results: item.perBlank
+          })
+        : this.formatRichText(card.question || '');
 
       return `
         <article class="quiz-card exam-review-item ${statusCls}" id="exam-review-item-${idx}">
           <div class="exam-review-item-head">
             <span class="exam-review-qnum">Câu ${idx + 1} / ${total}</span>
             <div class="exam-review-badges">
+              ${typeBadge}
               ${flagPill}
               <span class="exam-review-status ${statusCls}">${statusLabel}</span>
             </div>
           </div>
-          <div class="exam-review-prompt quiz-question-text">${this.formatRichText(card.question || '')}</div>
+          <div class="exam-review-prompt quiz-question-text">${promptHtml}</div>
           ${qImgHtml}
           ${answersHtml}
           <div class="exam-review-explanation">
@@ -1652,13 +1984,22 @@ export const examModule = {
       return false;
     }
     const card = session.cards?.[session.currentIndex];
-    if (!card || card.type === 'numeric') return false;
+    const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
+    if (!card || cardType === 'numeric' || cardType === 'short_text' || cardType === 'cloze') return false;
     const shuffledList = session.cardShuffledOptions?.[session.currentIndex];
     const optionCount = Array.isArray(shuffledList) ? shuffledList.length : (card.options || []).length;
     if (!Number.isInteger(optIdx) || optIdx < 0 || optIdx >= optionCount) return false;
 
     session.userAnswers = session.userAnswers || {};
-    session.userAnswers[session.currentIndex] = optIdx;
+    if (cardType === 'multi_select') {
+      const curArr = Array.isArray(session.userAnswers[session.currentIndex]) ? session.userAnswers[session.currentIndex] : [];
+      const set = new Set(curArr);
+      if (set.has(optIdx)) set.delete(optIdx);
+      else set.add(optIdx);
+      session.userAnswers[session.currentIndex] = Array.from(set).sort((a, b) => a - b);
+    } else {
+      session.userAnswers[session.currentIndex] = optIdx;
+    }
     this.saveActiveSessionState?.();
     this.renderExamQuestion();
     return true;
