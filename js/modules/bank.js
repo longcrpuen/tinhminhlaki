@@ -8,6 +8,8 @@ export const bankModule = {
     bookmarkOnly: false,
     flagOnly: false,
     reviewOnly: false,
+    leechOnly: false,
+    suspendedOnly: false,
     cramPreset: false
   },
   currentFilteredBankCards: [],
@@ -44,6 +46,8 @@ export const bankModule = {
       f.bookmarkOnly ? '1' : '0',
       f.flagOnly ? '1' : '0',
       f.reviewOnly ? '1' : '0',
+      f.leechOnly ? '1' : '0',
+      f.suspendedOnly ? '1' : '0',
       f.cramPreset ? '1' : '0',
       theme,
       perf
@@ -367,24 +371,54 @@ export const bankModule = {
       (typeof c.flagged === 'object' && c.flagged !== null ? (c.flagged.isFlagged ?? c.flagged.flagged ?? false) : false)
     );
 
+    const leechThreshold = (typeof SRS !== 'undefined' && Number.isFinite(SRS.LEECH_THRESHOLD)) ? SRS.LEECH_THRESHOLD : 6;
+    const isCardLeech = c => Boolean(c?.srs?.isLeech) || (c?.srs?.lapses || 0) >= leechThreshold;
+    const isCardSuspended = c => Boolean(c?.srs?.suspended);
+
     const bookmarkCount = deckScopedCards.filter(isCardBookmarked).length;
     const flagCount = deckScopedCards.filter(isCardFlagged).length;
     const reviewCount = deckScopedCards.filter(c => this.isCardNeedsReview(c)).length;
+    const leechCount = deckScopedCards.filter(isCardLeech).length;
+    const suspendedCount = deckScopedCards.filter(isCardSuspended).length;
     const cramPresetCount = allCards.filter(c => this.isCardInCramPreset(c)).length;
     const bCountEl = document.getElementById('bank-count-bookmark');
     const fCountEl = document.getElementById('bank-count-flag');
     const rCountEl = document.getElementById('bank-count-review');
+    const lCountEl = document.getElementById('bank-leech-count');
+    const sCountEl = document.getElementById('bank-suspended-count');
     const cpCountEl = document.getElementById('bank-count-cram-preset');
     if (bCountEl) bCountEl.textContent = bookmarkCount;
     if (fCountEl) fCountEl.textContent = flagCount;
     if (rCountEl) rCountEl.textContent = reviewCount;
+    if (lCountEl) lCountEl.textContent = leechCount;
+    if (sCountEl) sCountEl.textContent = suspendedCount;
     if (cpCountEl) cpCountEl.textContent = cramPresetCount;
+
+    const bBtnEl = document.getElementById('bank-filter-bookmark');
+    if (bBtnEl) {
+      const isBookmarkActive = Boolean(this.bankFilters.bookmarkOnly);
+      bBtnEl.classList.toggle('active', isBookmarkActive);
+      bBtnEl.classList.remove('btn-primary');
+      if (typeof bBtnEl.setAttribute === 'function') {
+        bBtnEl.setAttribute('aria-pressed', String(isBookmarkActive));
+      }
+    }
+
+    const fBtnEl = document.getElementById('bank-filter-flag');
+    if (fBtnEl) {
+      const isFlagActive = Boolean(this.bankFilters.flagOnly);
+      fBtnEl.classList.toggle('active', isFlagActive);
+      fBtnEl.classList.remove('btn-primary');
+      if (typeof fBtnEl.setAttribute === 'function') {
+        fBtnEl.setAttribute('aria-pressed', String(isFlagActive));
+      }
+    }
 
     const cpBtnEl = document.getElementById('bank-filter-cram-preset');
     if (cpBtnEl) {
       const isCpActive = Boolean(this.bankFilters.cramPreset);
       cpBtnEl.classList.toggle('active', isCpActive);
-      cpBtnEl.classList.toggle('btn-primary', isCpActive);
+      cpBtnEl.classList.remove('btn-primary');
       if (typeof cpBtnEl.setAttribute === 'function') {
         cpBtnEl.setAttribute('aria-pressed', isCpActive ? 'true' : 'false');
       }
@@ -394,10 +428,30 @@ export const bankModule = {
     if (rBtnEl) {
       const isReviewActive = Boolean(this.bankFilters.reviewOnly);
       rBtnEl.classList.toggle('active', isReviewActive);
-      rBtnEl.classList.toggle('btn-primary', isReviewActive);
+      rBtnEl.classList.remove('btn-primary');
       rBtnEl.classList.toggle('has-items', reviewCount > 0 && !isReviewActive);
       if (typeof rBtnEl.setAttribute === 'function') {
         rBtnEl.setAttribute('aria-pressed', isReviewActive ? 'true' : 'false');
+      }
+    }
+
+    const lBtnEl = document.getElementById('bank-filter-leech');
+    if (lBtnEl) {
+      const isLeechActive = Boolean(this.bankFilters.leechOnly);
+      lBtnEl.classList.toggle('active', isLeechActive);
+      lBtnEl.classList.remove('btn-primary');
+      if (typeof lBtnEl.setAttribute === 'function') {
+        lBtnEl.setAttribute('aria-pressed', isLeechActive ? 'true' : 'false');
+      }
+    }
+
+    const sBtnEl = document.getElementById('bank-filter-suspended');
+    if (sBtnEl) {
+      const isSuspActive = Boolean(this.bankFilters.suspendedOnly);
+      sBtnEl.classList.toggle('active', isSuspActive);
+      sBtnEl.classList.remove('btn-primary');
+      if (typeof sBtnEl.setAttribute === 'function') {
+        sBtnEl.setAttribute('aria-pressed', isSuspActive ? 'true' : 'false');
       }
     }
 
@@ -425,6 +479,8 @@ export const bankModule = {
       if (this.bankFilters.bookmarkOnly && !isCardBookmarked(c)) return false;
       if (this.bankFilters.flagOnly && !isCardFlagged(c)) return false;
       if (this.bankFilters.reviewOnly && !this.isCardNeedsReview(c)) return false;
+      if (this.bankFilters.leechOnly && !isCardLeech(c)) return false;
+      if (this.bankFilters.suspendedOnly && !isCardSuspended(c)) return false;
       if (this.bankFilters.cramPreset && !this.isCardInCramPreset(c)) return false;
 
       if (selectedSource) {
@@ -853,6 +909,17 @@ export const bankModule = {
       ? `<span class="badge-review-flag" title="${this._escapeHtml(reviewTooltip)}"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px;" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>Cần kiểm tra</span>`
       : '';
 
+    const leechThreshold = (typeof SRS !== 'undefined' && Number.isFinite(SRS.LEECH_THRESHOLD)) ? SRS.LEECH_THRESHOLD : 6;
+    const lapsesCount = Number.isFinite(card.srs?.lapses) ? card.srs.lapses : 0;
+    const isLeech = Boolean(card.srs?.isLeech) || lapsesCount >= leechThreshold;
+    const isSuspended = Boolean(card.srs?.suspended);
+    const leechBadge = isLeech
+      ? `<span class="badge-leech" title="Thẻ hay quên (${lapsesCount || leechThreshold} lần quên)">Hay quên ×${lapsesCount || leechThreshold}</span>`
+      : '';
+    const suspendedBadge = isSuspended
+      ? '<span class="badge-suspended" title="Thẻ đang tạm ẩn khỏi lịch ôn tập">Tạm ẩn</span>'
+      : '';
+
     let srsCountdown = '';
     if (card.srs?.dueDate) {
       const diffMs = card.srs.dueDate - Date.now();
@@ -876,22 +943,27 @@ export const bankModule = {
     const safeCardIdAttr = this._escapeHtml(card.id);
 
     return `
-      <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}" id="bank-item-${safeCardIdAttr}">
+      <div class="bank-card-item${isNeedsReview ? ' is-needs-review' : ''}${isSuspended ? ' is-suspended' : ''}" id="bank-item-${safeCardIdAttr}">
         <div class="bank-card-header">
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             ${sourceBadge}
             ${reviewBadge}
+            ${leechBadge}
+            ${suspendedBadge}
             <span class="topic-badge"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(displayTopic)}</span>
             <span class="difficulty-badge difficulty-${diff}">● ${diffLabel}</span>
             ${deckBadgeHtml}
             <span style="font-size: 0.78rem;">${srsCountdown}</span>
           </div>
-          <div style="display: flex; gap: 6px;">
+          <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
             <button type="button" class="btn-card-action ${isBookmarked ? 'active-bookmark' : ''}" title="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" aria-label="${isBookmarked ? 'Bỏ lưu câu hỏi' : 'Lưu câu hỏi'}" data-action="toggle-bank-card-bookmark" data-card-id="${safeCardIdAttr}">
               ${isBookmarked ? this.getMonoSvg('star', 'mono-icon') : '<svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>'}
             </button>
             <button type="button" class="btn-card-action ${isFlagged ? 'active-flag' : ''}" title="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" aria-label="${isFlagged ? 'Bỏ cờ diễn đạt chưa rõ' : 'Gắn cờ diễn đạt chưa rõ'}" data-action="toggle-bank-card-flag" data-card-id="${safeCardIdAttr}">
               ${this.getMonoSvg('flag', 'mono-icon')}
+            </button>
+            <button type="button" class="btn-card-action btn-card-suspend${isSuspended ? ' active-suspend' : ''}" title="${isSuspended ? 'Hiện lại thẻ trong lịch ôn' : 'Tạm ẩn thẻ khỏi lịch ôn'}" aria-label="${isSuspended ? 'Hiện lại thẻ' : 'Tạm ẩn thẻ'}" aria-pressed="${isSuspended ? 'true' : 'false'}" data-action="toggle-bank-card-suspend" data-card-id="${safeCardIdAttr}">
+              <span class="btn-suspend-label">${isSuspended ? 'Hiện lại' : 'Tạm ẩn'}</span>
             </button>
             <button type="button" class="btn-card-action" title="Sửa nhanh nội dung" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-card" data-card-id="${safeCardIdAttr}">
               ${this.getMonoSvg('edit', 'mono-icon')}
@@ -1165,6 +1237,8 @@ export const bankModule = {
       bookmarkOnly: false,
       flagOnly: false,
       reviewOnly: false,
+      leechOnly: false,
+      suspendedOnly: false,
       cramPreset: false
     };
     const searchInput = document.getElementById('bank-search-input');
@@ -1177,16 +1251,16 @@ export const bankModule = {
     if (diffSelect) diffSelect.value = '';
     const sourceSelect = document.getElementById('bank-source-filter');
     if (sourceSelect) sourceSelect.value = '';
-    ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review', 'bank-filter-cram-preset'].forEach(id => {
+    ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review', 'bank-filter-leech', 'bank-filter-suspended', 'bank-filter-cram-preset'].forEach(id => {
       const btn = document.getElementById(id);
       if (btn) {
         btn.classList.remove('btn-primary', 'active');
-        if ((id === 'bank-filter-review' || id === 'bank-filter-cram-preset') && typeof btn.setAttribute === 'function') {
+        if (typeof btn.setAttribute === 'function') {
           btn.setAttribute('aria-pressed', 'false');
         }
       }
     });
-    this.renderQuestionBank();
+    return this.renderQuestionBank();
   },
 
   isCardInCramPreset(card) {
@@ -1225,13 +1299,15 @@ export const bankModule = {
         this.bankFilters.bookmarkOnly = false;
         this.bankFilters.flagOnly = false;
         this.bankFilters.reviewOnly = false;
+        this.bankFilters.leechOnly = false;
+        this.bankFilters.suspendedOnly = false;
         const deckSelect = document.getElementById('bank-deck-filter');
         if (deckSelect) deckSelect.value = '';
-        ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review'].forEach(id => {
+        ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-review', 'bank-filter-leech', 'bank-filter-suspended'].forEach(id => {
           const b = document.getElementById(id);
           if (b) {
             b.classList.remove('btn-primary', 'active');
-            if (id === 'bank-filter-review' && typeof b.setAttribute === 'function') {
+            if (typeof b.setAttribute === 'function') {
               b.setAttribute('aria-pressed', 'false');
             }
           }
@@ -1240,7 +1316,7 @@ export const bankModule = {
       const cpBtn = document.getElementById('bank-filter-cram-preset');
       if (cpBtn) {
         cpBtn.classList.toggle('active', next);
-        cpBtn.classList.toggle('btn-primary', next);
+        cpBtn.classList.remove('btn-primary');
         if (typeof cpBtn.setAttribute === 'function') {
           cpBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
         }
@@ -1258,19 +1334,51 @@ export const bankModule = {
     if (type === 'bookmark') {
       this.bankFilters.bookmarkOnly = !this.bankFilters.bookmarkOnly;
       const btn = document.getElementById('bank-filter-bookmark');
-      if (btn) btn.classList.toggle('btn-primary', this.bankFilters.bookmarkOnly);
+      if (btn) {
+        btn.classList.toggle('active', this.bankFilters.bookmarkOnly);
+        btn.classList.remove('btn-primary');
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', String(this.bankFilters.bookmarkOnly));
+        }
+      }
     } else if (type === 'flag') {
       this.bankFilters.flagOnly = !this.bankFilters.flagOnly;
       const btn = document.getElementById('bank-filter-flag');
-      if (btn) btn.classList.toggle('btn-primary', this.bankFilters.flagOnly);
+      if (btn) {
+        btn.classList.toggle('active', this.bankFilters.flagOnly);
+        btn.classList.remove('btn-primary');
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', String(this.bankFilters.flagOnly));
+        }
+      }
     } else if (type === 'review') {
       this.bankFilters.reviewOnly = !this.bankFilters.reviewOnly;
       const btn = document.getElementById('bank-filter-review');
       if (btn) {
         btn.classList.toggle('active', this.bankFilters.reviewOnly);
-        btn.classList.toggle('btn-primary', this.bankFilters.reviewOnly);
+        btn.classList.remove('btn-primary');
         if (typeof btn.setAttribute === 'function') {
           btn.setAttribute('aria-pressed', this.bankFilters.reviewOnly ? 'true' : 'false');
+        }
+      }
+    } else if (type === 'leech') {
+      this.bankFilters.leechOnly = !this.bankFilters.leechOnly;
+      const btn = document.getElementById('bank-filter-leech');
+      if (btn) {
+        btn.classList.toggle('active', this.bankFilters.leechOnly);
+        btn.classList.remove('btn-primary');
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', this.bankFilters.leechOnly ? 'true' : 'false');
+        }
+      }
+    } else if (type === 'suspended') {
+      this.bankFilters.suspendedOnly = !this.bankFilters.suspendedOnly;
+      const btn = document.getElementById('bank-filter-suspended');
+      if (btn) {
+        btn.classList.toggle('active', this.bankFilters.suspendedOnly);
+        btn.classList.remove('btn-primary');
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-pressed', this.bankFilters.suspendedOnly ? 'true' : 'false');
         }
       }
     }
@@ -1290,6 +1398,8 @@ export const bankModule = {
       bookmarkOnly: false,
       flagOnly: false,
       reviewOnly: true,
+      leechOnly: false,
+      suspendedOnly: false,
       cramPreset: false
     };
     const searchInput = document.getElementById('bank-search-input');
@@ -1302,13 +1412,17 @@ export const bankModule = {
     if (diffSelect) diffSelect.value = '';
     const sourceSelect = document.getElementById('bank-source-filter');
     if (sourceSelect) sourceSelect.value = '';
-    ['bank-filter-bookmark', 'bank-filter-flag'].forEach(id => {
+    ['bank-filter-bookmark', 'bank-filter-flag', 'bank-filter-leech', 'bank-filter-suspended', 'bank-filter-cram-preset'].forEach(id => {
       const btn = document.getElementById(id);
-      if (btn) btn.classList.remove('btn-primary', 'active');
+      if (btn) {
+        btn.classList.remove('btn-primary', 'active');
+        if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-pressed', 'false');
+      }
     });
     const reviewBtn = document.getElementById('bank-filter-review');
     if (reviewBtn) {
-      reviewBtn.classList.add('active', 'btn-primary');
+      reviewBtn.classList.remove('btn-primary');
+      reviewBtn.classList.add('active');
       if (typeof reviewBtn.setAttribute === 'function') {
         reviewBtn.setAttribute('aria-pressed', 'true');
       }
@@ -1373,6 +1487,59 @@ export const bankModule = {
     this._bankLastRenderSig = null;
   },
 
+  async toggleBankCardSuspend(cardId) {
+    const nextSuspended = await db.toggleSuspend(cardId);
+    this.showToast?.(
+      nextSuspended ? 'Đã tạm ẩn thẻ khỏi lịch ôn' : 'Đã hiện lại thẻ trong lịch ôn',
+      'info'
+    );
+    const cardEl = typeof document !== 'undefined' ? document.getElementById(`bank-item-${cardId}`) : null;
+    if (cardEl) {
+      cardEl.classList?.toggle('is-suspended', nextSuspended);
+      const btn = cardEl.querySelector?.('.btn-card-suspend');
+      if (btn) {
+        btn.classList?.toggle('active-suspend', nextSuspended);
+        btn.title = nextSuspended ? 'Hiện lại thẻ trong lịch ôn' : 'Tạm ẩn thẻ khỏi lịch ôn';
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-label', nextSuspended ? 'Hiện lại thẻ' : 'Tạm ẩn thẻ');
+          btn.setAttribute('aria-pressed', nextSuspended ? 'true' : 'false');
+        }
+        const lbl = btn.querySelector?.('.btn-suspend-label');
+        if (lbl) lbl.textContent = nextSuspended ? 'Hiện lại' : 'Tạm ẩn';
+      }
+      const badgeHost = cardEl.querySelector?.('.bank-card-header > div');
+      const existingBadge = cardEl.querySelector?.('.badge-suspended');
+      if (nextSuspended && badgeHost && !existingBadge && typeof document.createElement === 'function') {
+        const badge = document.createElement('span');
+        badge.className = 'badge-suspended';
+        badge.title = 'Thẻ đang tạm ẩn khỏi lịch ôn tập';
+        badge.textContent = 'Tạm ẩn';
+        badgeHost.appendChild(badge);
+      } else if (!nextSuspended && existingBadge) {
+        existingBadge.remove();
+      }
+      if (this.bankFilters?.suspendedOnly && !nextSuspended) {
+        cardEl.remove();
+      }
+    }
+    const suspCountEl = typeof document !== 'undefined' ? document.getElementById('bank-suspended-count') : null;
+    if (suspCountEl) {
+      const curCount = parseInt(suspCountEl.textContent, 10) || 0;
+      suspCountEl.textContent = Math.max(0, curCount + (nextSuspended ? 1 : -1));
+    }
+    if (Array.isArray(this.currentFilteredBankCards)) {
+      if (this.bankFilters?.suspendedOnly && !nextSuspended) {
+        this.currentFilteredBankCards = this.currentFilteredBankCards.filter((c) => c && c.id !== cardId);
+      } else {
+        const target = this.currentFilteredBankCards.find((c) => c && c.id === cardId);
+        if (target) target.srs = { ...(target.srs || {}), suspended: nextSuspended, ...(nextSuspended ? {} : { buriedUntil: 0 }) };
+      }
+    }
+    this._bankLastRenderSig = null;
+    this.markDbDirty?.();
+    return nextSuspended;
+  },
+
   async exportFilteredBankForAI() {
     const cards = Array.isArray(this.currentFilteredBankCards) ? this.currentFilteredBankCards : [];
     if (cards.length === 0) {
@@ -1394,7 +1561,10 @@ export const bankModule = {
     }
     if (f.topic) parts.push(`Chương: ${f.topic}`);
     if (f.difficulty) parts.push(`Độ khó: ${f.difficulty}`);
-    if (f.source) parts.push(`Nguồn: ${f.source.toUpperCase()}`);
+    if (f.source) {
+      const srcLabelMap = { leech: 'Hay quên (Leech)', suspended: 'Đang tạm ẩn' };
+      parts.push(srcLabelMap[f.source] || `Nguồn: ${f.source.toUpperCase()}`);
+    }
     if (f.bookmarkOnly) parts.push('Bookmark');
     if (f.flagOnly) parts.push('Gắn cờ');
     if (f.reviewOnly) parts.push('Cần ôn');

@@ -82,6 +82,8 @@ export const studySessionModule = {
       blindRevealed: false,
       userAnswers: {},
       answeredList: [],
+      _undoStack: [],
+      lastActionSnapshot: null,
       startTime: Date.now(),
       timerRemaining: null
     };
@@ -304,7 +306,9 @@ export const studySessionModule = {
       blindMode: blindMode,
       blindRevealed: false,
       userAnswers: {},
-      answeredList: []
+      answeredList: [],
+      _undoStack: [],
+      lastActionSnapshot: null
     };
     this._initCramSessionMeta(this.activeSession, isCram);
     this._syncStudyUndoButtonUI(this.activeSession);
@@ -707,6 +711,66 @@ export const studySessionModule = {
     this.showToast(nextState ? 'Đã gắn cờ "Diễn đạt chưa rõ"' : 'Đã bỏ gắn cờ', 'info');
   },
 
+  _removeCurrentCardFromSession(cardId, { keepSnapshot = null } = {}) {
+    const session = this.activeSession;
+    if (!session || !Array.isArray(session.cards)) return;
+    const curIdx = session.currentIndex || 0;
+    const shiftDown = (obj, at) => {
+      if (!obj || typeof obj !== 'object') return obj;
+      const next = {};
+      for (const k of Object.keys(obj)) {
+        const n = parseInt(k, 10);
+        if (!Number.isNaN(n) && n !== at) next[n > at ? n - 1 : n] = obj[k];
+      }
+      return next;
+    };
+    for (let idx = session.cards.length - 1; idx >= curIdx; idx--) {
+      if (idx === curIdx || session.cards[idx]?.id === cardId) {
+        session.cards.splice(idx, 1);
+        if (session.userAnswers) session.userAnswers = shiftDown(session.userAnswers, idx);
+        if (session.cardShuffledOptions) session.cardShuffledOptions = shiftDown(session.cardShuffledOptions, idx);
+        if (session.flashcardHistory) session.flashcardHistory = shiftDown(session.flashcardHistory, idx);
+      }
+    }
+    if (Array.isArray(session._undoStack)) {
+      session._undoStack = session._undoStack.filter((s) => s && (s === keepSnapshot || s.cardId !== cardId));
+      session.lastActionSnapshot = session._undoStack.at(-1) || null;
+    } else if (session.lastActionSnapshot?.cardId === cardId && session.lastActionSnapshot !== keepSnapshot) {
+      session.lastActionSnapshot = null;
+    }
+    this._isSwitchingFlashcard = false;
+    if (typeof document !== 'undefined') document.getElementById('active-flashcard')?.classList?.remove('flipped');
+    this._syncStudyUndoButtonUI?.(session);
+    this.saveActiveSessionState?.();
+    this.markDbDirty?.();
+    if (!session.cards.length || session.currentIndex >= session.cards.length) this.completeSession?.();
+    else this.renderActiveStudyCard?.();
+  },
+
+  async buryCurrentCard() {
+    const session = this.activeSession;
+    const card = session?.cards?.[session.currentIndex];
+    if (!card) return false;
+    const persistPromise = Promise.resolve(db.buryCard(card.id)).then((buriedUntil) => { card.srs = { ...(card.srs || {}), buriedUntil }; });
+    const snapshot = this._createCardRemovalUndoSnapshot?.(session, card, 'bury', persistPromise) || null;
+    await persistPromise;
+    this._removeCurrentCardFromSession(card.id, { keepSnapshot: snapshot });
+    this.showToast?.('Đã gác thẻ sang ngày mai', 'info');
+    return true;
+  },
+
+  async suspendCurrentCard() {
+    const session = this.activeSession;
+    const card = session?.cards?.[session.currentIndex];
+    if (!card) return false;
+    const persistPromise = (card.srs?.suspended ? Promise.resolve(true) : Promise.resolve(db.toggleSuspend(card.id))).then(() => { card.srs = { ...(card.srs || {}), suspended: true }; });
+    const snapshot = this._createCardRemovalUndoSnapshot?.(session, card, 'suspend', persistPromise) || null;
+    await persistPromise;
+    this._removeCurrentCardFromSession(card.id, { keepSnapshot: snapshot });
+    this.showToast?.('Đã tạm ẩn thẻ khỏi lịch ôn', 'info');
+    return true;
+  },
+
   toggleFocusMode() {
     document.body.classList.toggle('focus-mode-active');
     const isFocus = document.body.classList.contains('focus-mode-active');
@@ -939,7 +1003,9 @@ export const studySessionModule = {
       srsRetryCounts: backup.srsRetryCounts || null,
       cardShuffledOptions: backup.cardShuffledOptions || {},
       userAnswers: backup.userAnswers || {},
-      answeredList: []
+      answeredList: [],
+      _undoStack: [],
+      lastActionSnapshot: null
     };
 
     const banner = document.getElementById('session-restore-banner');

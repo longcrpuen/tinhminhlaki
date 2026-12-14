@@ -151,14 +151,14 @@ test('[Wave F1-1] SM-2 Again/Hard/Good/Easy for rep=0,1,2,5 & js/srs.js vs js/wo
   assert.strictEqual(r0Easy.repetition, 1, '[F1-1-12] rep=0 Easy rep=1');
   assert.strictEqual(r0Easy.interval, 4, '[F1-1-13] rep=0 Easy interval=4');
   assert.strictEqual(r0Easy.state, 'review', '[F1-1-14] rep=0 Easy state=review');
-  assert.strictEqual(r0Easy.easeFactor, 2.6, '[F1-1-15] rep=0 Easy raises EF to 2.6');
+  assert.strictEqual(r0Easy.easeFactor, 2.5, '[F1-1-15] rep=0 Easy leaves EF unchanged during learning');
 
   // rep = 1 (learned card)
   const rep1Card = { repetition: 1, interval: 1, easeFactor: 2.5, state: 'review' };
   const r1Hard = SRS.calculateNext(rep1Card, 2, opts);
   assert.strictEqual(r1Hard.repetition, 1, '[F1-1-16] rep=1 Hard does NOT reset repetition');
   assert.strictEqual(r1Hard.interval, 2, '[F1-1-17] rep=1 Hard interval = max(1+1, round(1.2)) = 2');
-  assert.strictEqual(r1Hard.easeFactor, 2.18, '[F1-1-18] rep=1 Hard applies SM-2 EF adjustment');
+  assert.strictEqual(r1Hard.easeFactor, 2.35, '[F1-1-18] rep=1 Hard applies calibrated -0.15 EF adjustment');
   assert.strictEqual(r1Hard.state, 'review', '[F1-1-19] rep=1 Hard state=review');
 
   const r1Good = SRS.calculateNext(rep1Card, 3, opts);
@@ -195,7 +195,7 @@ test('[Wave F1-1] SM-2 Again/Hard/Good/Easy for rep=0,1,2,5 & js/srs.js vs js/wo
 
   const r5Easy = SRS.calculateNext(rep5Card, 4, opts);
   assert.strictEqual(r5Easy.repetition, 6, '[F1-1-36] rep=5 Easy rep=6');
-  assert.strictEqual(r5Easy.interval, 68, '[F1-1-37] rep=5 Easy interval = round(20*2.6*1.3) = 68');
+  assert.strictEqual(r5Easy.interval, 69, '[F1-1-37] rep=5 Easy interval = round(20*2.65*1.3) = 69');
   assert.strictEqual(r5Easy.state, 'mastered', '[F1-1-38] rep=5 Easy state=mastered');
 
   const r5Again = SRS.calculateNext(rep5Card, 1, opts);

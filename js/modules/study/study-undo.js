@@ -62,8 +62,35 @@ export const studyUndoModule = {
     }
   },
 
+  _ensureUndoStack(session) {
+    if (!session) return [];
+    if (!Array.isArray(session._undoStack)) {
+      session._undoStack = session.lastActionSnapshot ? [session.lastActionSnapshot] : [];
+    }
+    if (session._undoStack.length > 5) {
+      session._undoStack.splice(0, session._undoStack.length - 5);
+    }
+    session.lastActionSnapshot = session._undoStack.length > 0
+      ? session._undoStack[session._undoStack.length - 1]
+      : null;
+    return session._undoStack;
+  },
+
+  _pushStudyUndoSnapshot(session, snapshot) {
+    if (!session || !snapshot) return [];
+    const stack = this._ensureUndoStack(session);
+    if (stack[stack.length - 1] !== snapshot) {
+      stack.push(snapshot);
+      while (stack.length > 5) {
+        stack.shift();
+      }
+    }
+    session.lastActionSnapshot = stack[stack.length - 1] || null;
+    return stack;
+  },
+
   _createStudyActionSnapshot(session, card) {
-    return {
+    const snapshot = {
       index: session.currentIndex,
       cardId: card.id,
       prevSrs: this._clonePlain(card.srs),
@@ -86,11 +113,40 @@ export const studyUndoModule = {
       overriddenRating: null,
       _pendingPersistence: null
     };
+    this._pushStudyUndoSnapshot(session, snapshot);
+    return snapshot;
+  },
+
+  _createCardRemovalUndoSnapshot(session, card, actionType, pendingPersistence = null) {
+    if (!session || !card) return null;
+    const curIdx = session.currentIndex || 0;
+    const snapshot = {
+      actionType,
+      cardId: card.id,
+      card,
+      removedIndex: curIdx,
+      prevSrs: this._clonePlain(card.srs),
+      prevCurrentIndex: curIdx,
+      prevAnsweredState: {
+        userAnswer: session.userAnswers?.[curIdx] !== undefined ? this._clonePlain(session.userAnswers[curIdx]) : undefined,
+        flashcardRating: session.flashcardHistory?.[curIdx],
+        shuffledOptions: session.cardShuffledOptions?.[curIdx] !== undefined ? this._clonePlain(session.cardShuffledOptions[curIdx]) : undefined
+      },
+      _pendingPersistence: pendingPersistence
+    };
+    this._pushStudyUndoSnapshot(session, snapshot);
+    return snapshot;
   },
 
   _syncStudyUndoButtonUI(session = this.activeSession) {
     if (typeof document === 'undefined') return;
-    const hasSnapshot = Boolean(session && session.lastActionSnapshot);
+    const stack = session ? this._ensureUndoStack(session) : [];
+    const count = stack.length;
+    const hasSnapshot = count > 0;
+    const labelText = count > 1 ? `Hoàn tác (${count})` : 'Hoàn tác';
+    const titleText = count > 1
+      ? `Hoàn tác (${count} bước khả dụng — Ctrl+Z)`
+      : 'Hoàn tác câu vừa chấm (Ctrl+Z)';
     const seen = new Set();
     const btns = [];
     ['btn-quiz-undo', 'btn-flashcard-undo'].forEach((id) => {
@@ -111,6 +167,14 @@ export const studyUndoModule = {
     btns.forEach((btn) => {
       btn.hidden = !hasSnapshot;
       btn.disabled = !hasSnapshot;
+      btn.title = titleText;
+      if (typeof btn.setAttribute === 'function') {
+        btn.setAttribute('aria-label', labelText);
+      }
+      const span = typeof btn.querySelector === 'function' ? btn.querySelector('span') : null;
+      if (span) {
+        span.textContent = labelText;
+      }
     });
   },
 
@@ -153,118 +217,204 @@ export const studyUndoModule = {
   },
 
   async undoLastStudyAction() {
+    if (this._isUndoingStudyAction) return false;
     const session = this.activeSession;
-    const snap = session?.lastActionSnapshot;
-    if (!session || !snap) return false;
+    if (!session) return false;
+    const stack = this._ensureUndoStack(session);
+    const snap = stack.pop() || null;
+    session.lastActionSnapshot = stack.length > 0 ? stack[stack.length - 1] : null;
+    if (!snap) return false;
 
-    session.lastActionSnapshot = null;
-    if (snap._pendingPersistence) {
-      try {
-        await snap._pendingPersistence;
-      } catch (_) {}
-    }
-
-    let card = session.cards?.[snap.index];
-    if (!card || card.id !== snap.cardId) {
-      card = (session.cards || []).find((c) => c && c.id === snap.cardId) || null;
-    }
-
-    if (card) {
-      if (snap.prevSrs === undefined) delete card.srs;
-      else card.srs = this._clonePlain(snap.prevSrs);
-
-      if (snap.prevStats === undefined) delete card.stats;
-      else card.stats = this._clonePlain(snap.prevStats);
-
-      if (typeof db !== 'undefined' && db && typeof db.saveCard === 'function') {
-        await db.saveCard(card);
+    this._isUndoingStudyAction = true;
+    try {
+      if (snap._pendingPersistence) {
+        try {
+          await snap._pendingPersistence;
+        } catch (_) {}
       }
-    }
 
-    if (snap.logId !== null && snap.logId !== undefined && typeof db !== 'undefined' && db && typeof db.deleteLog === 'function') {
-      await db.deleteLog(snap.logId);
-    }
+      if (snap.actionType === 'bury' || snap.actionType === 'suspend') {
+        const card = snap.card || (session.cards || []).find((c) => c && c.id === snap.cardId) || null;
+        if (card) {
+          if (snap.prevSrs === undefined) delete card.srs;
+          else card.srs = this._clonePlain(snap.prevSrs);
 
-    if (snap.wasNewCard && typeof this.decrementNewCardsStudiedToday === 'function') {
-      this.decrementNewCardsStudiedToday(new Date(), snap.subjectId);
-    }
+          if (typeof db !== 'undefined' && db && typeof db.saveCard === 'function') {
+            await db.saveCard(card);
+          }
+        }
 
-    if (Number.isInteger(snap.requeuedAt) && Array.isArray(session.cards)) {
-      const targetAt = snap.requeuedAt;
-      if (session.cards[targetAt] && session.cards[targetAt].id === snap.cardId) {
-        session.cards.splice(targetAt, 1);
-        const shiftKeysDown = (obj) => {
-          if (!obj || typeof obj !== 'object') return obj;
-          const next = {};
-          Object.keys(obj).forEach((k) => {
-            const n = parseInt(k, 10);
-            if (Number.isNaN(n) || n === targetAt) return;
-            next[n > targetAt ? n - 1 : n] = obj[k];
-          });
-          return next;
-        };
-        if (session.userAnswers) session.userAnswers = shiftKeysDown(session.userAnswers);
-        if (session.cardShuffledOptions) session.cardShuffledOptions = shiftKeysDown(session.cardShuffledOptions);
-        if (session.flashcardHistory) session.flashcardHistory = shiftKeysDown(session.flashcardHistory);
+        session.cards = Array.isArray(session.cards) ? session.cards : [];
+        const alreadyAt = card ? session.cards.findIndex((c) => c && c.id === snap.cardId) : -1;
+        const insertIdx = Math.max(0, Math.min(snap.removedIndex ?? 0, session.cards.length));
+
+        if (card && alreadyAt === -1) {
+          session.cards.splice(insertIdx, 0, card);
+          const shiftKeysUp = (obj) => {
+            if (!obj || typeof obj !== 'object') return obj;
+            const next = {};
+            Object.keys(obj).forEach((k) => {
+              const n = parseInt(k, 10);
+              if (Number.isNaN(n)) return;
+              next[n >= insertIdx ? n + 1 : n] = obj[k];
+            });
+            return next;
+          };
+          if (session.userAnswers) session.userAnswers = shiftKeysUp(session.userAnswers);
+          if (session.cardShuffledOptions) session.cardShuffledOptions = shiftKeysUp(session.cardShuffledOptions);
+          if (session.flashcardHistory) session.flashcardHistory = shiftKeysUp(session.flashcardHistory);
+
+          if (snap.prevAnsweredState) {
+            if (snap.prevAnsweredState.userAnswer !== undefined) {
+              session.userAnswers = session.userAnswers || {};
+              session.userAnswers[insertIdx] = this._clonePlain(snap.prevAnsweredState.userAnswer);
+            }
+            if (snap.prevAnsweredState.flashcardRating !== undefined) {
+              session.flashcardHistory = session.flashcardHistory || {};
+              session.flashcardHistory[insertIdx] = snap.prevAnsweredState.flashcardRating;
+            }
+            if (snap.prevAnsweredState.shuffledOptions !== undefined) {
+              session.cardShuffledOptions = session.cardShuffledOptions || {};
+              session.cardShuffledOptions[insertIdx] = this._clonePlain(snap.prevAnsweredState.shuffledOptions);
+            }
+          }
+          session.currentIndex = insertIdx;
+        } else if (alreadyAt !== -1) {
+          session.currentIndex = alreadyAt;
+        } else {
+          session.currentIndex = Math.max(0, Math.min(snap.prevCurrentIndex ?? snap.removedIndex ?? 0, Math.max(0, session.cards.length - 1)));
+        }
+
+        this._isSwitchingFlashcard = false;
+        this._isCompletingSession = false;
+
+        if (typeof document !== 'undefined') {
+          const completeModal = document.getElementById('modal-session-complete');
+          if (completeModal && completeModal.classList?.contains('show')) {
+            if (typeof this._closeModal === 'function') this._closeModal(completeModal);
+            else {
+              completeModal.classList.remove('show');
+              document.body?.classList?.remove('modal-open');
+            }
+          }
+        }
+
+        this._syncStudyUndoButtonUI(session);
+        this._syncQuizGuessOverrideUI(session);
+        this.saveActiveSessionState?.();
+        this.markDbDirty?.();
+        this.renderActiveStudyCard?.();
+        this.showToast?.(
+          snap.actionType === 'bury' ? 'Đã hoàn tác gác thẻ' : 'Đã hoàn tác tạm ẩn thẻ',
+          'info'
+        );
+        return true;
       }
-      if (snap.requeuedRetryKey && session[snap.requeuedRetryKey] && session[snap.requeuedRetryKey][snap.cardId]) {
-        const nextRetry = Math.max(0, (session[snap.requeuedRetryKey][snap.cardId] || 0) - 1);
-        if (nextRetry === 0) delete session[snap.requeuedRetryKey][snap.cardId];
-        else session[snap.requeuedRetryKey][snap.cardId] = nextRetry;
+
+      let card = session.cards?.[snap.index];
+      if (!card || card.id !== snap.cardId) {
+        card = (session.cards || []).find((c) => c && c.id === snap.cardId) || null;
       }
-    }
 
-    session.correctCount = snap.prevCorrectCount;
-    session.incorrectCount = snap.prevIncorrectCount;
+      if (card) {
+        if (snap.prevSrs === undefined) delete card.srs;
+        else card.srs = this._clonePlain(snap.prevSrs);
 
-    if (snap.mode === 'flashcard') {
-      session.flashcardHistory = session.flashcardHistory || {};
-      if (snap.prevFlashcardRating === undefined) {
-        delete session.flashcardHistory[snap.index];
-      } else {
-        session.flashcardHistory[snap.index] = snap.prevFlashcardRating;
-      }
-    } else {
-      session.userAnswers = session.userAnswers || {};
-      if (snap.prevQuizAnswer === undefined) {
-        delete session.userAnswers[snap.index];
-      } else {
-        session.userAnswers[snap.index] = this._clonePlain(snap.prevQuizAnswer);
-      }
-    }
+        if (snap.prevStats === undefined) delete card.stats;
+        else card.stats = this._clonePlain(snap.prevStats);
 
-    if (Array.isArray(session.answeredList) && Number.isInteger(snap.prevAnsweredListLength)) {
-      session.answeredList.length = Math.min(session.answeredList.length, snap.prevAnsweredListLength);
-    }
-    if (Array.isArray(session.cramMasteredIds) && Number.isInteger(snap.prevCramMasteredLen)) {
-      session.cramMasteredIds.length = Math.min(session.cramMasteredIds.length, snap.prevCramMasteredLen);
-    }
-    if (Array.isArray(session.srsMasteredIds) && Number.isInteger(snap.prevSrsMasteredLen)) {
-      session.srsMasteredIds.length = Math.min(session.srsMasteredIds.length, snap.prevSrsMasteredLen);
-    }
-
-    session.currentIndex = Math.max(0, Math.min(snap.index, Math.max(0, (session.cards?.length || 1) - 1)));
-    this._isSwitchingFlashcard = false;
-    this._isCompletingSession = false;
-
-    if (typeof document !== 'undefined') {
-      const completeModal = document.getElementById('modal-session-complete');
-      if (completeModal && completeModal.classList?.contains('show')) {
-        if (typeof this._closeModal === 'function') this._closeModal(completeModal);
-        else {
-          completeModal.classList.remove('show');
-          document.body?.classList?.remove('modal-open');
+        if (typeof db !== 'undefined' && db && typeof db.saveCard === 'function') {
+          await db.saveCard(card);
         }
       }
-    }
 
-    this._syncStudyUndoButtonUI(session);
-    this._syncQuizGuessOverrideUI(session);
-    this.saveActiveSessionState?.();
-    this.markDbDirty?.();
-    this.renderActiveStudyCard?.();
-    this.showToast?.('Đã hoàn tác câu vừa chấm', 'info');
-    return true;
+      if (snap.logId !== null && snap.logId !== undefined && typeof db !== 'undefined' && db && typeof db.deleteLog === 'function') {
+        await db.deleteLog(snap.logId);
+      }
+
+      if (snap.wasNewCard && typeof this.decrementNewCardsStudiedToday === 'function') {
+        this.decrementNewCardsStudiedToday(new Date(), snap.subjectId);
+      }
+
+      if (Number.isInteger(snap.requeuedAt) && Array.isArray(session.cards)) {
+        const targetAt = snap.requeuedAt;
+        if (session.cards[targetAt] && session.cards[targetAt].id === snap.cardId) {
+          session.cards.splice(targetAt, 1);
+          const shiftKeysDown = (obj) => {
+            if (!obj || typeof obj !== 'object') return obj;
+            const next = {};
+            Object.keys(obj).forEach((k) => {
+              const n = parseInt(k, 10);
+              if (Number.isNaN(n) || n === targetAt) return;
+              next[n > targetAt ? n - 1 : n] = obj[k];
+            });
+            return next;
+          };
+          if (session.userAnswers) session.userAnswers = shiftKeysDown(session.userAnswers);
+          if (session.cardShuffledOptions) session.cardShuffledOptions = shiftKeysDown(session.cardShuffledOptions);
+          if (session.flashcardHistory) session.flashcardHistory = shiftKeysDown(session.flashcardHistory);
+        }
+        if (snap.requeuedRetryKey && session[snap.requeuedRetryKey] && session[snap.requeuedRetryKey][snap.cardId]) {
+          const nextRetry = Math.max(0, (session[snap.requeuedRetryKey][snap.cardId] || 0) - 1);
+          if (nextRetry === 0) delete session[snap.requeuedRetryKey][snap.cardId];
+          else session[snap.requeuedRetryKey][snap.cardId] = nextRetry;
+        }
+      }
+
+      session.correctCount = snap.prevCorrectCount;
+      session.incorrectCount = snap.prevIncorrectCount;
+
+      if (snap.mode === 'flashcard') {
+        session.flashcardHistory = session.flashcardHistory || {};
+        if (snap.prevFlashcardRating === undefined) {
+          delete session.flashcardHistory[snap.index];
+        } else {
+          session.flashcardHistory[snap.index] = snap.prevFlashcardRating;
+        }
+      } else {
+        session.userAnswers = session.userAnswers || {};
+        if (snap.prevQuizAnswer === undefined) {
+          delete session.userAnswers[snap.index];
+        } else {
+          session.userAnswers[snap.index] = this._clonePlain(snap.prevQuizAnswer);
+        }
+      }
+
+      if (Array.isArray(session.answeredList) && Number.isInteger(snap.prevAnsweredListLength)) {
+        session.answeredList.length = Math.min(session.answeredList.length, snap.prevAnsweredListLength);
+      }
+      if (Array.isArray(session.cramMasteredIds) && Number.isInteger(snap.prevCramMasteredLen)) {
+        session.cramMasteredIds.length = Math.min(session.cramMasteredIds.length, snap.prevCramMasteredLen);
+      }
+      if (Array.isArray(session.srsMasteredIds) && Number.isInteger(snap.prevSrsMasteredLen)) {
+        session.srsMasteredIds.length = Math.min(session.srsMasteredIds.length, snap.prevSrsMasteredLen);
+      }
+
+      session.currentIndex = Math.max(0, Math.min(snap.index, Math.max(0, (session.cards?.length || 1) - 1)));
+      this._isSwitchingFlashcard = false;
+      this._isCompletingSession = false;
+
+      if (typeof document !== 'undefined') {
+        const completeModal = document.getElementById('modal-session-complete');
+        if (completeModal && completeModal.classList?.contains('show')) {
+          if (typeof this._closeModal === 'function') this._closeModal(completeModal);
+          else {
+            completeModal.classList.remove('show');
+            document.body?.classList?.remove('modal-open');
+          }
+        }
+      }
+
+      this._syncStudyUndoButtonUI(session);
+      this._syncQuizGuessOverrideUI(session);
+      this.saveActiveSessionState?.();
+      this.markDbDirty?.();
+      this.renderActiveStudyCard?.();
+      this.showToast?.('Đã hoàn tác câu vừa chấm', 'info');
+      return true;
+    } finally {
+      this._isUndoingStudyAction = false;
+    }
   },
 
   async overrideQuizAnswerRating(overrideRating) {

@@ -733,18 +733,23 @@
               </select>
 
               <div class="u-d-flex u-gap-6px u-wrap-wrap">
-                <button id="bank-filter-bookmark" class="btn btn-secondary u-fs-0-82rem u-p-8px-14px" data-action="toggle-bank-filter" data-filter="bookmark">
-                  <svg class="u-mr-4px u-va-2px" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Đã lưu (<span id="bank-count-bookmark">0</span>)
+                <button type="button" id="bank-filter-bookmark" class="btn btn-secondary bank-quick-pill" data-action="toggle-bank-filter" data-filter="bookmark" aria-pressed="false">
+                  Đã lưu <span class="bank-pill-count" id="bank-count-bookmark">0</span>
                 </button>
-                <button id="bank-filter-flag" class="btn btn-secondary u-fs-0-82rem u-p-8px-14px" data-action="toggle-bank-filter" data-filter="flag">
-                  <svg class="u-mr-4px u-va-2px" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Cần sửa (<span id="bank-count-flag">0</span>)
+                <button type="button" id="bank-filter-flag" class="btn btn-secondary bank-quick-pill" data-action="toggle-bank-filter" data-filter="flag" aria-pressed="false">
+                  Cần sửa <span class="bank-pill-count" id="bank-count-flag">0</span>
                 </button>
-                <button id="bank-filter-review" class="btn btn-secondary u-fs-0-82rem u-p-8px-14px" data-action="toggle-bank-filter" data-filter="review" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
-                  <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Cần kiểm tra (<span id="bank-count-review">0</span>)
+                <button type="button" id="bank-filter-review" class="btn btn-secondary bank-quick-pill" data-action="toggle-bank-filter" data-filter="review" title="Lọc câu hỏi cần kiểm tra / thêm hình minh họa" aria-pressed="false">
+                  Cần kiểm tra <span class="bank-pill-count" id="bank-count-review">0</span>
                 </button>
-                <button type="button" id="bank-filter-cram-preset" class="btn btn-secondary bank-cram-preset-btn" data-action="toggle-bank-filter" data-filter="cram-preset" aria-pressed="false" title="Gom nhanh tất cả câu Sai, Bookmark/Cờ và Đang học trên mọi bộ thẻ của môn hiện tại">
-                  <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                  Sai + Bookmark + Đang học (<span id="bank-count-cram-preset">0</span>)
+                <button type="button" id="bank-filter-leech" class="btn btn-secondary bank-quick-pill" data-action="toggle-bank-filter" data-filter="leech" title="Lọc thẻ hay quên (Leech)" aria-pressed="false">
+                  Hay quên <span class="bank-pill-count" id="bank-leech-count">0</span>
+                </button>
+                <button type="button" id="bank-filter-suspended" class="btn btn-secondary bank-quick-pill" data-action="toggle-bank-filter" data-filter="suspended" title="Lọc thẻ đang tạm ẩn khỏi lịch ôn" aria-pressed="false">
+                  Tạm ẩn <span class="bank-pill-count" id="bank-suspended-count">0</span>
+                </button>
+                <button type="button" id="bank-filter-cram-preset" class="btn btn-secondary bank-quick-pill bank-cram-preset-btn" data-action="toggle-bank-filter" data-filter="cram-preset" aria-pressed="false" title="Gom nhanh tất cả câu Sai, Bookmark/Cờ và Đang học trên mọi bộ thẻ của môn hiện tại">
+                  Sai + Bookmark + Đang học <span class="bank-pill-count" id="bank-count-cram-preset">0</span>
                 </button>
               </div>
             </div>
@@ -807,6 +812,8 @@
                     <div class="card-utility-actions-group">
                       <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
                       <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                      <button type="button" id="btn-card-bury" class="btn-card-action btn-card-bury" title="Gác sang mai (Bury)" aria-label="Gác thẻ sang ngày mai" data-action="bury-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
+                      <button type="button" id="btn-card-suspend" class="btn-card-action btn-card-suspend-icon" title="Tạm ẩn khỏi lịch ôn (Suspend)" aria-label="Tạm ẩn thẻ khỏi lịch ôn" data-action="suspend-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg></button>
                       <button type="button" id="btn-card-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
                       <button type="button" id="btn-card-focus" class="btn-card-action" title="Bật/Tắt Chế độ tập trung" aria-label="Bật hoặc tắt chế độ tập trung" data-action="toggle-focus-mode"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></button>
                     </div>
@@ -897,6 +904,8 @@
                 <div class="card-utility-actions-group">
                   <button type="button" id="btn-flashcard-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
                   <button type="button" id="btn-flashcard-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
+                  <button type="button" id="btn-flashcard-bury" class="btn-card-action btn-card-bury" title="Gác sang mai (Bury)" aria-label="Gác thẻ sang ngày mai" data-action="bury-current-card" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
+                  <button type="button" id="btn-flashcard-suspend" class="btn-card-action btn-card-suspend-icon" title="Tạm ẩn khỏi lịch ôn (Suspend)" aria-label="Tạm ẩn thẻ khỏi lịch ôn" data-action="suspend-current-card" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg></button>
                   <button type="button" id="btn-flashcard-edit" class="btn-card-action" title="Sửa nhanh nội dung câu hỏi" aria-label="Sửa nhanh nội dung câu hỏi" data-action="open-edit-current-card" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></button>
                 </div>
               </div>

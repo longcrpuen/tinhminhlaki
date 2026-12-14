@@ -2024,9 +2024,9 @@ test("[L5575] Needs-Review Detection, Post-Import Notification & Bank Tag/Filter
     styleCss.includes('html[data-theme="monochrome"] .badge-review-flag') &&
     styleCss.includes('html[data-theme="white-orange"] .badge-review-flag') &&
     styleCss.includes('html[data-theme="ascii"] .badge-review-flag') &&
-    styleCss.includes('html[data-theme="monochrome"] #bank-filter-review.active') &&
-    styleCss.includes('html[data-theme="white-orange"] #bank-filter-review.active') &&
-    styleCss.includes('html[data-theme="ascii"] #bank-filter-review.active') &&
+    styleCss.includes('html[data-theme="monochrome"] .bank-quick-pill.active') &&
+    styleCss.includes('html[data-theme="white-orange"] .bank-quick-pill.active') &&
+    styleCss.includes('html[data-theme="ascii"] .bank-quick-pill.active') &&
     styleCss.includes('.btn-dismiss-missing-image') &&
     styleCss.includes('html[data-theme="white-orange"] .btn-dismiss-missing-image') &&
     styleCss.includes('.toast-action-btn'),

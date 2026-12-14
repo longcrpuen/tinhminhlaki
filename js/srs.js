@@ -15,6 +15,11 @@
  * @property {number} [easeFactor]
  * @property {number | null} [dueDate]
  * @property {SrsState | string} [state]
+ * @property {number} [lapses]
+ * @property {number} [lapseInterval]
+ * @property {boolean} [isLeech]
+ * @property {boolean} [suspended]
+ * @property {number} [buriedUntil]
  */
 
 /**
@@ -30,6 +35,11 @@
  * @property {number} easeFactor
  * @property {number} dueDate
  * @property {SrsState} state
+ * @property {number} lapses
+ * @property {number} lapseInterval
+ * @property {boolean} isLeech
+ * @property {boolean} suspended
+ * @property {number} buriedUntil
  */
 
 const SRS = {
@@ -44,6 +54,22 @@ const SRS = {
     HARD: 2,
     GOOD: 3,
     EASY: 4
+  },
+
+  LEECH_THRESHOLD: 6,
+  LAPSE_INTERVAL_RATIO: 0.25,
+
+  /**
+   * Return true if a card is suspended or actively buried beyond nowMs.
+   * @param {SrsData | null | undefined} srs
+   * @param {number} [nowMs=Date.now()]
+   * @returns {boolean}
+   */
+  isCardHiddenFromDue(srs, nowMs = Date.now()) {
+    if (!srs || typeof srs !== 'object') return false;
+    if (Boolean(srs.suspended)) return true;
+    const now = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+    return typeof srs.buriedUntil === 'number' && Number.isFinite(srs.buriedUntil) && srs.buriedUntil > now;
   },
 
   /**
@@ -67,7 +93,7 @@ const SRS = {
 
   /**
    * Calculate next SRS values based on user rating.
-   * @param {SrsData} [currentSrs] - { repetition, interval, easeFactor, dueDate, state }
+   * @param {SrsData} [currentSrs] - { repetition, interval, easeFactor, dueDate, state, lapses, lapseInterval, isLeech, suspended, buriedUntil }
    * @param {number} [rating] - 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
    * @param {SrsOptions} [options] - { fuzz?: boolean, now?: number }
    * @returns {SrsResult} Updated SRS data
@@ -77,30 +103,57 @@ const SRS = {
     const srs = currentSrs && typeof currentSrs === 'object' ? currentSrs : {};
     /** @type {SrsOptions} */
     const opts = options && typeof options === 'object' ? options : {};
-    let rep = srs.repetition || 0;
-    let interval = srs.interval || 0;
-    let ef = srs.easeFactor || 2.5;
+    let rep = typeof srs.repetition === 'number' && Number.isFinite(srs.repetition) && srs.repetition > 0
+      ? Math.floor(srs.repetition)
+      : 0;
+    let interval = typeof srs.interval === 'number' && Number.isFinite(srs.interval) && srs.interval > 0
+      ? srs.interval
+      : 0;
+    let ef = typeof srs.easeFactor === 'number' && Number.isFinite(srs.easeFactor) && srs.easeFactor > 0
+      ? srs.easeFactor
+      : 2.5;
+    let lapses = typeof srs.lapses === 'number' && Number.isFinite(srs.lapses) && srs.lapses > 0
+      ? Math.floor(srs.lapses)
+      : 0;
+    let lapseInterval = typeof srs.lapseInterval === 'number' && Number.isFinite(srs.lapseInterval) && srs.lapseInterval > 0
+      ? srs.lapseInterval
+      : 0;
+    let isLeech = Boolean(srs.isLeech) || lapses >= this.LEECH_THRESHOLD;
+    const suspended = Boolean(srs.suspended);
+    const buriedUntil = typeof srs.buriedUntil === 'number' && Number.isFinite(srs.buriedUntil) && srs.buriedUntil > 0
+      ? srs.buriedUntil
+      : 0;
     /** @type {SrsState} */
     let state = /** @type {SrsState} */ (srs.state || 'new');
 
-    // Map 1-4 scale to SM-2 0-5 scale
-    // 1 -> 1, 2 -> 2, 3 -> 4, 4 -> 5
-    const sm2Quality = rating === 1 ? 1 : rating === 2 ? 2 : rating === 3 ? 4 : 5;
-
-    // Update Ease Factor (EF)
-    // Formula: EF' = EF + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02))
-    ef = ef + (0.1 - (5 - sm2Quality) * (0.08 + (5 - sm2Quality) * 0.02));
-    if (ef < 1.3) ef = 1.3;
-    if (rating === 3 && rep >= 2 && ef < 2.5) {
-      ef = Math.min(2.5, ef + 0.05);
+    // Ease Factor calibration (avoid Ease Hell during learning; gentler penalties on graduated cards)
+    if (rep >= 1) {
+      if (rating === 1) {
+        ef = Math.max(1.3, ef - 0.20);
+      } else if (rating === 2) {
+        ef = Math.max(1.3, ef - 0.15);
+      } else if (rating === 3) {
+        if (rep >= 2 && ef < 2.5) {
+          ef = Math.min(2.5, ef + 0.05);
+        }
+      } else if (rating === 4) {
+        ef = ef + 0.15;
+      }
     }
-    ef = Math.round(ef * 100) / 100;
+    ef = Math.max(1.3, Math.round(ef * 100) / 100);
 
     let nextDueDate;
     const now = typeof opts.now === 'number' && Number.isFinite(opts.now) ? opts.now : Date.now();
     const shouldFuzz = opts.fuzz !== false;
 
     if (rating === 1) {
+      if (rep >= 1) {
+        lapses += 1;
+        isLeech = isLeech || lapses >= this.LEECH_THRESHOLD;
+        lapseInterval = interval >= 7
+          ? Math.max(1, Math.round(interval * this.LAPSE_INTERVAL_RATIO))
+          : 1;
+      }
       // Again: Reset repetition and review again in 10 minutes
       rep = 0;
       interval = 0;
@@ -116,6 +169,10 @@ const SRS = {
       if (rating === 2) {
         // Hard on learned card (rep >= 1): keep rep unchanged
         interval = Math.max(1, Math.max(Math.floor(interval) + 1, Math.round(interval * 1.2)));
+      } else if (rep === 0 && lapseInterval > 0) {
+        interval = rating === 4 ? Math.max(4, Math.round(lapseInterval * 1.3)) : lapseInterval;
+        rep = 1;
+        lapseInterval = 0;
       } else if (rep === 0) {
         interval = rating === 4 ? 4 : 1;
         rep = 1;
@@ -140,7 +197,12 @@ const SRS = {
       interval: interval,
       easeFactor: ef,
       dueDate: nextDueDate,
-      state: state
+      state: state,
+      lapses: lapses,
+      lapseInterval: lapseInterval,
+      isLeech: isLeech,
+      suspended: suspended,
+      buriedUntil: buriedUntil
     };
   },
 

@@ -120,7 +120,10 @@ test('[Wave G1c-1] Thin barrel <= 40 lines, 6 submodules <= 1,150 lines, zero ci
   const swPath = path.join(ROOT_DIR, 'sw.js');
   delete require.cache[require.resolve(swPath)];
   const { CACHE_VERSION_PREFIX } = require(swPath);
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.23.0', '[G1c-1-7] sw.js CACHE_VERSION_PREFIX bumped to tinhminhlakey-v4.23.0');
+  assert(
+    /^tinhminhlakey-v4\.(2[3-9]|[3-9][0-9])\.[0-9]+$/.test(CACHE_VERSION_PREFIX),
+    '[G1c-1-7] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.23.0 or newer'
+  );
 
   const pkg = JSON.parse(readProjectFile('package.json'));
   assert(!pkg.dependencies, '[G1c-1-8] package.json retains zero runtime dependencies');

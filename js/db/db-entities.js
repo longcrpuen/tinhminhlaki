@@ -244,7 +244,10 @@
       // Single pass over cards in O(N)
       for (let i = 0; i < cards.length; i++) {
         const c = cards[i];
-        const isDue = !c.srs?.dueDate || c.srs.dueDate <= now;
+        const isHidden = typeof SRS !== 'undefined' && typeof SRS.isCardHiddenFromDue === 'function'
+          ? SRS.isCardHiddenFromDue(c.srs, now)
+          : Boolean(c.srs?.suspended) || (Number.isFinite(c.srs?.buriedUntil) && c.srs.buriedUntil > now);
+        const isDue = !isHidden && (!c.srs?.dueDate || c.srs.dueDate <= now);
         const dStat = deckStatsMap.get(c.deckId);
         if (dStat) {
           dStat.count++;
@@ -922,6 +925,47 @@
       card.flagged = nextState;
       await this.saveCard(card);
       return card;
+    },
+
+    async toggleSuspend(cardId) {
+      if (!cardId) return false;
+      const card = await this.getCard(cardId);
+      if (!card) return false;
+      card.srs = card.srs || { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+      const nextSuspended = !Boolean(card.srs.suspended);
+      card.srs.suspended = nextSuspended;
+      if (!nextSuspended) card.srs.buriedUntil = 0;
+      await this.saveCard(card);
+      return nextSuspended;
+    },
+
+    async buryCard(cardId) {
+      if (!cardId) return 0;
+      const card = await this.getCard(cardId);
+      if (!card) return 0;
+      card.srs = card.srs || { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+      const now = Date.now();
+      let buriedUntil;
+      if (typeof SRS !== 'undefined' && typeof SRS.computeRolloverDueDate === 'function') {
+        buriedUntil = SRS.computeRolloverDueDate(now, 1);
+      } else {
+        const d = new Date(now);
+        const offset = d.getHours() < 4 ? -1 : 0;
+        buriedUntil = new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset + 1, 4, 0, 0, 0).getTime();
+      }
+      card.srs.buriedUntil = buriedUntil;
+      await this.saveCard(card);
+      return buriedUntil;
+    },
+
+    async unburyCard(cardId) {
+      if (!cardId) return false;
+      const card = await this.getCard(cardId);
+      if (!card) return false;
+      card.srs = card.srs || { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+      card.srs.buriedUntil = 0;
+      await this.saveCard(card);
+      return true;
     },
   
     async updateCardContent(cardId, updated) {

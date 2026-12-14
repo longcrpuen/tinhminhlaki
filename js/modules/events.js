@@ -228,6 +228,9 @@ export const eventsModule = {
         case 'toggle-bank-card-flag':
           if (ds.cardId) this.toggleBankCardFlag(ds.cardId);
           break;
+        case 'toggle-bank-card-suspend':
+          if (ds.cardId) this.toggleBankCardSuspend(ds.cardId);
+          break;
         case 'open-edit-card':
           if (ds.cardId) this.openEditCardById(ds.cardId);
           break;
@@ -273,6 +276,12 @@ export const eventsModule = {
           break;
         case 'toggle-current-flag':
           this.toggleCurrentCardFlag();
+          break;
+        case 'bury-current-card':
+          this.buryCurrentCard();
+          break;
+        case 'suspend-current-card':
+          this.suspendCurrentCard();
           break;
         case 'open-edit-current-card':
           this.openEditCurrentCardModal();
@@ -1247,14 +1256,20 @@ export const eventsModule = {
         )
       );
       const isInput = isEditableEl(e.target) || isEditableEl(typeof document !== 'undefined' ? document.activeElement : null);
-      const hasOpenModal = !!document.querySelector('.modal-overlay.show, .modal-overlay.active');
+      const openModalEl = document.querySelector('.modal-overlay.show, .modal-overlay.active');
+      const hasOpenModal = !!openModalEl;
+      const canUndoOverCompleteModal = Boolean(
+        openModalEl &&
+        openModalEl.id === 'modal-session-complete' &&
+        document.querySelectorAll('.modal-overlay.show, .modal-overlay.active').length === 1
+      );
       const hasOpenDropdown = !!document.querySelector('.cyber-dropdown.open');
       const noMod = !e.ctrlKey && !e.metaKey && !e.altKey;
       const keyLower = String(e.key || '').toLowerCase();
       const optionKeyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
 
-      if (!isInput && !hasOpenModal && !hasOpenDropdown && this.currentView === 'study' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (keyLower === 'z' || e.code === 'KeyZ')) {
-        if (this.activeSession?.lastActionSnapshot) {
+      if (!isInput && (!hasOpenModal || canUndoOverCompleteModal) && !hasOpenDropdown && this.currentView === 'study' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (keyLower === 'z' || e.code === 'KeyZ')) {
+        if (this.activeSession?.lastActionSnapshot || this.activeSession?._undoStack?.length) {
           e.preventDefault();
           this.undoLastStudyAction();
           return;

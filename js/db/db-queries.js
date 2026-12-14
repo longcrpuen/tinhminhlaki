@@ -21,8 +21,13 @@
       const reviewDue = [];
       const newCards = [];
   
+      const isHidden = (c) => (typeof SRS !== 'undefined' && typeof SRS.isCardHiddenFromDue === 'function')
+        ? SRS.isCardHiddenFromDue(c.srs, now)
+        : Boolean(c.srs?.suspended) || (Number.isFinite(c.srs?.buriedUntil) && c.srs.buriedUntil > now);
+
       for (let i = 0; i < all.length; i++) {
         const c = all[i];
+        if (isHidden(c)) continue;
         if (!c.srs?.dueDate || c.srs.state === 'new') {
           newCards.push(c);
         } else if (c.srs.state === 'learning') {
@@ -60,8 +65,8 @@
         all = await this.getAllCards();
       }
   
-      // Filter cards that have been answered incorrectly at least once
-      const mistakes = all.filter(c => c.stats && c.stats.incorrectCount > 0);
+      // Filter cards that have been answered incorrectly at least once (excluding suspended)
+      const mistakes = all.filter(c => !c.srs?.suspended && c.stats && c.stats.incorrectCount > 0);
       const isGraduated = (c) => {
         const correct = c.stats?.correctCount || 0;
         const incorrect = c.stats?.incorrectCount || 0;
@@ -157,6 +162,7 @@
       } else {
         all = await this.getAllCards();
       }
+      all = (all || []).filter(c => !c.srs?.suspended);
       if (all.length <= count) return all;
   
       const topics = await this.getAllTopics(deckId, subjectId);
