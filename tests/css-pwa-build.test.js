@@ -5,6 +5,7 @@ const {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
   createTransactionalIdb
@@ -123,7 +124,7 @@ test("[L1150] Phase 1j 144fps, 0ms Switch, Modal Scroll, Convex Warp & White-Ora
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 
   const themeClean = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
@@ -478,7 +479,7 @@ test("[L1680] Phase 1v Full-Width Responsive Layout, Liquid Glass Controls & 120
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const appJs = readAppBundleSource();
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
 
   // 1. Full-Width Responsive Layout (244px, 68px, 264px, 88px, max-width: 100%)
   assert(styleClean27.includes('width: 244px;') && styleClean27.includes('margin-left: 264px;'), 'style.css sets 244px sidebar and 264px main margin');

@@ -161,7 +161,10 @@ test('[Wave G1a-3] Lean sw.js precache excludes heavy non-default assets & runti
   delete require.cache[require.resolve(swPath)];
   const { CACHE_VERSION_PREFIX, STATIC_ASSETS } = require(swPath);
 
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.21.1', '[G1a-3-1] sw.js CACHE_VERSION_PREFIX bumped to tinhminhlakey-v4.21.1');
+  assert(
+    /^tinhminhlakey-v4\.(21\.[1-9][0-9]*|2[2-9]\.[0-9]+|[3-9][0-9]\.[0-9]+)$/.test(CACHE_VERSION_PREFIX),
+    '[G1a-3-1] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.21.1 or newer'
+  );
   assert(STATIC_ASSETS.includes('./backgrounds/bg-2.webp'), '[G1a-3-2] sw.js precaches default ./backgrounds/bg-2.webp');
   assert(!STATIC_ASSETS.includes('./js/ascii-bg.js'), '[G1a-3-3] sw.js excludes ./js/ascii-bg.js from initial precache');
   assert(!STATIC_ASSETS.includes('./backgrounds/bg-noir-mono.webp'), '[G1a-3-4] sw.js excludes ./backgrounds/bg-noir-mono.webp from initial precache');

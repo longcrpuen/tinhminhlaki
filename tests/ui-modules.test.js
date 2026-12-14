@@ -5,6 +5,7 @@ const {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
   createTransactionalIdb
@@ -497,7 +498,7 @@ test("[L1207] Phase 1k Popup Lock Fix, Continuous Glass Volume, Mode 5 DOM & Lof
 test("[L1551] Phase 1r System Impact & Regression Protocol", async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
 
   // 0 & 1. Data polymorphism & App.init bootstrap resilience
@@ -532,7 +533,7 @@ test("[L1917] Phase 1x Concentric Topbar Pill & Strict 3-Source Classification",
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
 
   const styleClean29 = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const themeClean29 = themeCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
@@ -600,7 +601,7 @@ test("[L1917] Phase 1x Concentric Topbar Pill & Strict 3-Source Classification",
 test("[L2024] Phase 2c Lightweight WebP Images, Ctrl+V Paste, Lightbox & Hybrid Prompt", async () => {
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
 
@@ -1176,7 +1177,7 @@ test("[L2824] Phase 2i Performance & Architecture Audit Wave 1", async () => {
   const buildJs = fs.readFileSync(path.join(__dirname, '../scripts/build.js'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const lofiJs = fs.readFileSync(path.join(__dirname, '../js/lofi-music.js'), 'utf8');
   const { AIParser } = require('../js/parser.js');
   const { App } = require('../js/app.js');
@@ -1243,7 +1244,7 @@ test("[L2893] Phase 2j Wave 2 (Lofi Bar Spacing, Single-Fire Events, Reflow/Rend
   const themeCss = fs.readFileSync(path.join(__dirname, '../css/theme.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const { App } = require('../js/app.js');
 
   // 1. Lofi Bar spacing (Desktop + Mobile, all 3 themes)
@@ -1297,8 +1298,8 @@ test("[L2893] Phase 2j Wave 2 (Lofi Bar Spacing, Single-Fire Events, Reflow/Rend
   const dbRuntimeProbe = `
     global.window = {};
     global.indexedDB = { open: () => ({}) };
-    const fs = require('fs');
-    eval(fs.readFileSync(${JSON.stringify(path.join(__dirname, '../js/db.js'))}, 'utf8'));
+    const { readDbBundleSource } = require(${JSON.stringify(path.join(__dirname, 'helpers/test-env.js'))});
+    eval(readDbBundleSource());
     (async () => {
       const inst = window.db;
       inst.db = {};

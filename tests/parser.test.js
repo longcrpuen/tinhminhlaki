@@ -5,6 +5,7 @@ const {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
   createTransactionalIdb
@@ -438,7 +439,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
 test("[L1756] Phase 1w 3-Layer Zero-Truncation Engine (Parser, IndexedDB Self-Healing, UI)", async () => {
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const appJs = readAppBundleSource();
 
   // --- 1. Layer 1: AIParser zero-truncation on raw JSON & text ---
@@ -1999,7 +2000,7 @@ test("[L5575] Needs-Review Detection, Post-Import Notification & Bank Tag/Filter
 
   // Toast action & post-import integration wiring checks
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
 

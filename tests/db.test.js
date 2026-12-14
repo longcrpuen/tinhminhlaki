@@ -5,6 +5,7 @@ const {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
   createTransactionalIdb
@@ -99,7 +100,7 @@ test("[L241] 7 Study Modes & Algorithmic Filtering", async () => {
 test("[L1071] Subject Classification & Migration v2 (Section A)", async () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const styleCss = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const appJs = readAppBundleSource();
 
   // 1. AIParser subject support
@@ -179,7 +180,7 @@ test("[L1495] Phase 1q 6 Core Features & Fixes (Deck Deletion, Citation Strip, D
   const styleClean = styleCss.replace(/\s*!important/g, '').replace(/\s+/g, ' ');
   const appJs = readAppBundleSource();
   const parserJs = fs.readFileSync(path.join(__dirname, '../js/parser.js'), 'utf8');
-  const dbJs = fs.readFileSync(path.join(__dirname, '../js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const indexHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const { AIParser, stripCitationArtifacts } = require('../js/parser.js');
 
@@ -300,8 +301,8 @@ test("[L6099] Multi-Image Question Support", async () => {
   const dbMultiProbe = `
     global.window = {};
     global.indexedDB = { open: () => ({}) };
-    const fs = require('fs');
-    eval(fs.readFileSync(${JSON.stringify(path.join(__dirname, '../js/db.js'))}, 'utf8'));
+    const { readDbBundleSource } = require(${JSON.stringify(path.join(__dirname, 'helpers/test-env.js'))});
+    eval(readDbBundleSource());
     (async () => {
       const inst = window.db;
       inst.db = { objectStoreNames: { contains: () => false } };
@@ -457,7 +458,7 @@ test("[L7074] Audit Wave B2 — Core Flows, DB Atomicity & Async Safety", async 
   const rootDir = path.resolve(__dirname, '..');
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   const appJs = readAppBundleSource();
-  const dbJs = fs.readFileSync(path.join(rootDir, 'js/db.js'), 'utf8');
+  const dbJs = readDbBundleSource();
   const { App } = require('../js/app.js');
 
   // (a) Core UI flows: #manage-subject-delete-reassign-wrap, startSubjectSession, showDuplicateSubjectsModal, and 4 on*SubjectChange handlers

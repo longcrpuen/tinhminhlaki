@@ -23,6 +23,21 @@ function readAppBundleSource() {
     .join('\n');
 }
 
+function readDbBundleSource() {
+  const dbFiles = [
+    path.join(ROOT_DIR, 'js', 'db', 'db-migration.js'),
+    path.join(ROOT_DIR, 'js', 'db', 'db-media.js'),
+    path.join(ROOT_DIR, 'js', 'db', 'db-entities.js'),
+    path.join(ROOT_DIR, 'js', 'db', 'db-queries.js'),
+    path.join(ROOT_DIR, 'js', 'db', 'db-backup.js'),
+    path.join(ROOT_DIR, 'js', 'db.js')
+  ];
+  return dbFiles
+    .filter((p) => fs.existsSync(p))
+    .map((p) => fs.readFileSync(p, 'utf8'))
+    .join('\n');
+}
+
 let _legacyLoaded = false;
 function loadLegacyGlobals() {
   if (typeof global.window === 'undefined') {
@@ -231,6 +246,47 @@ function createTransactionalIdb({ includeMedia = true } = {}) {
             map.clear();
             return undefined;
           }),
+          openCursor: () => {
+            pending++;
+            const req = { result: null, error: null, onsuccess: null, onerror: null };
+            const rows = Array.from(map.values()).map(cloneVal);
+            let idx = 0;
+            const step = () => {
+              queueMicrotask(() => {
+                if (aborted) return;
+                if (idx < rows.length) {
+                  const value = rows[idx++];
+                  req.result = { value, continue: () => step() };
+                  if (typeof req.onsuccess === 'function') {
+                    req.onsuccess({ target: req });
+                  }
+                } else {
+                  req.result = null;
+                  if (typeof req.onsuccess === 'function') {
+                    req.onsuccess({ target: req });
+                  }
+                  pending--;
+                  if (pending === 0 && !aborted && !finished) {
+                    queueMicrotask(() => {
+                      if (pending === 0 && !aborted && !finished) {
+                        finished = true;
+                        if (mode === 'readwrite') {
+                          for (const [sName, sMap] of staged.entries()) {
+                            committed[sName] = sMap;
+                          }
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          tx.oncomplete({ target: tx });
+                        }
+                      }
+                    });
+                  }
+                }
+              });
+            };
+            step();
+            return req;
+          },
           index: (field) => ({
             getAll: (val) => scheduleReq(() =>
               Array.from(map.values())
@@ -276,6 +332,7 @@ module.exports = {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
   createTransactionalIdb

@@ -11,6 +11,13 @@ const esbuild = require('esbuild');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
+const DB_SUBMODULE_FILES = [
+  'js/db/db-migration.js',
+  'js/db/db-media.js',
+  'js/db/db-entities.js',
+  'js/db/db-queries.js',
+  'js/db/db-backup.js'
+];
 
 function collectFilesByExt(dir, relPrefix, ext) {
   if (!fs.existsSync(dir)) return [];
@@ -87,6 +94,7 @@ const jsFilesToCheck = Array.from(new Set([
   'js/perf-config.js',
   'js/worker.js',
   'js/app.js',
+  ...DB_SUBMODULE_FILES,
   'js/db.js',
   'js/parser.js',
   'js/srs.js',
@@ -169,12 +177,13 @@ for (const item of assetsToCopy) {
   }
 }
 
-// Remove unbundled ESM sources from dist/ before generating single app.bundle.js
+// Remove unbundled ESM sources and DB submodules from dist/ before generating single bundles
 fs.rmSync(path.join(DIST, 'js', 'app.js'), { force: true });
 fs.rmSync(path.join(DIST, 'js', 'modules'), { recursive: true, force: true });
+fs.rmSync(path.join(DIST, 'js', 'db'), { recursive: true, force: true });
 
-// 3a. Bundle ESM entry (js/app.js + js/modules/*.js + quotes.js) & Minify CSS/JS
-console.log('\n🗜️ Step 3a: Bundling ESM app & minifying CSS/JS assets in dist/...');
+// 3a. Bundle ESM entry (js/app.js + js/modules/*.js + quotes.js), combine DB submodules into dist/js/db.js & Minify CSS/JS
+console.log('\n🗜️ Step 3a: Bundling ESM app, combining DB modules & minifying CSS/JS assets in dist/...');
 const bundleOutPath = path.join(DIST, 'js', 'app.bundle.js');
 esbuild.buildSync({
   entryPoints: [path.join(ROOT, 'js', 'app.js')],
@@ -188,14 +197,37 @@ validateJsSyntax(fs.readFileSync(bundleOutPath, 'utf8'), 'dist/js/app.bundle.js'
 const bundleBytes = fs.statSync(bundleOutPath).size;
 console.log(`   + Bundled js/app.js -> dist/js/app.bundle.js (${(bundleBytes / 1024).toFixed(1)} KB, ${bundleBytes} B)`);
 
+const dbBundleSources = [...DB_SUBMODULE_FILES, 'js/db.js'].map((rel) =>
+  fs.readFileSync(path.join(ROOT, rel), 'utf8')
+);
+const dbCombinedMin = minifyJs(dbBundleSources.join('\n'), 'js/db.js');
+const distDbPath = path.join(DIST, 'js', 'db.js');
+fs.writeFileSync(distDbPath, dbCombinedMin, 'utf8');
+validateJsSyntax(dbCombinedMin, 'dist/js/db.js');
+const dbBundleBytes = fs.statSync(distDbPath).size;
+console.log(`   + Combined ${DB_SUBMODULE_FILES.length + 1} DB files -> dist/js/db.js (${(dbBundleBytes / 1024).toFixed(1)} KB, ${dbBundleBytes} B)`);
+
 const distIndexPath = path.join(DIST, 'index.html');
 const distIndexRaw = fs.readFileSync(distIndexPath, 'utf8');
-const distIndexRewritten = distIndexRaw.replace(
+let strippedDbTags = 0;
+let distIndexRewritten = distIndexRaw.replace(
+  /\s*<script\s+src=["']\.\/js\/db\/db-[a-z-]+\.js["']\s*><\/script>/gi,
+  () => {
+    strippedDbTags++;
+    return '';
+  }
+);
+distIndexRewritten = distIndexRewritten.replace(
   /<script\s+type=["']module["']\s+src=["']\.\/js\/app\.js["']\s*><\/script>/i,
   '<script type="module" src="./js/app.bundle.js"></script>'
 );
-if (distIndexRewritten === distIndexRaw) {
-  console.error('❌ Build failed: Failed to rewrite ./js/app.js script tag in dist/index.html');
+if (
+  strippedDbTags !== DB_SUBMODULE_FILES.length ||
+  /\.\/js\/db\/db-/i.test(distIndexRewritten) ||
+  !distIndexRewritten.includes('./js/app.bundle.js') ||
+  !distIndexRewritten.includes('./js/db.js')
+) {
+  console.error('❌ Build failed: Failed to rewrite DB/app script tags cleanly in dist/index.html');
   process.exit(1);
 }
 fs.writeFileSync(distIndexPath, distIndexRewritten, 'utf8');
@@ -213,7 +245,7 @@ for (const rel of cssTargets) {
 }
 
 const jsTargets = collectJsFiles(path.join(DIST, 'js'), 'js')
-  .filter((rel) => rel !== 'js/app.bundle.js')
+  .filter((rel) => rel !== 'js/app.bundle.js' && rel !== 'js/db.js')
   .sort();
 let jsRawBytes = 0;
 let jsMinBytes = 0;
@@ -373,9 +405,13 @@ if (
   !builtStaticAssets.includes('./js/app.bundle.js') ||
   builtStaticAssets.includes('./js/app.js') ||
   builtStaticAssets.includes('./quotes.js') ||
-  builtStaticAssets.some((u) => u.startsWith('./js/modules/'))
+  builtStaticAssets.some((u) => u.startsWith('./js/modules/') || u.startsWith('./js/db/'))
 ) {
-  console.error('❌ Build verification failed: dist/sw.js STATIC_ASSETS must include ./js/app.bundle.js and exclude unbundled ESM files');
+  console.error('❌ Build verification failed: dist/sw.js STATIC_ASSETS must include ./js/app.bundle.js and exclude unbundled ESM/DB submodule files');
+  process.exit(1);
+}
+if (fs.existsSync(path.join(DIST, 'js', 'db'))) {
+  console.error('❌ Build verification failed: dist/js/db/ directory must not exist in production build');
   process.exit(1);
 }
 const precachedSeen = new Set();
