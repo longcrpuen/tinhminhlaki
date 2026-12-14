@@ -257,16 +257,26 @@
       const rawCid = card.correct_option_id ?? card.correctOptionId ?? null;
       if (rawCid !== null && rawCid !== undefined && String(rawCid).trim() !== '') {
         const cid = String(rawCid).trim().toLowerCase();
-        const letterIdx = lowerLetters.indexOf(cid);
-        if (letterIdx !== -1 && letterIdx < card.options.length) {
-          resolvedAnswerIdx = letterIdx;
+        const rawOptIdx = Array.isArray(card.rawOptions)
+          ? card.rawOptions.findIndex(ro => ro && typeof ro === 'object' && String(ro.id ?? '').trim().toLowerCase() === cid)
+          : -1;
+        if (rawOptIdx !== -1 && rawOptIdx < card.options.length) {
+          resolvedAnswerIdx = rawOptIdx;
+        } else {
+          const letterIdx = lowerLetters.indexOf(cid);
+          if (letterIdx !== -1 && letterIdx < card.options.length) {
+            resolvedAnswerIdx = letterIdx;
+          }
         }
       }
       if (card.answerIndex !== resolvedAnswerIdx) {
         card.answerIndex = resolvedAnswerIdx;
         mutated = true;
       }
-      const expectedCid = lowerLetters[resolvedAnswerIdx] || 'a';
+      const preservedRawId = Array.isArray(card.rawOptions) && card.rawOptions[resolvedAnswerIdx] && typeof card.rawOptions[resolvedAnswerIdx] === 'object'
+        ? String(card.rawOptions[resolvedAnswerIdx].id ?? '').trim().toLowerCase()
+        : '';
+      const expectedCid = preservedRawId || lowerLetters[resolvedAnswerIdx] || 'a';
       if (card.correct_option_id !== expectedCid) {
         card.correct_option_id = expectedCid;
         mutated = true;
@@ -301,7 +311,10 @@
         if (rawTexts.every(isCleanRawText)) {
           const rebuiltOptions = rawTexts.map((rt, idx) => {
             const clean = normalizeSingleText(rt);
-            const letter = defaultLetters[idx] || `${idx + 1}`;
+            const rawId = typeof card.rawOptions[idx] === 'object' && card.rawOptions[idx] !== null
+              ? String(card.rawOptions[idx].id ?? '').trim().toUpperCase()
+              : '';
+            const letter = (/^[A-G]$/.test(rawId) ? rawId : '') || defaultLetters[idx] || `${idx + 1}`;
             return `${letter}. ${clean}`;
           });
   

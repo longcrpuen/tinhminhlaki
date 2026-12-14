@@ -2022,12 +2022,25 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
               <div class="settings-option-row tts-voice-row">
                 <div>
-                  <div class="u-fw-600">Giọng đọc ưu tiên</div>
+                  <div class="u-fw-600" id="tts-voice-label">Giọng đọc ưu tiên</div>
                   <div class="u-fs-0-85rem u-c-text-secondary">Tự động nhận diện tiếng Việt (<code>vi-VN</code>) / tiếng Anh (<code>en-US</code>)</div>
                 </div>
-                <select id="setting-tts-voice" class="form-control tts-voice-select" aria-label="Giọng đọc TTS ưu tiên" data-change-action="tts-voice-change">
-                  <option value="auto">Tự động (Ưu tiên giọng máy / vi-VN · en-US)</option>
-                </select>
+                <div class="cyber-dropdown tts-voice-dropdown" id="tts-voice-dropdown-wrap">
+                  <button type="button" class="cyber-dropdown-trigger" id="tts-voice-dropdown-trigger" data-action="toggle-tts-voice-dd" aria-haspopup="listbox" aria-expanded="false" aria-controls="tts-voice-dropdown-menu" aria-labelledby="tts-voice-label tts-voice-dropdown-label">
+                    <span class="cyber-dropdown-label" id="tts-voice-dropdown-label">Tự động (Ưu tiên Tiếng Việt)</span>
+                    <svg class="cyber-dropdown-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                      <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                  </button>
+                  <div class="cyber-dropdown-menu" id="tts-voice-dropdown-menu" role="listbox" aria-labelledby="tts-voice-label">
+                    <button type="button" class="cyber-dropdown-item active" role="option" aria-selected="true" data-action="select-tts-voice" data-voice-uri="auto">
+                      <span>Tự động (Ưu tiên Tiếng Việt)</span>
+                    </button>
+                  </div>
+                  <select id="setting-tts-voice" class="form-control is-hidden" aria-label="Giọng đọc TTS ưu tiên" data-change-action="tts-voice-change">
+                    <option value="auto">Tự động (Ưu tiên Tiếng Việt)</option>
+                  </select>
+                </div>
               </div>
             </div>
 

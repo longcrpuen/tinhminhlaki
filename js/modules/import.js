@@ -638,7 +638,7 @@ export const importModule = {
     const base = { ...(this._csvLastResult?.mapping || {}), ...(this._csvCustomMapping || {}) };
     const val = selectEl.value;
     if (val === '' || val === '-1') {
-      delete base[role];
+      base[role] = -1;
     } else {
       const idx = parseInt(val, 10);
       if (Number.isInteger(idx) && idx >= 0) base[role] = idx;
@@ -1721,6 +1721,24 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             reader.readAsText(file);
           });
           const json = JSON.parse(text);
+          if (mode === 'replace') {
+            if (!json || !Array.isArray(json.decks) || !Array.isArray(json.cards)) {
+              throw new Error('File JSON không đúng cấu trúc backup của TinhMinhLaKey.');
+            }
+            if (typeof this.openConfirmDialog === 'function') {
+              const ok = await this.openConfirmDialog({
+                title: 'Ghi đè toàn bộ thư viện?',
+                message: `Bản sao lưu chứa ${json.decks.length} bộ thẻ và ${json.cards.length} câu hỏi. Thao tác này sẽ thay thế dữ liệu hiện tại (một snapshot tự động sẽ được lưu trước khi ghi đè).`,
+                confirmText: 'Ghi đè ngay',
+                cancelText: 'Hủy',
+                danger: true
+              });
+              if (!ok) return;
+            }
+            if (typeof db.createSnapshot === 'function') {
+              await db.createSnapshot().catch(() => {});
+            }
+          }
           const res = await db.importAll(json, mode);
           if (typeof this.markDbDirty === 'function') this.markDbDirty();
           this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');

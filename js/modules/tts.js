@@ -7,6 +7,7 @@
 export const TTS_AUTOREAD_KEY = 'tinhminh_tts_autoread';
 export const TTS_RATE_KEY = 'tinhminh_tts_rate';
 export const TTS_VOICE_KEY = 'tinhminh_tts_voice';
+export const TTS_AUTO_VOICE_LABEL = 'Tự động (Ưu tiên Tiếng Việt)';
 
 const VI_DIACRITICS_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi;
 const ASCII_LETTERS_RE = /[a-z]/gi;
@@ -208,6 +209,69 @@ export function splitSpeechChunks(text, maxLen = 280) {
 }
 
 /**
+ * Strictly filter to Vietnamese (vi, vi-*) and English (en-US, en-GB; fallback to other en-* only if none),
+ * sorting ALL Vietnamese voices first (Natural/local prioritized), then English (en-US then en-GB).
+ * @param {Array<{ voiceURI?: string, name?: string, lang?: string, localService?: boolean }>} voices
+ */
+export function filterAndSortTtsVoices(voices) {
+  if (!Array.isArray(voices) || voices.length === 0) return [];
+
+  const normLang = (v) => String(v?.lang || '').trim().replace(/_/g, '-').toLowerCase();
+  const isNatural = (v) => /\bnatural\b/i.test(String(v?.name || ''));
+  const qualityScore = (v) => (isNatural(v) ? 0 : 2) + (v?.localService === true ? 0 : 1);
+  const byName = (a, b) => String(a?.name || a?.voiceURI || '').localeCompare(String(b?.name || b?.voiceURI || ''), 'vi');
+
+  const seen = new Set();
+  const viVoices = [];
+  const enPrimary = [];
+  const enFallback = [];
+
+  for (const v of voices) {
+    if (!v || !v.voiceURI || seen.has(v.voiceURI)) continue;
+    const lang = normLang(v);
+    if (lang === 'vi' || lang.startsWith('vi-')) {
+      seen.add(v.voiceURI);
+      viVoices.push(v);
+    } else if (lang === 'en-us' || lang === 'en-gb') {
+      seen.add(v.voiceURI);
+      enPrimary.push(v);
+    } else if (lang === 'en' || lang.startsWith('en-')) {
+      seen.add(v.voiceURI);
+      enFallback.push(v);
+    }
+  }
+
+  viVoices.sort((a, b) => {
+    const qa = qualityScore(a);
+    const qb = qualityScore(b);
+    if (qa !== qb) return qa - qb;
+    const aExact = normLang(a) === 'vi-vn' ? 0 : 1;
+    const bExact = normLang(b) === 'vi-vn' ? 0 : 1;
+    if (aExact !== bExact) return aExact - bExact;
+    return byName(a, b);
+  });
+
+  const enList = enPrimary.length > 0 ? enPrimary : enFallback;
+  enList.sort((a, b) => {
+    const rankEn = (v) => {
+      const l = normLang(v);
+      if (l === 'en-us') return 0;
+      if (l === 'en-gb') return 1;
+      return 2;
+    };
+    const ra = rankEn(a);
+    const rb = rankEn(b);
+    if (ra !== rb) return ra - rb;
+    const qa = qualityScore(a);
+    const qb = qualityScore(b);
+    if (qa !== qb) return qa - qb;
+    return byName(a, b);
+  });
+
+  return [...viVoices, ...enList];
+}
+
+/**
  * Select best matching SpeechSynthesisVoice for a language and optional preferred URI.
  * @param {Array<{ voiceURI?: string, name?: string, lang?: string, localService?: boolean }>} voices
  * @param {string} lang
@@ -348,34 +412,62 @@ export const ttsModule = {
     return val;
   },
 
+  toggleTtsVoiceDropdown(e) {
+    if (typeof this._toggleCyberDropdownById === 'function') {
+      this._toggleCyberDropdownById('tts-voice-dropdown-wrap', e);
+    }
+  },
+
+  selectTtsVoice(uri) {
+    const val = this.setTtsVoiceURI(uri || 'auto');
+    if (typeof this.closeAllCyberDropdowns === 'function') {
+      this.closeAllCyberDropdowns();
+    }
+    return val;
+  },
+
   populateTtsVoicesSelect() {
     if (typeof document === 'undefined') return;
     const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('setting-tts-voice'));
-    if (!select) return;
+    const menu = document.getElementById('tts-voice-dropdown-menu');
+    const labelEl = document.getElementById('tts-voice-dropdown-label');
+    if (!select && !menu && !labelEl) return;
 
     const currentPref = this.getTtsVoiceURI();
     const voices = this.isTtsSupported() && typeof window.speechSynthesis.getVoices === 'function'
       ? (window.speechSynthesis.getVoices() || [])
       : [];
 
-    const relevant = voices.filter((v) => {
-      const l = String(v?.lang || '').toLowerCase();
-      return l.startsWith('vi') || l.startsWith('en');
+    const list = filterAndSortTtsVoices(voices);
+    const options = [{ uri: 'auto', label: TTS_AUTO_VOICE_LABEL }];
+    list.forEach((v) => {
+      const label = `${v.name || v.voiceURI} (${v.lang || '?'})${v.localService ? ' · Offline' : ''}`;
+      options.push({ uri: v.voiceURI, label });
     });
-    const list = relevant.length > 0 ? relevant : voices;
+
+    const activeOpt = options.find(o => o.uri === currentPref) || options[0];
 
     const escape = typeof this._escapeHtml === 'function'
       ? (s) => this._escapeHtml(s)
       : (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    let html = '<option value="auto">Tự động (Ưu tiên giọng máy / vi-VN · en-US)</option>';
-    list.forEach((v) => {
-      if (!v || !v.voiceURI) return;
-      const label = `${v.name || v.voiceURI} (${v.lang || '?'})${v.localService ? ' · Offline' : ''}`;
-      html += `<option value="${escape(v.voiceURI)}">${escape(label)}</option>`;
-    });
-    select.innerHTML = html;
-    select.value = Array.from(select.options).some(o => o.value === currentPref) ? currentPref : 'auto';
+    if (select) {
+      select.innerHTML = options
+        .map(o => `<option value="${escape(o.uri)}">${escape(o.label)}</option>`)
+        .join('');
+      select.value = activeOpt.uri;
+    }
+
+    if (labelEl) {
+      labelEl.textContent = activeOpt.label;
+    }
+
+    if (menu) {
+      menu.innerHTML = options.map((o) => {
+        const isActive = o.uri === activeOpt.uri;
+        return `<button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" role="option" aria-selected="${isActive ? 'true' : 'false'}" data-action="select-tts-voice" data-voice-uri="${escape(o.uri)}"><span>${escape(o.label)}</span></button>`;
+      }).join('');
+    }
   },
 
   syncTtsSettingsUI() {
@@ -411,6 +503,15 @@ export const ttsModule = {
     this.populateTtsVoicesSelect();
     const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('setting-tts-voice'));
     if (select) select.disabled = !supported;
+    const trigger = /** @type {HTMLButtonElement | null} */ (document.getElementById('tts-voice-dropdown-trigger'));
+    if (trigger) trigger.disabled = !supported;
+    if (!supported) {
+      const wrap = document.getElementById('tts-voice-dropdown-wrap');
+      if (wrap?.classList?.contains('open')) {
+        wrap.classList.remove('open', 'dropup', 'align-right');
+        trigger?.setAttribute?.('aria-expanded', 'false');
+      }
+    }
   },
 
   _syncTtsButtonStates(activeId = null) {
@@ -578,6 +679,15 @@ export const ttsModule = {
         this.showToast('Trình duyệt không hỗ trợ đọc giọng nói offline (Web Speech API).', 'warning');
       }
       return false;
+    }
+    const preferredURI = this.getTtsVoiceURI();
+    if (preferredURI && preferredURI !== 'auto' && typeof window.speechSynthesis.getVoices === 'function') {
+      const voices = window.speechSynthesis.getVoices() || [];
+      const selected = voices.find(v => v && v.voiceURI === preferredURI);
+      const selectedLang = String(selected?.lang || '').replace(/_/g, '-');
+      if (selectedLang.toLowerCase().startsWith('en')) {
+        return this.speakText('Hello! This is the offline voice preview for Tinh Minh La Key.', { lang: selectedLang });
+      }
     }
     return this.speakText('Xin chào! Đây là giọng đọc offline của Tinh Minh La Key.');
   }

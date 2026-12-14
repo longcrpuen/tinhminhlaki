@@ -1,122 +1,111 @@
 # TinhMinhLaKey — Bản Đồ Kiến Trúc Toàn Bộ Ứng Dụng (Architecture Graph)
 
-> **Tài liệu tham chiếu chuẩn hóa kiến trúc ứng dụng TinhMinhLaKey (Đồng bộ Wave C1–C3: ES Modules, 9-Layer `@layer` CSS + Self-Hosted WOFF2 Fonts, IndexedDB v3 `media` Blob Store + Managed `ObjectURL` Lifecycle, Modular `node --test` Suites)**  
+> **Tài liệu tham chiếu chuẩn hóa kiến trúc ứng dụng TinhMinhLaKey (Đồng bộ Wave G1–G4b: `esbuild` Production Bundle, Modular `js/db/` + `js/modules/study/`, Single-Source SM-2 & FSRS-5 SRS, Strict CSP `style-src 'self'`, 13 Lazy-Mounted `<template>` Modals, 5 Card Types, CSV/TSV & Anki Import, Offline Web Speech TTS)**  
 > Dùng làm bản đồ điều phối gốc cho toàn bộ các phiên bản nâng cấp, sửa đổi tính năng, tái cấu trúc UI/UX và bảo trì hệ thống.
 >
-> * **Cấu trúc tệp hoạt động cốt lõi:** `index.html`, 3 tệp CSS (`css/theme.css`, `css/fonts.css`, `css/style.css` + 8 font `.woff2` tự host trong `fonts/`), 16 tệp JS lõi/module (`js/app.js` + 15 ES modules trong `js/modules/*.js`), 11 script/cấu hình nền (`js/boot.js`, `js/db.js`, `js/parser.js`, `js/srs.js`, `js/ascii-bg.js`, `js/lofi-music.js`, `js/audio.js`, `js/audio-config.js`, `js/confetti.js`, `js/perf-config.js`, `js/worker.js`), `sw.js` (`tinhminhlakey-v4.18.0`), `server.js`, `quotes.js`, `manifest.json`, `_headers`, `wrangler.jsonc`, `package.json`, 2 kịch bản build/smoke (`scripts/build.js`, `scripts/smoke-test-prod.js`), và bộ kiểm thử mô-đun `node --test` (`tests/helpers/test-env.js`, 6 tệp `tests/*.test.js`, trình chạy tương thích `tests/test-runner.js` — 38 dòng).
-> * **Phụ thuộc npm:** Duy nhất `katex` (`^0.18.7`) trong `package.json` (zero UI/test framework dependency), đóng gói offline hoàn toàn tại `./lib/katex/`.
-> * **Kiểm thử tự động:** `node --test tests/*.test.js` & `node tests/test-runner.js` — **67/67 suites PASS** (`2,017` assertions: `1,938` baseline + `79` Wave C3 assertions, 0 failures).
+> * **Cấu trúc tệp hoạt động cốt lõi:** `index.html` (`3,415` dòng, 8 view chính, 13 `<template>` modal + 2 modal trực tiếp `#modal-confirm-dialog` & `#modal-lightbox`), 3 tệp CSS (`css/theme.css`, `css/fonts.css`, `css/style.css` + 10 font `.woff2` tự host trong `fonts/`), lớp DB mô-đun (`js/db.js` + 5 mixin `js/db/db-*.js`), tầng UI ES Modules (`js/app.js` + 16 module trong `js/modules/*.js` + 6 submodule trong `js/modules/study/*.js`), 11 script lõi/nền (`js/boot.js`, `js/perf-config.js`, `js/srs.js`, `js/parser.js`, `js/csv-parser.js`, `js/worker.js`, `js/ascii-bg.js`, `js/lofi-music.js`, `js/audio.js`, `js/audio-config.js`, `js/confetti.js`), `sw.js` (`tinhminhlakey-v4.28.1`, `63` source `STATIC_ASSETS` -> `46` production `STATIC_ASSETS`), `server.js`, `quotes.js`, `manifest.json`, `_headers`, `wrangler.jsonc`, `package.json`, và 2 kịch bản build/smoke (`scripts/build.js`, `scripts/smoke-test-prod.js`).
+> * **Đóng gói & Phụ thuộc:** `devDependencies` duy nhất là `esbuild` (`^0.28.2`) để tạo `dist/js/app.bundle.js` (ESM bundle gộp `js/app.js` + `js/modules/**` + `js/csv-parser.js` + `quotes.js`), gộp 6 tệp DB thành `dist/js/db.js`, và minify AST cho CSS/JS. Zero runtime framework/CDN dependency; KaTeX được tự host offline 100% tại `./lib/katex/`.
+> * **Kiểm thử tự động:** `npm test` (`node --test --test-concurrency=1 tests/*.test.js`) — **21 tệp kiểm thử (`176/176` tests PASS, 0 failures)** + `npm run build` + `node scripts/smoke-test-prod.js`.
 
 ---
 
-## PHẦN 1: SƠ ĐỒ KIẾN TRÚC TỔNG THỂ (Wave C1–C3)
+## PHẦN 1: SƠ ĐỒ KIẾN TRÚC TỔNG THỂ (Wave G1–G4b)
 
 ```mermaid
 graph TD
-    Root["App Shell<br/>(index.html | js/boot.js | js/app.js + 13 ES modules)"]
+    Root["App Shell & esbuild Production Pipeline<br/>(index.html | js/boot.js | dist/js/app.bundle.js & dist/js/db.js)"]
 
-    Root --> B1["Branch 1: Global Shell, Strict CSP & 9-Layer CSS<br/>(@layer reset..utilities, 67 !important, 8 self-hosted .woff2, Perf-Tier UI)"]
-    Root --> B2["Branch 2: #view-dashboard<br/>(Single-Pass O(N) Dashboard Aggregation, Mini Heatmap 7 Days, Hero Quote, Lofi Bar)"]
-    Root --> B3["Branch 3: #view-decks<br/>(Subject Groups, Deck Delete Liquid Glass Modal, db.revision Cache Invalidation)"]
-    Root --> B4["Branch 4: #view-bank<br/>(4-card Progressive rAF First Paint, _bankLastRenderSig 0ms Re-entry, Hidden _searchBlob, Lazy Scroll)"]
-    Root --> B5["Branch 5: #view-study<br/>(Quiz / Flashcard / Blind Mode, KaTeX LRU Cache, Hydrated media:<id> ObjectURLs)"]
-    Root --> B6["Branch 6: #view-exam<br/>(Single & All-Questions LMS Mode, Sticky Palette, Hydrated media:<id> Images)"]
-    Root --> B7["Branch 7: #view-import & #view-import-lms<br/>(AI JSON Self-Healing Parser, Moodle LMS Parser, Backup Export/Import Portable Roundtrip)"]
-    Root --> B8["Branch 8: #view-stats & #view-settings<br/>(365-day Heatmap, Perf-Tier Controls, 4 Themes + Idle RAM Wallpaper Preload)"]
-    Root --> B9["Branch 9: Storage & Media Lifecycle<br/>(js/db.js TinhMinhLaKeyDB v3: media Blob Store + Crash-Safe Migration + Orphan GC + js/modules/media.js LRU ObjectURL Cache)"]
+    Root --> B1["Branch 1: Global Shell, Strict CSP & 9-Layer CSS<br/>(style-src 'self', 0 inline style=, 9 @layer, 33 !important, 10 .woff2, 13 lazy modals)"]
+    Root --> B2["Branch 2: #view-dashboard<br/>(Single-Pass O(N) Stats + O(1) lifetime_log_stats, 7-Day Heatmap, Quotes, Lofi Audio)"]
+    Root --> B3["Branch 3: #view-decks<br/>(Subject Groups, Lazy Modals, Orphan Media GC, db.revision Cache Invalidation)"]
+    Root --> B4["Branch 4: #view-bank<br/>(Progressive rAF Paint, 0ms Re-entry, Leech/Suspended/5-Type Filters, Off-thread KaTeX)"]
+    Root --> B5["Branch 5: #view-study (Modular js/modules/study/)<br/>(6 Submodules + Barrel: 5 Card Types, SM-2 / FSRS-5, 5-Step Undo, Offline TTS)"]
+    Root --> B6["Branch 6: #view-exam<br/>(Single & LMS All-Questions Mode, 5 Card Types, Score Trend SVG, Media Hydration)"]
+    Root --> B7["Branch 7: #view-import & #view-import-lms<br/>(AI JSON/MD, Moodle LMS, RFC-4180 CSV/TSV & Anki js/csv-parser.js, 3-Way Dedup)"]
+    Root --> B8["Branch 8: #view-stats & #view-settings<br/>(14-Day Forecast, True Retention, 365-Day Heatmap, 4 Themes, TTS VI-First Dropdown)"]
+    Root --> B9["Branch 9: Modular Storage & Background Worker<br/>(js/db.js + 5 js/db/db-*.js Mixins v3, lifetime_log_stats, Media Blob GC, js/worker.js + js/srs.js)"]
 ```
 
 ### Danh Mục 9 Nhánh Kiến Trúc & Module Thực Tế
 
 | Nhánh | Phạm vi / View ID | Thành phần & Trách nhiệm chính | Tệp tham chiếu chính |
 | :--- | :--- | :--- | :--- |
-| **Branch 1** | **App Shell, Strict CSP & 9-Layer CSS** | `index.html` nạp theme sớm qua `js/boot.js`, CSP nghiêm ngặt (`script-src 'self'`, `font-src 'self' data:`, `img-src 'self' data: blob: https:`), 9 lớp `@layer reset, tokens, base, layout, components, views, themes, perf, utilities;` với chỉ `67` `!important`, `8` font `.woff2`, hệ thống chuyển động GPU `arrive.js` (`560ms` quint + `smoothstep`, stagger `MAX_SEQ = 14`, `< 16ms` instant tab switch) | `index.html`, `_headers`, `css/theme.css`, `css/fonts.css`, `css/style.css`, `js/boot.js`, `js/app.js`, `js/modules/events.js`, `js/modules/arrive.js` |
-| **Branch 2** | `#view-dashboard` | Gom nhóm thống kê $O(N)$, heatmap 7 ngày, Quote ngẫu nhiên (`./quotes.js`), 7 chế độ học, trình phát nhạc Lofi WebAudio | `js/modules/dashboard.js`, `js/lofi-music.js`, `quotes.js` |
-| **Branch 3** | `#view-decks` | Quản lý môn học/bộ thẻ, `.decks-grid` với `align-items: start` & `.deck-desc` 2 dòng, xóa bộ thẻ an toàn kích hoạt `db.gcOrphanedMedia()` | `js/modules/decks.js`, `js/modules/modals.js` |
-| **Branch 4** | `#view-bank` | Cache chữ ký `_bankLastRenderSig` (re-entry `0ms`), vẽ tức thì `4` thẻ đầu + chèn theo lát thời gian `<= 4ms` (`1-2` thẻ/rAF), prefetch KaTeX off-thread (`RENDER_KATEX_BATCH`, `rootMargin: 1400px`) hủy batch cũ bằng `_bankRenderGen`, `content-visibility: auto; contain-intrinsic-size: auto 280px`, lọc 4 chiều & hydrate ảnh `media:<id>` | `js/modules/bank.js`, `js/modules/rich-text.js`, `js/worker.js`, `js/modules/worker-client.js` |
-| **Branch 5** | `#view-study` | Quiz, Flashcard 3D, Blind Mode, SM-2 SRS (`js/srs.js`), KaTeX LRU cache (`_msFullLatexCache`), điều hướng câu trước/sau và hydrate ảnh câu hỏi/đáp án từ `media:<id>` | `js/modules/study.js`, `js/srs.js`, `js/modules/rich-text.js` |
-| **Branch 6** | `#view-exam` | Thi thử từng câu hoặc toàn bộ đề (LMS scroll + palette bar), chấm điểm & hydrate ảnh `media:<id>` | `js/modules/exam.js` |
-| **Branch 7** | `#view-import` & `#view-import-lms` | Parser JSON/Markdown AI & Moodle LMS (`js/parser.js`), Web Worker xử lý nền (`js/worker.js` + `js/modules/worker-client.js`), Export JSON portable (giải mã `media:<id>` -> `data:image/...`) & Import atomic (`merge` / `replace`) | `js/modules/import.js`, `js/parser.js`, `js/worker.js`, `js/modules/worker-client.js` |
-| **Branch 8** | `#view-stats` & `#view-settings` | Thống kê heatmap 365 ngày, 4 theme (`violet-rose`, `monochrome`, `white-orange`, `ascii`), idle preloading hình nền (`requestIdleCallback` + `img.decode()`), điều khiển Perf-Tier & Energy Wave `_waveLUT` | `js/modules/stats.js`, `js/modules/settings.js`, `js/ascii-bg.js`, `js/perf-config.js` |
-| **Branch 9** | **IndexedDB v3 `media` Blob Store & Managed `ObjectURL` Lifecycle** | Store `media` (`keyPath: 'id'`), migration tự động chống crash từ base64 sang `Blob` + `media:<id>`, `TinhMinhSecurity` allowlist (`^media:[a-zA-Z0-9_-]{1,128}$`), LRU `ObjectURL` cache (`max = 120`) kèm `URL.revokeObjectURL()`, Lightbox race-guard (`_lightboxReqSeq`), GC mồ côi khi xóa thẻ/bộ thẻ/cập nhật/replace/hủy edit, và snapshot bảo toàn Blob | `js/db.js`, `js/modules/media.js`, `js/modules/modals.js`, `js/parser.js`, `js/modules/rich-text.js` |
+| **Branch 1** | **App Shell, Strict CSP & 9-Layer CSS** | `index.html` nạp theme sớm qua `js/boot.js`; Strict CSP trong `_headers` (`script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data: blob: https:; object-src 'none'; frame-ancestors 'none'`) với **0 inline `style=`**; 9 lớp `@layer reset, tokens, base, layout, components, views, themes, perf, utilities;` (`33` `!important` / ngân sách `<= 67`), `10` font `.woff2`, 13 `<template>` modal lazy-mount (`ensureModalMounted`) + 2 modal trực tiếp, và hệ thống motion `arrive.js`. | `index.html`, `_headers`, `css/theme.css`, `css/fonts.css`, `css/style.css`, `js/boot.js`, `js/app.js`, `js/modules/events.js`, `js/modules/modals.js`, `js/modules/arrive.js` |
+| **Branch 2** | `#view-dashboard` | Thống kê $O(N)$ kết hợp bộ đếm $O(1)$ `lifetime_log_stats`, heatmap 7 ngày, Quote (`quotes.js`), 7 chế độ học, nhạc nền Lofi WebAudio + custom track. | `js/modules/dashboard.js`, `js/lofi-music.js`, `quotes.js` |
+| **Branch 3** | `#view-decks` | Quản lý môn học/bộ thẻ, phân nhóm môn, bulk reassign, gợi ý gộp môn trùng tên, xóa bộ thẻ an toàn kích hoạt `db.gcOrphanedMedia()`. | `js/modules/decks.js`, `js/modules/modals.js` |
+| **Branch 4** | `#view-bank` | Cache chữ ký `_bankLastRenderSig` (re-entry `0ms`), vẽ dần rAF, lọc đa chiều (Môn, Bộ thẻ, Chủ đề, Độ khó, Nguồn, Leech/Suspended, Needs-Review), 1-click suspend, prefetch KaTeX off-thread (`RENDER_KATEX_BATCH`) kèm CSP CSSOM hydration, hydrate ảnh `media:<id>`. | `js/modules/bank.js`, `js/modules/rich-text.js`, `js/worker.js`, `js/modules/worker-client.js` |
+| **Branch 5** | `#view-study` | Tách thành barrel `js/modules/study.js` + 6 submodule: `study-session.js` (lifecycle 7 mode), `study-quiz.js` (chấm điểm 5 loại thẻ: `multiple_choice`, `multi_select`, `numeric`, `short_text`, `cloze`), `study-flashcard.js` (3D flip + SRS rating), `study-undo.js` (ngăn xếp Undo 5 bước LIFO + bury/suspend), `study-topic-picker.js` (Mode 5), `study-modals.js` (Mode 1/6/7 setup). Tích hợp TTS offline (`js/modules/tts.js`, phím `S`). | `js/modules/study.js`, `js/modules/study/study-*.js`, `js/srs.js`, `js/modules/tts.js`, `js/modules/rich-text.js` |
+| **Branch 6** | `#view-exam` | Thi thử từng câu hoặc toàn bộ đề (LMS scroll + sticky palette), hỗ trợ đủ 5 loại thẻ, tách biệt hoàn toàn `card.srs` (chỉ cập nhật `card.stats` & `logReview`), biểu đồ SVG Exam Score Trend, hydrate ảnh `media:<id>`. | `js/modules/exam.js`, `js/modules/stats.js` |
+| **Branch 7** | `#view-import` & `#view-import-lms` | Nhập AI JSON/Markdown (`js/parser.js`), Moodle LMS (`LMSParser`), và **CSV/TSV & Anki** (`js/csv-parser.js` — RFC-4180, UTF-8 BOM, chỉ thị `#separator`/`#html`/`#columns`/`#tags column`, tự nhận diện & ánh xạ cột, giữ nguyên ID cột thưa của MCQ). Bộ quét trùng lặp 3 nhánh (`exact`, `diff_answers`, `diff_options`) trong `js/modules/dedup.js`. | `js/modules/import.js`, `js/parser.js`, `js/csv-parser.js`, `js/modules/dedup.js`, `js/worker.js`, `js/modules/worker-client.js` |
+| **Branch 8** | `#view-stats` & `#view-settings` | Heatmap 365 ngày theo `% dailyGoal`, dự báo 14 ngày (04:00 rollover), True Retention, Exam Score Trend; chọn thuật toán SRS (`SM-2` / `FSRS-5`), giới hạn thẻ mới/ngày, **TTS Offline Settings** (auto-read, tốc độ 0.8x–1.5x, `.cyber-dropdown` giọng đọc ưu tiên VI-first lọc chỉ VI/EN), 4 theme (`violet-rose`, `monochrome`, `white-orange`, `ascii`), Perf-Tier & Backup JSON chọn lọc. | `js/modules/stats.js`, `js/modules/settings.js`, `js/modules/tts.js`, `js/ascii-bg.js`, `js/perf-config.js` |
+| **Branch 9** | **Modular IndexedDB v3, Single-Source SRS & Media Lifecycle** | `js/db.js` ghép 5 mixin `js/db/db-{migration,media,entities,queries,backup}.js` (`DB_VERSION = 3`: `subjects`, `decks`, `cards`, `logs`, `meta`, `media`), cache $O(1)$ `lifetime_log_stats`, tự phục hồi backup an toàn cho cả MCQ cột thưa (`rawOptions[].id`), `ObjectURL` LRU cache (`max = 120`) + orphan GC. `js/srs.js` (SM-2 cải tiến chống Ease Hell + FSRS-5 tùy chọn) là nguồn chân lý duy nhất cho cả main thread và `js/worker.js` (`importScripts('./srs.js')`). | `js/db.js`, `js/db/db-*.js`, `js/srs.js`, `js/worker.js`, `js/modules/media.js` |
 
 ---
 
-## PHẦN 2: LUỒNG LƯU TRỮ & VÒNG ĐỜI MEDIA BLOB (Wave C3)
+## PHẦN 2: LUỒNG DỮ LIỆU, ĐÓNG GÓI `esbuild` & VÒNG ĐỜI MEDIA/SRS
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User as Người dùng
-    participant UI as UI Modules (bank/study/exam/modals)
-    participant Media as media.js (ObjectURL LRU Cache)
-    participant DB as db.js (TinhMinhLaKeyDB v3)
+    participant UI as UI Bundle (dist/js/app.bundle.js)
+    participant TTS as tts.js (Web Speech Offline)
+    participant Worker as js/worker.js (+ js/srs.js)
+    participant DB as dist/js/db.js (5 Mixins, IDB v3)
 
-    Note over DB: Khởi động: Migration tự động & An toàn
-    DB->>DB: init() mở v3 (tạo store 'media')
-    DB->>DB: migrateInlineCardImagesToMedia() theo lô 20 thẻ trong tx ['media','cards']
-    DB->>DB: Chuyển data:image/* -> Blob trong 'media', lưu 'media:<id>' lên card
+    Note over UI,DB: Khởi động & Nạp ứng dụng (Strict CSP: style-src 'self')
+    UI->>DB: init() mở v3 (subjects, decks, cards, logs, meta, media)
+    DB->>DB: db-migration: migrateInlineCardImagesToMedia() + legacy DB migration
+    DB->>DB: db-queries: đọc/khởi tạo O(1) meta['lifetime_log_stats']
 
-    Note over User,DB: Tải ảnh mới / Dán ảnh vào câu hỏi hoặc đáp án
-    User->>Media: Chọn / Dán / Thả ảnh
-    Media->>Media: compressImageToWebPBlob() nén trực tiếp sang Blob
-    Media->>DB: putMediaBlob(blob) -> trả về med_<id>
-    Media->>Media: Cache ObjectURL (LRU <= 120), gán media:<id> vào form sửa thẻ
+    Note over User,Worker: Học tập 5 loại thẻ (MCQ, Multi-Select, Numeric, Short Text, Cloze)
+    User->>UI: Trả lời thẻ / Lật Flashcard / Bấm phím S
+    UI->>TTS: sanitizeTextForSpeech() -> chunk <= 280 -> speak (VI/EN)
+    UI->>Worker: Tính lịch SRS (SM-2 hoặc FSRS-5 từ single-source js/srs.js)
+    Worker-->>UI: SrsResult (interval, ease/stability, dueDate, leech)
+    UI->>DB: Lưu card.srs + logReview() (cập nhật O(1) lifetime_log_stats)
 
-    Note over UI,DB: Hiển thị & Phóng to Lightbox (Zero Broken Icons)
-    UI->>Media: renderCardImageHtml('media:<id>')
-    alt Đã có trong _mediaUrlCache
-        Media-->>UI: Trả về <img src="blob:..." data-media-ref="media:<id>">
-    else Chưa có trong cache
-        Media-->>UI: Trả về <img class="card-media-pending" data-media-ref="media:<id>">
-        UI->>Media: hydrateMediaImages(container) (dedup in-flight reads)
-        Media->>DB: getMediaBlob(id) -> URL.createObjectURL(blob) -> gán img.src
-    end
-
-    Note over DB,Media: Xóa, Export/Import & Thu gom rác (GC)
-    User->>DB: deleteCard / deleteDeck / updateCardContent / importAll('replace')
-    DB->>DB: gcOrphanedMedia() xóa Blob không còn card tham chiếu
-    DB->>Media: onMediaRevoke -> revokeMediaUrls / revokeAllMediaUrls (URL.revokeObjectURL)
+    Note over User,DB: Nhập liệu (AI JSON / Moodle LMS / CSV-Anki) & Media GC
+    User->>UI: Tải file .csv/.tsv/.txt hoặc dán JSON/LMS
+    UI->>DB: importDeckWithCards / importAll (atomic + base64 -> media Blob)
+    UI->>DB: deleteCard / deleteDeck / replace -> gcOrphanedMedia() + revokeObjectURL
 ```
 
 ---
 
-## PHẦN 3: THÔNG SỐ MÃ NGUỒN, ĐÓNG GÓI & KIỂM THỬ (Sau Wave C3)
+## PHẦN 3: THÔNG SỐ MÃ NGUỒN, ĐÓNG GÓI & KIỂM THỬ (Sau Wave G4b)
 
-### 1. Kích Thước Các Tệp Cốt Lõi
+### 1. Kích Thước & Cấu Trúc Tệp Cốt Lõi
 
-| Nhóm / Tệp | Dòng Code | Kích Thước | Vai Trò Cốt Lõi |
-| :--- | ---: | ---: | :--- |
-| `css/style.css` | 12,822 | 405.3 KB | 9-layer `@layer` layout/components/views/perf/utilities, 64 `!important` |
-| `css/theme.css` | 4,609 | 212.6 KB | Token & biến thể 4 theme (`violet-rose`, `monochrome`, `white-orange`, `ascii`), 3 `!important` |
-| `css/fonts.css` | 96 | 4.3 KB | Khai báo `@font-face` cho 8 tệp `.woff2` tự host trong `fonts/` |
-| `index.html` | 2,567 | 194.6 KB | 8 view chính, 12 hộp thoại ARIA, script type="module" `js/app.js` |
-| `js/db.js` | 3,309 | 118.7 KB | IndexedDB `TinhMinhLaKeyDB` v3 (`subjects`, `decks`, `cards`, `logs`, `meta`, `media`), migration, orphan GC, atomic snapshots |
-| `js/ascii-bg.js` | 3,274 | 123.2 KB | Engine nền ASCII 3D (`Uint32Array` + Glyph Atlas zero-GC) |
-| `js/parser.js` | 2,180 | 100.3 KB | AI JSON & Moodle LMS parser + `TinhMinhSecurity` allowlist (`media:<id>` supported) |
-| `js/app.js` + 15 `js/modules/*.js` | 12,297+ | 497.8+ KB | Shell điều phối + 15 module ES (`study`, `modals`, `import`, `events`, `bank`, `media`, `rich-text`, `settings`, `exam`, `stats`, `dashboard`, `decks`, `worker-client`, `dedup`, `arrive`) |
-| `js/lofi-music.js`, `js/audio.js`, `js/worker.js`, `js/srs.js`, `js/confetti.js`, `js/perf-config.js`, `js/audio-config.js`, `js/boot.js` | 1,809 | 56.4 KB | Audio/Lofi WebAudio, Web Worker nền, SM-2 SRS, Confetti, Perf Config, Early Boot |
-| `sw.js`, `server.js`, `quotes.js`, `manifest.json`, `_headers`, `wrangler.jsonc`, `package.json` | 420 | 14.6 KB | Service Worker `tinhminhlakey-v4.18.0` (67 `STATIC_ASSETS`), static dev server, PWA metadata & CSP headers |
-| `scripts/build.js` & `scripts/smoke-test-prod.js` | 1,063 | 36.2 KB | Minifier CSS/JS thuần Node (`node --check`), SHA-256 SW stamp, kiểm tra `STATIC_ASSETS` & smoke test CDP trên `dist/` |
-| `tests/*.test.js`, `tests/helpers/test-env.js`, `tests/test-runner.js` | 9,492 | 510.0 KB | 5 suite `node --test` (`parser`, `db`, `security-csp`, `ui-modules`, `css-pwa-build`), helper dùng chung, và runner tương thích 38 dòng |
+| Nhóm / Tệp | Số Tệp | Dòng Code | Kích Thước | Vai Trò Cốt Lõi |
+| :--- | ---: | ---: | ---: | :--- |
+| `index.html` | 1 | 3,415 | 265.0 KB | 8 view chính, 13 `<template>` modal lazy-mount + 2 modal trực tiếp, zero inline `style=` |
+| `css/style.css` | 1 | 3,637 | 434.0 KB | 9-layer `@layer` layout/components/views/perf/utilities (`30` `!important`) |
+| `css/theme.css` | 1 | 2,215 | 116.6 KB | Token & biến thể 4 theme (`violet-rose`, `monochrome`, `white-orange`, `ascii`, `3` `!important`) |
+| `css/fonts.css` + `fonts/*.woff2` | 11 | 114 | 328.9 KB | `@font-face` + 10 font `.woff2` tự host (Plus Jakarta Sans, Montserrat, Newsreader, Playfair Italic, JetBrains Mono — Latin & Vietnamese) |
+| `js/db.js` + `js/db/db-*.js` | 6 | 4,202 | 163.1 KB | `TinhMinhLaKeyDB` v3 tách 5 mixin (`db-migration`, `db-media`, `db-entities`, `db-queries`, `db-backup`); đóng gói thành `dist/js/db.js` (`81.9 KB`) |
+| `js/modules/study.js` + `js/modules/study/*.js` | 7 | 4,827 | 200.0 KB | Barrel + 6 submodule học tập (`study-undo`, `study-session`, `study-quiz`, `study-flashcard`, `study-topic-picker`, `study-modals`) |
+| `js/modules/*.js` (ngoài `study/`) | 15 | 19,049 | 797.4 KB | `arrive`, `bank`, `dashboard`, `decks`, `dedup`, `events`, `exam`, `import`, `media`, `modals`, `rich-text`, `settings`, `stats`, `tts`, `worker-client` |
+| `js/*.js` (gốc ngoài `db.js`) | 12 | 10,454 | 401.7 KB | `app.js`, `ascii-bg.js`, `audio-config.js`, `audio.js`, `boot.js`, `confetti.js`, `csv-parser.js`, `lofi-music.js`, `parser.js`, `perf-config.js`, `srs.js`, `worker.js` |
+| `scripts/build.js` & `scripts/smoke-test-prod.js` | 2 | 980 | 37.6 KB | Đóng gói `esbuild` (`dist/js/app.bundle.js` ~`647 KB`, `dist/js/db.js` ~`82 KB`), minify CSS/JS, đóng dấu SHA-256 `dist/sw.js` (`46` precache), smoke test CDP `dist/` |
+| `sw.js`, `_headers`, `server.js`, `quotes.js`, `manifest.json`, `wrangler.jsonc`, `package.json` | 7 | — | — | Service Worker `tinhminhlakey-v4.28.1` (`63` source `STATIC_ASSETS`), Strict CSP headers, dev server, PWA metadata |
+| `tests/*.test.js` + `tests/helpers/` + `tests/test-runner.js` | 23 | 22,690 | 1,162.1 KB | 21 tệp kiểm thử mô-đun `node --test --test-concurrency=1` (`176/176` tests PASS) |
 
-### 2. Kiến Trúc Bộ Kiểm Thử Mô-Đun (`node --test`)
+### 2. Kiến Trúc Bộ Kiểm Thử Mô-Đun (`npm test`)
 
-| Tệp Kiểm Thử | Phạm Vi | Số Suite (`test()`) |
-| :--- | :--- | ---: |
-| `tests/parser.test.js` | SRS SM-2, AI JSON/Markdown/Code-Fence, LaTeX Escape, Needs-Review, LMS Moodle parser | 16 |
-| `tests/db.test.js` | 7 Study Modes, Migration v2, Multi-Image, DB Atomicity B2, Wave C3 `media` Blob CRUD / Migration / GC / Snapshot / Export-Import | 6 |
-| `tests/security-csp.test.js` | Service Worker & Server Security (Wave A), XSS & Allowlist Lockdown (Wave B1), Shared Browser Globals, Wave C3 `media:<id>` & CSP | 4 |
-| `tests/ui-modules.test.js` | Bank, Study/Blind/Flashcard, Modals, Rich-Text/KaTeX, ASCII 3D, Accessibility, Wave C1 Modules, Wave C3 ObjectURL LRU & Hydration | 25 |
-| `tests/css-pwa-build.test.js` | PWA/KaTeX Offline, Responsive Layout, 4-Theme Glass, Wave B4/B5 Perf, Wave C2 `@layer` CSS & Build Minification | 16 |
-| `tests/test-runner.js` | Compatibility wrapper (`38` dòng) gọi `node --test tests/*.test.js` và tổng hợp tổng số assertions | Entry |
+| Nhóm Kiểm Thử | Các Tệp | Phạm Vi Bảo Vệ |
+| :--- | :--- | :--- |
+| **Core, Parser & DB** | `parser.test.js`, `db.test.js`, `brand-migration.test.js` | AI/LMS parser, 7 chế độ học, IndexedDB v3 `media` Blob / migration / GC / snapshot, di trú thương hiệu an toàn |
+| **Security, CSP & Build** | `security-csp.test.js`, `css-pwa-build.test.js`, `ui-modules.test.js` | SW & server security, XSS allowlist, Strict CSP, 4-theme Liquid Glass, `@layer` CSS, ObjectURL LRU & UI modules |
+| **Waves D–F (UI, Perf, UX)** | `wave-d2.test.js`, `wave-d3.test.js`, `wave-e1.test.js`, `wave-e2.test.js`, `wave-e3.test.js`, `wave-f1.test.js`, `wave-f2.test.js` | Layout, responsive, motion, accessibility, selective backup, theme & performance regressions |
+| **Milestone G (G1–G4b)** | `wave-g1a.test.js`, `wave-g1b.test.js`, `wave-g1c.test.js`, `wave-g2a.test.js`, `wave-g2b.test.js`, `wave-g3.test.js`, `wave-g4a.test.js`, `wave-g4b.test.js` | `esbuild` bundle, 5 DB mixins + `lifetime_log_stats`, 6 study submodules, SM-2 Ease Hell + FSRS-5 + Undo/Leech/Forecast/Retention, Strict CSP (`style-src 'self'`) + 13 lazy `<template>` modals + 3-way Dedup, 5 card types, CSV/TSV & Anki parser, Offline TTS + VI-first `.cyber-dropdown` + sparse MCQ self-heal |
 
 ---
 
-## PHẦN 4: QUY TẮC AN TOÀN CỐT LÕI (Wave C1–C3 Invariants)
+## PHẦN 4: QUY TẮC AN TOÀN CỐT LÕI (Milestone G Invariants)
 
-1. **Khởi tạo & Di trú không mất dữ liệu**: `App.init()` luôn gắn `setupEventListeners()` và `db.onMediaRevoke` trước `await db.init()`; `db.init()` nâng cấp lên v3 giữ nguyên toàn bộ store cũ và chạy `migrateInlineCardImagesToMedia()` theo lô nguyên tử.
-2. **Allowlist ảnh tập trung (`TinhMinhSecurity`)**: Chỉ cho phép `data:image/(webp|png|jpeg|jpg|gif);base64,...`, `media:<safeId>` (`^media:[a-zA-Z0-9_-]{1,128}$`), `blob:` (khi `allowBlob !== false`, cấm trong persistent storage/parser), và đường dẫn tương đối an toàn `./...`; chặn tuyệt đối `http(s)://`, `javascript:`, `data:image/svg+xml`, path traversal `..`.
-3. **Vòng đời `ObjectURL` khép kín**: Không bao giờ gán `src="media:..."` trực tiếp lên thẻ `<img>`; luôn dùng `data-media-ref` + `hydrateMediaImages()` với LRU cache giới hạn `120` URL và thu hồi ngay qua `URL.revokeObjectURL()` khi eviction, xóa thẻ/bộ thẻ hoặc `importAll('replace')`.
-4. **Tính tương thích Backup & Snapshot**: `db.exportAll()` luôn giải mã `media:<id>` về `data:` URL portable trên bản sao mà không sửa thẻ đang lưu; `db.importAll()` tự động chuyển base64 về `media` Blobs nguyên tử; `createSnapshot()`/`restoreSnapshot()` sao lưu và khôi phục kèm `Blob` trong `media`.
-5. **Kỷ luật CSS `@layer` & GPU**: Giữ tổng `!important` `<= 67` (chỉ cho KaTeX unlayered overrides, `prefers-reduced-motion` và `.hidden`/`[hidden]`), blur `<= 16px`, zero blur trên scrollable cards, và `STATIC_ASSETS` khớp 100% trong `dist/`.
+1. **Strict CSP & Zero Inline Style**: `_headers` khóa `style-src 'self'` và `script-src 'self'`; `index.html` và toàn bộ `js/**/*.js` giữ `0` thuộc tính HTML `style=`. KaTeX áp dụng CSSOM hydration an toàn và bảng Markdown dùng lớp căn lề CSS.
+2. **Đóng gói `esbuild` & Service Worker đồng nhất**: `npm run build` tạo `dist/js/app.bundle.js`, gộp 6 tệp DB vào `dist/js/db.js`, tự động viết lại `dist/sw.js` từ `63` `STATIC_ASSETS` nguồn sang `46` `STATIC_ASSETS` production kèm mã băm SHA-256 trên tiền tố `tinhminhlakey-v4.28.1` và kiểm chứng 100% tệp tồn tại trong `dist/`.
+3. **Single-Source SRS & Cách ly Exam/Cram**: `js/srs.js` chứa cả SM-2 (chống Ease Hell, lapse retention, leech threshold) và FSRS-5 tùy chọn, được `js/worker.js` nạp trực tiếp qua `importScripts('./srs.js')`. Chế độ Exam và Cram chỉ cập nhật `card.stats` và `db.logReview()` (cập nhật $O(1)$ `lifetime_log_stats`) mà không chạm `card.srs`.
+4. **An toàn dữ liệu 5 loại thẻ & Media Blob**: `TinhMinhSecurity` kiểm duyệt allowlist ảnh (`data:image/...`, `media:<safeId>`, `blob:` tạm thời, `./...`), LRU `ObjectURL` cache (`<= 120`) + `gcOrphanedMedia()`, và `db-backup.js` bảo toàn `rawOptions[].id` cho thẻ MCQ cột thưa khi tự phục hồi.
+5. **Kỷ luật CSS `@layer`, 4 Theme & Offline-First**: Giữ nguyên thứ tự 9 `@layer`, `<= 67` `!important` (hiện tại `33`), `0` magic `z-index >= 999`, `0` bộ chọn `) :`, không gọi API/CDN bên ngoài (bao gồm TTS dùng hoàn toàn Web Speech API offline trên thiết bị).

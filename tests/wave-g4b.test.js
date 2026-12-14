@@ -107,6 +107,13 @@ test('[Wave G4b-1] CSV/TSV & Anki parser: RFC-4180, BOM, Anki directives, 5 card
   assert.strictEqual(mappedRes.cards[0].correct_answer, 'Paris', 'custom mapping maps col 0 to answer');
   assert(Array.isArray(mappedRes.previewRows) && mappedRes.previewRows.length === 1, 'returns previewRows');
 
+  // 6. Explicit -1 unmaps an auto-detected column cleanly
+  const unmappedRes = parseToCards('Question,Answer,Tags\n"Q1","A1","bio, cell"', {
+    mapping: { tags: -1 }
+  });
+  assert.strictEqual(unmappedRes.cards.length, 1, 'unmapping tags still parses card');
+  assert.deepStrictEqual(unmappedRes.cards[0].tags, [], 'explicit -1 keeps auto-detected tags column unmapped');
+
   console.log(`[ASSERTION_COUNT] wave-g4b-1: ${getCount()}`);
 });
 
@@ -116,7 +123,9 @@ test('[Wave G4b-2] Offline TTS sanitizer, language detector, chunker, voice sele
     detectSpeechLang,
     sanitizeTextForSpeech,
     splitSpeechChunks,
+    filterAndSortTtsVoices,
     selectBestVoice,
+    TTS_AUTO_VOICE_LABEL,
     ttsModule
   } = await import('../js/modules/tts.js');
 
@@ -157,6 +166,40 @@ test('[Wave G4b-2] Offline TTS sanitizer, language detector, chunker, voice sele
   assert.strictEqual(selectBestVoice(mockVoices, 'vi-VN', 'en-remote')?.voiceURI, 'vi-local', 'ignores cross-language preferredVoiceURI and picks vi-VN');
   assert.strictEqual(selectBestVoice([], 'vi-VN', 'auto'), null, 'returns null when no voices available');
 
+  // 5b. filterAndSortTtsVoices: strict VI/EN filtering, VI-first Natural/local ordering, en-US/en-GB priority
+  const mixedVoices = [
+    { voiceURI: 'fr-1', name: 'Thomas', lang: 'fr-FR', localService: true },
+    { voiceURI: 'ja-1', name: 'Kyoko', lang: 'ja-JP', localService: true },
+    { voiceURI: 'en-au', name: 'Karen', lang: 'en-AU', localService: true },
+    { voiceURI: 'en-gb', name: 'Daniel', lang: 'en-GB', localService: true },
+    { voiceURI: 'en-us', name: 'Samantha', lang: 'en-US', localService: true },
+    { voiceURI: 'vi-remote', name: 'Google Tiếng Việt', lang: 'vi-VN', localService: false },
+    { voiceURI: 'vi-local', name: 'Microsoft An', lang: 'vi-VN', localService: true },
+    { voiceURI: 'vi-natural', name: 'Microsoft HoaiMy Online (Natural)', lang: 'vi-VN', localService: false },
+    { voiceURI: 'vi-short', name: 'Vi Generic', lang: 'vi', localService: false }
+  ];
+  const sortedMixed = filterAndSortTtsVoices(mixedVoices);
+  assert.deepStrictEqual(
+    sortedMixed.map(v => v.voiceURI),
+    ['vi-natural', 'vi-local', 'vi-remote', 'vi-short', 'en-us', 'en-gb'],
+    'filterAndSortTtsVoices drops non-VI/EN & en-AU when en-US/en-GB exist, sorting VI (Natural/local first) before en-US then en-GB'
+  );
+  const enFallbackOnly = filterAndSortTtsVoices([
+    { voiceURI: 'de-1', name: 'Anna', lang: 'de-DE', localService: true },
+    { voiceURI: 'en-au', name: 'Karen', lang: 'en-AU', localService: true }
+  ]);
+  assert.deepStrictEqual(
+    enFallbackOnly.map(v => v.voiceURI),
+    ['en-au'],
+    'filterAndSortTtsVoices falls back to other en-* only when zero en-US/en-GB exist'
+  );
+  const noViEn = filterAndSortTtsVoices([
+    { voiceURI: 'fr-1', name: 'Thomas', lang: 'fr-FR', localService: true },
+    { voiceURI: 'zh-1', name: 'Tingting', lang: 'zh-CN', localService: true }
+  ]);
+  assert.deepStrictEqual(noViEn, [], 'filterAndSortTtsVoices returns empty array when neither VI nor EN voices exist');
+  assert.strictEqual(TTS_AUTO_VOICE_LABEL, 'Tự động (Ưu tiên Tiếng Việt)', 'default auto voice label matches Vietnamese-first copy');
+
   // 6. Graceful no-op when speechSynthesis is absent + stopSpeech on navigation/study transitions
   const ctx = Object.assign({}, ttsModule);
   assert.strictEqual(ctx.isTtsSupported(), false, 'detects absence of window.speechSynthesis in Node');
@@ -175,21 +218,68 @@ test('[Wave G4b-2] Offline TTS sanitizer, language detector, chunker, voice sele
   console.log(`[ASSERTION_COUNT] wave-g4b-2: ${getCount()}`);
 });
 
-test('[Wave G4b-3] Strict CSP, SW v4.28.0, CSS invariants & bundle parity', () => {
+test('[Wave G4b-3] Strict CSP, SW v4.28.1, TTS cyber-dropdown, sparse backup self-heal & bundle parity', async () => {
   const { assert, getCount } = createAssertTracker();
 
   // 1. SW version & precache entries
   const { CACHE_VERSION_PREFIX, STATIC_ASSETS } = require(path.join(ROOT, 'sw.js'));
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.28.0', 'sw.js bumped to tinhminhlakey-v4.28.0');
+  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.28.1', 'sw.js bumped to tinhminhlakey-v4.28.1');
   assert.strictEqual(STATIC_ASSETS.length, 63, 'sw.js STATIC_ASSETS preserves 63 precached entries');
   assert(STATIC_ASSETS.includes('./js/modules/tts.js'), 'sw.js STATIC_ASSETS includes ./js/modules/tts.js');
 
-  // 2. Zero inline style= in index.html & js/**/*.js
+  // 2. Zero inline style= in index.html & js/**/*.js + TTS .cyber-dropdown markup
   const html = readProjectFile('index.html');
   assert(!/\sstyle\s*=\s*["']/.test(html), 'index.html has zero inline style= attributes');
   assert(html.includes('id="btn-import-mode-csv"') && html.includes('id="import-csv-panel"'), 'index.html adds CSV/Anki tab & panel');
   assert(html.includes('id="btn-card-tts"') && html.includes('id="btn-flashcard-tts-front"') && html.includes('id="btn-flashcard-tts-back"'), 'index.html adds Quiz & Flashcard TTS buttons');
   assert(html.includes('id="settings-tts-section"') && html.includes('id="setting-tts-autoread"'), 'index.html adds TTS settings section');
+  assert(
+    html.includes('id="tts-voice-dropdown-wrap"') &&
+    html.includes('id="tts-voice-dropdown-trigger"') &&
+    html.includes('id="tts-voice-dropdown-label"') &&
+    html.includes('id="tts-voice-dropdown-menu"') &&
+    html.includes('id="setting-tts-voice" class="form-control is-hidden"') &&
+    html.includes('Tự động (Ưu tiên Tiếng Việt)'),
+    'index.html upgrades TTS voice selector to .cyber-dropdown with hidden select parity and Vietnamese-first label'
+  );
+
+  // 2b. Sparse MCQ backup self-heal preserves rawOptions[].id & answerIndex
+  const backupMethods = require(path.join(ROOT, 'js', 'db', 'db-backup.js'));
+  const sparseCard = {
+    type: 'multiple_choice',
+    question: 'Sparse MCQ backup test?',
+    options: ['A. Alpha', 'C. Gamma', 'D. Delta'],
+    rawOptions: [
+      { id: 'a', text: 'Alpha' },
+      { id: 'c', text: 'Gamma' },
+      { id: 'd', text: 'Delta' }
+    ],
+    answerIndex: 1,
+    correct_option_id: 'c',
+    correctOptionId: 'c'
+  };
+  const sparseMutated = backupMethods.healCorruptedCardOptions(sparseCard);
+  assert.strictEqual(sparseMutated, false, 'healthy sparse MCQ card is not needlessly mutated by healCorruptedCardOptions');
+  assert.strictEqual(sparseCard.answerIndex, 1, 'sparse MCQ answerIndex stays 1 (Gamma) instead of shifting to 2');
+  assert.strictEqual(sparseCard.correct_option_id, 'c', 'sparse MCQ preserves correct_option_id as c');
+  assert.strictEqual(sparseCard.options[1], 'C. Gamma', 'sparse MCQ preserves C. Gamma display prefix');
+
+  const shiftedSparse = {
+    type: 'multiple_choice',
+    question: 'Sparse MCQ with stale answerIndex?',
+    options: ['A. Alpha', 'C. Gamma', 'D. Delta'],
+    rawOptions: [
+      { id: 'a', text: 'Alpha' },
+      { id: 'c', text: 'Gamma' },
+      { id: 'd', text: 'Delta' }
+    ],
+    answerIndex: 2,
+    correct_option_id: 'C'
+  };
+  assert.strictEqual(backupMethods.healCorruptedCardOptions(shiftedSparse), true, 'heals stale answerIndex on sparse MCQ');
+  assert.strictEqual(shiftedSparse.answerIndex, 1, 'resolves uppercase C against rawOptions[].id to index 1');
+  assert.strictEqual(shiftedSparse.correct_option_id, 'c', 'normalizes correct_option_id to lowercase c');
+  assert.strictEqual(shiftedSparse.correctOptionId, 'c', 'syncs correctOptionId to lowercase c');
 
   const walk = (dir) => {
     const out = [];

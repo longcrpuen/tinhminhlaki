@@ -568,6 +568,21 @@ export const eventsModule = {
             this.testTtsVoice();
           }
           break;
+        case 'toggle-tts-voice-dd':
+          if (typeof this.toggleTtsVoiceDropdown === 'function') {
+            this.toggleTtsVoiceDropdown(e);
+          } else if (typeof this._toggleCyberDropdownById === 'function') {
+            this._toggleCyberDropdownById('tts-voice-dropdown-wrap', e);
+          }
+          break;
+        case 'select-tts-voice':
+          if (typeof this.selectTtsVoice === 'function') {
+            this.selectTtsVoice(ds.voiceUri || 'auto');
+          } else if (typeof this.setTtsVoiceURI === 'function') {
+            this.setTtsVoiceURI(ds.voiceUri || 'auto');
+            this.closeAllCyberDropdowns?.();
+          }
+          break;
         case 'export-backup':
           if (typeof this.handleBackupExportClick === 'function') {
             this.handleBackupExportClick();

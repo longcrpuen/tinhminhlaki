@@ -1174,6 +1174,7 @@
   .cyber-dropdown.open .cyber-dropdown-chevron { color: var(--accent); transform: rotate(180deg); }
   .cyber-dropdown-menu { background-color: var(--surface-dropdown-menu); border: 1px solid var(--dropdown-border); box-shadow: var(--dropdown-menu-shadow, 0 25px 50px -12px rgba(0, 0, 0, 0.80)); position: absolute; top: calc(100% + 6px); left: 0; min-width: 230px; max-width: 340px; max-height: 280px; overflow-y: auto; overflow-x: hidden; color: var(--text-primary); border-radius: 12px; padding: 6px; z-index: var(--z-popover); display: none; flex-direction: column; }
   .cyber-dropdown.dropup .cyber-dropdown-menu { top: auto; bottom: calc(100% + 6px); }
+  .cyber-dropdown.align-right .cyber-dropdown-menu { left: auto; right: 0; }
   .cyber-dropdown.open .cyber-dropdown-menu { display: flex; animation: cyberDropdownPop 0.18s cubic-bezier(0.16, 1, 0.3, 1); z-index: var(--z-popover); background: var(--dropdown-menu-bg, var(--surface-dropdown-menu)); border: 1px solid var(--dropdown-menu-border, var(--accent-glow)); box-shadow: var(--dropdown-menu-shadow, 0 20px 44px rgba(0, 0, 0, 0.85)); }
   .cyber-dropdown-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 12px; border-radius: 8px; font-size: var(--fs-base); font-weight: 500; background: transparent; border: none; cursor: pointer; text-align: left; transition: background-color 0.15s ease, color 0.15s ease; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
   .cyber-dropdown-item > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -1552,8 +1553,8 @@
     #import-validation-alert .validation-alert-box { max-width: 100%; box-sizing: border-box; overflow-wrap: break-word; word-break: break-word; padding: 12px 14px; }
     #import-validation-alert .validation-alert-list { padding-left: 18px; margin: 6px 0 0 0; }
     #lms-batch-answers { font-size: 16px; min-width: 0; width: 100%; box-sizing: border-box; }
-    #lofi-track-dropdown-wrap { min-width: 0; width: 100%; max-width: 100%; }
-    #lofi-track-dropdown-trigger { min-height: 44px; width: 100%; }
+    #lofi-track-dropdown-wrap, #tts-voice-dropdown-wrap { min-width: 0; width: 100%; max-width: 100%; }
+    #lofi-track-dropdown-trigger, #tts-voice-dropdown-trigger { min-height: 44px; width: 100%; }
   }
   @media (max-width: 840px) and (orientation: portrait) {
     html body .toast-container, html body #app-toast-container { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 12px; align-items: center; width: auto; max-width: calc(100vw - 24px); }
@@ -2147,7 +2148,9 @@
   .settings-tts-rate-row { flex-wrap: wrap; gap: 12px; }
   .tts-rate-segmented { grid-template-columns: repeat(4, minmax(0, 1fr)); min-width: 240px; }
   .tts-voice-row { flex-wrap: wrap; gap: 12px; margin-bottom: 0; }
-  .tts-voice-select { width: auto; min-width: 240px; max-width: 100%; }
+  .tts-voice-dropdown { width: 280px; max-width: 100%; }
+  .tts-voice-dropdown .cyber-dropdown-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+  .tts-voice-dropdown .cyber-dropdown-menu { width: 100%; min-width: 260px; max-width: min(360px, calc(100vw - 32px)); max-height: 260px; overflow-y: auto; }
 }
 @layer views {
   /* === WAVE R3 CLEAN-ROOM: STATS, BANK & IMPORT/LMS VIEWS === */

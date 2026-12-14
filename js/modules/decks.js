@@ -587,6 +587,19 @@ export const decksModule = {
       this.showToast('Không tìm thấy bộ thẻ cần đặt lại.', 'warning');
       return;
     }
+    if (typeof this.openConfirmDialog === 'function') {
+      const ok = await this.openConfirmDialog({
+        title: 'Đặt lại tiến trình học?',
+        message: `Toàn bộ lịch ôn SRS của bộ thẻ "${deck.name}" sẽ được đưa về trạng thái Cần ôn (một snapshot tự động sẽ được lưu trước).`,
+        confirmText: 'Đặt lại tiến trình',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!ok) return;
+    }
+    if (typeof db.createSnapshot === 'function') {
+      await db.createSnapshot().catch(() => {});
+    }
     const resetCount = await db.resetDeckProgress(deckId);
     if (typeof db !== 'undefined' && db && typeof db.invalidateSubjectCache === 'function') {
       db.invalidateSubjectCache();

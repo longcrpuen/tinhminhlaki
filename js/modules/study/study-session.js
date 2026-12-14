@@ -924,22 +924,32 @@ export const studySessionModule = {
   },
 
   async resumeSavedSession() {
-    const backup = await db.getMeta('activeSessionBackup', null);
+    let backup = await db.getMeta('activeSessionBackup', null);
     if (!backup || !backup.cardIds || backup.cardIds.length === 0) {
       this.clearActiveSessionState();
       return;
     }
 
     const cards = [];
-    for (const id of backup.cardIds) {
-      const c = await db.getCard(id);
-      if (c) cards.push(c);
+    const indexMap = new Map();
+    for (let i = 0; i < backup.cardIds.length; i++) {
+      const c = await db.getCard(backup.cardIds[i]);
+      if (c) { indexMap.set(i, cards.length); cards.push(c); }
     }
-
     if (cards.length === 0) {
       this.clearActiveSessionState();
       this.showToast('Không tìm thấy dữ liệu câu hỏi của phiên học cũ.', 'warning');
       return;
+    }
+    if (cards.length < backup.cardIds.length) {
+      const remap = (src) => Object.fromEntries(Object.entries(src || {}).filter(([k]) => indexMap.has(Number(k))).map(([k, v]) => [indexMap.get(Number(k)), v]));
+      backup = {
+        ...backup,
+        currentIndex: indexMap.has(backup.currentIndex) ? indexMap.get(backup.currentIndex) : Math.min(backup.currentIndex || 0, cards.length - 1),
+        userAnswers: remap(backup.userAnswers),
+        cardShuffledOptions: remap(backup.cardShuffledOptions),
+        flaggedIndices: (Array.isArray(backup.flaggedIndices) ? backup.flaggedIndices : []).map(i => indexMap.get(Number(i))).filter(i => i !== undefined)
+      };
     }
 
     if (backup.mode === 'exam') {
