@@ -210,6 +210,9 @@ export const settingsModule = {
     if (typeof this.refreshSelectiveExportControls === 'function') {
       this.refreshSelectiveExportControls();
     }
+    if (typeof this.syncLegacyDbCleanupUI === 'function') {
+      Promise.resolve(this.syncLegacyDbCleanupUI()).catch(() => {});
+    }
   },
 
   shouldShowBackupReminder(params) {
@@ -305,6 +308,24 @@ export const settingsModule = {
     const normalizedSubj = (subjectId && subjectId !== 'all') ? String(subjectId) : null;
     if (normalizedSubj) {
       record.bySubject[normalizedSubj] = (record.bySubject[normalizedSubj] || 0) + 1;
+    }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(NEW_STUDIED_TODAY_KEY, JSON.stringify(record));
+      }
+    } catch (_) {}
+    if (typeof document !== 'undefined') {
+      this.syncNewCardsPerDayUI();
+    }
+    return normalizedSubj ? record.bySubject[normalizedSubj] : record.count;
+  },
+
+  decrementNewCardsStudiedToday(nowInput = new Date(), subjectId = null) {
+    const record = this._readNewStudiedRecord(nowInput);
+    record.count = Math.max(0, record.count - 1);
+    const normalizedSubj = (subjectId && subjectId !== 'all') ? String(subjectId) : null;
+    if (normalizedSubj) {
+      record.bySubject[normalizedSubj] = Math.max(0, (record.bySubject[normalizedSubj] || 0) - 1);
     }
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
@@ -703,6 +724,124 @@ export const settingsModule = {
   },
 
   // --- 4-THEME SYSTEM (violet-rose, monochrome, white-orange, ascii) ---
+  _asciiBgLoadPromise: null,
+  _pendingAsciiPreset: null,
+
+  _ensureAsciiBgLoaded() {
+    if (typeof window !== 'undefined' && window.AsciiBg) {
+      return Promise.resolve(window.AsciiBg);
+    }
+    if (this._asciiBgLoadPromise) {
+      return this._asciiBgLoadPromise;
+    }
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return Promise.resolve(null);
+    }
+
+    const existingScript = typeof document.querySelector === 'function'
+      ? document.querySelector('script[data-ascii-bg-loader="true"], script[src="./js/ascii-bg.js"]')
+      : null;
+
+    this._asciiBgLoadPromise = new Promise((resolve) => {
+      let settled = false;
+      const finish = (api, clearPromise = false) => {
+        if (settled) return;
+        settled = true;
+        if (clearPromise) this._asciiBgLoadPromise = null;
+        resolve(api || null);
+      };
+
+      const scriptEl = existingScript || document.createElement('script');
+      if (!existingScript) {
+        scriptEl.src = './js/ascii-bg.js';
+        scriptEl.async = true;
+        if (scriptEl.dataset) scriptEl.dataset.asciiBgLoader = 'true';
+        else if (typeof scriptEl.setAttribute === 'function') scriptEl.setAttribute('data-ascii-bg-loader', 'true');
+      }
+
+      const onLoad = () => {
+        const api = typeof window !== 'undefined' ? (window.AsciiBg || null) : null;
+        finish(api, !api);
+      };
+      const onError = () => {
+        finish(null, true);
+      };
+
+      if (typeof scriptEl.addEventListener === 'function') {
+        scriptEl.addEventListener('load', onLoad, { once: true });
+        scriptEl.addEventListener('error', onError, { once: true });
+      } else {
+        scriptEl.onload = onLoad;
+        scriptEl.onerror = onError;
+      }
+
+      if (!existingScript) {
+        const host = document.head || document.body || document.documentElement;
+        if (host && typeof host.appendChild === 'function') {
+          host.appendChild(scriptEl);
+        } else {
+          finish(null, true);
+          return;
+        }
+      }
+
+      if (typeof window !== 'undefined' && window.AsciiBg) {
+        finish(window.AsciiBg, false);
+      }
+    });
+
+    return this._asciiBgLoadPromise;
+  },
+
+  async syncLegacyDbCleanupUI() {
+    if (typeof document === 'undefined') return false;
+    const btn = document.getElementById('btn-cleanup-legacy-db');
+    if (!btn) return false;
+    if (typeof db === 'undefined' || !db || typeof db.checkLegacyDbExists !== 'function') {
+      btn.hidden = true;
+      return false;
+    }
+    try {
+      const [sentinel, exists] = await Promise.all([
+        typeof db.getMeta === 'function' ? db.getMeta('legacy_db_migrated_v1', null) : null,
+        db.checkLegacyDbExists()
+      ]);
+      const shouldShow = Boolean(sentinel && exists);
+      btn.hidden = !shouldShow;
+      return shouldShow;
+    } catch (_) {
+      btn.hidden = true;
+      return false;
+    }
+  },
+
+  async handleCleanupLegacyDb() {
+    if (typeof db === 'undefined' || !db || typeof db.deleteLegacyDatabases !== 'function') {
+      this.showToast?.('Không thể truy cập trình quản lý cơ sở dữ liệu.', 'error');
+      return false;
+    }
+    const confirmed = typeof this.openConfirmDialog === 'function'
+      ? await this.openConfirmDialog({
+          title: 'Xóa dữ liệu bản cũ',
+          message: 'Dữ liệu từ phiên bản cũ đã được sao chép an toàn sang TinhMinhLaKeyDB. Bạn có muốn xóa cơ sở dữ liệu bản cũ để giải phóng bộ nhớ không?',
+          confirmText: 'Xóa dữ liệu cũ',
+          cancelText: 'Hủy',
+          danger: true
+        })
+      : false;
+    if (!confirmed) return false;
+
+    const res = await db.deleteLegacyDatabases();
+    if (res && res.deleted) {
+      const btn = typeof document !== 'undefined' ? document.getElementById('btn-cleanup-legacy-db') : null;
+      if (btn) btn.hidden = true;
+      this.showToast?.('Đã xóa dữ liệu bản cũ thành công.', 'success');
+      return true;
+    }
+    this.showToast?.(res?.error || 'Không thể xóa dữ liệu bản cũ.', 'warning');
+    return false;
+  },
+
   resolveThemeTransitionOrigin(originOrEvent) {
     const vw = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0)
       ? window.innerWidth
@@ -794,12 +933,27 @@ export const settingsModule = {
       this._syncBootBgAttr('none');
     }
 
-    if (typeof window !== 'undefined' && window.AsciiBg) {
-      if (theme === 'ascii') {
+    if (theme === 'ascii') {
+      if (typeof window !== 'undefined' && window.AsciiBg) {
+        if (this._pendingAsciiPreset && typeof window.AsciiBg.selectPreset === 'function') {
+          window.AsciiBg.selectPreset(this._pendingAsciiPreset);
+          this._pendingAsciiPreset = null;
+        }
         window.AsciiBg.start();
-      } else {
-        window.AsciiBg.stop();
+      } else if (typeof this._ensureAsciiBgLoaded === 'function') {
+        this._ensureAsciiBgLoaded().then((api) => {
+          const activeNow = typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-theme') === 'ascii';
+          if (!api || !activeNow) return;
+          if (this._pendingAsciiPreset && typeof api.selectPreset === 'function') {
+            api.selectPreset(this._pendingAsciiPreset);
+            this._pendingAsciiPreset = null;
+          }
+          if (typeof api.start === 'function') api.start();
+          if (typeof this.syncAsciiSceneUI === 'function') this.syncAsciiSceneUI();
+        }).catch(() => {});
       }
+    } else if (typeof window !== 'undefined' && window.AsciiBg) {
+      window.AsciiBg.stop();
     }
 
     this.syncThemeCardsUI(theme);
@@ -954,6 +1108,11 @@ export const settingsModule = {
       }
     }
 
+    if (theme === 'ascii' && typeof this._ensureAsciiBgLoaded === 'function') {
+      await this._ensureAsciiBgLoaded();
+      if (seq !== this._themeReqSeq) return;
+    }
+
     const applyCore = () => this.applyThemeCore(theme, { targetBg, seq });
     if (this.shouldUseThemeViewTransition(currentTheme, theme, options)) {
       const originInput = options && (options.origin || (options.event || options.triggerEl ? { event: options.event, triggerEl: options.triggerEl } : null));
@@ -979,6 +1138,9 @@ export const settingsModule = {
   setAsciiScenePreset(preset) {
     if (typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.selectPreset === 'function') {
       window.AsciiBg.selectPreset(preset);
+      this._pendingAsciiPreset = null;
+    } else {
+      this._pendingAsciiPreset = preset;
     }
     const isAsciiTheme = typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute('data-theme') === 'ascii';
     if (!isAsciiTheme && typeof this.setTheme === 'function') {
@@ -991,13 +1153,29 @@ export const settingsModule = {
         return themeRes.then(() => {
           if (typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.selectPreset === 'function') {
             window.AsciiBg.selectPreset(preset);
+            this._pendingAsciiPreset = null;
           }
           this.syncAsciiSceneUI();
         });
       }
       return;
-    } else if (isAsciiTheme && typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.start === 'function' && !window.AsciiBg._running) {
-      window.AsciiBg.start();
+    } else if (isAsciiTheme) {
+      if (typeof window !== 'undefined' && window.AsciiBg) {
+        if (typeof window.AsciiBg.start === 'function' && !window.AsciiBg._running) {
+          window.AsciiBg.start();
+        }
+      } else if (typeof this._ensureAsciiBgLoaded === 'function') {
+        return this._ensureAsciiBgLoaded().then((api) => {
+          if (api && typeof api.selectPreset === 'function') {
+            api.selectPreset(preset);
+            this._pendingAsciiPreset = null;
+          }
+          if (api && typeof api.start === 'function' && !api._running) {
+            api.start();
+          }
+          this.syncAsciiSceneUI();
+        });
+      }
     }
     this.syncAsciiSceneUI();
   },
@@ -1018,8 +1196,9 @@ export const settingsModule = {
   },
 
   cycleAsciiScene() {
-    if (typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.getState === 'function') {
-      const state = window.AsciiBg.getState();
+    const pickNext = (api) => {
+      if (!api || typeof api.getState !== 'function') return;
+      const state = api.getState();
       let nextPreset = 'slideshow';
       if (state.mode === 'slideshow') {
         nextPreset = 'tree';
@@ -1030,7 +1209,13 @@ export const settingsModule = {
       } else {
         nextPreset = 'slideshow';
       }
-      this.setAsciiScenePreset(nextPreset);
+      return this.setAsciiScenePreset(nextPreset);
+    };
+    if (typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.getState === 'function') {
+      return pickNext(window.AsciiBg);
+    }
+    if (typeof this._ensureAsciiBgLoaded === 'function') {
+      return this._ensureAsciiBgLoaded().then((api) => pickNext(api));
     }
   },
 

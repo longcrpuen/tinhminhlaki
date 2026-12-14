@@ -4,6 +4,7 @@
  */
 const DB_NAME = 'TinhMinhLaKeyDB';
 const LEGACY_DB_NAME = 'MindSparksQuizDB';
+const LEGACY_QUIZ_LOFI_DB_NAME = 'MindSparksLofiDB';
 const DB_VERSION = 3;
 
 (function (root) {
@@ -472,6 +473,139 @@ class QuizDatabase {
         }
       } catch (_) {}
     }
+  }
+
+  async _probeDbExistsWithoutCreating(dbName) {
+    if (typeof indexedDB === 'undefined' || !dbName) return false;
+    if (typeof indexedDB.databases === 'function') {
+      try {
+        const dbs = await indexedDB.databases();
+        if (Array.isArray(dbs)) {
+          return dbs.some((info) => info && info.name === dbName);
+        }
+      } catch (_) {}
+    }
+    if (typeof indexedDB.open !== 'function') return false;
+    return new Promise((resolve) => {
+      let settled = false;
+      let upgraded = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        resolve(Boolean(val));
+      };
+      let req;
+      try {
+        req = indexedDB.open(dbName);
+      } catch (_) {
+        done(false);
+        return;
+      }
+      if (!req) {
+        done(false);
+        return;
+      }
+      req.onupgradeneeded = (e) => {
+        upgraded = true;
+        try {
+          if (e?.target?.transaction && typeof e.target.transaction.abort === 'function') {
+            e.target.transaction.abort();
+          }
+        } catch (_) {}
+      };
+      req.onsuccess = (e) => {
+        const conn = e?.target?.result || req.result || null;
+        try {
+          if (conn && typeof conn.close === 'function') conn.close();
+        } catch (_) {}
+        done(!upgraded);
+      };
+      req.onerror = () => done(false);
+      req.onblocked = () => done(false);
+    });
+  }
+
+  async checkLegacyDbExists() {
+    if (typeof indexedDB === 'undefined') return false;
+    if (typeof indexedDB.databases === 'function') {
+      try {
+        const dbs = await indexedDB.databases();
+        if (Array.isArray(dbs)) {
+          return dbs.some((info) => info && (info.name === LEGACY_DB_NAME || info.name === LEGACY_QUIZ_LOFI_DB_NAME));
+        }
+      } catch (_) {}
+    }
+    const [hasQuizLegacy, hasLofiLegacy] = await Promise.all([
+      this._probeDbExistsWithoutCreating(LEGACY_DB_NAME),
+      this._probeDbExistsWithoutCreating(LEGACY_QUIZ_LOFI_DB_NAME)
+    ]);
+    return Boolean(hasQuizLegacy || hasLofiLegacy);
+  }
+
+  async deleteLegacyDatabases() {
+    const sentinel = await this.getMeta('legacy_db_migrated_v1', null);
+    if (!sentinel) {
+      return {
+        deleted: false,
+        status: 'refused_missing_sentinel',
+        error: 'Chưa xác minh hoàn tất chuyển đổi dữ liệu (thiếu legacy_db_migrated_v1).'
+      };
+    }
+    if (typeof indexedDB === 'undefined' || typeof indexedDB.deleteDatabase !== 'function') {
+      return {
+        deleted: false,
+        status: 'unsupported',
+        error: 'Trình duyệt không hỗ trợ xóa IndexedDB.'
+      };
+    }
+
+    const deleteSingleDb = (dbName) => new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      const finish = (outcome) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(outcome);
+      };
+      let req;
+      try {
+        req = indexedDB.deleteDatabase(dbName);
+      } catch (err) {
+        finish({ ok: false, error: err?.message || String(err) });
+        return;
+      }
+      if (!req) {
+        finish({ ok: true });
+        return;
+      }
+      timer = setTimeout(() => finish({ ok: false, blocked: true, error: `Timeout deleting ${dbName}` }), 2500);
+      req.onsuccess = () => finish({ ok: true });
+      req.onerror = (e) => finish({ ok: false, error: e?.target?.error?.message || 'deleteDatabase error' });
+      req.onblocked = () => {
+        // Wait briefly in case an existing handle closes; timeout fallback ensures no hang
+      };
+    });
+
+    const targets = [LEGACY_DB_NAME, LEGACY_QUIZ_LOFI_DB_NAME];
+    const results = [];
+    for (const dbName of targets) {
+      results.push({ name: dbName, ...(await deleteSingleDb(dbName)) });
+    }
+    const failed = results.find((r) => !r.ok);
+    if (failed) {
+      return {
+        deleted: false,
+        status: failed.blocked ? 'blocked' : 'error',
+        error: failed.error || 'Không thể xóa cơ sở dữ liệu cũ.',
+        results
+      };
+    }
+    return {
+      deleted: true,
+      status: 'deleted',
+      databases: targets
+    };
   }
 
   async _loadSampleData() {
@@ -2466,7 +2600,10 @@ class QuizDatabase {
       ...logData,
       timestamp: Date.now()
     };
-    await this._promisify(store.add(entry));
+    const insertedId = await this._promisify(store.add(entry));
+    if (insertedId !== undefined && insertedId !== null) {
+      entry.id = insertedId;
+    }
     const prevRev = this.revision || 1;
     this.revision = prevRev + 1;
     if (this._memCache && this._memCache.revision === prevRev) {
@@ -2474,6 +2611,20 @@ class QuizDatabase {
     }
     await this.updateStreak();
     return entry;
+  }
+
+  async deleteLog(logId) {
+    if (logId === undefined || logId === null) return false;
+    await this.init();
+    const tx = this._tx('logs', 'readwrite');
+    const store = tx.objectStore('logs');
+    await this._promisify(store.delete(logId));
+    const prevRev = this.revision || 1;
+    this.revision = prevRev + 1;
+    if (this._memCache && this._memCache.revision === prevRev) {
+      this._memCache.revision = this.revision;
+    }
+    return true;
   }
 
   async getLogsSince(startTimestamp = 0) {

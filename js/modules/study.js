@@ -8,6 +8,306 @@ export const studyModule = {
   _perQTimerRafId: null,
   _perQTimerToken: 0,
   _saveSessionTimer: null,
+  _unseenBatchSizes: { free: '50', topic: '50', blind: '50' },
+
+  _clonePlain(val) {
+    if (val === undefined || val === null) return val;
+    return JSON.parse(JSON.stringify(val));
+  },
+
+  isCardUnseen(card) {
+    return Boolean(card && (!card.srs?.dueDate || card.srs.state === 'new' || (card.stats?.reviewsCount || 0) === 0));
+  },
+
+  _applyUnseenBatchFilter(cards, { unseenOnly = false, batchSize = 50 } = {}) {
+    const list = Array.isArray(cards) ? cards.slice() : [];
+    if (!unseenOnly) return { cards: list, emptyUnseen: false };
+    const unseen = list.filter((c) => this.isCardUnseen(c));
+    if (unseen.length === 0) return { cards: [], emptyUnseen: true };
+    this._shuffleArray(unseen);
+    if (batchSize !== 'all' && batchSize !== null && batchSize !== undefined && batchSize !== '') {
+      const limit = parseInt(batchSize, 10);
+      if (Number.isFinite(limit) && limit > 0) {
+        return { cards: unseen.slice(0, limit), emptyUnseen: false };
+      }
+    }
+    return { cards: unseen, emptyUnseen: false };
+  },
+
+  setUnseenBatchSize(scope, size) {
+    const targetScope = ['free', 'topic', 'blind'].includes(scope) ? scope : 'free';
+    const valStr = String(size || '50');
+    const normalized = ['30', '50', '100', 'all'].includes(valStr) ? valStr : '50';
+    this._unseenBatchSizes = this._unseenBatchSizes || { free: '50', topic: '50', blind: '50' };
+    this._unseenBatchSizes[targetScope] = normalized;
+    this.syncUnseenBatchControlsUI(targetScope);
+    return normalized;
+  },
+
+  syncUnseenBatchControlsUI(scope) {
+    if (typeof document === 'undefined') return;
+    const scopes = scope ? [scope] : ['free', 'topic', 'blind'];
+    for (const sc of scopes) {
+      const currentSize = this._unseenBatchSizes?.[sc] || '50';
+      if (typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll(`.unseen-batch-pill[data-scope="${sc}"]`).forEach((btn) => {
+          const isMatch = String(btn.dataset?.val || '') === String(currentSize);
+          btn.classList?.toggle('active', isMatch);
+          if (typeof btn.setAttribute === 'function') {
+            btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+          }
+        });
+      }
+      const toggleEl = document.getElementById(`${sc}-unseen-only-toggle`);
+      const groupEl = typeof document.querySelector === 'function'
+        ? document.querySelector(`.unseen-batch-group[data-scope="${sc}"]`)
+        : null;
+      if (groupEl && toggleEl) {
+        groupEl.classList?.toggle('is-unseen-active', Boolean(toggleEl.checked));
+      }
+    }
+  },
+
+  _createStudyActionSnapshot(session, card) {
+    return {
+      index: session.currentIndex,
+      cardId: card.id,
+      prevSrs: this._clonePlain(card.srs),
+      prevStats: this._clonePlain(card.stats),
+      logId: null,
+      wasNewCard: !session.cramMode && (!card.srs?.dueDate || card.srs.state === 'new'),
+      subjectId: card.subjectId || (session?.subjectId && session.subjectId !== 'all' ? session.subjectId : null),
+      mode: session.mode,
+      prevCorrectCount: session.correctCount || 0,
+      prevIncorrectCount: session.incorrectCount || 0,
+      prevFlashcardRating: session.flashcardHistory?.[session.currentIndex],
+      prevQuizAnswer: session.userAnswers?.[session.currentIndex] !== undefined
+        ? this._clonePlain(session.userAnswers[session.currentIndex])
+        : undefined,
+      requeuedAt: null,
+      requeuedRetryKey: null,
+      prevAnsweredListLength: Array.isArray(session.answeredList) ? session.answeredList.length : 0,
+      prevCramMasteredLen: Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds.length : null,
+      prevSrsMasteredLen: Array.isArray(session.srsMasteredIds) ? session.srsMasteredIds.length : null,
+      overriddenRating: null,
+      _pendingPersistence: null
+    };
+  },
+
+  _syncStudyUndoButtonUI(session = this.activeSession) {
+    if (typeof document === 'undefined') return;
+    const btn = document.getElementById('btn-study-undo');
+    if (!btn) return;
+    const hasSnapshot = Boolean(session && session.lastActionSnapshot);
+    btn.hidden = !hasSnapshot;
+    btn.disabled = !hasSnapshot;
+  },
+
+  _syncQuizGuessOverrideUI(session = this.activeSession) {
+    if (typeof document === 'undefined') return;
+    const bar = document.getElementById('quiz-guess-override-bar');
+    if (!bar) return;
+    const card = session?.cards?.[session.currentIndex];
+    const answered = session?.userAnswers?.[session.currentIndex];
+    const snap = session?.lastActionSnapshot;
+    const canShow = Boolean(
+      session &&
+      session.mode !== 'flashcard' &&
+      !session.cramMode &&
+      answered &&
+      answered.isCorrect === true &&
+      snap &&
+      card &&
+      snap.index === session.currentIndex &&
+      snap.cardId === card.id
+    );
+    bar.hidden = !canShow;
+    if (!canShow) return;
+
+    const overridden = snap.overriddenRating;
+    const btnHard = document.getElementById('btn-quiz-override-hard');
+    const btnAgain = document.getElementById('btn-quiz-override-again');
+    [
+      { el: btnHard, rating: 2 },
+      { el: btnAgain, rating: 1 }
+    ].forEach(({ el, rating }) => {
+      if (!el) return;
+      const isChosen = overridden === rating;
+      el.disabled = overridden !== null;
+      el.classList?.toggle('active', isChosen);
+      if (typeof el.setAttribute === 'function') {
+        el.setAttribute('aria-pressed', isChosen ? 'true' : 'false');
+      }
+    });
+  },
+
+  async undoLastStudyAction() {
+    const session = this.activeSession;
+    const snap = session?.lastActionSnapshot;
+    if (!session || !snap) return false;
+
+    session.lastActionSnapshot = null;
+    if (snap._pendingPersistence) {
+      try {
+        await snap._pendingPersistence;
+      } catch (_) {}
+    }
+
+    let card = session.cards?.[snap.index];
+    if (!card || card.id !== snap.cardId) {
+      card = (session.cards || []).find((c) => c && c.id === snap.cardId) || null;
+    }
+
+    if (card) {
+      if (snap.prevSrs === undefined) delete card.srs;
+      else card.srs = this._clonePlain(snap.prevSrs);
+
+      if (snap.prevStats === undefined) delete card.stats;
+      else card.stats = this._clonePlain(snap.prevStats);
+
+      if (typeof db !== 'undefined' && db && typeof db.saveCard === 'function') {
+        await db.saveCard(card);
+      }
+    }
+
+    if (snap.logId !== null && snap.logId !== undefined && typeof db !== 'undefined' && db && typeof db.deleteLog === 'function') {
+      await db.deleteLog(snap.logId);
+    }
+
+    if (snap.wasNewCard && typeof this.decrementNewCardsStudiedToday === 'function') {
+      this.decrementNewCardsStudiedToday(new Date(), snap.subjectId);
+    }
+
+    if (Number.isInteger(snap.requeuedAt) && Array.isArray(session.cards)) {
+      const targetAt = snap.requeuedAt;
+      if (session.cards[targetAt] && session.cards[targetAt].id === snap.cardId) {
+        session.cards.splice(targetAt, 1);
+        const shiftKeysDown = (obj) => {
+          if (!obj || typeof obj !== 'object') return obj;
+          const next = {};
+          Object.keys(obj).forEach((k) => {
+            const n = parseInt(k, 10);
+            if (Number.isNaN(n) || n === targetAt) return;
+            next[n > targetAt ? n - 1 : n] = obj[k];
+          });
+          return next;
+        };
+        if (session.userAnswers) session.userAnswers = shiftKeysDown(session.userAnswers);
+        if (session.cardShuffledOptions) session.cardShuffledOptions = shiftKeysDown(session.cardShuffledOptions);
+        if (session.flashcardHistory) session.flashcardHistory = shiftKeysDown(session.flashcardHistory);
+      }
+      if (snap.requeuedRetryKey && session[snap.requeuedRetryKey] && session[snap.requeuedRetryKey][snap.cardId]) {
+        const nextRetry = Math.max(0, (session[snap.requeuedRetryKey][snap.cardId] || 0) - 1);
+        if (nextRetry === 0) delete session[snap.requeuedRetryKey][snap.cardId];
+        else session[snap.requeuedRetryKey][snap.cardId] = nextRetry;
+      }
+    }
+
+    session.correctCount = snap.prevCorrectCount;
+    session.incorrectCount = snap.prevIncorrectCount;
+
+    if (snap.mode === 'flashcard') {
+      session.flashcardHistory = session.flashcardHistory || {};
+      if (snap.prevFlashcardRating === undefined) {
+        delete session.flashcardHistory[snap.index];
+      } else {
+        session.flashcardHistory[snap.index] = snap.prevFlashcardRating;
+      }
+    } else {
+      session.userAnswers = session.userAnswers || {};
+      if (snap.prevQuizAnswer === undefined) {
+        delete session.userAnswers[snap.index];
+      } else {
+        session.userAnswers[snap.index] = this._clonePlain(snap.prevQuizAnswer);
+      }
+    }
+
+    if (Array.isArray(session.answeredList) && Number.isInteger(snap.prevAnsweredListLength)) {
+      session.answeredList.length = Math.min(session.answeredList.length, snap.prevAnsweredListLength);
+    }
+    if (Array.isArray(session.cramMasteredIds) && Number.isInteger(snap.prevCramMasteredLen)) {
+      session.cramMasteredIds.length = Math.min(session.cramMasteredIds.length, snap.prevCramMasteredLen);
+    }
+    if (Array.isArray(session.srsMasteredIds) && Number.isInteger(snap.prevSrsMasteredLen)) {
+      session.srsMasteredIds.length = Math.min(session.srsMasteredIds.length, snap.prevSrsMasteredLen);
+    }
+
+    session.currentIndex = Math.max(0, Math.min(snap.index, Math.max(0, (session.cards?.length || 1) - 1)));
+    this._isSwitchingFlashcard = false;
+    this._isCompletingSession = false;
+
+    if (typeof document !== 'undefined') {
+      const completeModal = document.getElementById('modal-session-complete');
+      if (completeModal && completeModal.classList?.contains('show')) {
+        if (typeof this._closeModal === 'function') this._closeModal(completeModal);
+        else {
+          completeModal.classList.remove('show');
+          document.body?.classList?.remove('modal-open');
+        }
+      }
+    }
+
+    this._syncStudyUndoButtonUI(session);
+    this._syncQuizGuessOverrideUI(session);
+    this.saveActiveSessionState?.();
+    this.markDbDirty?.();
+    this.renderActiveStudyCard?.();
+    this.showToast?.('Đã hoàn tác câu vừa chấm', 'info');
+    return true;
+  },
+
+  async overrideQuizAnswerRating(overrideRating) {
+    const ratingNum = Number(overrideRating);
+    if (ratingNum !== 1 && ratingNum !== 2) return false;
+    const session = this.activeSession;
+    const snap = session?.lastActionSnapshot;
+    if (!session || session.mode === 'flashcard' || session.cramMode || !snap || snap.index !== session.currentIndex) {
+      return false;
+    }
+    if (snap.overriddenRating !== null) return false;
+    const card = session.cards?.[session.currentIndex];
+    if (!card || card.id !== snap.cardId) return false;
+
+    snap.overriddenRating = ratingNum;
+    if (snap._pendingPersistence) {
+      try {
+        await snap._pendingPersistence;
+      } catch (_) {}
+    }
+
+    const baseSrs = snap.prevSrs || { repetition: 0, interval: 0, easeFactor: 2.5, state: 'new' };
+    card.srs = SRS.calculateNext(baseSrs, ratingNum);
+
+    if (ratingNum === 1) {
+      if (Array.isArray(session.srsMasteredIds)) {
+        session.srsMasteredIds = session.srsMasteredIds.filter((id) => id !== card.id);
+      }
+      const retryKey = session.mode === 'srs' ? 'srsRetryCounts' : 'quizOverrideRetryCounts';
+      const requeued = this._requeueSessionCard(session, card, { retryKey, maxRetries: 5 });
+      if (requeued) {
+        const foundIdx = (session.cards || []).findIndex((c, idx) => idx > (session.currentIndex || 0) && c && c.id === card.id);
+        if (foundIdx !== -1) {
+          snap.requeuedAt = foundIdx;
+          snap.requeuedRetryKey = retryKey;
+        }
+        const counterEl = typeof document !== 'undefined' ? document.getElementById('study-counter') : null;
+        if (counterEl) counterEl.textContent = `${(session.currentIndex || 0) + 1} / ${(session.cards || []).length}`;
+      }
+    }
+
+    if (typeof db !== 'undefined' && db && typeof db.saveCard === 'function') {
+      await db.saveCard(card);
+    }
+
+    this._syncQuizGuessOverrideUI(session);
+    this.saveActiveSessionState?.();
+    this.markDbDirty?.();
+    this.showToast?.(
+      ratingNum === 2 ? 'Đã hạ xuống mức Khó (SM-2)' : 'Đã đặt Ôn lại — câu này sẽ lặp lại trong phiên',
+      'info'
+    );
+    return true;
+  },
 
   exitStudySession(targetView = 'decks') {
     if (this._perQTimerInterval) {
@@ -80,6 +380,7 @@ export const studyModule = {
 
     this.saveActiveSessionState();
     this.navigateTo('study');
+    return this.activeSession;
   },
 
   async startSession(deckId, mode = 'srs', options = {}) {
@@ -90,6 +391,7 @@ export const studyModule = {
     let cards = [];
     let title = 'Ôn Tập';
     let blindMode = options.blindMode || (mode === 'blind');
+    let skipShuffle = false;
 
     if (mode === 'free') {
       if (deckId) {
@@ -99,7 +401,19 @@ export const studyModule = {
       } else {
         cards = await db.getAllCards();
       }
-      title = '1. Luyện Tập Tự Do';
+      const freeUnseenEl = typeof document !== 'undefined' ? document.getElementById('free-unseen-only-toggle') : null;
+      const unseenOnly = options.unseenOnly !== undefined ? Boolean(options.unseenOnly) : Boolean(freeUnseenEl?.checked);
+      if (unseenOnly) {
+        const batchSize = options.batchSize !== undefined ? options.batchSize : (this._unseenBatchSizes?.free ?? '50');
+        const filteredRes = this._applyUnseenBatchFilter(cards, { unseenOnly: true, batchSize });
+        if (filteredRes.emptyUnseen) {
+          this.showToast('Đã học hết câu mới trong phạm vi này', 'info');
+          return null;
+        }
+        cards = filteredRes.cards;
+        skipShuffle = true;
+      }
+      title = unseenOnly ? `1. Luyện Tập Tự Do (Câu chưa học • ${cards.length})` : '1. Luyện Tập Tự Do';
     } else if (mode === 'mistakes') {
       cards = await db.getMistakeCards(deckId, 50, options.subjectId);
       title = '2. Ôn Lại Câu Hay Sai';
@@ -138,6 +452,16 @@ export const studyModule = {
       if (!cards || cards.length === 0) {
         cards = await db.getAllCards();
       }
+      if (options.unseenOnly) {
+        const batchSize = options.batchSize !== undefined ? options.batchSize : (this._unseenBatchSizes?.topic ?? '50');
+        const filteredRes = this._applyUnseenBatchFilter(cards, { unseenOnly: true, batchSize });
+        if (filteredRes.emptyUnseen) {
+          this.showToast('Đã học hết câu mới trong phạm vi này', 'info');
+          return null;
+        }
+        cards = filteredRes.cards;
+        skipShuffle = true;
+      }
       title = topics.length > 0 ? `5. Ôn Theo Chương: ${topics.join(', ')}` : '5. Ôn Theo Môn & Chương';
     } else if (mode === 'blind') {
       const subjectId = options.subjectId && options.subjectId !== 'all' ? options.subjectId : null;
@@ -166,10 +490,20 @@ export const studyModule = {
         cards = await db.getAllCards();
       }
       cards = Array.isArray(cards) ? cards.slice() : [];
-      this._shuffleArray(cards);
-      if (options.count && options.count !== 'all') {
-        const targetCount = Math.max(1, Math.min(cards.length, parseInt(options.count, 10) || cards.length));
-        cards = cards.slice(0, targetCount);
+      if (options.unseenOnly) {
+        const batchSize = options.batchSize !== undefined ? options.batchSize : (options.count ?? this._unseenBatchSizes?.blind ?? '50');
+        const filteredRes = this._applyUnseenBatchFilter(cards, { unseenOnly: true, batchSize });
+        if (filteredRes.emptyUnseen) {
+          this.showToast('Đã học hết câu mới trong phạm vi này', 'info');
+          return null;
+        }
+        cards = filteredRes.cards;
+      } else {
+        this._shuffleArray(cards);
+        if (options.count && options.count !== 'all') {
+          const targetCount = Math.max(1, Math.min(cards.length, parseInt(options.count, 10) || cards.length));
+          cards = cards.slice(0, targetCount);
+        }
       }
       title = '6. Đoán Trước Khi Xem Đáp Án (Active Recall)';
       blindMode = true;
@@ -241,7 +575,7 @@ export const studyModule = {
       return;
     }
 
-    if (mode !== 'mistakes' && mode !== 'sprint' && mode !== 'blind') {
+    if (!skipShuffle && mode !== 'mistakes' && mode !== 'sprint' && mode !== 'blind') {
       this._shuffleArray(cards);
     }
 
@@ -265,6 +599,7 @@ export const studyModule = {
     this._initCramSessionMeta(this.activeSession, isCram);
 
     this.navigateTo('study');
+    return this.activeSession;
   },
 
   renderActiveStudyCard() {
@@ -284,6 +619,7 @@ export const studyModule = {
 
     this.clearPerQuestionTimer();
     this.updateStudyCardActionsUI(card);
+    this._syncStudyUndoButtonUI(session);
     this.startPerQuestionTimer();
 
     const titleEl = document.getElementById('study-session-title');
@@ -544,7 +880,9 @@ export const studyModule = {
         nextBtn.style.display = 'inline-flex';
         nextBtn.focus({ preventScroll: true });
       }
+      this._syncQuizGuessOverrideUI(this.activeSession);
     } else {
+      this._syncQuizGuessOverrideUI(this.activeSession);
       if (expBox) {
         expBox.classList.remove('show');
         if (isBlindUnrevealed) {
@@ -894,6 +1232,9 @@ export const studyModule = {
       return;
     }
 
+    const snapshot = this._createStudyActionSnapshot(session, card);
+    session.lastActionSnapshot = snapshot;
+
     const isCorrect = this.compareNumericAnswer(userVal, card.correct_answer);
 
     session.userAnswers[session.currentIndex] = {
@@ -971,11 +1312,14 @@ export const studyModule = {
     }
 
     const rating = isCorrect ? 3 : 1;
+    this._syncStudyUndoButtonUI(session);
+    this._syncQuizGuessOverrideUI(session);
     await this._applyStudyAnswerPersistence(session, card, {
       isCorrect,
       rating,
       mode: session.mode,
-      awaitDb: true
+      awaitDb: true,
+      snapshot
     });
 
     if (!Array.isArray(session.answeredList)) session.answeredList = [];
@@ -996,6 +1340,9 @@ export const studyModule = {
     if (session.userAnswers[session.currentIndex] !== undefined) {
       return;
     }
+
+    const snapshot = this._createStudyActionSnapshot(session, card);
+    session.lastActionSnapshot = snapshot;
 
     let isCorrect = false;
     let actualCorrectDisplayIdx = correctIdx;
@@ -1081,11 +1428,14 @@ export const studyModule = {
     }
 
     const rating = isCorrect ? 3 : 1;
+    this._syncStudyUndoButtonUI(session);
+    this._syncQuizGuessOverrideUI(session);
     await this._applyStudyAnswerPersistence(session, card, {
       isCorrect,
       rating,
       mode: session.mode,
-      awaitDb: true
+      awaitDb: true,
+      snapshot
     });
 
     if (!Array.isArray(session.answeredList)) session.answeredList = [];
@@ -1351,6 +1701,9 @@ export const studyModule = {
     const card = session.cards[session.currentIndex];
     if (!card) return;
 
+    const snapshot = this._createStudyActionSnapshot(session, card);
+    session.lastActionSnapshot = snapshot;
+
     session.flashcardHistory = session.flashcardHistory || {};
     const prevRating = session.flashcardHistory[session.currentIndex];
     const isCorrect = rating >= 3;
@@ -1370,11 +1723,13 @@ export const studyModule = {
       session.incorrectCount++;
     }
 
+    this._syncStudyUndoButtonUI(session);
     this._applyStudyAnswerPersistence(session, card, {
       isCorrect,
       rating,
       mode: 'flashcard',
-      awaitDb: false
+      awaitDb: false,
+      snapshot
     });
 
     this.saveActiveSessionState();
@@ -1613,6 +1968,18 @@ export const studyModule = {
           <input type="checkbox" switch id="topic-cram-mode-toggle" class="cram-mode-switch" ${this.cramModeEnabled ? 'checked' : ''}>
           <span>Ôn thi gấp (lặp câu sai trong phiên, giữ nguyên lịch SM-2)</span>
         </label>
+        <div class="unseen-batch-group" data-scope="topic">
+          <label class="unseen-batch-toggle" for="topic-unseen-only-toggle">
+            <input type="checkbox" switch role="switch" id="topic-unseen-only-toggle" class="cram-mode-switch" data-change-action="toggle-unseen-batch" data-scope="topic">
+            <span>Chỉ câu chưa học</span>
+          </label>
+          <div class="unseen-batch-sizes" role="group" aria-label="Số câu mỗi lượt">
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="topic" data-val="30" aria-pressed="false">30</button>
+            <button type="button" class="unseen-batch-pill active" data-action="select-unseen-batch" data-scope="topic" data-val="50" aria-pressed="true">50</button>
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="topic" data-val="100" aria-pressed="false">100</button>
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="topic" data-val="all" aria-pressed="false">Tất cả</button>
+          </div>
+        </div>
       `;
     }
     if (modalFooter) {
@@ -1622,6 +1989,9 @@ export const studyModule = {
       `;
     }
 
+    this._unseenBatchSizes = this._unseenBatchSizes || { free: '50', topic: '50', blind: '50' };
+    this._unseenBatchSizes.topic = '50';
+    this.syncUnseenBatchControlsUI('topic');
     this._showModal(modal);
     await this.renderTopicPickerModalContent();
 
@@ -1779,7 +2149,7 @@ export const studyModule = {
     });
   },
 
-  async startTopicReview() {
+  async startTopicReview(options = {}) {
     const allCards = await db.getAllCards();
     const allDecks = await db.getAllDecks();
     const deckToSubj = new Map();
@@ -1811,11 +2181,24 @@ export const studyModule = {
       return;
     }
 
+    const topicUnseenEl = typeof document !== 'undefined' ? document.getElementById('topic-unseen-only-toggle') : null;
+    const unseenOnly = options?.unseenOnly !== undefined ? Boolean(options.unseenOnly) : Boolean(topicUnseenEl?.checked);
+    const batchSize = options?.batchSize !== undefined ? options.batchSize : (this._unseenBatchSizes?.topic ?? '50');
+    let sessionCards;
+    if (unseenOnly) {
+      const filteredRes = this._applyUnseenBatchFilter(candidateCards, { unseenOnly: true, batchSize });
+      if (filteredRes.emptyUnseen) {
+        this.showToast('Đã học hết câu mới trong phạm vi này', 'info');
+        return;
+      }
+      sessionCards = filteredRes.cards;
+    } else {
+      sessionCards = [...candidateCards];
+      this._shuffleArray(sessionCards);
+    }
+
     const modal = document.getElementById('modal-topic-picker');
     if (modal) this._closeModal(modal);
-
-    const sessionCards = [...candidateCards];
-    this._shuffleArray(sessionCards);
 
     const activeDeck = this.currentDeckIdForTopic
       ? allDecks.find(d => String(d.id) === String(this.currentDeckIdForTopic))
@@ -1846,6 +2229,7 @@ export const studyModule = {
     this._initCramSessionMeta(this.activeSession, isTopicCram);
 
     this.navigateTo('study');
+    return this.activeSession;
   },
 
   startTopicSession() {
@@ -1966,7 +2350,7 @@ export const studyModule = {
     return this._requeueSessionCard(session, card, { retryKey: 'cramRetryCounts', maxRetries });
   },
 
-  async _applyStudyAnswerPersistence(session, card, { isCorrect, rating, mode, awaitDb = true } = {}) {
+  async _applyStudyAnswerPersistence(session, card, { isCorrect, rating, mode, awaitDb = true, snapshot = null } = {}) {
     if (!session || !card) return;
     if (session.cramMode) {
       session.cramUniqueIds = Array.isArray(session.cramUniqueIds)
@@ -1982,6 +2366,13 @@ export const studyModule = {
         }
       } else {
         requeued = this._requeueCramCard(session, card);
+        if (requeued && snapshot) {
+          const foundIdx = (session.cards || []).findIndex((c, idx) => idx > (session.currentIndex || 0) && c && c.id === card.id);
+          if (foundIdx !== -1) {
+            snapshot.requeuedAt = foundIdx;
+            snapshot.requeuedRetryKey = 'cramRetryCounts';
+          }
+        }
       }
 
       this._syncCramBadgeUI(session);
@@ -2005,19 +2396,27 @@ export const studyModule = {
         const tasks = [];
         if (typeof db.saveCard === 'function') tasks.push(db.saveCard(card));
         if (typeof db.logReview === 'function') {
-          tasks.push(db.logReview({
-            deckId: card.deckId,
-            cardId: card.id,
-            rating,
-            isCorrect,
-            mode: 'cram',
-            cramMode: true
-          }));
+          tasks.push(
+            Promise.resolve(db.logReview({
+              deckId: card.deckId,
+              cardId: card.id,
+              rating,
+              isCorrect,
+              mode: 'cram',
+              cramMode: true
+            })).then((entry) => {
+              if (snapshot && entry && entry.id !== undefined && entry.id !== null) {
+                snapshot.logId = entry.id;
+              }
+              return entry;
+            })
+          );
         }
         if (awaitDb) {
           await Promise.all(tasks);
         } else {
-          Promise.all(tasks).catch(err => console.error('Background cram save error:', err));
+          const pending = Promise.all(tasks).catch(err => console.error('Background cram save error:', err));
+          if (snapshot) snapshot._pendingPersistence = pending;
         }
       }
       return;
@@ -2049,6 +2448,13 @@ export const studyModule = {
 
       if (rating === 1) {
         const srsRequeued = this._requeueSessionCard(session, card, { retryKey: 'srsRetryCounts', maxRetries: 5 });
+        if (srsRequeued && snapshot) {
+          const foundIdx = (session.cards || []).findIndex((c, idx) => idx > (session.currentIndex || 0) && c && c.id === card.id);
+          if (foundIdx !== -1) {
+            snapshot.requeuedAt = foundIdx;
+            snapshot.requeuedRetryKey = 'srsRetryCounts';
+          }
+        }
         const counterEl = typeof document !== 'undefined' ? document.getElementById('study-counter') : null;
         if (counterEl) counterEl.textContent = `${(session.currentIndex || 0) + 1} / ${(session.cards || []).length}`;
         if (srsRequeued && typeof this.showToast === 'function') {
@@ -2065,18 +2471,26 @@ export const studyModule = {
       const tasks = [];
       if (typeof db.saveCard === 'function') tasks.push(db.saveCard(card));
       if (typeof db.logReview === 'function') {
-        tasks.push(db.logReview({
-          deckId: card.deckId,
-          cardId: card.id,
-          rating,
-          isCorrect,
-          mode: mode || session.mode
-        }));
+        tasks.push(
+          Promise.resolve(db.logReview({
+            deckId: card.deckId,
+            cardId: card.id,
+            rating,
+            isCorrect,
+            mode: mode || session.mode
+          })).then((entry) => {
+            if (snapshot && entry && entry.id !== undefined && entry.id !== null) {
+              snapshot.logId = entry.id;
+            }
+            return entry;
+          })
+        );
       }
       if (awaitDb) {
         await Promise.all(tasks);
       } else {
-        Promise.all(tasks).catch(err => console.error('Background SRS save error:', err));
+        const pending = Promise.all(tasks).catch(err => console.error('Background SRS save error:', err));
+        if (snapshot) snapshot._pendingPersistence = pending;
       }
     }
   },
@@ -2400,6 +2814,12 @@ export const studyModule = {
     const cramToggle = document.getElementById('blind-cram-mode-toggle');
     if (cramToggle) cramToggle.checked = Boolean(this.cramModeEnabled);
 
+    const blindUnseenToggle = document.getElementById('blind-unseen-only-toggle');
+    if (blindUnseenToggle) blindUnseenToggle.checked = false;
+    this._unseenBatchSizes = this._unseenBatchSizes || { free: '50', topic: '50', blind: '50' };
+    this._unseenBatchSizes.blind = '50';
+    this.syncUnseenBatchControlsUI('blind');
+
     this._syncBlindCountUI();
 
     const modal = document.getElementById('modal-blind-setup');
@@ -2624,9 +3044,15 @@ export const studyModule = {
     const cramToggle = document.getElementById('blind-cram-mode-toggle');
     const cramMode = cramToggle ? Boolean(cramToggle.checked) : Boolean(this.cramModeEnabled);
 
+    const blindUnseenEl = typeof document !== 'undefined' ? document.getElementById('blind-unseen-only-toggle') : null;
+    const unseenOnly = arg?.unseenOnly !== undefined ? Boolean(arg.unseenOnly) : Boolean(blindUnseenEl?.checked);
+    const batchSize = arg?.batchSize !== undefined ? arg.batchSize : (this._unseenBatchSizes?.blind ?? '50');
+
+    const res = await this.startSession(deckId, 'blind', { subjectId, deckIds, count, cramMode, unseenOnly, batchSize });
+    if (res === null) return null;
     const modal = document.getElementById('modal-blind-setup');
     if (modal) this._closeModal(modal);
-    return this.startSession(deckId, 'blind', { subjectId, deckIds, count, cramMode });
+    return res;
   },
 
   // --- SPRINT CRAM MODAL (MODE 7) ---
@@ -3105,6 +3531,7 @@ export const studyModule = {
         savedAt: Date.now()
       };
       if (s.mode === 'exam') {
+        state.startTime = s.startTime ?? Date.now();
         state.displayMode = s.displayMode || 'single';
         state.examLayout = s.examLayout || s.displayMode || 'single';
         state.timerEnabled = Boolean(s.timerEnabled);
@@ -3165,6 +3592,10 @@ export const studyModule = {
 
       this.activeSession = {
         mode: 'exam',
+        title: backup.title || `Bài thi thử (${cards.length} câu)`,
+        subjectId: backup.subjectId || 'all',
+        deckId: backup.deckId || null,
+        startTime: backup.startTime || Date.now(),
         displayMode: layout,
         examLayout: layout,
         cards: cards,

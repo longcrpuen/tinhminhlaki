@@ -1025,7 +1025,8 @@ test("[L7074] Audit Wave B2 — Core Flows, DB Atomicity & Async Safety", async 
           ['edit', 'subj_4', 'Môn 4']
         ], 'All 4 on*SubjectChange methods delegate cleanly to select*Subject');
 
-        // Verify submitExam double-submit guard
+        // Verify submitExam double-submit guard (restore resolving getMeta after startPerQuestionTimer manual queue)
+        global.db.getMeta = async (_key, defVal) => defVal;
         let completeCalls = 0;
         const origComplete = App.completeSession;
         App.completeSession = function () { completeCalls++; };

@@ -788,10 +788,11 @@ test("[L8120] Shared Browser Global Scope — Classic <script> Load Order & ES M
   }
 
   assert(
-    classicJsScripts.length >= 10 &&
+    classicJsScripts.length >= 9 &&
       classicJsScripts[0] === './js/boot.js' &&
       classicJsScripts.indexOf('./js/db.js') !== -1 &&
       classicJsScripts.indexOf('./js/parser.js') > classicJsScripts.indexOf('./js/db.js') &&
+      !classicJsScripts.includes('./js/ascii-bg.js') &&
       moduleJsScripts.includes('./js/app.js'),
     `Parsed ${classicJsScripts.length} classic <script> + ${moduleJsScripts.length} module <script> from index.html in exact DOM order (${classicJsScripts.join(' -> ')} | module: ${moduleJsScripts.join(', ')})`
   );
@@ -947,9 +948,11 @@ test("[L8120] Shared Browser Global Scope — Classic <script> Load Order & ES M
     `All ${classicJsScripts.length} classic <script> files execute sequentially in one shared window scope with zero SyntaxError/ReferenceError${loadErrors.length ? ' [' + loadErrors.join(' | ') + ']' : ''}`
   );
 
-  // Compose ES Module App into sharedCtx via require('../js/app.js')
+  // Compose ES Module App into sharedCtx via require('../js/app.js') and lazy-load ascii-bg.js on demand
   const { App: ModApp } = require('../js/app.js');
   sharedGlobal.App = ModApp;
+  const asciiCode = fs.readFileSync(path.join(rootDir, 'js/ascii-bg.js'), 'utf8');
+  vm.runInContext(asciiCode, sharedCtx, { filename: './js/ascii-bg.js' });
 
   // 4. Assert required browser globals are all defined and functional in shared global scope
   const requiredGlobals = [

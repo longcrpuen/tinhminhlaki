@@ -226,7 +226,10 @@ test('[Brand-2] db.js _migrateLegacyQuizDBIfNeeded copies all stores atomically,
 
 test('[Brand-3] Static hygiene check: zero stray MindSparks/mindsparks identifiers outside explicit legacy migration constants & docs', () => {
   const allowedLinePatternsByFile = {
-    'js/db.js': [/^const LEGACY_DB_NAME = 'MindSparksQuizDB';$/],
+    'js/db.js': [
+      /^const LEGACY_DB_NAME = 'MindSparksQuizDB';$/,
+      /^const LEGACY_QUIZ_LOFI_DB_NAME = 'MindSparksLofiDB';$/
+    ],
     'js/lofi-music.js': [/^const LEGACY_LOFI_DB_NAME = 'MindSparksLofiDB';$/],
     'js/boot.js': [/^\['mindsparks_[a-z_]+',\s*'tinhminh_[a-z_]+'\],?$/],
     'DESIGN.md': [/auto-migration from legacy `MindSparksQuizDB`/],

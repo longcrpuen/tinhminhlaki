@@ -615,7 +615,10 @@ test('[Wave F1-6] KaTeX fonts trimmed to WOFF2-only, katex.min.css cleaned, SW b
   assert.strictEqual((katexCss.match(/\.woff2\)/g) || []).length, 20, '[F1-6-5] katex.min.css keeps all 20 .woff2 font sources');
 
   const swExports = require(path.join(ROOT_DIR, 'sw.js'));
-  assert.strictEqual(swExports.CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.19.0', '[F1-6-6] sw.js CACHE_VERSION_PREFIX bumped to tinhminhlakey-v4.19.0');
+  assert(
+    /^tinhminhlakey-v4\.(19|2[0-9])\.0$/.test(swExports.CACHE_VERSION_PREFIX),
+    '[F1-6-6] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.19.0 or newer'
+  );
   assert(
     swExports.STATIC_ASSETS.every(a => !a.endsWith('.ttf') && !a.endsWith('.woff')),
     '[F1-6-7] sw.js STATIC_ASSETS has zero .ttf or .woff references'

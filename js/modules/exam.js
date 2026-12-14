@@ -8,7 +8,8 @@ const _AI_REVIEW_MODE_LABELS = {
   flashcard: 'Flashcard',
   free: 'Luyện tập',
   study: 'Luyện tập',
-  topic: 'Ôn theo chủ đề'
+  topic: 'Ôn theo chủ đề',
+  'bank-filter': 'Ngân hàng câu hỏi (đã lọc)'
 };
 
 function _stripLeadingOptionPrefix(rawOpt) {
@@ -328,6 +329,9 @@ export const examModule = {
     if (customRow) customRow.hidden = true;
 
     this._syncExamCountUI();
+    if (typeof this.renderExamHistoryPanel === 'function') {
+      Promise.resolve(this.renderExamHistoryPanel()).catch(() => {});
+    }
 
     const modal = document.getElementById('modal-exam-setup');
     if (modal) this._showModal(modal);
@@ -601,8 +605,24 @@ export const examModule = {
     const examPaletteEl = document.getElementById('exam-palette-bar');
     if (examPaletteEl) examPaletteEl.innerHTML = '';
 
+    const subjId = this.selectedExamSubjectId || 'all';
+    const cache = this._examModalCache || {};
+    const matchedSubj = (cache.subjects || []).find(s => String(s.id) === String(subjId));
+    const selectedDecks = (this.examScopeMode === 'decks' && this.selectedExamDeckIds instanceof Set)
+      ? Array.from(this.selectedExamDeckIds)
+      : [];
+    const resolvedDeckId = this.currentDeckIdForExam || (selectedDecks.length === 1 ? selectedDecks[0] : null);
+    const matchedDeck = resolvedDeckId ? (cache.decks || []).find(d => String(d.id) === String(resolvedDeckId)) : null;
+    const examTitle = matchedDeck?.name
+      ? `Thi thử: ${matchedDeck.name}`
+      : (matchedSubj?.name ? `Thi thử: ${matchedSubj.name}` : `Bài thi thử (${examCards.length} câu)`);
+
     this.activeSession = {
       mode: 'exam',
+      title: examTitle,
+      subjectId: subjId,
+      deckId: resolvedDeckId,
+      startTime: Date.now(),
       displayMode: examDisplayMode,
       examLayout: examDisplayMode,
       cards: examCards,
@@ -1217,9 +1237,131 @@ export const examModule = {
       this.markDbDirty?.();
     }
 
+    const total = session.cards.length;
+    const scorePct = total > 0 ? Math.round((correct / total) * 100) : 0;
+    const topicBreakdown = this.computeExamTopicBreakdown(session.answeredList);
+    session.topicBreakdown = topicBreakdown;
+
+    const durationSec = (
+      session.timerEnabled &&
+      Number.isFinite(session.timeLimitMinutes) &&
+      Number.isFinite(session.timeRemainingSec)
+    )
+      ? Math.max(0, Math.round(session.timeLimitMinutes * 60 - session.timeRemainingSec))
+      : (Number.isFinite(session.startTime) ? Math.max(0, Math.round((now - session.startTime) / 1000)) : 0);
+
+    if (typeof db !== 'undefined' && db && typeof db.getMeta === 'function' && typeof db.setMeta === 'function') {
+      try {
+        const rawHistory = await db.getMeta('exam_history', []);
+        const prevHistory = Array.isArray(rawHistory) ? rawHistory : [];
+        const entry = {
+          id: `exam_${now}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: now,
+          title: session.title || `Bài thi thử (${total} câu)`,
+          subjectId: session.subjectId || 'all',
+          deckId: session.deckId || null,
+          total,
+          correct,
+          scorePct,
+          durationSec,
+          topicBreakdown
+        };
+        const nextHistory = [...prevHistory, entry];
+        const cappedHistory = nextHistory.length > 50 ? nextHistory.slice(-50) : nextHistory;
+        await db.setMeta('exam_history', cappedHistory);
+      } catch (histErr) {
+        console.warn('[Exam] Could not save exam_history:', histErr);
+      }
+    }
+
     session.correctCount = correct;
-    session.incorrectCount = session.cards.length - correct;
+    session.incorrectCount = total - correct;
     this.completeSession();
+  },
+
+  computeExamTopicBreakdown(answeredList) {
+    const items = Array.isArray(answeredList) ? answeredList : [];
+    const byTopic = new Map();
+    for (const item of items) {
+      const card = item?.card || {};
+      const topic = String(card.topic || card.tag || 'Chung').trim() || 'Chung';
+      let bucket = byTopic.get(topic);
+      if (!bucket) {
+        bucket = { topic, total: 0, correct: 0, wrong: 0, pct: 0 };
+        byTopic.set(topic, bucket);
+      }
+      bucket.total += 1;
+      if (item?.isCorrect) bucket.correct += 1;
+      else bucket.wrong += 1;
+    }
+    const result = Array.from(byTopic.values()).map((b) => ({
+      ...b,
+      pct: b.total > 0 ? Math.round((b.correct / b.total) * 100) : 0
+    }));
+    result.sort((a, b) => (a.pct - b.pct) || (b.wrong - a.wrong) || a.topic.localeCompare(b.topic));
+    return result;
+  },
+
+  async renderExamHistoryPanel() {
+    if (typeof document === 'undefined') return [];
+    const details = document.getElementById('exam-history-details');
+    const listEl = document.getElementById('exam-history-list');
+    const badgeEl = document.getElementById('exam-history-count-badge');
+    if (!details || !listEl) return [];
+
+    let history = [];
+    if (typeof db !== 'undefined' && db && typeof db.getMeta === 'function') {
+      try {
+        const raw = await db.getMeta('exam_history', []);
+        if (Array.isArray(raw)) history = raw;
+      } catch (_) {}
+    }
+
+    const latest = history.slice(-10).reverse();
+    if (latest.length === 0) {
+      details.hidden = true;
+      listEl.innerHTML = '';
+      if (badgeEl) badgeEl.textContent = '0';
+      return [];
+    }
+
+    details.hidden = false;
+    if (badgeEl) badgeEl.textContent = String(latest.length);
+
+    const formatDuration = (sec) => {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${m}p${String(rem).padStart(2, '0')}s`;
+    };
+    const formatAttemptDate = (ts) => {
+      const d = new Date(ts || Date.now());
+      if (Number.isNaN(d.getTime())) return '';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm} ${hh}:${mi}`;
+    };
+
+    const escapeFn = typeof this._escapeHtml === 'function' ? (v) => this._escapeHtml(v) : (v) => String(v ?? '');
+    listEl.innerHTML = latest.map((entry) => {
+      const pct = Number.isFinite(Number(entry.scorePct))
+        ? Number(entry.scorePct)
+        : (entry.total > 0 ? Math.round(((entry.correct || 0) / entry.total) * 100) : 0);
+      const tierCls = pct < 50 ? 'is-weak' : (pct < 80 ? 'is-medium' : 'is-strong');
+      return `
+        <div class="exam-history-row">
+          <div class="exam-history-meta">
+            <span class="exam-history-title">${escapeFn(entry.title || 'Bài thi thử')}</span>
+            <span class="exam-history-date">${escapeFn(formatAttemptDate(entry.timestamp))} • ${escapeFn(formatDuration(entry.durationSec))}</span>
+          </div>
+          <div class="exam-history-score ${tierCls}">${entry.correct || 0}/${entry.total || 0} (${pct}%)</div>
+        </div>
+      `;
+    }).join('');
+    return latest;
   },
 
   hideExamReviewSection() {
@@ -1227,6 +1369,11 @@ export const examModule = {
     if (this.activeSession) this.activeSession.reviewMode = false;
     const section = document.getElementById('exam-review-section');
     if (section) section.hidden = true;
+    const breakdownEl = document.getElementById('exam-review-topic-breakdown');
+    if (breakdownEl) {
+      breakdownEl.hidden = true;
+      breakdownEl.innerHTML = '';
+    }
     const list = document.getElementById('exam-review-list');
     if (list) list.innerHTML = '';
     ['btn-exam-retry-wrong', 'btn-exam-review-retry', 'btn-exam-review-export-ai', 'btn-exam-open-review'].forEach((id) => {
@@ -1324,6 +1471,33 @@ export const examModule = {
     setText('exam-review-count-wrong', String(wrongCount));
     setText('exam-review-count-flagged', String(flaggedCount));
     setText('exam-review-score', `${items.length - wrongCount} / ${items.length} đúng`);
+    const breakdownEl = document.getElementById('exam-review-topic-breakdown');
+    if (breakdownEl) {
+      const breakdown = (Array.isArray(session.topicBreakdown) && session.topicBreakdown.length > 0)
+        ? session.topicBreakdown
+        : this.computeExamTopicBreakdown(items);
+      if (breakdown.length > 0) {
+        const escapeFn = typeof this._escapeHtml === 'function' ? (v) => this._escapeHtml(v) : (v) => String(v ?? '');
+        breakdownEl.hidden = false;
+        breakdownEl.innerHTML = `
+          <div class="exam-topic-breakdown-title">Phân tích theo chương</div>
+          <div class="exam-topic-breakdown-list">
+            ${breakdown.map((b) => {
+              const tierCls = b.pct < 50 ? 'is-weak' : (b.pct < 80 ? 'is-medium' : 'is-strong');
+              return `
+                <span class="exam-topic-chip ${tierCls}">
+                  <span class="exam-topic-chip-name">${escapeFn(b.topic)}</span>
+                  <span class="exam-topic-chip-stat">${b.correct}/${b.total} (${b.pct}%)</span>
+                </span>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        breakdownEl.hidden = true;
+        breakdownEl.innerHTML = '';
+      }
+    }
     const retryBtn = document.getElementById('btn-exam-review-retry');
     if (retryBtn) retryBtn.hidden = wrongCount === 0;
 

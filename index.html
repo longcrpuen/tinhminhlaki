@@ -425,6 +425,18 @@
                   </div>
                   <h4 class="study-mode-title">1. Luyện tập tự do</h4>
                   <p class="study-mode-desc">Trộn ngẫu nhiên tất cả câu hỏi trong kho kiến thức để rèn luyện phản xạ không giới hạn.</p>
+                  <div class="unseen-batch-group unseen-batch-group--card" data-scope="free" data-stop-propagation="true">
+                    <label class="unseen-batch-toggle" for="free-unseen-only-toggle">
+                      <input type="checkbox" switch role="switch" id="free-unseen-only-toggle" class="cram-mode-switch" data-change-action="toggle-unseen-batch" data-scope="free">
+                      <span>Chỉ câu chưa học</span>
+                    </label>
+                    <div class="unseen-batch-sizes" role="group" aria-label="Số câu mỗi lượt">
+                      <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="30" data-stop-propagation="true" aria-pressed="false">30</button>
+                      <button type="button" class="unseen-batch-pill active" data-action="select-unseen-batch" data-scope="free" data-val="50" data-stop-propagation="true" aria-pressed="true">50</button>
+                      <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="100" data-stop-propagation="true" aria-pressed="false">100</button>
+                      <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="all" data-stop-propagation="true" aria-pressed="false">Tất cả</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="study-mode-footer">
                   <span class="study-mode-pill-btn">Bắt đầu luyện tập</span>
@@ -597,6 +609,9 @@
                 <button class="btn btn-secondary u-fs-0-85rem" data-action="copy-flagged-prompt">
                   <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg> Sao chép Prompt AI viết lại
                 </button>
+                <button type="button" id="btn-bank-export-ai" class="btn btn-secondary u-fs-0-85rem" data-action="export-bank-ai">
+                  <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg> Export AI
+                </button>
                 <button type="button" id="btn-bank-start-cram" class="btn btn-secondary u-fs-0-85rem" data-action="start-cram-from-bank">
                   <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg> Ôn thi gấp danh sách
                 </button>
@@ -766,6 +781,10 @@
               <button id="btn-exit-study" class="btn btn-secondary u-p-6px-14px u-fs-0-85rem" data-action="exit-study" data-target-view="decks">
                 ← Thoát
               </button>
+              <button id="btn-study-undo" type="button" class="btn btn-secondary btn-study-undo lg-pill-btn" data-action="undo-study-action" title="Hoàn tác câu vừa chấm (Ctrl+Z)" hidden disabled>
+                <svg class="mono-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"></path><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path></svg>
+                <span>Hoàn tác</span>
+              </button>
               <div class="quiz-progress-track">
                 <div id="study-progress-fill" class="quiz-progress-fill u-w-0pct"></div>
               </div>
@@ -849,6 +868,13 @@
                 <div id="quiz-explanation-box" class="quiz-explanation-box">
                   <div class="quiz-explanation-title"><svg class="u-mr-6px u-va-2px" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>Giải thích chi tiết</div>
                   <div id="quiz-explanation-text" class="quiz-explanation-text u-c-text-secondary"></div>
+                  <div id="quiz-guess-override-bar" class="quiz-guess-override-bar" hidden>
+                    <span class="quiz-guess-override-label">Cập nhật mức độ nhớ SM-2:</span>
+                    <div class="quiz-guess-override-actions">
+                      <button type="button" id="btn-quiz-override-hard" class="btn btn-secondary btn-quiz-override" data-action="override-quiz-rating" data-rating="2" aria-pressed="false">Đoán trúng → Hạ Khó</button>
+                      <button type="button" id="btn-quiz-override-again" class="btn btn-secondary btn-quiz-override" data-action="override-quiz-rating" data-rating="1" aria-pressed="false">Chưa chắc → Ôn lại</button>
+                    </div>
+                  </div>
                 </div>
 
                 <!-- Footer Actions with fixed height to prevent layout shift -->
@@ -1008,6 +1034,7 @@
                   <button type="button" id="btn-exam-review-exit" class="btn btn-secondary" data-action="exam-exit-review">Thoát</button>
                 </div>
               </div>
+              <div id="exam-review-topic-breakdown" class="exam-topic-breakdown" hidden></div>
               <div id="exam-review-list" class="exam-review-list"></div>
             </section>
 
@@ -1950,6 +1977,9 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <button type="button" id="btn-settings-dedup-scan" class="btn btn-secondary" data-action="open-duplicate-scanner">
                   Quét câu trùng
                 </button>
+                <button type="button" id="btn-cleanup-legacy-db" class="btn btn-danger" data-action="cleanup-legacy-db" hidden>
+                  Xóa dữ liệu bản cũ
+                </button>
                 <input type="file" id="backup-file-input" accept=".json" style="display: none;" data-change-action="backup-file-chosen">
               </div>
             </div>
@@ -2148,6 +2178,14 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             </label>
           </div>
         </div>
+        <details id="exam-history-details" class="exam-history-details" hidden>
+          <summary class="exam-history-summary">
+            <span>Lịch sử thi thử gần đây</span>
+            <span id="exam-history-count-badge" class="exam-history-count-badge">0</span>
+            <svg class="exam-history-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div id="exam-history-list" class="exam-history-list"></div>
+        </details>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
@@ -2438,6 +2476,18 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
           <input type="checkbox" switch role="switch" id="blind-cram-mode-toggle" class="cram-mode-switch">
           <span>Ôn thi gấp (lặp câu sai trong phiên, giữ nguyên lịch SM-2)</span>
         </label>
+        <div class="unseen-batch-group" data-scope="blind">
+          <label class="unseen-batch-toggle" for="blind-unseen-only-toggle">
+            <input type="checkbox" switch role="switch" id="blind-unseen-only-toggle" class="cram-mode-switch" data-change-action="toggle-unseen-batch" data-scope="blind">
+            <span>Chỉ câu chưa học</span>
+          </label>
+          <div class="unseen-batch-sizes" role="group" aria-label="Số câu mỗi lượt">
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="blind" data-val="30" aria-pressed="false">30</button>
+            <button type="button" class="unseen-batch-pill active" data-action="select-unseen-batch" data-scope="blind" data-val="50" aria-pressed="true">50</button>
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="blind" data-val="100" aria-pressed="false">100</button>
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="blind" data-val="all" aria-pressed="false">Tất cả</button>
+          </div>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-close">Hủy</button>
@@ -3011,7 +3061,6 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
   <script src="./js/audio.js"></script>
   <script src="./js/confetti.js"></script>
   <script src="./js/lofi-music.js"></script>
-  <script src="./js/ascii-bg.js"></script>
   <script type="module" src="./js/app.js"></script>
   <div id="theme-wave-transition-overlay" aria-hidden="true"></div>
 </body>

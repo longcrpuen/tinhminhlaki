@@ -120,6 +120,9 @@ export const eventsModule = {
           break;
 
         // Question Bank
+        case 'export-bank-ai':
+          this.exportFilteredBankForAI();
+          break;
         case 'copy-flagged-prompt':
           this.copyFlaggedAIPrompt();
           break;
@@ -223,6 +226,15 @@ export const eventsModule = {
           break;
 
         // Study & Flashcard
+        case 'undo-study-action':
+          this.undoLastStudyAction();
+          break;
+        case 'override-quiz-rating':
+          if (ds.rating !== undefined) this.overrideQuizAnswerRating(parseInt(ds.rating, 10));
+          break;
+        case 'select-unseen-batch':
+          if (ds.scope && ds.val !== undefined) this.setUnseenBatchSize(ds.scope, ds.val);
+          break;
         case 'exit-study':
           this.exitStudySession(ds.targetView || 'decks');
           break;
@@ -533,6 +545,9 @@ export const eventsModule = {
         case 'trigger-import-backup':
           this.triggerImportBackup(ds.mode || 'merge');
           break;
+        case 'cleanup-legacy-db':
+          this.handleCleanupLegacyDb();
+          break;
         case 'open-lightbox-self': {
           const src = (typeof el.getAttribute === 'function'
             ? (el.getAttribute('data-media-ref') || el.getAttribute('src'))
@@ -777,6 +792,9 @@ export const eventsModule = {
           break;
         case 'toggle-global-cram-mode':
           this.toggleGlobalCramMode(el.checked);
+          break;
+        case 'toggle-unseen-batch':
+          if (ds.scope) this.syncUnseenBatchControlsUI(ds.scope);
           break;
         case 'toggle-dedup-card':
           if (ds.cardId) this.toggleDedupCardSelection(ds.cardId, el.checked);
@@ -1211,6 +1229,14 @@ export const eventsModule = {
       const keyLower = String(e.key || '').toLowerCase();
       const optionKeyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
 
+      if (!isInput && !hasOpenModal && !hasOpenDropdown && this.currentView === 'study' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && keyLower === 'z') {
+        if (this.activeSession?.lastActionSnapshot) {
+          e.preventDefault();
+          this.undoLastStudyAction();
+          return;
+        }
+      }
+
       if (!isInput && !hasOpenModal && !hasOpenDropdown && noMod && this.currentView === 'study') {
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -1276,6 +1302,10 @@ export const eventsModule = {
               this.toggleCurrentCardBookmark();
               return;
             }
+          } else if (keyLower === 'f') {
+            e.preventDefault();
+            this.toggleCurrentCardFlag();
+            return;
           }
         }
       }

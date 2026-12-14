@@ -1373,6 +1373,54 @@ export const bankModule = {
     this._bankLastRenderSig = null;
   },
 
+  async exportFilteredBankForAI() {
+    const cards = Array.isArray(this.currentFilteredBankCards) ? this.currentFilteredBankCards : [];
+    if (cards.length === 0) {
+      this.showToast?.('Không có câu hỏi nào khớp bộ lọc hiện tại để Export AI.', 'warning');
+      return { copied: false, count: 0, text: '' };
+    }
+
+    const parts = [];
+    const subjLabel = typeof document !== 'undefined'
+      ? document.getElementById('bank-subject-dropdown-label')?.textContent?.trim()
+      : '';
+    if (subjLabel && subjLabel !== 'Tất cả môn' && subjLabel !== 'Chọn Môn Học' && subjLabel !== 'Chọn môn học...') {
+      parts.push(subjLabel);
+    }
+    const f = this.bankFilters || {};
+    if (f.deckId && typeof document !== 'undefined') {
+      const deckLabel = document.getElementById('bank-deck-dropdown-label')?.textContent?.trim();
+      if (deckLabel && deckLabel !== 'Mọi bộ thẻ') parts.push(deckLabel);
+    }
+    if (f.topic) parts.push(`Chương: ${f.topic}`);
+    if (f.difficulty) parts.push(`Độ khó: ${f.difficulty}`);
+    if (f.source) parts.push(`Nguồn: ${f.source.toUpperCase()}`);
+    if (f.bookmarkOnly) parts.push('Bookmark');
+    if (f.flagOnly) parts.push('Gắn cờ');
+    if (f.reviewOnly) parts.push('Cần ôn');
+    if (f.cramPreset) parts.push('Ôn gấp');
+    if (f.search && f.search.trim()) parts.push(`"${f.search.trim()}"`);
+
+    const title = parts.length > 0 ? `Ngân hàng câu hỏi (${parts.join(' • ')})` : 'Ngân hàng câu hỏi';
+    const text = typeof this.formatCardsForAIReview === 'function'
+      ? this.formatCardsForAIReview(cards, { title, mode: 'bank-filter' })
+      : '';
+    if (!text) {
+      this.showToast?.('Không có câu hỏi hợp lệ để Export AI.', 'warning');
+      return { copied: false, count: 0, text: '' };
+    }
+
+    const copied = typeof this.copyTextToClipboard === 'function'
+      ? await this.copyTextToClipboard(text)
+      : false;
+    if (copied) {
+      this.showToast?.(`Đã copy ${cards.length} câu hỏi để dán cho AI`, 'success');
+    } else {
+      this.showToast?.('Không thể sao chép tự động vào clipboard.', 'warning');
+    }
+    return { copied, count: cards.length, text };
+  },
+
   async copyFlaggedAIPrompt() {
     const allCards = await db.getAllCards();
     const flagged = allCards.filter(c => c.flagged);

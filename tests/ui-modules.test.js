@@ -1429,7 +1429,7 @@ test("[L2982] Phase 2f Theme ascii & 3D ASCII Christmas Tree Engine", async () =
   assert(dirtyZ === 0, 'renderFrameToBuffer cleanly resets zBuf in O(activeCount)');
 
   // 5. Smoked Dark-Gray Liquid Glass Synchronization & Zero Regression on Existing 3 Themes
-  assert(indexHtml.includes('id="ascii-bg-canvas"') && indexHtml.includes('./js/ascii-bg.js'), 'index.html mounts #ascii-bg-canvas and loads js/ascii-bg.js');
+  assert(indexHtml.includes('id="ascii-bg-canvas"') && !indexHtml.includes('./js/ascii-bg.js') && appJs.includes('./js/ascii-bg.js'), 'index.html mounts #ascii-bg-canvas and settings.js lazy-loads js/ascii-bg.js');
   assert(indexHtml.includes('data-theme-choice="ascii"'), 'index.html includes ascii theme switcher controls');
   assert(themeCss.includes('[data-theme="ascii"]') && themeCss.includes('#ascii-bg-canvas') && themeCss.includes('--glass-slab-bg:') && themeCss.includes('--modal-convex-bg:'), 'css/theme.css defines complete [data-theme="ascii"] smoked glass tokens');
   assert(styleCss.includes('@layer themes') && styleCss.includes('html[data-theme="ascii"] .hero-lofi-bar') && styleCss.includes('html[data-theme="ascii"] .topbar-hud-capsule') && styleCss.includes('html[data-theme="ascii"] #view-dashboard .stat-card'), 'css/style.css synchronizes smoked dark-gray Liquid Glass across sidebar, hero, stats, lofi bar, topbar pill, and modals');
