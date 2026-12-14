@@ -19,6 +19,7 @@ import { statsModule } from './modules/stats.js';
 import { settingsModule } from './modules/settings.js';
 import { dedupModule } from './modules/dedup.js';
 import { arriveModule } from './modules/arrive.js';
+import { ttsModule } from './modules/tts.js';
 
 if (typeof window !== 'undefined') {
   const win = /** @type {any} */ (window);
@@ -400,7 +401,7 @@ const App = {
       this.setupPerfTierListeners();
       this.initWorker();
       this.setupIdleAndVisibilityListeners();
-      this.initTabSync();
+      this.initTabSync(); this.initTts?.();
     } catch (perfErr) {
       console.warn('[App.init] Lỗi setup Perf Engine:', perfErr);
     }
@@ -486,6 +487,7 @@ const App = {
    * @param {Record<string, any>} [params]
    */
   navigateTo(viewName, params = {}) {
+    this.stopSpeech?.();
     const isSameView = this.currentView === viewName;
     if (this.currentView === 'study' && viewName !== 'study') {
       this.clearPerQuestionTimer();
@@ -615,7 +617,7 @@ const App = {
   }
 };
 
-Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule, dedupModule, arriveModule);
+Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule, dedupModule, arriveModule, ttsModule);
 
 /** @param {any} root */
 (function (root) {
@@ -662,11 +664,8 @@ export { App };
 export default App;
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  if (document.readyState === 'interactive' || document.readyState === 'complete') {
-    App.init();
-  } else if (typeof window.addEventListener === 'function') {
-    window.addEventListener('DOMContentLoaded', () => App.init());
-  }
+  if (document.readyState === 'interactive' || document.readyState === 'complete') App.init();
+  else if (typeof window.addEventListener === 'function') window.addEventListener('DOMContentLoaded', () => App.init());
 }
 
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {

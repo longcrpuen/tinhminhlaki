@@ -1,5 +1,12 @@
+import { CSVAnkiParser } from '../csv-parser.js';
+
 export const importModule = {
   _lmsParsedQuestions: [],
+  _importMode: 'ai',
+  _csvLastResult: null,
+  _csvCustomMapping: null,
+  _csvHasHeaderOverridden: false,
+  _csvFileName: '',
 
   async setupImportView(params = {}) {
     const subjects = await db.getAllSubjects();
@@ -51,6 +58,7 @@ export const importModule = {
     }
 
     await this._refreshImportDecksDropdown(currentSubjectId, params.deckId || '__new__');
+    this.setImportMode(params.mode === 'csv' ? 'csv' : (this._importMode || 'ai'));
   },
 
   toggleImportSubjectDropdown(e) {
@@ -499,6 +507,361 @@ export const importModule = {
         this.showToast(err.message, 'danger');
       }
     }, 'Đang lưu...');
+  },
+
+  // --- CSV / TSV / ANKI (.TXT) IMPORTER CONTROLLER ---
+  setImportMode(mode = 'ai') {
+    const nextMode = mode === 'csv' ? 'csv' : 'ai';
+    this._importMode = nextMode;
+    if (typeof document === 'undefined') return nextMode;
+
+    const aiBtn = document.getElementById('btn-import-mode-ai');
+    const csvBtn = document.getElementById('btn-import-mode-csv');
+    const promptCard = document.getElementById('import-ai-prompt-card');
+    const aiPanel = document.getElementById('import-ai-panel');
+    const csvPanel = document.getElementById('import-csv-panel');
+
+    if (aiBtn) {
+      aiBtn.classList.toggle('active', nextMode === 'ai');
+      aiBtn.setAttribute('aria-selected', nextMode === 'ai' ? 'true' : 'false');
+    }
+    if (csvBtn) {
+      csvBtn.classList.toggle('active', nextMode === 'csv');
+      csvBtn.setAttribute('aria-selected', nextMode === 'csv' ? 'true' : 'false');
+    }
+    if (promptCard) promptCard.classList.toggle('is-hidden', nextMode !== 'ai');
+    if (aiPanel) aiPanel.classList.toggle('is-hidden', nextMode !== 'ai');
+    if (csvPanel) csvPanel.classList.toggle('is-hidden', nextMode !== 'csv');
+
+    if (nextMode === 'csv') {
+      this._bindCsvDropzone();
+    }
+    return nextMode;
+  },
+
+  _bindCsvDropzone() {
+    if (typeof document === 'undefined') return;
+    const zone = document.getElementById('import-csv-dropzone');
+    if (!zone || zone.dataset?.bound === '1') return;
+    if (zone.dataset) zone.dataset.bound = '1';
+
+    zone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      zone.classList.add('drag-over');
+    });
+    zone.addEventListener('dragleave', () => {
+      zone.classList.remove('drag-over');
+    });
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      zone.classList.remove('drag-over');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) this._loadCsvFile(file);
+    });
+  },
+
+  pasteCsvSampleData() {
+    const sample = [
+      '#separator:tab',
+      '#html:true',
+      'Question\tOption A\tOption B\tOption C\tOption D\tAnswer\tExplanation\tTags\tType',
+      'Thủ đô của <b>Việt Nam</b> là gì?\tTP.HCM\tHà Nội\tĐà Nẵng\tHuế\tB\tHà Nội là thủ đô từ năm 1945.\tĐịa lý\tmcq',
+      'Những ngôn ngữ nào chạy trực tiếp trên trình duyệt?\tHTML\tCSS\tJavaScript\tPython\tA, B, C\tTrình duyệt phân giải HTML, CSS và thực thi JS.\tWeb\tmulti_select',
+      '{{c1::H2O}} là công thức hóa học của {{c2::nước|water}}.\t\t\t\t\t\tPhân tử gồm 2 Hidro và 1 Oxi.\tHóa học\tcloze',
+      'Từ khóa khai báo hằng số trong JS?\t\t\t\t\tconst\tDùng const cho biến không gán lại.\tJavaScript\tshort_text'
+    ].join('\n');
+
+    const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
+    if (rawEl) rawEl.value = sample;
+    this._csvCustomMapping = null;
+    this._csvHasHeaderOverridden = false;
+    this.parseCsvPreview();
+    if (typeof this.showToast === 'function') {
+      this.showToast('Đã dán dữ liệu mẫu CSV / Anki (.txt)!', 'info');
+    }
+  },
+
+  handleCsvFileChosen(e) {
+    const file = e?.target?.files?.[0];
+    if (file) {
+      this._loadCsvFile(file);
+    }
+  },
+
+  async _loadCsvFile(file) {
+    if (!file) return;
+    try {
+      const text = typeof file.text === 'function'
+        ? await file.text()
+        : await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(reader.error || new Error('Không đọc được tệp'));
+            reader.readAsText(file);
+          });
+      this._csvFileName = file.name || 'imported.csv';
+      const badge = document.getElementById('import-csv-filename');
+      if (badge) {
+        badge.textContent = this._csvFileName;
+        badge.classList.remove('is-hidden');
+      }
+      const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
+      if (rawEl) rawEl.value = text;
+      this._csvCustomMapping = null;
+      this._csvHasHeaderOverridden = false;
+      this.parseCsvPreview();
+    } catch (err) {
+      if (typeof this.showToast === 'function') {
+        this.showToast(`Lỗi đọc tệp CSV/Anki: ${err?.message || err}`, 'danger');
+      }
+    }
+  },
+
+  onCsvRawInput() {
+    const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
+    if (!rawEl || !rawEl.value.trim()) {
+      this._csvCustomMapping = null;
+      this._csvHasHeaderOverridden = false;
+    }
+    this.parseCsvPreview();
+  },
+
+  onCsvOptionsChange() {
+    this._csvHasHeaderOverridden = true;
+    this._csvCustomMapping = null;
+    this.parseCsvPreview();
+  },
+
+  onCsvMappingChange(selectEl) {
+    if (!selectEl || !selectEl.dataset?.role) return;
+    const role = selectEl.dataset.role;
+    const base = { ...(this._csvLastResult?.mapping || {}), ...(this._csvCustomMapping || {}) };
+    const val = selectEl.value;
+    if (val === '' || val === '-1') {
+      delete base[role];
+    } else {
+      const idx = parseInt(val, 10);
+      if (Number.isInteger(idx) && idx >= 0) base[role] = idx;
+    }
+    this._csvCustomMapping = base;
+    this.parseCsvPreview();
+  },
+
+  _getCsvTypeLabel(type) {
+    if (type === 'multiple_choice') return { cls: 'is-mcq', label: 'MCQ' };
+    if (type === 'multi_select') return { cls: 'is-multi', label: 'Multi' };
+    if (type === 'cloze') return { cls: 'is-cloze', label: 'Cloze' };
+    if (type === 'numeric') return { cls: 'is-numeric', label: 'Số' };
+    return { cls: 'is-short', label: 'Điền ngắn' };
+  },
+
+  parseCsvPreview() {
+    if (typeof document === 'undefined') return null;
+    const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
+    const delimEl = /** @type {HTMLSelectElement | null} */ (document.getElementById('import-csv-delimiter'));
+    const hasHeaderEl = /** @type {HTMLInputElement | null} */ (document.getElementById('import-csv-has-header'));
+    const mappingWrap = document.getElementById('import-csv-mapping-wrap');
+    const mappingGrid = document.getElementById('import-csv-mapping-grid');
+    const previewWrap = document.getElementById('import-csv-preview-wrap');
+    const summaryEl = document.getElementById('import-csv-summary');
+    const errorsEl = document.getElementById('import-csv-errors');
+    const tbodyEl = document.getElementById('import-csv-preview-tbody');
+    const submitBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-import-csv-submit'));
+
+    const rawText = rawEl?.value || '';
+    if (!rawText.trim()) {
+      this._csvLastResult = null;
+      if (mappingWrap) mappingWrap.classList.add('is-hidden');
+      if (previewWrap) previewWrap.classList.add('is-hidden');
+      if (submitBtn) submitBtn.disabled = true;
+      return null;
+    }
+
+    const parseOpts = {
+      delimiter: delimEl?.value || 'auto',
+      hasHeader: this._csvHasHeaderOverridden && hasHeaderEl ? hasHeaderEl.checked : undefined,
+      mapping: this._csvCustomMapping || undefined
+    };
+    const result = CSVAnkiParser.parseToCards(rawText, parseOpts);
+    this._csvLastResult = result;
+
+    if (hasHeaderEl && !this._csvHasHeaderOverridden) {
+      hasHeaderEl.checked = Boolean(result.hasHeader);
+    }
+
+    // Populate compact column mapping selects
+    if (mappingWrap && mappingGrid && result.headers.length > 0) {
+      const roles = [
+        ['question', 'Câu hỏi'],
+        ['answer', 'Đáp án'],
+        ['optionA', 'Lựa chọn A'],
+        ['optionB', 'Lựa chọn B'],
+        ['optionC', 'Lựa chọn C'],
+        ['optionD', 'Lựa chọn D'],
+        ['explanation', 'Giải thích'],
+        ['tags', 'Chủ đề / Tag'],
+        ['cardType', 'Loại thẻ']
+      ];
+      mappingGrid.innerHTML = roles.map(([role, label]) => {
+        const activeCol = Number.isInteger(result.mapping[role]) ? result.mapping[role] : -1;
+        const optsHtml = ['<option value="-1">— Không dùng —</option>']
+          .concat(result.headers.map((h, i) => `<option value="${i}" ${activeCol === i ? 'selected' : ''}>${i + 1}. ${this._escapeHtml(h)}</option>`))
+          .join('');
+        return `
+          <div class="csv-map-item">
+            <label class="csv-map-label" for="csv-map-${role}">${label}</label>
+            <select id="csv-map-${role}" class="form-control csv-map-select" data-role="${role}" data-change-action="csv-mapping-change">${optsHtml}</select>
+          </div>
+        `;
+      }).join('');
+      mappingWrap.classList.remove('is-hidden');
+    } else if (mappingWrap) {
+      mappingWrap.classList.add('is-hidden');
+    }
+
+    // Summary pill & type breakdown
+    if (summaryEl) {
+      const counts = { multiple_choice: 0, multi_select: 0, cloze: 0, short_text: 0, numeric: 0 };
+      result.cards.forEach((c) => {
+        if (counts[c.type] !== undefined) counts[c.type]++;
+      });
+      const breakdown = [
+        counts.multiple_choice ? `MCQ: ${counts.multiple_choice}` : '',
+        counts.multi_select ? `Multi: ${counts.multi_select}` : '',
+        counts.cloze ? `Cloze: ${counts.cloze}` : '',
+        counts.short_text ? `Điền ngắn: ${counts.short_text}` : '',
+        counts.numeric ? `Số: ${counts.numeric}` : ''
+      ].filter(Boolean).map(t => `<span class="csv-breakdown-chip">${t}</span>`).join('');
+      summaryEl.innerHTML = `<span class="csv-summary-pill">Tổng ${result.cards.length} thẻ hợp lệ · ${result.errors.length} lỗi</span>${breakdown}`;
+    }
+
+    if (errorsEl) {
+      if (result.errors.length > 0) {
+        const shownErrors = result.errors.slice(0, 10).map(err => `<li>${this._escapeHtml(err.message)}</li>`).join('');
+        errorsEl.innerHTML = `<div class="validation-alert-box"><div class="validation-alert-title">Phát hiện ${result.errors.length} dòng lỗi:</div><ul class="validation-alert-list">${shownErrors}</ul></div>`;
+        errorsEl.classList.remove('is-hidden');
+      } else {
+        errorsEl.innerHTML = '';
+        errorsEl.classList.add('is-hidden');
+      }
+    }
+
+    if (tbodyEl) {
+      const truncate = (s, max = 72) => {
+        const clean = String(s || '').replace(/\s+/g, ' ').trim();
+        return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+      };
+      tbodyEl.innerHTML = result.previewRows.map((card, idx) => {
+        const badge = this._getCsvTypeLabel(card.type);
+        let ansPreview = '';
+        if (card.type === 'cloze') {
+          ansPreview = Array.isArray(card.cloze_answers) ? card.cloze_answers.join(' | ') : (card.correct_answer || '');
+        } else if (card.type === 'multi_select') {
+          ansPreview = (card.correct_option_ids || []).join(', ');
+        } else if (card.type === 'multiple_choice') {
+          ansPreview = card.options?.[card.answerIndex] || card.correct_option_id || '';
+        } else {
+          ansPreview = card.correct_answer || '';
+        }
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td><span class="csv-type-badge ${badge.cls}">${badge.label}</span></td>
+            <td>${this._escapeHtml(truncate(card.question))}</td>
+            <td>${this._escapeHtml(truncate(ansPreview, 48))}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    if (previewWrap) previewWrap.classList.remove('is-hidden');
+    if (submitBtn) submitBtn.disabled = result.cards.length === 0;
+    return result;
+  },
+
+  async processCsvImport() {
+    const result = this._csvLastResult || this.parseCsvPreview();
+    if (!result || !Array.isArray(result.cards) || result.cards.length === 0) {
+      if (typeof this.showToast === 'function') {
+        this.showToast('Không có thẻ CSV / Anki hợp lệ để nhập!', 'warning');
+      }
+      return;
+    }
+
+    const submitBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-import-csv-submit'));
+    let importSucceeded = false;
+    await this.withButtonLoading(submitBtn, async () => {
+      try {
+        const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('import-deck-select'));
+        let targetDeckId = select ? select.value : '__new__';
+        let targetSubjectId = /** @type {HTMLSelectElement | null} */ (document.getElementById('import-subject-select'))?.value || this.lastUsedSubjectId;
+
+        if (!targetSubjectId) {
+          const def = await db.ensureDefaultSubject();
+          targetSubjectId = def.id;
+        }
+        this.setLastUsedSubject(targetSubjectId);
+
+        if (targetDeckId === '__new__') {
+          const inputName = /** @type {HTMLInputElement | null} */ (document.getElementById('import-new-deck-name'))?.value;
+          const inputDesc = /** @type {HTMLInputElement | null} */ (document.getElementById('import-new-deck-desc'))?.value;
+          const fallbackName = result.meta?.deck || (this._csvFileName ? this._csvFileName.replace(/\.(csv|tsv|txt)$/i, '') : 'Bộ thẻ CSV mới');
+          const newDeck = await db.saveDeck({
+            name: inputName?.trim() || fallbackName,
+            description: inputDesc?.trim() || '',
+            subjectId: targetSubjectId
+          });
+          targetDeckId = newDeck.id;
+        }
+
+        const cardsToSave = result.cards.map(c => ({
+          ...c,
+          id: db.generateUniqueCardId(),
+          deckId: targetDeckId,
+          subjectId: targetSubjectId,
+          source: c.source || 'csv'
+        }));
+
+        await db.createSnapshot('before_csv_import_' + targetDeckId);
+        await db.saveCardsBatch(cardsToSave, { forceNew: true });
+        if (typeof this.markDbDirty === 'function') this.markDbDirty();
+
+        if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+          this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
+        }
+
+        const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
+        const fileEl = /** @type {HTMLInputElement | null} */ (document.getElementById('import-csv-file'));
+        const fileBadge = document.getElementById('import-csv-filename');
+        const mappingWrap = document.getElementById('import-csv-mapping-wrap');
+        const previewWrap = document.getElementById('import-csv-preview-wrap');
+        if (rawEl) rawEl.value = '';
+        if (fileEl) fileEl.value = '';
+        if (fileBadge) { fileBadge.textContent = ''; fileBadge.classList.add('is-hidden'); }
+        if (mappingWrap) mappingWrap.classList.add('is-hidden');
+        if (previewWrap) previewWrap.classList.add('is-hidden');
+        this._csvLastResult = null;
+        this._csvCustomMapping = null;
+        this._csvHasHeaderOverridden = false;
+        this._csvFileName = '';
+        importSucceeded = true;
+
+        await this.updateGlobalStats();
+        if (typeof Confetti !== 'undefined' && typeof Confetti.fire === 'function') {
+          Confetti.fire({ count: 60, duration: 2500 });
+        }
+        this.showToast(`Đã nhập thành công ${cardsToSave.length} thẻ từ CSV / Anki!`, 'success');
+        this.navigateTo('decks');
+      } catch (err) {
+        console.error(err);
+        if (typeof this.showToast === 'function') {
+          this.showToast(err?.message || 'Lỗi khi nhập thẻ CSV / Anki', 'danger');
+        }
+      }
+    }, 'Đang nhập...');
+    if (importSucceeded && submitBtn) {
+      submitBtn.disabled = true;
+    }
   },
 
   // --- LMS / MOODLE RAW IMPORT CONTROLLER ---

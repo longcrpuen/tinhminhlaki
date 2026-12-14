@@ -821,7 +821,7 @@ test('[Wave G4a-5] Strict CSP (zero style=), SW v4.27.0, 4-theme CSS & bundle pa
   const { assert, getCount } = createAssertTracker();
 
   const swSrc = readProjectFile('sw.js');
-  assert(/const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4\.27\.0';/.test(swSrc), 'G4a-5-1 sw.js CACHE_VERSION_PREFIX bumped to v4.27.0');
+  assert(/const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4\.(2[7-9]|[3-9][0-9])\.[0-9]+';/.test(swSrc), 'G4a-5-1 sw.js CACHE_VERSION_PREFIX is v4.27.0 or newer');
 
   const htmlSrc = readProjectFile('index.html');
   assert(!/\sstyle\s*=\s*["']/.test(htmlSrc), 'G4a-5-2 index.html has zero inline style=');

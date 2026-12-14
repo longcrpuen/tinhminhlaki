@@ -295,6 +295,15 @@ export const eventsModule = {
         case 'submit-multi-select-answer':
           this.submitMultiSelectAnswer();
           break;
+        case 'tts-speak-quiz':
+          if (typeof this.toggleSpeakCurrentCard === 'function') this.toggleSpeakCurrentCard('quiz');
+          break;
+        case 'tts-speak-flashcard-front':
+          if (typeof this.toggleSpeakCurrentCard === 'function') this.toggleSpeakCurrentCard('front');
+          break;
+        case 'tts-speak-flashcard-back':
+          if (typeof this.toggleSpeakCurrentCard === 'function') this.toggleSpeakCurrentCard('back');
+          break;
         case 'flip-flashcard':
           this.flipFlashcard();
           break;
@@ -460,6 +469,15 @@ export const eventsModule = {
         case 'process-import':
           this.processImport();
           break;
+        case 'set-import-mode':
+          if (typeof this.setImportMode === 'function') this.setImportMode(ds.mode || 'ai');
+          break;
+        case 'paste-csv-sample':
+          if (typeof this.pasteCsvSampleData === 'function') this.pasteCsvSampleData();
+          break;
+        case 'process-csv-import':
+          if (typeof this.processCsvImport === 'function') this.processCsvImport();
+          break;
         case 'toggle-lms-subject-dd':
           this.toggleLmsSubjectDropdown(e);
           break;
@@ -538,6 +556,16 @@ export const eventsModule = {
         case 'set-srs-algorithm':
           if (typeof this.setSrsAlgorithm === 'function') {
             this.setSrsAlgorithm(ds.algorithm || 'sm2');
+          }
+          break;
+        case 'set-tts-rate':
+          if (typeof this.setTtsRate === 'function' && ds.rate !== undefined) {
+            this.setTtsRate(ds.rate);
+          }
+          break;
+        case 'tts-test':
+          if (typeof this.testTtsVoice === 'function') {
+            this.testTtsVoice();
           }
           break;
         case 'export-backup':
@@ -799,6 +827,21 @@ export const eventsModule = {
         case 'import-subject-change':
           this.onImportSubjectChange(e);
           break;
+        case 'csv-file-chosen':
+          if (typeof this.handleCsvFileChosen === 'function') this.handleCsvFileChosen(e);
+          break;
+        case 'csv-options-change':
+          if (typeof this.onCsvOptionsChange === 'function') this.onCsvOptionsChange();
+          break;
+        case 'csv-mapping-change':
+          if (typeof this.onCsvMappingChange === 'function') this.onCsvMappingChange(el);
+          break;
+        case 'tts-autoread-change':
+          if (typeof this.setTtsAutoRead === 'function') this.setTtsAutoRead(Boolean(el.checked));
+          break;
+        case 'tts-voice-change':
+          if (typeof this.setTtsVoiceURI === 'function') this.setTtsVoiceURI(el.value || 'auto');
+          break;
         case 'toggle-new-deck-fields':
           this.toggleNewDeckFields();
           break;
@@ -884,6 +927,9 @@ export const eventsModule = {
           break;
         case 'edit-question-input':
           this.updateEditCardClozePreview();
+          break;
+        case 'csv-raw-input':
+          if (typeof this.onCsvRawInput === 'function') this.onCsvRawInput();
           break;
         case 'lofi-volume-input':
           if (window.LofiPlayer) {
@@ -1325,6 +1371,13 @@ export const eventsModule = {
       }
 
       if (!isInput && !hasOpenModal && !hasOpenDropdown && noMod && this.currentView === 'study') {
+        if (keyLower === 's' && !e.repeat) {
+          e.preventDefault();
+          if (typeof this.toggleSpeakCurrentCard === 'function') {
+            this.toggleSpeakCurrentCard('auto');
+          }
+          return;
+        }
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           this.prevStudyQuestion();

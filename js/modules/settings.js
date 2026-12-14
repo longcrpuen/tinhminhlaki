@@ -212,6 +212,9 @@ export const settingsModule = {
     if (typeof this.syncSrsAlgorithmUI === 'function') {
       this.syncSrsAlgorithmUI();
     }
+    if (typeof this.syncTtsSettingsUI === 'function') {
+      this.syncTtsSettingsUI();
+    }
     if (typeof this.refreshSelectiveExportControls === 'function') {
       this.refreshSelectiveExportControls();
     }

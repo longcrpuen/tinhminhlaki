@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.27.0';
+const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.28.0';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
@@ -61,6 +61,7 @@ const STATIC_ASSETS = [
   './js/modules/settings.js',
   './js/modules/dedup.js',
   './js/modules/arrive.js',
+  './js/modules/tts.js',
   './data/sample-deck.json',
   './backgrounds/bg-2.webp'
 ];

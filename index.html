@@ -810,6 +810,7 @@
                   <!-- Right Side: Utility Actions (Star, Flag, Edit, Focus) & Next Button -->
                   <div class="quiz-card-meta-actions">
                     <div class="card-utility-actions-group">
+                      <button type="button" id="btn-card-tts" class="btn-card-action btn-card-tts" title="Đọc câu hỏi (Phím S)" aria-label="Đọc câu hỏi" aria-pressed="false" data-action="tts-speak-quiz"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg></button>
                       <button type="button" id="btn-card-bookmark" class="btn-card-action" title="Lưu thẻ quan trọng" aria-label="Lưu thẻ quan trọng" data-action="toggle-current-bookmark"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg></button>
                       <button type="button" id="btn-card-flag" class="btn-card-action" title="Đánh dấu câu hỏi diễn đạt chưa rõ" aria-label="Đánh dấu câu hỏi diễn đạt chưa rõ" data-action="toggle-current-flag"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg></button>
                       <button type="button" id="btn-card-bury" class="btn-card-action btn-card-bury" title="Gác sang mai (Bury)" aria-label="Gác thẻ sang ngày mai" data-action="bury-current-card"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
@@ -926,6 +927,7 @@
                       <div id="flashcard-tag-front" class="flashcard-tags">
                         <span class="quiz-tag">MẶT TRƯỚC (CÂU HỎI)</span>
                       </div>
+                      <button type="button" id="btn-flashcard-tts-front" class="btn-card-action btn-card-tts" title="Đọc mặt trước (Phím S)" aria-label="Đọc mặt trước" aria-pressed="false" data-action="tts-speak-flashcard-front" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg></button>
                     </div>
 
                     <!-- Core Question Content -->
@@ -943,6 +945,7 @@
                     <!-- Top Header: Status & Hint -->
                     <div class="flashcard-face-header">
                       <span class="quiz-tag flashcard-tag-back u-c-hex-10b981">MẶT SAU (ĐÁP ÁN)</span>
+                      <button type="button" id="btn-flashcard-tts-back" class="btn-card-action btn-card-tts" title="Đọc mặt sau (Phím S)" aria-label="Đọc mặt sau" aria-pressed="false" data-action="tts-speak-flashcard-back" data-stop-propagation="true"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg></button>
                     </div>
 
                     <!-- Core Answer & Explanation Content -->
@@ -1101,12 +1104,16 @@
               <div>
                 <h2 class="section-title">Nhập Câu Hỏi Tự Động Bằng AI</h2>
                 <p class="u-c-text-secondary u-fs-0-9rem u-mt-4px">
-                  Chỉ cần dán kết quả AI tạo (JSON hoặc văn bản trắc nghiệm thông thường) vào đây. App tự bóc tách và tạo câu hỏi.
+                  Chỉ cần dán kết quả AI tạo (JSON hoặc văn bản trắc nghiệm thông thường) hoặc nhập tệp CSV / TSV / Anki (.txt).
                 </p>
+              </div>
+              <div class="import-mode-tabs" role="tablist" aria-label="Chế độ nhập câu hỏi">
+                <button type="button" id="btn-import-mode-ai" class="import-mode-tab active" role="tab" aria-selected="true" aria-controls="import-ai-panel" data-action="set-import-mode" data-mode="ai">AI (JSON / Văn bản)</button>
+                <button type="button" id="btn-import-mode-csv" class="import-mode-tab" role="tab" aria-selected="false" aria-controls="import-csv-panel" data-action="set-import-mode" data-mode="csv">CSV / TSV / Anki (.txt)</button>
               </div>
             </div>
 
-            <div class="hero-card u-mb-24px">
+            <div class="hero-card u-mb-24px" id="import-ai-prompt-card">
               <div class="import-prompt-header">
                 <div class="u-fw-700 u-fs-1rem">Mẫu Prompt AI chuẩn hóa</div>
                 <div class="import-prompt-controls">
@@ -1180,17 +1187,18 @@
                 </div>
               </div>
 
-              <!-- Paste input textarea -->
-              <div class="form-group">
-                <div class="import-textarea-header u-d-flex u-justify-space-between u-items-center u-mb-8px">
-                  <label class="form-label u-mb-0" for="import-raw-input">
-                    Dán dữ liệu JSON hoặc Text câu hỏi từ AI:
-                  </label>
-                  <button type="button" class="btn btn-secondary btn-import-sample u-p-4px-10px u-fs-0-78rem" data-action="paste-sample-data">
-                    Dán mẫu thử
-                  </button>
-                </div>
-                <textarea id="import-raw-input" class="form-control" placeholder="{
+              <div id="import-ai-panel" role="tabpanel" aria-labelledby="btn-import-mode-ai">
+                <!-- Paste input textarea -->
+                <div class="form-group">
+                  <div class="import-textarea-header u-d-flex u-justify-space-between u-items-center u-mb-8px">
+                    <label class="form-label u-mb-0" for="import-raw-input">
+                      Dán dữ liệu JSON hoặc Text câu hỏi từ AI:
+                    </label>
+                    <button type="button" class="btn btn-secondary btn-import-sample u-p-4px-10px u-fs-0-78rem" data-action="paste-sample-data">
+                      Dán mẫu thử
+                    </button>
+                  </div>
+                  <textarea id="import-raw-input" class="form-control" placeholder="{
   &quot;quiz_title&quot;: &quot;Chương 3: Đạo hàm&quot;,
   &quot;total_questions&quot;: 1,
   &quot;questions&quot;: [
@@ -1210,15 +1218,86 @@
     }
   ]
 }"></textarea>
+                </div>
+
+                <!-- Validation Feedback Area -->
+                <div class="is-hidden" id="import-validation-alert"></div>
+
+                <div class="import-submit-row u-d-flex u-justify-flex-end u-gap-12px u-mt-20px">
+                  <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit u-p-12px-28px" data-action="process-import">
+                    Lưu vào kho thẻ & Ôn tập
+                  </button>
+                </div>
               </div>
 
-              <!-- Validation Feedback Area -->
-              <div class="is-hidden" id="import-validation-alert"></div>
+              <div id="import-csv-panel" class="is-hidden" role="tabpanel" aria-labelledby="btn-import-mode-csv">
+                <div class="form-group">
+                  <div class="import-textarea-header u-d-flex u-justify-space-between u-items-center u-mb-8px">
+                    <label class="form-label u-mb-0" for="import-csv-raw">Chọn tệp CSV / TSV / Anki (.txt) hoặc dán nội dung trực tiếp:</label>
+                    <button type="button" class="btn btn-secondary btn-import-sample u-p-4px-10px u-fs-0-78rem" data-action="paste-csv-sample">
+                      Dán mẫu CSV / Anki
+                    </button>
+                  </div>
+                  <div id="import-csv-dropzone" class="csv-dropzone">
+                    <input type="file" id="import-csv-file" class="is-hidden" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" data-change-action="csv-file-chosen">
+                    <div class="csv-dropzone-content">
+                      <svg class="mono-icon csv-dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                      <div class="csv-dropzone-text">Kéo thả tệp <strong>.csv</strong>, <strong>.tsv</strong>, <strong>.txt</strong> (Anki Export) vào đây</div>
+                      <button type="button" class="btn btn-secondary csv-pick-file-btn" data-action="trigger-click" data-target="import-csv-file">Chọn tệp từ máy</button>
+                      <span id="import-csv-filename" class="csv-filename-badge is-hidden"></span>
+                    </div>
+                  </div>
+                  <textarea id="import-csv-raw" class="form-control csv-raw-textarea" data-input-action="csv-raw-input" placeholder="#separator:tab
+#html:true
+Question	Option A	Option B	Option C	Option D	Answer	Explanation	Tags
+Thủ đô của Việt Nam là gì?	TP.HCM	Hà Nội	Đà Nẵng	Huế	B	Hà Nội là thủ đô từ năm 1945.	Địa lý
+{{c1::H2O}} là công thức của nước.						Hóa học"></textarea>
+                </div>
 
-              <div class="import-submit-row u-d-flex u-justify-flex-end u-gap-12px u-mt-20px">
-                <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit u-p-12px-28px" data-action="process-import">
-                  Lưu vào kho thẻ & Ôn tập
-                </button>
+                <div class="csv-controls-row">
+                  <div class="csv-control-field">
+                    <label class="form-label csv-control-label" for="import-csv-delimiter">Dấu phân cách:</label>
+                    <select id="import-csv-delimiter" class="form-control csv-control-select" data-change-action="csv-options-change">
+                      <option value="auto">Tự động</option>
+                      <option value="&#9;">Tab (Anki/TSV)</option>
+                      <option value=",">Phẩy (,)</option>
+                      <option value=";">Chấm phẩy (;)</option>
+                    </select>
+                  </div>
+                  <label class="csv-header-toggle">
+                    <input type="checkbox" id="import-csv-has-header" data-change-action="csv-options-change" checked>
+                    <span>Dòng đầu là tiêu đề</span>
+                  </label>
+                </div>
+
+                <div id="import-csv-mapping-wrap" class="csv-mapping-wrap is-hidden">
+                  <div class="csv-mapping-title">Ánh xạ cột dữ liệu:</div>
+                  <div id="import-csv-mapping-grid" class="csv-mapping-grid"></div>
+                </div>
+
+                <div id="import-csv-preview-wrap" class="csv-preview-wrap is-hidden">
+                  <div id="import-csv-summary" class="csv-preview-summary"></div>
+                  <div id="import-csv-errors" class="csv-preview-errors is-hidden"></div>
+                  <div class="csv-preview-table-wrap">
+                    <table id="import-csv-preview-table" class="csv-preview-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Loại</th>
+                          <th>Câu hỏi</th>
+                          <th>Đáp án</th>
+                        </tr>
+                      </thead>
+                      <tbody id="import-csv-preview-tbody"></tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="import-submit-row u-d-flex u-justify-flex-end u-gap-12px u-mt-20px">
+                  <button type="button" id="btn-import-csv-submit" class="btn btn-primary btn-import-submit u-p-12px-28px" data-action="process-csv-import" disabled>
+                    Nhập vào bộ thẻ
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1901,6 +1980,54 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <span class="u-fs-0-85rem u-c-text-muted">giây</span>
                   <input class="u-w-20px u-h-20px u-cursor-pointer u-accent-accent" type="checkbox" id="setting-per-q-timer">
                 </div>
+              </div>
+            </div>
+
+            <!-- Offline Text-to-Speech (TTS) Settings -->
+            <div class="quiz-card" id="settings-tts-section">
+              <div class="settings-tts-header">
+                <h3 class="u-fs-1-1rem u-fw-700 u-mb-8px">Đọc tự động (TTS Offline)</h3>
+                <button type="button" id="btn-tts-test" class="btn btn-secondary tts-test-btn" data-action="tts-test">
+                  <svg class="mono-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                  <span>Nghe thử</span>
+                </button>
+              </div>
+              <p class="u-fs-0-88rem u-c-text-secondary u-mb-16px">
+                Đọc câu hỏi &amp; đáp án hoàn toàn offline bằng giọng nói tích hợp trên thiết bị (phím tắt <kbd>S</kbd> khi đang học).
+              </p>
+              <div id="tts-unsupported-notice" class="tts-unsupported-notice is-hidden">
+                Trình duyệt hoặc môi trường hiện tại không hỗ trợ Web Speech API (<code>speechSynthesis</code>).
+              </div>
+
+              <div class="settings-option-row">
+                <div>
+                  <div class="u-fw-600">Tự động đọc khi sang thẻ mới</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Tự phát giọng đọc câu hỏi Quiz hoặc mặt trước Flashcard</div>
+                </div>
+                <input class="u-w-20px u-h-20px u-cursor-pointer u-accent-accent" type="checkbox" id="setting-tts-autoread" data-change-action="tts-autoread-change">
+              </div>
+
+              <div class="settings-option-row settings-tts-rate-row">
+                <div>
+                  <div class="u-fw-600" id="tts-rate-label">Tốc độ đọc</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Điều chỉnh tốc độ giọng đọc cho Quiz &amp; Flashcard</div>
+                </div>
+                <div id="setting-tts-rate-group" class="perf-tier-segmented tts-rate-segmented" role="radiogroup" aria-labelledby="tts-rate-label">
+                  <button type="button" class="perf-tier-btn tts-rate-btn" role="radio" aria-checked="false" data-action="set-tts-rate" data-rate="0.8">0.8x</button>
+                  <button type="button" class="perf-tier-btn tts-rate-btn active" role="radio" aria-checked="true" data-action="set-tts-rate" data-rate="1">1.0x</button>
+                  <button type="button" class="perf-tier-btn tts-rate-btn" role="radio" aria-checked="false" data-action="set-tts-rate" data-rate="1.25">1.25x</button>
+                  <button type="button" class="perf-tier-btn tts-rate-btn" role="radio" aria-checked="false" data-action="set-tts-rate" data-rate="1.5">1.5x</button>
+                </div>
+              </div>
+
+              <div class="settings-option-row tts-voice-row">
+                <div>
+                  <div class="u-fw-600">Giọng đọc ưu tiên</div>
+                  <div class="u-fs-0-85rem u-c-text-secondary">Tự động nhận diện tiếng Việt (<code>vi-VN</code>) / tiếng Anh (<code>en-US</code>)</div>
+                </div>
+                <select id="setting-tts-voice" class="form-control tts-voice-select" aria-label="Giọng đọc TTS ưu tiên" data-change-action="tts-voice-change">
+                  <option value="auto">Tự động (Ưu tiên giọng máy / vi-VN · en-US)</option>
+                </select>
               </div>
             </div>
 

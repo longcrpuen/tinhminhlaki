@@ -18,6 +18,7 @@ export const studySessionModule = {
   _saveSessionTimer: null,
 
   exitStudySession(targetView = 'decks') {
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     if (this._perQTimerInterval) {
       clearInterval(this._perQTimerInterval);
       this._perQTimerInterval = null;
@@ -333,6 +334,7 @@ export const studySessionModule = {
     }
 
     this.clearPerQuestionTimer();
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     this.updateStudyCardActionsUI(card);
     this._syncStudyUndoButtonUI(session);
     this.startPerQuestionTimer();
@@ -438,6 +440,7 @@ export const studySessionModule = {
     this._isCompletingSession = true;
 
     this.clearPerQuestionTimer();
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     this.clearActiveSessionState();
     document.body.classList.remove('flashcard-active');
     const session = this.activeSession;

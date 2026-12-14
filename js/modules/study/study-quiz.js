@@ -225,6 +225,16 @@ export const studyQuizModule = {
         nextBtn.style.display = 'none';
       }
     }
+
+    if (
+      !isAnswered &&
+      this.currentView === 'study' &&
+      typeof this.getTtsAutoRead === 'function' &&
+      this.getTtsAutoRead() &&
+      typeof this.speakText === 'function'
+    ) {
+      this.speakText(card.question || '', { maskCloze: true, buttonId: 'btn-card-tts' });
+    }
   },
 
   getCorrectOptionIndex(card) {
@@ -920,6 +930,7 @@ export const studyQuizModule = {
   },
 
   nextStudyQuestion() {
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     const now = Date.now();
     if (this._lastNextClick && now - this._lastNextClick < 200) return;
     this._lastNextClick = now;
@@ -963,6 +974,7 @@ export const studyQuizModule = {
     }
 
     this.clearPerQuestionTimer();
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     session.currentIndex = Math.max(0, session.currentIndex - 1);
     session.blindRevealed = true;
 

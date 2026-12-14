@@ -108,6 +108,7 @@ export const studyFlashcardModule = {
   },
 
   nextFlashcardReview(event) {
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     if (event && typeof event.stopPropagation === 'function') {
       event.stopPropagation();
     }
@@ -292,6 +293,15 @@ export const studyFlashcardModule = {
     if (hardPreview) hardPreview.textContent = SRS.getIntervalPreview(card.srs, 2);
     if (goodPreview) goodPreview.textContent = SRS.getIntervalPreview(card.srs, 3);
     if (easyPreview) easyPreview.textContent = SRS.getIntervalPreview(card.srs, 4);
+
+    if (
+      this.currentView === 'study' &&
+      typeof this.getTtsAutoRead === 'function' &&
+      this.getTtsAutoRead() &&
+      typeof this.speakText === 'function'
+    ) {
+      this.speakText(card.question || '', { maskCloze: true, buttonId: 'btn-flashcard-tts-front' });
+    }
   },
 
   toggleFlashcardExplanation() {
@@ -305,6 +315,7 @@ export const studyFlashcardModule = {
   },
 
   flipFlashcard() {
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     const flashcard = document.getElementById('active-flashcard');
     if (!flashcard) return;
 
@@ -332,6 +343,7 @@ export const studyFlashcardModule = {
 
   rateFlashcard(rating) {
     if (this._isSwitchingFlashcard) return;
+    if (typeof this.stopSpeech === 'function') this.stopSpeech();
     this.clearPerQuestionTimer();
     const session = this.activeSession;
     if (!session) return;

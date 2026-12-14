@@ -2594,11 +2594,11 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
     '[Wave C1-7] Settings Performance Tier 3-option segmented UI is wired to App.setPerfTier & syncPerfTierUI'
   );
 
-  // 6. SW STATIC_ASSETS includes js/boot.js & all js/modules/*.js files (13 Wave C1 + dedup.js Wave D2 + arrive.js Wave D3)
+  // 6. SW STATIC_ASSETS includes js/boot.js & all js/modules/*.js files (13 Wave C1 + dedup.js Wave D2 + arrive.js Wave D3 + tts.js Wave G4b)
   const moduleFiles = fs.readdirSync(path.join(rootDir, 'js/modules')).filter(f => f.endsWith('.js'));
   assert(
     STATIC_ASSETS.includes('./js/boot.js') &&
-      moduleFiles.length === 15 &&
+      moduleFiles.length === 16 &&
       moduleFiles.every(f => STATIC_ASSETS.includes('./js/modules/' + f)),
     `[Wave C1-8] sw.js STATIC_ASSETS includes ./js/boot.js and all ${moduleFiles.length} ./js/modules/*.js files`
   );
