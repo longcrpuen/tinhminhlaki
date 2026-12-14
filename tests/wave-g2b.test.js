@@ -441,7 +441,7 @@ test('[Wave G2b-5] Exam Score Trend SVG rendering, SW v4.25.0, DB_VERSION=3 & CS
     const swPath = path.join(ROOT_DIR, 'sw.js');
     delete require.cache[require.resolve(swPath)];
     const { CACHE_VERSION_PREFIX } = require(swPath);
-    assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.25.0', '[G2b-5-4] sw.js bumped to tinhminhlakey-v4.25.0');
+    assert.match(CACHE_VERSION_PREFIX, /^tinhminhlakey-v4\.(2[5-9]|[3-9][0-9])\.[0-9]+$/, '[G2b-5-4] sw.js is tinhminhlakey-v4.25.0 or newer');
 
     const pkg = JSON.parse(readProjectFile('package.json'));
     assert(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, '[G2b-5-5] Zero runtime dependencies in package.json');

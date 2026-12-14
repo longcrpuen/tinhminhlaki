@@ -51,16 +51,20 @@ export const studyFlashcardModule = {
     const diff = this.normalizeDifficulty(card.difficulty);
     const diffLabel = diff === 'easy' ? 'Dễ' : diff === 'hard' ? 'Khó' : 'Trung bình';
     if (tagFront) {
-      const typeBadge = card.type === 'numeric' ? '<span class="topic-badge" style="background: var(--accent-subtle-bg); color: var(--accent);">Điền số</span>' : '';
+      const typeBadge = card.type === 'numeric' ? '<span class="topic-badge topic-badge--numeric">Điền số</span>' : '';
       tagFront.innerHTML = `
-        <span class="topic-badge"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px;margin-right:4px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(card.topic || card.tag || 'Chung')}</span>
+        <span class="topic-badge"><svg class="mono-icon mono-icon--13-gap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>${this._escapeHtml(card.topic || card.tag || 'Chung')}</span>
         <span class="difficulty-badge difficulty-${diff}">● ${diffLabel}</span>
         ${typeBadge}
       `;
     }
 
     const qEl = document.getElementById('flashcard-question-text');
-    if (qEl) qEl.innerHTML = this.formatRichText(card.question);
+    if (qEl) {
+      const qHtml = this.formatRichText(card.question);
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(qEl, qHtml);
+      else qEl.innerHTML = qHtml;
+    }
 
     const frontImgEl = document.getElementById('flashcard-front-image');
     if (frontImgEl) {
@@ -96,7 +100,11 @@ export const studyFlashcardModule = {
       correctOptImg = (rawOpt && rawOpt.image) || (card.options && card.options[cIdx] && card.options[cIdx].image) || null;
     }
     const ansEl = document.getElementById('flashcard-answer-text');
-    if (ansEl) ansEl.innerHTML = this.formatRichText(correctOpt);
+    if (ansEl) {
+      const ansHtml = this.formatRichText(correctOpt);
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(ansEl, ansHtml);
+      else ansEl.innerHTML = ansHtml;
+    }
 
     const backImgEl = document.getElementById('flashcard-back-image');
     if (backImgEl) {
@@ -121,7 +129,11 @@ export const studyFlashcardModule = {
         expWrap.classList.remove('is-collapsible');
         expWrap.classList.add('is-expanded');
       }
-      if (expEl) expEl.innerHTML = this.formatRichText(card.explanation);
+      if (expEl) {
+        const expHtml = this.formatRichText(card.explanation);
+        if (typeof this.setSafeHtml === 'function') this.setSafeHtml(expEl, expHtml);
+        else expEl.innerHTML = expHtml;
+      }
       if (expToggle) expToggle.style.display = 'none';
     } else {
       if (expWrap) {

@@ -40,7 +40,7 @@ export const studyModalsModule = {
     if (menuEl) {
       const allBtn = `
         <button type="button" class="cyber-dropdown-item${selectedId === 'all' ? ' active' : ''}" data-action="select-free-subject" data-subject-id="all" data-label="Tất cả môn">
-          <span>${globeSvg} Tất cả môn</span><span style="opacity:0.75;font-size:0.78rem;">(${allCards.length})</span>
+          <span>${globeSvg} Tất cả môn</span><span class="pill-count-label">(${allCards.length})</span>
         </button>
       `;
       const subjBtns = subjects.map((s) => {
@@ -49,7 +49,7 @@ export const studyModalsModule = {
         const iconHtml = typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(s.icon) : '';
         return `
           <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="select-free-subject" data-subject-id="${esc(s.id)}" data-label="${esc(s.name)}">
-            <span>${iconHtml} ${esc(s.name)}</span><span style="opacity:0.75;font-size:0.78rem;">(${count})</span>
+            <span>${iconHtml} ${esc(s.name)}</span><span class="pill-count-label">(${count})</span>
           </button>
         `;
       }).join('');
@@ -109,7 +109,7 @@ export const studyModalsModule = {
     if (menuEl) {
       const allBtn = `
         <button type="button" class="cyber-dropdown-item${selectedDeckId === 'all' ? ' active' : ''}" data-action="select-free-deck" data-deck-id="all" data-label="Tất cả bộ thẻ">
-          <span>Tất cả bộ thẻ</span><span style="opacity:0.75;font-size:0.78rem;">(${scopeTotal})</span>
+          <span>Tất cả bộ thẻ</span><span class="pill-count-label">(${scopeTotal})</span>
         </button>
       `;
       const deckBtns = filteredDecks.map((d) => {
@@ -117,7 +117,7 @@ export const studyModalsModule = {
         const count = countByDeck.get(String(d.id)) || 0;
         return `
           <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="select-free-deck" data-deck-id="${esc(d.id)}" data-label="${esc(d.name)}">
-            <span>${esc(d.name)}</span><span style="opacity:0.75;font-size:0.78rem;">(${count})</span>
+            <span>${esc(d.name)}</span><span class="pill-count-label">(${count})</span>
           </button>
         `;
       }).join('');
@@ -199,6 +199,7 @@ export const studyModalsModule = {
   },
 
   async openFreeModal(deckId = null) {
+    this.ensureModalMounted?.('modal-free-setup');
     let subjects = [];
     let decks = [];
     let allCards = [];
@@ -316,6 +317,7 @@ export const studyModalsModule = {
     if (deckId) {
       return this.startBlindMode({ deckId });
     }
+    this.ensureModalMounted?.('modal-blind-setup');
     let subjects = [];
     let decks = [];
     let allCards = [];
@@ -689,6 +691,7 @@ export const studyModalsModule = {
 
   // --- SPRINT CRAM MODAL (MODE 7) ---
   async openSprintModal(deckId = null) {
+    this.ensureModalMounted?.('modal-sprint-setup');
     this.currentDeckIdForSprint = deckId;
     this.selectedSprintCountMode = '15';
 

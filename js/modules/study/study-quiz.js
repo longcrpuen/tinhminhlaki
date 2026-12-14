@@ -12,7 +12,9 @@ export const studyQuizModule = {
 
     const qTextEl = document.getElementById('quiz-card-question');
     if (qTextEl) {
-      qTextEl.innerHTML = this.formatRichText(card.question);
+      const qHtml = this.formatRichText(card.question);
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(qTextEl, qHtml);
+      else qTextEl.innerHTML = qHtml;
     }
 
     const qImgEl = document.getElementById('quiz-card-image');
@@ -46,7 +48,7 @@ export const studyQuizModule = {
     if (card.type === 'numeric') {
       if (veil) {
         veil.style.setProperty('display', 'none', 'important');
-        veil.classList.add('hidden-mode');
+        veil.classList.add('hidden-mode', 'is-hidden');
       }
       if (optionsContainer) {
         optionsContainer.innerHTML = '';
@@ -106,7 +108,7 @@ export const studyQuizModule = {
       if (showBlindPanel) {
         if (veil) {
           veil.style.setProperty('display', 'block', 'important');
-          veil.classList.remove('hidden-mode');
+          veil.classList.remove('hidden-mode', 'is-hidden');
         }
         if (optionsContainer) {
           optionsContainer.innerHTML = '';
@@ -116,7 +118,7 @@ export const studyQuizModule = {
       } else {
         if (veil) {
           veil.style.setProperty('display', 'none', 'important');
-          veil.classList.add('hidden-mode');
+          veil.classList.add('hidden-mode', 'is-hidden');
         }
         this._renderOptionsBlock(card, answeredState);
       }
@@ -139,7 +141,9 @@ export const studyQuizModule = {
       if (expBox && expText) {
         const letterMap = this.getOptionLetterMap(card);
         const exp = this.remapExplanationLetters(card.explanation || 'Không có giải thích thêm.', letterMap);
-        expText.innerHTML = this.formatRichText(exp);
+        const expHtml = this.formatRichText(exp);
+        if (typeof this.setSafeHtml === 'function') this.setSafeHtml(expText, expHtml);
+        else expText.innerHTML = expHtml;
         expBox.classList.add('show');
       }
       if (fastNextBtn) {
@@ -373,7 +377,7 @@ export const studyQuizModule = {
       const displayLetter = defaultLetters[displayIdx] || letter;
       const optImgHtml = optObj.image ? this.renderCardImageHtml(optObj.image, 'Đáp án ' + displayLetter, true) : '';
 
-      btn.innerHTML = `
+      const btnHtml = `
         <span class="quiz-option-letter select-none">${displayLetter}.</span>
         <div class="quiz-option-content">
           ${cleanText ? `<div class="quiz-option-text">${this.formatRichText(cleanText)}</div>` : ''}
@@ -381,6 +385,8 @@ export const studyQuizModule = {
         </div>
         <span class="opt-status-icon" aria-hidden="true"></span>
       `;
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(btn, btnHtml);
+      else btn.innerHTML = btnHtml;
 
       if (isAnswered) {
         btn.disabled = true;
@@ -409,7 +415,7 @@ export const studyQuizModule = {
     const veil = document.getElementById('quiz-blind-veil');
     if (veil) {
       veil.style.setProperty('display', 'none', 'important');
-      veil.classList.add('hidden-mode');
+      veil.classList.add('hidden-mode', 'is-hidden');
     }
 
     const quizCard = document.querySelector('#study-quiz-area .quiz-card');
@@ -471,7 +477,7 @@ export const studyQuizModule = {
         document.body.classList.add('quiz-blind-active');
         if (veil) {
           veil.style.setProperty('display', 'block', 'important');
-          veil.classList.remove('hidden-mode');
+          veil.classList.remove('hidden-mode', 'is-hidden');
         }
         if (optionsContainer) {
           optionsContainer.innerHTML = '';
@@ -486,7 +492,7 @@ export const studyQuizModule = {
         document.body.classList.remove('quiz-blind-active');
         if (veil) {
           veil.style.setProperty('display', 'none', 'important');
-          veil.classList.add('hidden-mode');
+          veil.classList.add('hidden-mode', 'is-hidden');
         }
         if (expBox) expBox.style.removeProperty('display');
         if (footerActions) footerActions.style.removeProperty('display');
@@ -557,7 +563,9 @@ export const studyQuizModule = {
     if (expBox && expText) {
       const letterMap = this.getOptionLetterMap(card);
       const exp = this.remapExplanationLetters(card.explanation || 'Không có giải thích thêm.', letterMap);
-      expText.innerHTML = this.formatRichText(exp);
+      const expHtml = this.formatRichText(exp);
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(expText, expHtml);
+      else expText.innerHTML = expHtml;
       expBox.classList.add('show');
     }
 
@@ -673,7 +681,9 @@ export const studyQuizModule = {
     if (expBox && expText) {
       const letterMap = this.getOptionLetterMap(card);
       const exp = this.remapExplanationLetters(card.explanation || 'Không có giải thích thêm.', letterMap);
-      expText.innerHTML = this.formatRichText(exp);
+      const expHtml = this.formatRichText(exp);
+      if (typeof this.setSafeHtml === 'function') this.setSafeHtml(expText, expHtml);
+      else expText.innerHTML = expHtml;
       expBox.classList.add('show');
     }
 

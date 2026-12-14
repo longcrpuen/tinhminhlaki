@@ -225,7 +225,7 @@ export const decksModule = {
               <span class="subject-name">${this._escapeHtml(s.name)}</span>
               <span class="subject-badge">${s.decksCount} bộ thẻ</span>
               <span class="subject-badge">${s.totalCards} câu</span>
-              <span class="subject-badge" style="color: var(--accent); border-color: var(--accent-border);">${s.dueCards} cần ôn</span>
+              <span class="subject-badge subject-badge--accent">${s.dueCards} cần ôn</span>
             </div>
             <div class="subject-group-actions" data-stop-propagation="true">
               ${s.totalCards > 0 ? `
@@ -236,12 +236,12 @@ export const decksModule = {
               <button class="btn btn-sm btn-secondary" data-action="open-manage-subject" data-subject-id="${this._escapeHtml(s.id)}" title="Chỉnh sửa hoặc xóa môn">
                 ${this.getMonoSvg('settings')} Quản lý
               </button>
-              <button type="button" class="icon-btn subject-collapse-btn" data-action="toggle-subject-collapse" data-subject-id="${this._escapeHtml(s.id)}" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}" style="width: 28px; height: 28px;">
+              <button type="button" class="icon-btn subject-collapse-btn subject-collapse-btn--sm" data-action="toggle-subject-collapse" data-subject-id="${this._escapeHtml(s.id)}" title="Thu gọn / Mở rộng" aria-label="${isCollapsed ? 'Mở rộng nhóm môn học' : 'Thu gọn nhóm môn học'}">
                 ${this.getMonoSvg(isCollapsed ? 'chevron-right' : 'chevron-down', 'mono-icon')}
               </button>
             </div>
           </div>
-          <div class="subject-group-body ${isCollapsed ? 'collapsed' : ''}" id="subject-body-${this._escapeHtml(s.id)}" style="${isCollapsed ? 'display: none;' : ''}">
+          <div class="subject-group-body ${isCollapsed ? 'collapsed' : ''}" id="subject-body-${this._escapeHtml(s.id)}">
       `;
 
       if (s.decks.length === 0) {
@@ -330,7 +330,7 @@ export const decksModule = {
       sentinel = document.createElement('div');
       sentinel.className = 'decks-lazy-sentinel';
       sentinel.innerHTML = `
-        <div class="bank-skeleton-card" style="margin-top: 12px;">
+        <div class="bank-skeleton-card u-mt-12px">
           <div class="bank-skeleton-row short"></div>
           <div class="bank-skeleton-row long"></div>
         </div>
@@ -483,7 +483,7 @@ export const decksModule = {
       return;
     }
 
-    let modal = document.getElementById('modal-confirm-delete-deck');
+    let modal = this.ensureModalMounted?.('modal-confirm-delete-deck') || document.getElementById('modal-confirm-delete-deck');
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'modal-confirm-delete-deck';
@@ -492,17 +492,17 @@ export const decksModule = {
       modal.setAttribute('aria-modal', 'true');
       modal.setAttribute('aria-labelledby', 'modal-confirm-delete-deck-title');
       modal.innerHTML = `
-        <div class="modal-box" tabindex="-1" style="max-width: 440px; padding: 24px;">
-          <div class="modal-header" style="margin-bottom: 12px;">
-            <h3 id="modal-confirm-delete-deck-title" class="modal-title" style="font-size: 1.15rem; font-weight: 800;">Xác nhận xóa bộ thẻ</h3>
+        <div class="modal-box modal-box--sm" tabindex="-1">
+          <div class="modal-header modal-header--compact">
+            <h3 id="modal-confirm-delete-deck-title" class="modal-title modal-title--compact">Xác nhận xóa bộ thẻ</h3>
             <button type="button" class="icon-btn modal-close" aria-label="Đóng" data-action="close-modal" data-modal-id="modal-confirm-delete-deck">✕</button>
           </div>
-          <div class="modal-body" style="padding: 8px 0 20px 0;">
-            <p id="confirm-delete-deck-msg" style="font-size: 0.96rem; line-height: 1.6; color: var(--text-secondary);"></p>
+          <div class="modal-body modal-body--compact">
+            <p id="confirm-delete-deck-msg" class="modal-message-copy"></p>
           </div>
-          <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px;">
+          <div class="modal-footer modal-footer--end">
             <button type="button" class="btn btn-secondary" data-action="close-modal" data-modal-id="modal-confirm-delete-deck">Hủy</button>
-            <button type="button" id="btn-execute-delete-deck" class="btn btn-primary" style="background: #ef4444 !important; border-color: #ef4444 !important; color: #ffffff !important;">Xóa vĩnh viễn</button>
+            <button type="button" id="btn-execute-delete-deck" class="btn btn-primary">Xóa vĩnh viễn</button>
           </div>
         </div>
       `;

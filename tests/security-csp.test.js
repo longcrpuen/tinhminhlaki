@@ -1046,9 +1046,11 @@ test('[Wave C3] TinhMinhSecurity media:<id> strict allowlist and CSP headers', a
 
   assert(
     headersRaw.includes("script-src 'self'") &&
+    headersRaw.includes("style-src 'self'") &&
+    !headersRaw.includes("'unsafe-inline'") &&
     headersRaw.includes("font-src 'self' data:") &&
     headersRaw.includes("img-src 'self' data: blob:"),
-    '[Wave C3-Sec-8] _headers maintains strict CSP allowing blob: and data: images'
+    '[Wave C3-Sec-8] _headers maintains strict CSP without unsafe-inline'
   );
 });
 
@@ -1388,5 +1390,28 @@ test('[Micro-Audit] decks.js CSS attribute selector escaping & sw.js Case A skip
 
   listeners.message({ data: { type: 'SKIP_WAITING' } });
   assert.strictEqual(skipWaitingCalls, 1, 'sw.js message SKIP_WAITING triggers self.skipWaiting()');
+});
+
+test('[Wave G3 CSP] index.html and js/**/*.js contain zero inline style= attributes or setAttribute("style")', () => {
+  const indexHtml = readProjectFile('index.html');
+  assert(!/\sstyle\s*=/i.test(indexHtml), 'index.html must contain zero inline style= attributes');
+
+  const jsRoot = path.join(path.resolve(__dirname, '..'), 'js');
+  const walk = (dir) => {
+    const out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (entry.name.endsWith('.js')) out.push(full);
+    }
+    return out;
+  };
+
+  for (const file of walk(jsRoot)) {
+    const src = fs.readFileSync(file, 'utf8');
+    const stripped = src.replace(/data-csp-style=/g, '');
+    assert(!/\sstyle\s*=\s*["'`]/i.test(stripped), `${path.relative(jsRoot, file)} must contain zero inline HTML style= attributes`);
+    assert(!/\.setAttribute\s*\(\s*['"]style['"]/i.test(src), `${path.relative(jsRoot, file)} must contain zero setAttribute("style", ...) calls`);
+  }
 });
 

@@ -1332,10 +1332,12 @@ export const mediaModule = {
         }
       };
 
-      if (inputEl) {
+      if (inputEl && typeof inputEl.addEventListener === 'function' && (!inputEl.dataset || inputEl.dataset.pasteBound !== '1')) {
+        if (inputEl.dataset) inputEl.dataset.pasteBound = '1';
         inputEl.addEventListener('paste', handlePaste);
       }
-      if (zoneEl) {
+      if (zoneEl && typeof zoneEl.addEventListener === 'function' && (!zoneEl.dataset || zoneEl.dataset.pasteBound !== '1')) {
+        if (zoneEl.dataset) zoneEl.dataset.pasteBound = '1';
         zoneEl.addEventListener('paste', handlePaste);
         zoneEl.addEventListener('dragover', (e) => {
           e.preventDefault();

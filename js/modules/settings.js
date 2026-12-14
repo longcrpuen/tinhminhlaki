@@ -740,7 +740,7 @@ export const settingsModule = {
     }
     if (deckMenu) {
       if (filteredDecks.length === 0) {
-        deckMenu.innerHTML = '<div style="padding: 10px 12px; font-size: 0.85rem; color: var(--text-muted);">Chưa có bộ thẻ nào trong môn này.</div>';
+        deckMenu.innerHTML = '<div class="cyber-dropdown-empty">Chưa có bộ thẻ nào trong môn này.</div>';
       } else {
         deckMenu.innerHTML = filteredDecks.map((d) => {
           const isActive = d.id === this._exportDeckId;
@@ -1317,7 +1317,7 @@ export const settingsModule = {
     }
     const popover = document.getElementById('ascii-scene-popover');
     if (!popover) return;
-    const isShowing = popover.style.display !== 'none';
+    const isShowing = !popover.classList.contains('is-hidden') && popover.style.display !== 'none';
     if (isShowing) {
       this.closeAsciiScenePopover();
     } else {
@@ -1329,6 +1329,7 @@ export const settingsModule = {
     const popover = document.getElementById('ascii-scene-popover');
     const btn = document.getElementById('ascii-scene-cycle-btn');
     if (!popover) return;
+    popover.classList.remove('is-hidden');
     popover.style.display = 'block';
     if (btn) {
       btn.classList.add('active');
@@ -1340,6 +1341,7 @@ export const settingsModule = {
     const popover = document.getElementById('ascii-scene-popover');
     const btn = document.getElementById('ascii-scene-cycle-btn');
     if (!popover) return;
+    popover.classList.add('is-hidden');
     popover.style.display = 'none';
     if (btn) {
       btn.classList.remove('active');

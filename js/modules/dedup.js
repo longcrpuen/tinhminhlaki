@@ -465,6 +465,7 @@ export const dedupModule = {
   findDuplicateClusters,
 
   async openDuplicateScannerModal({ scope = null, subjectId = null } = {}) {
+    this.ensureModalMounted?.('modal-duplicate-scanner');
     let subjects = [];
     let decks = [];
     let allCards = [];
@@ -907,7 +908,7 @@ export const dedupModule = {
       ? '<div class="dedup-detail-diff-hint">Các bản sao có lựa chọn hoặc đáp án đúng khác nhau — không tự động chọn xóa, hãy đối chiếu kỹ trước khi đánh dấu.</div>'
       : '';
 
-    detailEl.innerHTML = `
+    const detailHtml = `
       <div class="dedup-detail-stage ${animate ? 'is-animating' : ''}" data-active-cluster-id="${esc(cluster.id)}">
         <div class="dedup-detail-header">
           <div class="dedup-detail-heading">
@@ -927,6 +928,11 @@ export const dedupModule = {
         </div>
       </div>
     `;
+    if (typeof this.setSafeHtml === 'function') {
+      this.setSafeHtml(detailEl, detailHtml);
+    } else {
+      detailEl.innerHTML = detailHtml;
+    }
     detailEl.scrollTop = 0;
 
     if (typeof this.hydrateMediaImages === 'function') {

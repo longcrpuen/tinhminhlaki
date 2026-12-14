@@ -7,30 +7,30 @@ export const studyTopicPickerModule = {
     if (!this.selectedTopicsForReview) this.selectedTopicsForReview = new Set();
     this.selectedTopicsForReview.clear();
 
-    const modal = document.getElementById('modal-topic-picker');
+    const modal = this.ensureModalMounted?.('modal-topic-picker') || document.getElementById('modal-topic-picker');
     if (!modal) return;
 
     const modalBody = modal.querySelector('.modal-body');
     const modalFooter = modal.querySelector('.modal-footer');
     if (modalBody) {
       modalBody.innerHTML = `
-        <div class="form-group" style="margin-bottom: 16px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
-            <label class="form-label" style="margin: 0; font-weight: 700;">1. Chọn Môn học:</label>
-            <button type="button" class="btn btn-secondary" id="btn-topic-study-whole-subject" style="padding: 6px 14px; font-size: 0.82rem;">
+        <div class="form-group topic-picker-section">
+          <div class="topic-picker-header">
+            <label class="form-label topic-picker-label">1. Chọn Môn học:</label>
+            <button type="button" class="btn btn-secondary topic-picker-action-btn" id="btn-topic-study-whole-subject">
               Ôn toàn bộ môn đang chọn
             </button>
           </div>
-          <div id="topic-picker-subjects" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+          <div id="topic-picker-subjects" class="topic-picker-subjects-list"></div>
         </div>
-        <div class="form-group" style="margin-bottom: 12px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px;">
-            <label class="form-label" style="margin: 0; font-weight: 700;">2. Chọn Chương / Chủ đề cần ôn:</label>
-            <button type="button" class="btn btn-secondary" id="btn-topic-toggle-all" style="padding: 6px 14px; font-size: 0.82rem;">
+        <div class="form-group topic-picker-section--compact">
+          <div class="topic-picker-header">
+            <label class="form-label topic-picker-label">2. Chọn Chương / Chủ đề cần ôn:</label>
+            <button type="button" class="btn btn-secondary topic-picker-action-btn" id="btn-topic-toggle-all">
               Chọn tất cả
             </button>
           </div>
-          <div id="topic-picker-chips" class="topic-chips-container" style="max-height: 280px; overflow-y: auto; padding: 10px; border-radius: 16px; border: 1px solid var(--input-box-border, rgba(255,255,255,0.15)); min-height: 72px; display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start;"></div>
+          <div id="topic-picker-chips" class="topic-chips-container topic-chips-container--scroll"></div>
         </div>
         <label class="cram-toggle-row" for="topic-cram-mode-toggle">
           <input type="checkbox" switch id="topic-cram-mode-toggle" class="cram-mode-switch" ${this.cramModeEnabled ? 'checked' : ''}>
@@ -113,10 +113,10 @@ export const studyTopicPickerModule = {
         const activeDeck = allDecks.find(d => String(d.id) === String(this.currentDeckIdForTopic));
         const deckLabel = activeDeck?.name || 'Bộ thẻ đã chọn';
         subjContainer.innerHTML = `
-          <span class="subject-filter-pill active" style="padding: 6px 14px; border-radius: 999px;">
+          <span class="subject-filter-pill topic-picker-pill--static active">
             ${this._escapeHtml(deckLabel)} (${filteredCards.length})
           </span>
-          <button type="button" class="subject-filter-pill" id="btn-topic-clear-deck-scope" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">
+          <button type="button" class="subject-filter-pill topic-picker-pill" id="btn-topic-clear-deck-scope">
             Xem tất cả môn
           </button>
         `;
@@ -138,7 +138,7 @@ export const studyTopicPickerModule = {
           })
         ];
         subjContainer.innerHTML = subjList.map(s => `
-          <button type="button" class="subject-filter-pill ${String(this.selectedSubjectForTopicPicker) === String(s.id) ? 'active' : ''}" data-subj-id="${this._escapeHtml(String(s.id))}" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">
+          <button type="button" class="subject-filter-pill topic-picker-pill ${String(this.selectedSubjectForTopicPicker) === String(s.id) ? 'active' : ''}" data-subj-id="${this._escapeHtml(String(s.id))}">
             ${this._escapeHtml(s.name)}
           </button>
         `).join('');
@@ -164,7 +164,7 @@ export const studyTopicPickerModule = {
       const emptyMsg = this.currentDeckIdForTopic
         ? 'Bộ thẻ này hiện chưa có câu hỏi nào.'
         : 'Môn học này hiện chưa có câu hỏi nào.';
-      chipsContainer.innerHTML = `<p style="color: var(--text-secondary); margin: 8px 4px;">${emptyMsg}</p>`;
+      chipsContainer.innerHTML = `<p class="topic-picker-empty">${emptyMsg}</p>`;
       return;
     }
 

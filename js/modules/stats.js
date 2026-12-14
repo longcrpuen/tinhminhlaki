@@ -180,10 +180,10 @@ export const statsModule = {
             hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'
           });
           const badge = l.isCorrect
-            ? '<span style="color: var(--success); font-weight: 700;">✓ Đúng</span>'
-            : '<span style="color: var(--danger); font-weight: 700;">✗ Sai</span>';
+            ? '<span class="stats-status-pass">✓ Đúng</span>'
+            : '<span class="stats-status-fail">✗ Sai</span>';
           html += `
-            <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-color); font-size: 0.9rem;">
+            <div class="stats-log-row">
               <span>${this._escapeHtml(d)} (${this._escapeHtml(l.mode || 'quiz')})</span>
               <span>${badge}</span>
             </div>
@@ -365,7 +365,7 @@ export const statsModule = {
         <div class="forecast-col${isToday ? ' is-today' : ''}${isPeak ? ' is-peak' : ''}" title="${this._esc(tip)}">
           <span class="forecast-count">${cnt > 0 ? cnt : ''}</span>
           <div class="forecast-bar-track">
-            <div class="forecast-bar-fill" style="height: ${pct}%;"></div>
+            <div class="forecast-bar-fill" data-height-pct="${pct}"></div>
           </div>
           <span class="forecast-day">${this._esc(d.label || d.dateShort || '')}</span>
         </div>
@@ -373,6 +373,11 @@ export const statsModule = {
     }
     barsHtml += '</div>';
     container.innerHTML = barsHtml;
+    if (typeof container.querySelectorAll === 'function') {
+      container.querySelectorAll('.forecast-bar-fill[data-height-pct]').forEach((bar) => {
+        if (bar && bar.style) bar.style.height = `${bar.dataset?.heightPct ?? '0'}%`;
+      });
+    }
   },
 
   renderExamScoreTrend(examHistory = []) {
@@ -644,16 +649,16 @@ export const statsModule = {
     list.forEach(t => {
       const attempts = t.correct + t.incorrect;
       const acc = attempts > 0 ? Math.round((t.correct / attempts) * 100) : null;
-      const accColor = acc === null ? 'var(--text-muted)' : acc >= 80 ? 'var(--success)' : acc >= 50 ? '#F59E0B' : 'var(--danger)';
+      const accClass = acc === null ? 'stats-td--acc-muted' : acc >= 80 ? 'stats-td--acc-good' : acc >= 50 ? 'stats-td--acc-warn' : 'stats-td--acc-bad';
       const accText = acc === null ? 'Chưa thi' : `${acc}%`;
 
       html += `
-        <tr style="border-bottom: 1px solid var(--border-color);">
-          <td style="padding: 10px 12px; font-weight: 600;">${this._escapeHtml(t.topic)}</td>
-          <td style="padding: 10px 12px; text-align: center;">${t.total}</td>
-          <td style="padding: 10px 12px; text-align: center;">${t.reviewed}</td>
-          <td style="padding: 10px 12px; text-align: center; color: var(--success);">${t.correct}</td>
-          <td style="padding: 10px 12px; text-align: center; font-weight: 700; color: ${accColor};">${accText}</td>
+        <tr class="stats-table-row">
+          <td class="stats-td--label">${this._escapeHtml(t.topic)}</td>
+          <td class="stats-td--center">${t.total}</td>
+          <td class="stats-td--center">${t.reviewed}</td>
+          <td class="stats-td--success">${t.correct}</td>
+          <td class="${accClass}">${accText}</td>
         </tr>
       `;
     });
@@ -715,22 +720,22 @@ export const statsModule = {
       count++;
       const attempts = stat.correctCount + stat.incorrectCount;
       const acc = attempts > 0 ? Math.round((stat.correctCount / attempts) * 100) : null;
-      const accColor = acc === null ? 'var(--text-muted)' : acc >= 80 ? 'var(--success)' : acc >= 50 ? '#F59E0B' : 'var(--danger)';
+      const accClass = acc === null ? 'stats-td--acc-muted' : acc >= 80 ? 'stats-td--acc-good' : acc >= 50 ? 'stats-td--acc-warn' : 'stats-td--acc-bad';
       const accText = acc === null ? 'Chưa thi' : `${acc}%`;
 
       html += `
-        <tr style="border-bottom: 1px solid var(--border-color);">
-          <td style="padding: 10px 12px; font-weight: 600;">
-            <span style="margin-right: 6px;">${this.renderSubjectIcon(stat.subject.icon)}</span>
+        <tr class="stats-table-row">
+          <td class="stats-td--label">
+            <span class="stats-subject-icon">${this.renderSubjectIcon(stat.subject.icon)}</span>
             <span>${this._escapeHtml(stat.subject.name)}</span>
           </td>
-          <td style="padding: 10px 12px; text-align: center;">${stat.deckCount}</td>
-          <td style="padding: 10px 12px; text-align: center;">${stat.totalCards}</td>
-          <td style="padding: 10px 12px; text-align: center; color: var(--accent-primary); font-weight: 600;">${stat.dueCards}</td>
-          <td style="padding: 10px 12px; text-align: center; font-weight: 700; color: ${accColor};">${accText}</td>
-          <td style="padding: 10px 12px; text-align: center;">
+          <td class="stats-td--center">${stat.deckCount}</td>
+          <td class="stats-td--center">${stat.totalCards}</td>
+          <td class="stats-td--due">${stat.dueCards}</td>
+          <td class="${accClass}">${accText}</td>
+          <td class="stats-td--center">
             ${stat.totalCards > 0 ? `
-              <button type="button" class="btn btn-sm btn-primary" data-action="start-subject-session" data-subject-id="${this._escapeHtml(stat.subject.id)}" data-mode="srs" style="padding: 3px 10px; font-size: 0.78rem;">
+              <button type="button" class="btn btn-sm btn-primary stats-action-btn" data-action="start-subject-session" data-subject-id="${this._escapeHtml(stat.subject.id)}" data-mode="srs">
                 Ôn môn
               </button>
             ` : '-'}

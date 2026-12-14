@@ -633,6 +633,9 @@ Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : /** @type {any} */ (undefined)));
 
 export const formatRichText = (/** @type {any} */ t) => App.formatRichText(t);
+export const setSafeHtml = (/** @type {any} */ el, /** @type {any} */ html) => App.setSafeHtml(el, html);
+export const hydrateInlineStyles = (/** @type {any} */ root) => App.hydrateInlineStyles(root);
+export const ensureModalMounted = (/** @type {any} */ id) => App.ensureModalMounted(id);
 export const remapExplanationLetters = (/** @type {any} */ t, /** @type {any} */ m) => App.remapExplanationLetters(t, m);
 export const isWideMatrixOrTableOption = (/** @type {any} */ t) => App.isWideMatrixOrTableOption(t);
 export const getCardImages = (/** @type {any} */ c, /** @type {any} */ opts) => App.getCardImages(c, opts);
@@ -645,7 +648,8 @@ export const countNeedsReviewCards = (/** @type {any} */ cards) => App.countNeed
 export const renderMissingImageBadgeHtml = (/** @type {any} */ c) => App.renderMissingImageBadgeHtml(c);
 export { formatCardsForAIReview };
 const _globalBindings = {
-  formatRichText, remapExplanationLetters, isWideMatrixOrTableOption, getCardImages,
+  formatRichText, setSafeHtml, hydrateInlineStyles, ensureModalMounted,
+  remapExplanationLetters, isWideMatrixOrTableOption, getCardImages,
   sanitizeImageUrl, isAllowedImageUrl, isQuestionMissingImage, getCardReviewReasons,
   isCardNeedsReview, countNeedsReviewCards, renderMissingImageBadgeHtml, formatCardsForAIReview
 };

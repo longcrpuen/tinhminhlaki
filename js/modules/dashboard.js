@@ -358,7 +358,7 @@ export const dashboardModule = {
       let filterHtml = `
         <button type="button" class="dashboard-subject-pill ${currentFilter === 'all' ? 'active' : ''}" data-action="filter-dashboard-decks" data-subject-id="all">
           <span>${this.getMonoSvg('globe')} Tất cả môn</span>
-          <span style="opacity: 0.75; font-size: 0.75rem;">(${decks.length})</span>
+          <span class="pill-count-muted">(${decks.length})</span>
         </button>
       `;
 
@@ -375,7 +375,7 @@ export const dashboardModule = {
           filterHtml += `
             <button type="button" class="dashboard-subject-pill ${isActive ? 'active' : ''}" data-action="filter-dashboard-decks" data-subject-id="${this._escapeHtml(s.id)}">
               <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
-              <span style="opacity: 0.75; font-size: 0.75rem;">(${count})</span>
+              <span class="pill-count-muted">(${count})</span>
             </button>
           `;
         }
@@ -435,7 +435,7 @@ export const dashboardModule = {
         <div>
           <div class="deck-header">
             <h3 class="deck-name">${this._escapeHtml(deck.name)}</h3>
-            <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+            <div class="dashboard-deck-actions">
               <span class="deck-subject-badge"><span class="deck-subject-icon">${this.renderSubjectIcon(subject?.icon)}</span> <span class="deck-subject-name">${this._escapeHtml(subjName)}</span></span>
               ${options.showDelete ? `
                 <button class="icon-btn deck-delete-btn" title="Xóa bộ thẻ" data-action="confirm-delete-deck" data-stop-propagation="true" data-deck-id="${safeDeckIdAttr}" aria-label="Xóa bộ thẻ">
