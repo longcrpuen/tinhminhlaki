@@ -1,13 +1,28 @@
+// @ts-check
+/**
+ * @typedef {Object} WorkerCallbackEntry
+ * @property {(value: any) => void} resolve
+ * @property {(reason?: any) => void} reject
+ * @property {ReturnType<typeof setTimeout> | null} timer
+ */
+
 export const workerClientModule = {
+  /** @type {Worker | null} */
   _worker: null,
   _workerReqId: 0,
+  /** @type {Map<number, WorkerCallbackEntry>} */
   _workerCallbacks: new Map(),
   _workerFailCount: 0,
   _workerDisabled: false,
 
+  /**
+   * Yield control back to the browser event loop.
+   * @returns {Promise<void>}
+   */
   yieldToMain() {
-    if (typeof scheduler !== 'undefined' && typeof scheduler.yield === 'function') {
-      return scheduler.yield();
+    const sched = /** @type {any} */ (globalThis).scheduler;
+    if (sched && typeof sched.yield === 'function') {
+      return sched.yield();
     }
     return new Promise(resolve => {
       if (typeof MessageChannel !== 'undefined') {
@@ -20,15 +35,17 @@ export const workerClientModule = {
     });
   },
 
+  /** @this {any} */
   initWorker() {
     if (this._workerDisabled) return;
     if (typeof window === 'undefined' || typeof Worker === 'undefined') return;
+    // @ts-ignore PERF_CONFIG is a classic-script global from js/perf-config.js
     if (typeof PERF_CONFIG !== 'undefined' && !PERF_CONFIG.USE_WEB_WORKER) return;
     if (this._worker) return;
 
     try {
       this._worker = new Worker('./js/worker.js');
-      this._worker.onmessage = (e) => {
+      this._worker.onmessage = /** @param {MessageEvent} e */ (e) => {
         const { id, success, result, error } = e.data || {};
         this._workerFailCount = 0;
         const cb = this._workerCallbacks.get(id);
@@ -39,7 +56,7 @@ export const workerClientModule = {
           else cb.reject(new Error(error || 'Worker task failed'));
         }
       };
-      this._worker.onerror = (err) => {
+      this._worker.onerror = /** @param {ErrorEvent} err */ (err) => {
         this._workerFailCount = (this._workerFailCount || 0) + 1;
         if (this._workerFailCount >= 3) {
           this._workerDisabled = true;
@@ -68,10 +85,20 @@ export const workerClientModule = {
     }
   },
 
+  /**
+   * Dispatch an action to the background Web Worker.
+   * @this {any}
+   * @param {string} action
+   * @param {any} payload
+   * @param {Transferable[]} [transferables]
+   * @param {number} [timeoutMs]
+   * @returns {Promise<any> | null}
+   */
   callWorker(action, payload, transferables = [], timeoutMs = 8000) {
     if (this._workerDisabled) {
       return Promise.reject(new Error('WebWorker disabled after repeated errors'));
     }
+    // @ts-ignore PERF_CONFIG is a classic-script global from js/perf-config.js
     if (!this._worker && typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.USE_WEB_WORKER) {
       this.initWorker();
     }
@@ -99,11 +126,18 @@ export const workerClientModule = {
     });
   },
 
+  /**
+   * Batch-render KaTeX strings off the main thread when available.
+   * @this {any}
+   * @param {Array<string | null | undefined>} [texts]
+   * @returns {Promise<{ source: string, count: number, entries?: Array<{ key: string, html?: string }> }>}
+   */
   async renderKatexBatch(texts = []) {
     const list = Array.isArray(texts) ? texts : [];
-    const cache = (typeof globalThis !== 'undefined' && globalThis._msFullLatexCache)
-      ? globalThis._msFullLatexCache
-      : null;
+    const globalRef = /** @type {any} */ (globalThis);
+    /** @type {Map<string, string> | null} */
+    const cache = globalRef._msFullLatexCache || null;
+    /** @type {(s: any) => string} */
     const stripFn = typeof this.stripCitationArtifacts === 'function'
       ? (s) => this.stripCitationArtifacts(s)
       : (s) => String(s || '');
@@ -126,6 +160,7 @@ export const workerClientModule = {
     }
 
     const canUseWorker = !this._workerDisabled &&
+      // @ts-ignore PERF_CONFIG is a classic-script global from js/perf-config.js
       (typeof PERF_CONFIG === 'undefined' || PERF_CONFIG.USE_WEB_WORKER);
 
     if (canUseWorker) {
@@ -134,6 +169,7 @@ export const workerClientModule = {
         if (resPromise) {
           const workerRes = await resPromise;
           if (workerRes && workerRes.katexAvailable) {
+            /** @type {Array<{ key: string, html?: string }>} */
             const entries = Array.isArray(workerRes.entries) && workerRes.entries.length > 0
               ? workerRes.entries
               : coldTexts.map((t, idx) => ({
@@ -143,10 +179,10 @@ export const workerClientModule = {
             if (typeof this.seedRichTextCache === 'function') {
               this.seedRichTextCache(entries);
             } else if (typeof globalThis !== 'undefined') {
-              if (!globalThis._msFullLatexCache) globalThis._msFullLatexCache = new Map();
+              if (!globalRef._msFullLatexCache) globalRef._msFullLatexCache = new Map();
               entries.forEach((entry) => {
                 if (entry && typeof entry.html === 'string' && entry.key !== undefined) {
-                  globalThis._msFullLatexCache.set('RT:' + stripFn(String(entry.key)), entry.html);
+                  globalRef._msFullLatexCache.set('RT:' + stripFn(String(entry.key)), entry.html);
                 }
               });
             }
@@ -165,10 +201,16 @@ export const workerClientModule = {
     return { source: 'main-thread', count: coldTexts.length };
   },
 
+  /**
+   * Prefetch KaTeX math markup for bank cards.
+   * @this {any}
+   * @param {Array<Record<string, any>>} [cards]
+   */
   async prefetchBankCardsMath(cards = []) {
     if (!Array.isArray(cards) || cards.length === 0) {
       return { source: 'empty', count: 0 };
     }
+    /** @type {string[]} */
     const texts = [];
     for (let i = 0; i < cards.length; i++) {
       const card = cards[i];
@@ -193,10 +235,17 @@ export const workerClientModule = {
     return this.renderKatexBatch(texts);
   },
 
-  // Main-thread fallback matching js/worker.js computeStatsData output parity
+  /**
+   * Main-thread fallback matching js/worker.js computeStatsData output parity.
+   * @param {Array<Record<string, any>>} [cards]
+   * @param {Array<Record<string, any>>} [logs]
+   */
   computeStatsData(cards = [], logs = []) {
+    /** @type {Record<string, number>} */
     const states = { new: 0, learning: 0, review: 0, mastered: 0 };
+    /** @type {Record<string, { topic: string, total: number, reviewed: number, correct: number, incorrect: number }>} */
     const topicMap = {};
+    /** @type {Record<string, { totalCards: number, dueCards: number, reviewsCount: number, correctCount: number, incorrectCount: number }>} */
     const subjectMap = {};
     const now = Date.now();
 
@@ -229,6 +278,7 @@ export const workerClientModule = {
       }
     }
 
+    /** @type {Record<string, number>} */
     const heatmapMap = {};
     let correctReviews = 0;
     for (let i = 0; i < logs.length; i++) {

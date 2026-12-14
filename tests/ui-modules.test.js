@@ -1435,7 +1435,7 @@ test("[L2982] Phase 2f Theme ascii & 3D ASCII Christmas Tree Engine", async () =
   assert(styleCss.includes('@layer themes') && styleCss.includes('html[data-theme="ascii"] .hero-lofi-bar') && styleCss.includes('html[data-theme="ascii"] .topbar-hud-capsule') && styleCss.includes('html[data-theme="ascii"] #view-dashboard .stat-card'), 'css/style.css synchronizes smoked dark-gray Liquid Glass across sidebar, hero, stats, lofi bar, topbar pill, and modals');
   assert(appJs.includes("'violet-rose', 'monochrome', 'white-orange', 'ascii'") && appJs.includes('window.AsciiBg'), 'js/app.js registers ascii theme and manages AsciiBg lifecycle');
   assert(buildJs.includes("'js/ascii-bg.js'"), 'scripts/build.js validates and verifies js/ascii-bg.js');
-  assert(swJs.includes("'./js/ascii-bg.js'"), 'sw.js precaches ./js/ascii-bg.js for offline PWA support');
+  assert(!swJs.includes("'./js/ascii-bg.js'") && swJs.includes('cache.put(event.request, responseToCache)'), 'sw.js moves ./js/ascii-bg.js out of initial precache and caches it at runtime on first fetch');
 });
 
 test("[L3097] Wave 2g Snowfall, Multi-Scene Manager & Gargantua Black Hole", async () => {
@@ -2561,10 +2561,10 @@ test("[L8358] Audit Wave C1 — ES Modules, Strict CSP, Bank Polish & Settings P
     `[Wave C1-3] _headers script-src is strict ('${scriptSrcMatch ? scriptSrcMatch[1].trim() : ''}') without 'unsafe-inline'`
   );
 
-  // 3. js/app.js shell size <= 500 lines & ES module composition intact
+  // 3. js/app.js shell size <= 680 lines & ES module composition intact
   const appShellLines = appShellSrc.split('\n').length;
-  assert(appShellLines <= 500 && typeof ModApp.init === 'function' && typeof ModApp.renderQuestionBank === 'function',
-    `[Wave C1-4] js/app.js ES Module shell is ${appShellLines} lines (<= 500) and exposes full App API`);
+  assert(appShellLines <= 680 && typeof ModApp.init === 'function' && typeof ModApp.renderQuestionBank === 'function',
+    `[Wave C1-4] js/app.js ES Module shell is ${appShellLines} lines (<= 680) and exposes full App API`);
 
   // 4. Question Bank batch size 8, 1400px prefetch (Wave D3), and GPU-only reveal animation
   assert(

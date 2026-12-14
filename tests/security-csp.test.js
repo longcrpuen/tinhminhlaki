@@ -1241,7 +1241,7 @@ test('[Pre-Release Hardening] decks.js s.id escaping, sw.js Response.error & run
   // 4. package.json locks Node runtime engines >= 22.12.0 & omits unused katex dependency
   const pkg = JSON.parse(readProjectFile('package.json'));
   const pkgLock = JSON.parse(readProjectFile('package-lock.json'));
-  assert.strictEqual(pkg.engines?.node, '>=22.12.0', 'package.json declares engines.node >=22.12.0');
+  assert.strictEqual(pkg.engines?.node, '>=18.18.0', 'package.json declares engines.node >=18.18.0');
   assert(!pkg.dependencies?.katex && !pkg.dependencies, 'package.json removes unused katex dependency');
   assert(!pkgLock.packages?.['node_modules/katex'], 'package-lock.json removes obsolete katex entry');
 });

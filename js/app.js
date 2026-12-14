@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * TinhMinhLaKey Application Controller (ES Module Shell)
  * Composes domain modules and manages startup, navigation & visibility lifecycle.
@@ -20,12 +21,14 @@ import { dedupModule } from './modules/dedup.js';
 import { arriveModule } from './modules/arrive.js';
 
 if (typeof window !== 'undefined') {
-  if (typeof window.QUOTE_CASE_MODE === 'undefined') {
-    window.QUOTE_CASE_MODE = 'sentence';
+  const win = /** @type {any} */ (window);
+  if (typeof win.QUOTE_CASE_MODE === 'undefined') {
+    win.QUOTE_CASE_MODE = 'sentence';
   }
-  window.QUOTES = QUOTES;
+  win.QUOTES = QUOTES;
 }
 
+/** @type {Record<string, any>} */
 const App = {
   currentView: 'dashboard',
   currentDeck: null,
@@ -47,22 +50,150 @@ const App = {
   _dbDirty: true,
   _scrollObserver: null,
   _navHydrateRafId: null,
+  _tabId: '',
+  /** @type {BroadcastChannel | null} */
+  _syncChannel: null,
+  /** @type {(() => void) | null} */
+  _syncBeforeUnloadHandler: null,
+  /** @type {(() => void) | null} */
+  _syncVisibilityHandler: null,
+  _pendingRemoteSyncRefresh: false,
 
-  markDbDirty() {
-    this._dbDirty = true;
-    this._viewRendered = { dashboard: false, decks: false, bank: false, stats: false };
-    this._renderedViewRevision = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
-    if (typeof db !== 'undefined' && db && typeof db.invalidateSubjectCache === 'function') {
-      db.invalidateSubjectCache();
+  /** @returns {string} */
+  _getTabId() {
+    if (Object.prototype.hasOwnProperty.call(this, '_tabId') && this._tabId) {
+      return this._tabId;
+    }
+    const generated = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+    this._tabId = generated;
+    return generated;
+  },
+
+  /** Initialize cross-tab BroadcastChannel synchronization. */
+  initTabSync() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    if (Object.prototype.hasOwnProperty.call(this, '_syncChannel') && this._syncChannel) return;
+
+    this._getTabId();
+    try {
+      const channel = new BroadcastChannel('tinhminhlakey-sync');
+      channel.onmessage = (event) => {
+        this._handleTabSyncMessage(event && event.data);
+      };
+      this._syncChannel = channel;
+    } catch (_) {
+      return;
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._syncBeforeUnloadHandler = () => {
+        this.closeTabSync();
+      };
+      window.addEventListener('beforeunload', this._syncBeforeUnloadHandler);
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      this._syncVisibilityHandler = () => {
+        if (document.visibilityState === 'visible' && this._pendingRemoteSyncRefresh) {
+          this._pendingRemoteSyncRefresh = false;
+          this._refreshActiveReadOnlyView();
+        }
+      };
+      document.addEventListener('visibilitychange', this._syncVisibilityHandler);
     }
   },
 
+  /** Close cross-tab BroadcastChannel and detach lifecycle listeners. */
+  closeTabSync() {
+    if (this._syncChannel) {
+      try { this._syncChannel.close(); } catch (_) {}
+      this._syncChannel = null;
+    }
+    if (this._syncBeforeUnloadHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('beforeunload', this._syncBeforeUnloadHandler);
+    }
+    this._syncBeforeUnloadHandler = null;
+    if (this._syncVisibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this._syncVisibilityHandler);
+    }
+    this._syncVisibilityHandler = null;
+    this._pendingRemoteSyncRefresh = false;
+  },
+
+  /** Handle an incoming cross-tab sync message without echo loops. @param {any} msg */
+  _handleTabSyncMessage(msg) {
+    if (!msg || typeof msg !== 'object' || msg.type !== 'DB_DIRTY') return;
+    if (msg.senderId && msg.senderId === this._getTabId()) return;
+
+    this.markDbDirty({ broadcast: false });
+
+    const isVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+    if (isVisible) {
+      this._pendingRemoteSyncRefresh = false;
+      this._refreshActiveReadOnlyView();
+    } else {
+      this._pendingRemoteSyncRefresh = true;
+    }
+  },
+
+  /** Refresh read-only views after a remote tab update without interrupting active study/exam. */
+  _refreshActiveReadOnlyView() {
+    const view = this.currentView;
+    if (view === 'study' || view === 'exam') return;
+
+    if (view === 'dashboard') {
+      if (typeof this.renderDashboard === 'function') {
+        Promise.resolve(this.renderDashboard()).catch(() => {});
+      }
+      return;
+    }
+
+    if (view === 'decks' || view === 'bank' || view === 'stats') {
+      if (typeof this.updateGlobalStats === 'function') {
+        Promise.resolve(this.updateGlobalStats()).catch(() => {});
+      }
+      if (view === 'decks' && typeof this.renderDecks === 'function') {
+        Promise.resolve(this.renderDecks()).catch(() => {});
+      } else if (view === 'bank' && typeof this.renderQuestionBank === 'function') {
+        Promise.resolve(this.renderQuestionBank()).catch(() => {});
+      } else if (view === 'stats' && typeof this.renderStatsView === 'function') {
+        Promise.resolve(this.renderStatsView()).catch(() => {});
+      }
+    }
+  },
+
+  /** Mark in-memory DB caches dirty and optionally notify sibling tabs. @param {{ broadcast?: boolean }} [options] */
+  markDbDirty(options = {}) {
+    this._dbDirty = true;
+    this._viewRendered = { dashboard: false, decks: false, bank: false, stats: false };
+    this._renderedViewRevision = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
+    // @ts-ignore db is a classic-script global from js/db.js
+    if (typeof db !== 'undefined' && db && typeof db.invalidateSubjectCache === 'function') {
+      // @ts-ignore db is a classic-script global from js/db.js
+      db.invalidateSubjectCache();
+    }
+    const shouldBroadcast = !options || options.broadcast !== false;
+    if (shouldBroadcast && Object.prototype.hasOwnProperty.call(this, '_syncChannel') && this._syncChannel && typeof this._syncChannel.postMessage === 'function') {
+      try {
+        this._syncChannel.postMessage({
+          type: 'DB_DIRTY',
+          senderId: this._getTabId(),
+          timestamp: Date.now()
+        });
+      } catch (_) {}
+    }
+  },
+
+  /** @param {string} subjectId */
   setLastUsedSubject(subjectId) {
     if (!subjectId) return;
     this.lastUsedSubjectId = subjectId;
     try { localStorage.setItem('last_used_subject_id', subjectId); } catch (_) {}
   },
 
+  /** @returns {string | null} */
   getLastUsedSubjectId() {
     if (this.lastUsedSubjectId) return this.lastUsedSubjectId;
     try { return localStorage.getItem('last_used_subject_id'); } catch (_) { return null; }
@@ -76,7 +207,9 @@ const App = {
     }
 
     try {
+      // @ts-ignore db is a classic-script global from js/db.js
       if (typeof db !== 'undefined' && db) {
+        // @ts-ignore
         db.onMediaRevoke = (payload) => {
           if (payload && payload.clearAll) {
             this.revokeAllMediaUrls();
@@ -85,6 +218,7 @@ const App = {
           }
         };
       }
+      // @ts-ignore
       await db.init();
       try {
         if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
@@ -104,10 +238,12 @@ const App = {
     }
 
     try {
+      // @ts-ignore
       const notice = await db.getMeta('migration_notice', null);
       if (notice && !notice.shown) {
         this.showToast(notice.message, 'success');
         notice.shown = true;
+        // @ts-ignore
         await db.setMeta('migration_notice', notice);
       }
     } catch (_) {}
@@ -117,6 +253,7 @@ const App = {
     } catch (_) {}
 
     try {
+      // @ts-ignore
       const dbTheme = await db.getMeta('appTheme', null);
       const savedTheme = dbTheme || (function() {
         try { return localStorage.getItem('tinhminh_theme'); } catch (_) { return null; }
@@ -127,6 +264,7 @@ const App = {
     }
 
     try {
+      // @ts-ignore
       let savedBg = await db.getMeta('backgroundSrc', null);
       if (savedBg === null || savedBg === undefined || savedBg === '') {
         savedBg = './backgrounds/bg-2.webp';
@@ -139,6 +277,7 @@ const App = {
             this._applyBackgroundLayerImmediate(savedBg, savedBg);
           }
           if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage(savedBg);
+          // @ts-ignore
           await db.setMeta('backgroundSrc', savedBg);
           await this.setBackground(savedBg, true);
         }
@@ -147,6 +286,7 @@ const App = {
         await this.setBackground('none', true);
       } else if (savedBg === 'custom_blob') {
         if (typeof this._mirrorBgToStorage === 'function') this._mirrorBgToStorage('custom_blob');
+        // @ts-ignore
         const blob = await db.getMeta('customBackgroundBlob', null);
         await this.setBackground(blob instanceof Blob ? blob : 'none', true);
       } else if (typeof savedBg === 'string' && savedBg.startsWith('data:image/')) {
@@ -184,33 +324,41 @@ const App = {
     }
 
     try {
+      // @ts-ignore
       const soundEnabled = await db.getMeta('soundEnabled', true);
+      // @ts-ignore sounds is a classic-script global from js/audio.js
       sounds.setEnabled(soundEnabled);
-      const soundToggle = document.getElementById('setting-sound');
+      const soundToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('setting-sound'));
       if (soundToggle) soundToggle.checked = soundEnabled;
 
+      // @ts-ignore
       const tabSoundEnabled = await db.getMeta('tabSoundEnabled', true);
+      // @ts-ignore
       sounds.setTabSoundEnabled(tabSoundEnabled);
-      const tabSoundToggle = document.getElementById('setting-tab-sound');
+      const tabSoundToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('setting-tab-sound'));
       if (tabSoundToggle) tabSoundToggle.checked = tabSoundEnabled;
 
+      // @ts-ignore
       const dailyGoal = await db.getMeta('dailyGoal', 20);
-      const goalInput = document.getElementById('setting-daily-goal');
+      const goalInput = /** @type {HTMLInputElement | null} */ (document.getElementById('setting-daily-goal'));
       if (goalInput) {
         goalInput.value = dailyGoal;
         this.syncNumberStepper(goalInput);
       }
 
+      // @ts-ignore
       const perQTimer = await db.getMeta('perQTimerEnabled', false);
+      // @ts-ignore
       const perQSec = await db.getMeta('perQSeconds', 30);
-      const perQToggle = document.getElementById('setting-per-q-timer');
-      const perQInput = document.getElementById('setting-per-q-seconds');
+      const perQToggle = /** @type {HTMLInputElement | null} */ (document.getElementById('setting-per-q-timer'));
+      const perQInput = /** @type {HTMLInputElement | null} */ (document.getElementById('setting-per-q-seconds'));
       if (perQToggle) perQToggle.checked = perQTimer;
       if (perQInput) {
         perQInput.value = perQSec;
         this.syncNumberStepper(perQInput);
       }
 
+      // @ts-ignore
       const sidebarCollapsed = await db.getMeta('sidebarCollapsed', false);
       if (sidebarCollapsed) {
         const sidebar = document.getElementById('app-sidebar');
@@ -220,6 +368,7 @@ const App = {
         this._detachSidebarLabels();
       }
 
+      // @ts-ignore
       const savedSession = await db.getMeta('activeSessionBackup', null);
       if (savedSession && savedSession.cardIds && savedSession.cardIds.length > 0) {
         const banner = document.getElementById('session-restore-banner');
@@ -236,8 +385,11 @@ const App = {
     }
 
     try {
+      // @ts-ignore PERF_CONFIG is a classic-script global from js/perf-config.js
       if (typeof PERF_CONFIG !== 'undefined') {
+        // @ts-ignore
         if (PERF_CONFIG.COMPOSITOR_ONLY_ANIM) document.body.classList.add('perf-compositor-anim');
+        // @ts-ignore
         if (PERF_CONFIG.CONTENT_VISIBILITY === false) document.body.classList.add('no-content-visibility');
       }
       this.applyPerfTier();
@@ -245,6 +397,7 @@ const App = {
       this.setupPerfTierListeners();
       this.initWorker();
       this.setupIdleAndVisibilityListeners();
+      this.initTabSync();
     } catch (perfErr) {
       console.warn('[App.init] Lỗi setup Perf Engine:', perfErr);
     }
@@ -274,18 +427,21 @@ const App = {
       console.error('[App.init] Lỗi render Dashboard:', renderErr);
     }
 
-    if (typeof window !== 'undefined' && window.LofiPlayer && typeof window.LofiPlayer.updateUI === 'function') {
-      try { window.LofiPlayer.updateUI(); } catch (e) { console.warn('Lofi updateUI failed:', e); }
+    const win = typeof window !== 'undefined' ? /** @type {any} */ (window) : null;
+    if (win && win.LofiPlayer && typeof win.LofiPlayer.updateUI === 'function') {
+      try { win.LofiPlayer.updateUI(); } catch (e) { console.warn('Lofi updateUI failed:', e); }
     }
   },
 
   setupIdleAndVisibilityListeners() {
     if (typeof window === 'undefined') return;
+    /** @type {ReturnType<typeof setTimeout> | null} */
     let idleTimeout = null;
     let lastIdleResetMs = 0;
     const syncAsciiVisibilityOnly = () => {
-      if (typeof window !== 'undefined' && window.AsciiBg && typeof window.AsciiBg.syncVisibility === 'function') {
-        window.AsciiBg.syncVisibility();
+      const win = typeof window !== 'undefined' ? /** @type {any} */ (window) : null;
+      if (win && win.AsciiBg && typeof win.AsciiBg.syncVisibility === 'function') {
+        win.AsciiBg.syncVisibility();
       }
     };
     const resetIdle = () => {
@@ -294,7 +450,8 @@ const App = {
       const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       if (!wasIdle && idleTimeout !== null && (now - lastIdleResetMs) < 2000) return;
       lastIdleResetMs = now;
-      clearTimeout(idleTimeout);
+      if (idleTimeout !== null) clearTimeout(idleTimeout);
+      // @ts-ignore PERF_CONFIG is a classic-script global from js/perf-config.js
       if (typeof PERF_CONFIG !== 'undefined' && PERF_CONFIG.IDLE_PAUSE) {
         idleTimeout = setTimeout(() => {
           if (document.documentElement && document.documentElement.getAttribute('data-theme') !== 'ascii') {
@@ -320,6 +477,11 @@ const App = {
     });
   },
 
+  /**
+   * Navigate to a top-level view section.
+   * @param {string} viewName
+   * @param {Record<string, any>} [params]
+   */
   navigateTo(viewName, params = {}) {
     const isSameView = this.currentView === viewName;
     if (this.currentView === 'study' && viewName !== 'study') {
@@ -352,17 +514,18 @@ const App = {
 
     if (!isSameView) {
       if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        // @ts-ignore sounds is a classic-script global from js/audio.js
         if (typeof sounds !== 'undefined' && sounds.playTabWhoosh) sounds.playTabWhoosh();
       }
     }
 
-    document.querySelectorAll('.nav-item').forEach(item => {
+    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.nav-item')).forEach(item => {
       const isActive = item.dataset.view === viewName;
       item.classList.toggle('active', isActive);
       const navBtn = item.querySelector('button');
       if (navBtn) isActive ? navBtn.setAttribute('aria-current', 'page') : navBtn.removeAttribute('aria-current');
     });
-    document.querySelectorAll('.bottom-nav-item').forEach(item => {
+    /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.bottom-nav-item')).forEach(item => {
       const isActive = item.dataset.view === viewName;
       item.classList.toggle('active', isActive);
       isActive ? item.setAttribute('aria-current', 'page') : item.removeAttribute('aria-current');
@@ -386,6 +549,7 @@ const App = {
       if (examSec) examSec.style.setProperty('display', 'none', 'important');
     }
 
+    /** @type {Record<string, string>} */
     const viewTitles = {
       dashboard: 'Ôn Tập Cá Nhân', decks: 'Thư viện thẻ', bank: 'Ngân hàng câu hỏi',
       import: 'Dán câu hỏi AI', 'import-lms': 'Nhập từ LMS', stats: 'Thống kê', settings: 'Cài đặt & Sao lưu'
@@ -393,7 +557,7 @@ const App = {
     const titleEl = document.querySelector('.topbar-title');
     if (titleEl && viewTitles[viewName]) titleEl.textContent = viewTitles[viewName];
 
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    window.scrollTo({ top: 0, left: 0, behavior: /** @type {ScrollBehavior} */ ('instant') });
     const mainEl = document.querySelector('.app-main');
     if (mainEl) mainEl.scrollTop = 0;
 
@@ -406,6 +570,7 @@ const App = {
       this.arrivePage(targetSection);
     }
 
+    /** @param {() => any} fn */
     const scheduleColdHydration = (fn) => {
       const run = () => Promise.resolve(fn()).then(() => {
         if (this.currentView === viewName && targetSection && typeof this.observeArriveGroups === 'function') {
@@ -423,6 +588,7 @@ const App = {
       }
     };
 
+    // @ts-ignore db is a classic-script global from js/db.js
     const curRev = (typeof db !== 'undefined' && db.revision) ? db.revision : 1;
     if (viewName === 'dashboard') {
       if (!this._viewRendered.dashboard || this._renderedViewRevision?.dashboard !== curRev) this.renderDashboard();
@@ -448,29 +614,32 @@ const App = {
 
 Object.assign(App, eventsModule, richTextModule, mediaModule, workerClientModule, modalsModule, dashboardModule, decksModule, bankModule, studyModule, examModule, importModule, statsModule, settingsModule, dedupModule, arriveModule);
 
+/** @param {any} root */
 (function (root) {
   if (!root) return;
   const existing = root.TinhMinhSecurity || {};
   if (typeof existing.sanitizeImageUrl === 'function') {
     existing._coreSanitizeImageUrl = existing._coreSanitizeImageUrl || existing.sanitizeImageUrl;
   } else {
+    /** @param {string} u @param {any} [opts] */
     existing.sanitizeImageUrl = (u, opts) => App.sanitizeImageUrl(u, opts);
+    /** @param {string} u @param {any} [opts] */
     existing.isAllowedImageUrl = (u, opts) => App.isAllowedImageUrl(u, opts);
   }
   root.TinhMinhSecurity = existing;
-})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : /** @type {any} */ (undefined)));
 
-export const formatRichText = (t) => App.formatRichText(t);
-export const remapExplanationLetters = (t, m) => App.remapExplanationLetters(t, m);
-export const isWideMatrixOrTableOption = (t) => App.isWideMatrixOrTableOption(t);
-export const getCardImages = (c, opts) => App.getCardImages(c, opts);
-export const sanitizeImageUrl = (u, opts) => App.sanitizeImageUrl(u, opts);
-export const isAllowedImageUrl = (u, opts) => App.isAllowedImageUrl(u, opts);
-export const isQuestionMissingImage = (c) => App.isQuestionMissingImage(c);
-export const getCardReviewReasons = (c) => App.getCardReviewReasons(c);
-export const isCardNeedsReview = (c) => App.isCardNeedsReview(c);
-export const countNeedsReviewCards = (cards) => App.countNeedsReviewCards(cards);
-export const renderMissingImageBadgeHtml = (c) => App.renderMissingImageBadgeHtml(c);
+export const formatRichText = (/** @type {any} */ t) => App.formatRichText(t);
+export const remapExplanationLetters = (/** @type {any} */ t, /** @type {any} */ m) => App.remapExplanationLetters(t, m);
+export const isWideMatrixOrTableOption = (/** @type {any} */ t) => App.isWideMatrixOrTableOption(t);
+export const getCardImages = (/** @type {any} */ c, /** @type {any} */ opts) => App.getCardImages(c, opts);
+export const sanitizeImageUrl = (/** @type {any} */ u, /** @type {any} */ opts) => App.sanitizeImageUrl(u, opts);
+export const isAllowedImageUrl = (/** @type {any} */ u, /** @type {any} */ opts) => App.isAllowedImageUrl(u, opts);
+export const isQuestionMissingImage = (/** @type {any} */ c) => App.isQuestionMissingImage(c);
+export const getCardReviewReasons = (/** @type {any} */ c) => App.getCardReviewReasons(c);
+export const isCardNeedsReview = (/** @type {any} */ c) => App.isCardNeedsReview(c);
+export const countNeedsReviewCards = (/** @type {any} */ cards) => App.countNeedsReviewCards(cards);
+export const renderMissingImageBadgeHtml = (/** @type {any} */ c) => App.renderMissingImageBadgeHtml(c);
 export { formatCardsForAIReview };
 const _globalBindings = {
   formatRichText, remapExplanationLetters, isWideMatrixOrTableOption, getCardImages,
@@ -478,7 +647,9 @@ const _globalBindings = {
   isCardNeedsReview, countNeedsReviewCards, renderMissingImageBadgeHtml, formatCardsForAIReview
 };
 if (typeof window !== 'undefined') Object.assign(window, { App }, _globalBindings);
-if (typeof global !== 'undefined') Object.assign(global, _globalBindings);
+if (typeof globalThis !== 'undefined' && (typeof window === 'undefined' || globalThis !== window)) {
+  Object.assign(globalThis, _globalBindings);
+}
 
 export { App };
 export default App;

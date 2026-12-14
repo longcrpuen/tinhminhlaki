@@ -1324,7 +1324,7 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
   const swRaw = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
   const headersRaw = fs.readFileSync(path.join(rootDir, '_headers'), 'utf8');
   const { STATIC_ASSETS } = require(path.join(rootDir, 'sw.js'));
-  const { minifyCss, minifyJs } = require(path.join(rootDir, 'scripts/build.js'));
+  const { minifyCss, minifyJs, validateJsSyntax } = require(path.join(rootDir, 'scripts/build.js'));
 
   // 1. Deterministic @layer cascade order & >= 95% !important elimination
   assert(
@@ -1342,11 +1342,13 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
     '[Wave C2-3] Verified phantom/dead classes pruned from CSS'
   );
 
-  // 2. Offline wallpaper precaching, Cache-First SW, idle RAM preloading & atomic center-glass swap
-  const defaultWallpapers = ['./backgrounds/bg-2.webp', './backgrounds/bg-noir-mono.webp', './backgrounds/bg-white-orange.webp'];
+  // 2. Offline default wallpaper precaching, Cache-First SW, idle RAM preloading & atomic center-glass swap
   assert(
-    defaultWallpapers.every(wp => STATIC_ASSETS.includes(wp)),
-    '[Wave C2-4] sw.js STATIC_ASSETS precaches all 3 default theme wallpapers'
+    STATIC_ASSETS.includes('./backgrounds/bg-2.webp') &&
+    !STATIC_ASSETS.includes('./backgrounds/bg-noir-mono.webp') &&
+    !STATIC_ASSETS.includes('./backgrounds/bg-white-orange.webp') &&
+    !STATIC_ASSETS.includes('./js/ascii-bg.js'),
+    '[Wave C2-4] sw.js STATIC_ASSETS precaches default bg-2.webp and moves non-default wallpapers & ascii-bg.js to runtime cache'
   );
   assert(
     swRaw.includes('isStaticMediaOrFont') && swRaw.includes('if (isStaticMediaOrFont) {\n            return cachedResponse;') || swRaw.includes('if (isStaticMediaOrFont) {'),
@@ -1415,26 +1417,32 @@ test("[L8465] Audit Wave C2 — CSS @layer Architecture, Offline Preload, WOFF2 
     `[Wave C2-12] _headers CSP tightens font-src strictly to 'self' data: (got '${fontSrcMatch ? fontSrcMatch[1].trim() : ''}')`
   );
 
-  // 4. Deterministic JS & CSS minification in scripts/build.js
-  assert(typeof minifyCss === 'function' && typeof minifyJs === 'function', '[Wave C2-13] scripts/build.js exports minifyCss and minifyJs');
+  // 4. esbuild-backed JS & CSS minification + ESM bundling in scripts/build.js
+  assert(typeof minifyCss === 'function' && typeof minifyJs === 'function' && typeof validateJsSyntax === 'function', '[Wave C2-13] scripts/build.js exports minifyCss, minifyJs, and validateJsSyntax');
   const minCssSample = minifyCss('/* c */ @layer reset, tokens; @media (max-width: 640px) { .a { width: calc(100% - 10px); color: #fff; } }');
   assert(
-    minCssSample.includes('@layer reset,tokens;') && minCssSample.includes('@media (max-width:640px)') && minCssSample.includes('calc(100% - 10px)'),
-    '[Wave C2-14] minifyCss preserves @layer order, @media query spacing & calc() operators'
+    minCssSample.includes('@layer reset,tokens;') && /@media\s*\(max-width:\s*640px\)/.test(minCssSample) && minCssSample.includes('calc(100% - 10px)'),
+    '[Wave C2-14] minifyCss preserves @layer order, @media query & calc() operators'
   );
-  const minJsSample = minifyJs('/* doc */ import { x } from "./a.js";\n// line\nexport const re = /a\\/b[c/d]/gi;\nexport const div = (10 - 2) / (4 - 2);\n');
+  const minJsSample = minifyJs('/* doc */ import { x } from "./a.js";\n// line\nexport const re = /a\\/b[c/d]/gi;\nexport const div = (x - 2) / (4 - 2);\n');
   assert(
-    minJsSample.includes('import{x}from"./a.js"') && minJsSample.includes('/a\\/b[c/d]/gi') && minJsSample.includes('(10-2)/(4-2)'),
+    /import\{x(?:\s+as\s+\w+)?\}from"\.\/a\.js"/.test(minJsSample) && minJsSample.includes('/a\\/b[c/d]/gi') && /\([a-zA-Z_$][\w$]*-2\)\/2/.test(minJsSample),
     '[Wave C2-15] minifyJs preserves ES module import/export, regex literals & division operators'
   );
-  const distAppPath = path.join(rootDir, 'dist/js/app.js');
+  const distBundlePath = path.join(rootDir, 'dist/js/app.bundle.js');
   const distStylePath = path.join(rootDir, 'dist/css/style.css');
-  if (fs.existsSync(distAppPath) && fs.existsSync(distStylePath)) {
-    execFileSync(process.execPath, ['--check', distAppPath]);
+  if (fs.existsSync(distBundlePath) && fs.existsSync(distStylePath)) {
+    validateJsSyntax(fs.readFileSync(distBundlePath, 'utf8'), 'dist/js/app.bundle.js');
+    const rawBundleSourceBytes =
+      fs.statSync(path.join(rootDir, 'js/app.js')).size +
+      fs.statSync(path.join(rootDir, 'quotes.js')).size +
+      fs.readdirSync(path.join(rootDir, 'js/modules'))
+        .filter((f) => f.endsWith('.js'))
+        .reduce((sum, f) => sum + fs.statSync(path.join(rootDir, 'js/modules', f)).size, 0);
     assert(
-      fs.statSync(distAppPath).size < fs.statSync(path.join(rootDir, 'js/app.js')).size &&
+      fs.statSync(distBundlePath).size < rawBundleSourceBytes &&
       fs.statSync(distStylePath).size < fs.statSync(path.join(rootDir, 'css/style.css')).size,
-      '[Wave C2-16] dist/ minified CSS & JS pass node --check and are smaller than source'
+      '[Wave C2-16] dist/ minified CSS & bundled JS pass syntax validation and are smaller than source'
     );
   }
 

@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const vm = require('vm');
-const { execFileSync } = require('child_process');
+const esbuild = require('esbuild');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
@@ -45,343 +45,37 @@ function listRelFilesSorted(baseDir, relPrefix = '') {
 }
 
 /**
- * Deterministic CSS minifier preserving @layer order, strings, url(), calc() operator spacing & media queries.
+ * AST-accurate CSS minifier backed by esbuild (preserves @layer order, descendant selectors, strings, calc()).
  */
 function minifyCss(css) {
-  let out = '';
-  let i = 0;
-  const n = css.length;
-
-  while (i < n) {
-    const ch = css[i];
-    // Strip CSS comments
-    if (ch === '/' && css[i + 1] === '*') {
-      const end = css.indexOf('*/', i + 2);
-      i = end === -1 ? n : end + 2;
-      continue;
-    }
-    // Preserve quoted strings verbatim
-    if (ch === '"' || ch === "'") {
-      const q = ch;
-      out += css[i++];
-      while (i < n) {
-        if (css[i] === '\\' && i + 1 < n) {
-          out += css[i] + css[i + 1];
-          i += 2;
-          continue;
-        }
-        const c = css[i++];
-        out += c;
-        if (c === q) break;
-      }
-      continue;
-    }
-    // Collapse whitespace
-    if (/\s/.test(ch)) {
-      while (i < n && /\s/.test(css[i])) i++;
-      if (i >= n) break;
-      const next = css[i];
-      const prev = out[out.length - 1] || '';
-      // Keep space before/after identifiers, numbers, functions, combinators, or '(' (e.g. `@media (...)`, `calc(a + b)`, `and (...)`)
-      if (
-        prev &&
-        !' \n\t{}:;,('.includes(prev) &&
-        !'};,){'.includes(next)
-      ) {
-        // Keep space around '+' or '-' inside calc/clamp/min/max; allow removing space after ':' or ',' when safe
-        if (prev === ')' && next === ':') {
-          // e.g. `):hover` - wait: keep space only if descendant selector, not pseudo; in `:hover`, no space existed before
-        } else if (!(prev === ':' || prev === ',')) {
-          out += ' ';
-        }
-      } else if (prev === ')' && next !== ';' && next !== '}' && next !== ')' && next !== ',' && next !== ':') {
-        out += ' ';
-      }
-      continue;
-    }
-    // Drop redundant semicolon right before '}'
-    if (ch === ';') {
-      let j = i + 1;
-      while (j < n && (/\s/.test(css[j]) || (css[j] === '/' && css[j + 1] === '*'))) {
-        if (css[j] === '/') {
-          const end = css.indexOf('*/', j + 2);
-          j = end === -1 ? n : end + 2;
-        } else {
-          j++;
-        }
-      }
-      if (j < n && css[j] === '}') {
-        i++;
-        continue;
-      }
-    }
-    // Trim space before '{', '}', ';', ',', ')'
-    if ('{};,)'.includes(ch) && out.endsWith(' ')) {
-      out = out.slice(0, -1);
-    }
-    // Preserve space before '(' in `@media (` or `and (` or `not (`
-    if (ch === '(' && out.endsWith(' ')) {
-      // keep space when preceded by at-rule keyword or logical operator
-      if (!/(?:^|[\s,{};])(?:@media|@supports|@layer|@container|and|or|not|only)$/.test(out.slice(0, -1))) {
-        out = out.slice(0, -1);
-      }
-    }
-    out += ch;
-    i++;
-  }
-  return out.trim();
+  return esbuild.transformSync(css, {
+    loader: 'css',
+    minify: true,
+    target: ['es2020']
+  }).code.trim();
 }
 
 /**
- * Deterministic JS minifier (state-machine tokenizer):
- * Strips comments & redundant whitespace while preserving ES Module import/export,
- * strings, nested template literals, regex literals, and ASI-safe line breaks.
+ * AST-accurate JS minifier backed by esbuild (preserves ESM import/export, strings, templates, regex).
  */
-function minifyJs(code) {
-  const n = code.length;
-  let i = 0;
-  let out = '';
-  let prevSigType = 'start'; // 'id' | 'num' | 'close' | 'op' | 'kw_expr' | 'start'
-  let prevWord = '';
-  const tplBraceStack = [];
-  const parenCondStack = [];
-  const stmtCondWords = new Set(['if', 'while', 'for', 'with']);
+function minifyJs(code, sourcefile = 'input.js') {
+  return esbuild.transformSync(code, {
+    loader: 'js',
+    minify: true,
+    target: ['es2020'],
+    sourcefile
+  }).code.trim() + '\n';
+}
 
-  const regexPrefixWords = new Set([
-    'return', 'throw', 'case', 'delete', 'void', 'typeof', 'in', 'instanceof',
-    'new', 'else', 'do', 'yield', 'await', 'export', 'default', 'of'
-  ]);
-  const isIdentStart = (c) => /[a-zA-Z_$]/.test(c);
-  const isIdentPart = (c) => /[a-zA-Z0-9_$]/.test(c);
-  const needsSpaceBetween = (a, b) => {
-    if (!a || !b) return false;
-    if (isIdentPart(a) && isIdentPart(b)) return true;
-    if ((a === '+' && b === '+') || (a === '-' && b === '-') || (a === '/' && b === '/')) return true;
-    if ((a === '+' || a === '-') && (b === '+' || b === '-')) return true;
-    return false;
-  };
-
-  let hadNewline = false;
-
-  const emitPendingGap = (nextChar) => {
-    if (!out) { hadNewline = false; return; }
-    const last = out[out.length - 1];
-    if (hadNewline) {
-      // Preserve newline unless last char unambiguously continues an expression/block
-      if (!';{,('.includes(last) && !'};,)'.includes(nextChar)) {
-        out += '\n';
-        hadNewline = false;
-        return;
-      }
-      hadNewline = false;
-      return;
-    }
-    if (needsSpaceBetween(last, nextChar)) {
-      out += ' ';
-    }
-  };
-
-  while (i < n) {
-    const ch = code[i];
-
-    // Whitespace
-    if (/\s/.test(ch)) {
-      if (ch === '\n' || ch === '\r') hadNewline = true;
-      i++;
-      continue;
-    }
-
-    // Line comment
-    if (ch === '/' && code[i + 1] === '/') {
-      i += 2;
-      while (i < n && code[i] !== '\n' && code[i] !== '\r') i++;
-      continue;
-    }
-
-    // Block comment
-    if (ch === '/' && code[i + 1] === '*') {
-      const end = code.indexOf('*/', i + 2);
-      if (end !== -1 && code.slice(i, end).includes('\n')) hadNewline = true;
-      i = end === -1 ? n : end + 2;
-      continue;
-    }
-
-    // Resume template literal after `${...}`
-    if (ch === '}' && tplBraceStack.length > 0 && tplBraceStack[tplBraceStack.length - 1] === 0) {
-      tplBraceStack.pop();
-      emitPendingGap('}');
-      out += '}';
-      i++;
-      while (i < n) {
-        const tc = code[i];
-        if (tc === '\\' && i + 1 < n) { out += tc + code[i + 1]; i += 2; continue; }
-        if (tc === '$' && code[i + 1] === '{') {
-          out += '${';
-          i += 2;
-          tplBraceStack.push(0);
-          prevSigType = 'op';
-          prevWord = '';
-          break;
-        }
-        out += tc;
-        i++;
-        if (tc === '`') {
-          prevSigType = 'close';
-          prevWord = '';
-          break;
-        }
-      }
-      continue;
-    }
-
-    // Strings
-    if (ch === '"' || ch === "'") {
-      emitPendingGap(ch);
-      const q = ch;
-      out += code[i++];
-      while (i < n) {
-        if (code[i] === '\\' && i + 1 < n) { out += code[i] + code[i + 1]; i += 2; continue; }
-        const c = code[i++];
-        out += c;
-        if (c === q) break;
-      }
-      prevSigType = 'close';
-      prevWord = '';
-      continue;
-    }
-
-    // Template literals
-    if (ch === '`') {
-      emitPendingGap('`');
-      out += code[i++];
-      while (i < n) {
-        const tc = code[i];
-        if (tc === '\\' && i + 1 < n) { out += tc + code[i + 1]; i += 2; continue; }
-        if (tc === '$' && code[i + 1] === '{') {
-          out += '${';
-          i += 2;
-          tplBraceStack.push(0);
-          prevSigType = 'op';
-          prevWord = '';
-          break;
-        }
-        out += tc;
-        i++;
-        if (tc === '`') {
-          prevSigType = 'close';
-          prevWord = '';
-          break;
-        }
-      }
-      continue;
-    }
-
-    // Regex literal vs division `/`
-    if (ch === '/') {
-      const canBeRegex =
-        prevSigType === 'start' ||
-        prevSigType === 'op' ||
-        prevSigType === 'kw_expr' ||
-        (prevSigType === 'close' && prevWord === ')cond');
-      if (canBeRegex && code[i + 1] !== '=' && code[i + 1] !== '/' && code[i + 1] !== '*') {
-        // Look ahead to verify a valid same-line closing '/' exists before emitting regex
-        let scan = i + 1;
-        let scanInClass = false;
-        let foundEnd = false;
-        while (scan < n && code[scan] !== '\n' && code[scan] !== '\r') {
-          const rc = code[scan++];
-          if (rc === '\\' && scan < n && code[scan] !== '\n' && code[scan] !== '\r') { scan++; continue; }
-          if (rc === '[') scanInClass = true;
-          else if (rc === ']' && scanInClass) scanInClass = false;
-          else if (rc === '/' && !scanInClass) { foundEnd = true; break; }
-        }
-        if (foundEnd) {
-          emitPendingGap('/');
-          out += code.slice(i, scan);
-          i = scan;
-          while (i < n && /[a-zA-Z]/.test(code[i])) out += code[i++];
-          prevSigType = 'close';
-          prevWord = '';
-          continue;
-        }
-      }
-    }
-
-    // Identifiers / keywords
-    if (isIdentStart(ch)) {
-      let end = i + 1;
-      while (end < n && isIdentPart(code[end])) end++;
-      const word = code.slice(i, end);
-      emitPendingGap(word[0]);
-      out += word;
-      i = end;
-      if (regexPrefixWords.has(word)) {
-        prevSigType = 'kw_expr';
-        prevWord = word;
-      } else {
-        prevSigType = 'id';
-        prevWord = word;
-      }
-      continue;
-    }
-
-    // Numbers
-    if (/[0-9]/.test(ch) || (ch === '.' && i + 1 < n && /[0-9]/.test(code[i + 1]))) {
-      let end = i + 1;
-      while (end < n && /[0-9a-zA-Z_.]/.test(code[end])) {
-        if ((code[end] === 'e' || code[end] === 'E') && (code[end + 1] === '+' || code[end + 1] === '-')) {
-          end += 2;
-        } else {
-          end++;
-        }
-      }
-      const num = code.slice(i, end);
-      emitPendingGap(num[0]);
-      out += num;
-      i = end;
-      prevSigType = 'num';
-      prevWord = '';
-      continue;
-    }
-
-    // Punctuation / operators
-    emitPendingGap(ch);
-    if (ch === '(') {
-      parenCondStack.push(stmtCondWords.has(prevWord));
-    } else if (ch === '{' && tplBraceStack.length > 0) {
-      tplBraceStack[tplBraceStack.length - 1]++;
-    } else if (ch === '}' && tplBraceStack.length > 0) {
-      tplBraceStack[tplBraceStack.length - 1]--;
-    }
-
-    // Track `++` / `--` vs single ops
-    if ((ch === '+' && code[i + 1] === '+') || (ch === '-' && code[i + 1] === '-')) {
-      out += ch + code[i + 1];
-      i += 2;
-      prevSigType = 'close';
-      prevWord = '';
-      continue;
-    }
-
-    out += ch;
-    i++;
-    if (ch === ')') {
-      const wasCond = parenCondStack.length > 0 ? parenCondStack.pop() : false;
-      prevSigType = 'close';
-      prevWord = wasCond ? ')cond' : '';
-    } else if (ch === ']') {
-      prevSigType = 'close';
-      prevWord = '';
-    } else if (ch === '}') {
-      prevSigType = 'op';
-      prevWord = '';
-    } else {
-      prevSigType = 'op';
-      prevWord = '';
-    }
-  }
-
-  return out.trim() + '\n';
+/**
+ * Validate JS/ESM syntax via esbuild parser (Node 18/20/22+ compatible without --experimental flags).
+ */
+function validateJsSyntax(code, sourcefile = 'input.js') {
+  esbuild.transformSync(code, {
+    loader: 'js',
+    target: ['es2020'],
+    sourcefile
+  });
 }
 
 function runBuild() {
@@ -414,7 +108,7 @@ for (const relPath of jsFilesToCheck) {
     process.exit(1);
   }
   try {
-    execFileSync(process.execPath, ['--check', fullPath]);
+    validateJsSyntax(fs.readFileSync(fullPath, 'utf8'), relPath);
   } catch (err) {
     console.error(`❌ Syntax error in ${relPath}:`, err.message);
     process.exit(1);
@@ -453,7 +147,6 @@ const assetsToCopy = [
   { src: 'sw.js', dest: 'sw.js' },
   { src: '_headers', dest: '_headers' },
   { src: '_redirects', dest: '_redirects', optional: true },
-  { src: 'quotes.js', dest: 'quotes.js' },
   { src: 'meo.png', dest: 'meo.png' },
   { src: 'assets', dest: 'assets' },
   { src: 'css', dest: 'css' },
@@ -476,8 +169,37 @@ for (const item of assetsToCopy) {
   }
 }
 
-// 3a. Deterministic CSS & JS Minification in dist/
-console.log('\n🗜️ Step 3a: Minifying CSS & JS assets in dist/...');
+// Remove unbundled ESM sources from dist/ before generating single app.bundle.js
+fs.rmSync(path.join(DIST, 'js', 'app.js'), { force: true });
+fs.rmSync(path.join(DIST, 'js', 'modules'), { recursive: true, force: true });
+
+// 3a. Bundle ESM entry (js/app.js + js/modules/*.js + quotes.js) & Minify CSS/JS
+console.log('\n🗜️ Step 3a: Bundling ESM app & minifying CSS/JS assets in dist/...');
+const bundleOutPath = path.join(DIST, 'js', 'app.bundle.js');
+esbuild.buildSync({
+  entryPoints: [path.join(ROOT, 'js', 'app.js')],
+  bundle: true,
+  format: 'esm',
+  minify: true,
+  target: ['es2020'],
+  outfile: bundleOutPath
+});
+validateJsSyntax(fs.readFileSync(bundleOutPath, 'utf8'), 'dist/js/app.bundle.js');
+const bundleBytes = fs.statSync(bundleOutPath).size;
+console.log(`   + Bundled js/app.js -> dist/js/app.bundle.js (${(bundleBytes / 1024).toFixed(1)} KB, ${bundleBytes} B)`);
+
+const distIndexPath = path.join(DIST, 'index.html');
+const distIndexRaw = fs.readFileSync(distIndexPath, 'utf8');
+const distIndexRewritten = distIndexRaw.replace(
+  /<script\s+type=["']module["']\s+src=["']\.\/js\/app\.js["']\s*><\/script>/i,
+  '<script type="module" src="./js/app.bundle.js"></script>'
+);
+if (distIndexRewritten === distIndexRaw) {
+  console.error('❌ Build failed: Failed to rewrite ./js/app.js script tag in dist/index.html');
+  process.exit(1);
+}
+fs.writeFileSync(distIndexPath, distIndexRewritten, 'utf8');
+
 const cssTargets = collectFilesByExt(path.join(DIST, 'css'), 'css', '.css');
 let cssRawBytes = 0;
 let cssMinBytes = 0;
@@ -490,23 +212,21 @@ for (const rel of cssTargets) {
   fs.writeFileSync(full, min, 'utf8');
 }
 
-const jsTargets = Array.from(new Set([
-  ...collectJsFiles(path.join(DIST, 'js'), 'js'),
-  'quotes.js',
-  'sw.js'
-])).sort();
+const jsTargets = collectJsFiles(path.join(DIST, 'js'), 'js')
+  .filter((rel) => rel !== 'js/app.bundle.js')
+  .sort();
 let jsRawBytes = 0;
 let jsMinBytes = 0;
 for (const rel of jsTargets) {
   const full = path.join(DIST, rel);
   if (!fs.existsSync(full)) continue;
   const raw = fs.readFileSync(full, 'utf8');
-  const min = minifyJs(raw);
+  const min = minifyJs(raw, rel);
   jsRawBytes += Buffer.byteLength(raw, 'utf8');
   jsMinBytes += Buffer.byteLength(min, 'utf8');
   fs.writeFileSync(full, min, 'utf8');
   try {
-    execFileSync(process.execPath, ['--check', full]);
+    validateJsSyntax(min, `dist/${rel}`);
   } catch (err) {
     console.error(`❌ Minified JS syntax check failed for dist/${rel}:`, err.message);
     process.exit(1);
@@ -515,38 +235,58 @@ for (const rel of jsTargets) {
 const cssSavedPct = cssRawBytes > 0 ? (((cssRawBytes - cssMinBytes) / cssRawBytes) * 100).toFixed(1) : '0.0';
 const jsSavedPct = jsRawBytes > 0 ? (((jsRawBytes - jsMinBytes) / jsRawBytes) * 100).toFixed(1) : '0.0';
 console.log(`   ✅ Minified ${cssTargets.length} CSS files: ${(cssRawBytes / 1024).toFixed(1)} KB -> ${(cssMinBytes / 1024).toFixed(1)} KB (-${cssSavedPct}%)`);
-console.log(`   ✅ Minified & syntax-checked ${jsTargets.length} JS files: ${(jsRawBytes / 1024).toFixed(1)} KB -> ${(jsMinBytes / 1024).toFixed(1)} KB (-${jsSavedPct}%)`);
+console.log(`   ✅ Minified & syntax-checked ${jsTargets.length} classic JS files: ${(jsRawBytes / 1024).toFixed(1)} KB -> ${(jsMinBytes / 1024).toFixed(1)} KB (-${jsSavedPct}%)`);
 
-// 3b. Stamp dynamic build hash + UTC timestamp into dist/sw.js CACHE_NAME
-const hashInputs = [
-  'index.html',
-  'quotes.js',
-  'css/style.css',
-  'css/theme.css',
-  'css/fonts.css',
-  ...collectFilesByExt(path.join(DIST, 'fonts'), 'fonts', '.woff2'),
-  'js/boot.js',
-  'js/perf-config.js',
-  'js/audio-config.js',
-  'js/confetti.js',
-  'js/app.js',
-  ...collectJsFiles(path.join(ROOT, 'js/modules'), 'js/modules'),
-  'js/ascii-bg.js',
-  'js/db.js',
-  'js/parser.js',
-  'js/srs.js',
-  'js/audio.js',
-  'js/lofi-music.js',
-  'js/worker.js',
-  'data/sample-deck.json',
-  'assets/cat-knight.jpg'
-];
-const allFilesToHash = Array.from(new Set([...hashInputs, ...listRelFilesSorted(DIST)])).sort();
+// 3b. Rewrite dist/sw.js STATIC_ASSETS for bundled app, stamp dynamic build hash, and minify dist/sw.js
+const swModulePath = path.join(ROOT, 'sw.js');
+delete require.cache[require.resolve(swModulePath)];
+const { CACHE_VERSION_PREFIX, STATIC_ASSETS: SOURCE_STATIC_ASSETS } = require(swModulePath);
+if (!CACHE_VERSION_PREFIX || typeof CACHE_VERSION_PREFIX !== 'string') {
+  console.error('❌ Build failed: CACHE_VERSION_PREFIX missing in sw.js');
+  process.exit(1);
+}
+if (!Array.isArray(SOURCE_STATIC_ASSETS) || SOURCE_STATIC_ASSETS.length === 0) {
+  console.error('❌ Build failed: STATIC_ASSETS missing in sw.js');
+  process.exit(1);
+}
+
+const prodStaticAssets = [];
+let insertedBundle = false;
+for (const entry of SOURCE_STATIC_ASSETS) {
+  if (entry === './js/app.js') {
+    if (!insertedBundle) {
+      prodStaticAssets.push('./js/app.bundle.js');
+      insertedBundle = true;
+    }
+    continue;
+  }
+  if (entry === './quotes.js' || entry.startsWith('./js/modules/')) {
+    continue;
+  }
+  if (!prodStaticAssets.includes(entry)) {
+    prodStaticAssets.push(entry);
+  }
+}
+if (!insertedBundle) {
+  prodStaticAssets.push('./js/app.bundle.js');
+}
+
+const distSwPath = path.join(DIST, 'sw.js');
+const rawSw = fs.readFileSync(distSwPath, 'utf8');
+const swAssetsRewritten = rawSw.replace(
+  /const\s+STATIC_ASSETS\s*=\s*\[[\s\S]*?\];/,
+  `const STATIC_ASSETS = ${JSON.stringify(prodStaticAssets, null, 2)};`
+);
+if (swAssetsRewritten === rawSw) {
+  console.error('❌ Build failed: Failed to rewrite STATIC_ASSETS in dist/sw.js');
+  process.exit(1);
+}
+fs.writeFileSync(distSwPath, swAssetsRewritten, 'utf8');
+
+const allFilesToHash = listRelFilesSorted(DIST);
 const hasher = crypto.createHash('sha256');
 for (const rel of allFilesToHash) {
-  const distFile = path.join(DIST, rel);
-  const srcFile = path.join(ROOT, rel);
-  const target = fs.existsSync(distFile) ? distFile : srcFile;
+  const target = path.join(DIST, rel);
   if (fs.existsSync(target) && fs.statSync(target).isFile()) {
     hasher.update(rel);
     hasher.update(fs.readFileSync(target));
@@ -556,24 +296,19 @@ const buildHash = hasher.digest('hex').slice(0, 8);
 const now = new Date();
 const pad2 = (n) => String(n).padStart(2, '0');
 const buildStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}`;
-const { CACHE_VERSION_PREFIX } = require(path.join(ROOT, 'sw.js'));
-if (!CACHE_VERSION_PREFIX || typeof CACHE_VERSION_PREFIX !== 'string') {
-  console.error('❌ Build failed: CACHE_VERSION_PREFIX missing in sw.js');
+const stampedCacheName = `${CACHE_VERSION_PREFIX}-${buildHash}-${buildStamp}`;
+const swStamped = swAssetsRewritten.replace(
+  /const\s+CACHE_NAME\s*=\s*[^;]+;/,
+  `const CACHE_NAME = '${stampedCacheName}';`
+);
+if (swStamped === swAssetsRewritten) {
+  console.error('❌ Build failed: Failed to stamp CACHE_NAME in dist/sw.js');
   process.exit(1);
 }
-const distSwPath = path.join(DIST, 'sw.js');
-if (fs.existsSync(distSwPath)) {
-  const swRaw = fs.readFileSync(distSwPath, 'utf8');
-  const stampedCacheName = `${CACHE_VERSION_PREFIX}-${buildHash}-${buildStamp}`;
-  const swStamped = swRaw.replace(/const\s+CACHE_NAME\s*=\s*[^;]+;/, `const CACHE_NAME='${stampedCacheName}';`);
-  if (swStamped === swRaw) {
-    console.error('❌ Build failed: Failed to stamp CACHE_NAME in dist/sw.js');
-    process.exit(1);
-  }
-  fs.writeFileSync(distSwPath, swStamped, 'utf8');
-  execFileSync(process.execPath, ['--check', distSwPath]);
-  console.log(`   + Stamped dist/sw.js CACHE_NAME -> ${stampedCacheName}`);
-}
+const swMinified = minifyJs(swStamped, 'dist/sw.js');
+fs.writeFileSync(distSwPath, swMinified, 'utf8');
+validateJsSyntax(swMinified, 'dist/sw.js');
+console.log(`   + Rewrote STATIC_ASSETS (${prodStaticAssets.length} entries) & stamped dist/sw.js CACHE_NAME -> ${stampedCacheName}`);
 
 // 4. Calculate stats and verify dist integrity
 let totalFiles = 0;
@@ -601,14 +336,12 @@ const criticalChecks = [
   'robots.txt',
   'sw.js',
   '_headers',
-  'quotes.js',
   'css/style.css',
   'css/theme.css',
   'css/fonts.css',
   ...collectFilesByExt(path.join(ROOT, 'fonts'), 'fonts', '.woff2'),
   'js/boot.js',
-  'js/app.js',
-  ...collectJsFiles(path.join(ROOT, 'js/modules'), 'js/modules'),
+  'js/app.bundle.js',
   'js/ascii-bg.js',
   'js/db.js',
   'js/parser.js',
@@ -636,6 +369,17 @@ if (!Array.isArray(builtStaticAssets) || builtStaticAssets.length === 0) {
   console.error('❌ Build verification failed: Could not parse STATIC_ASSETS from dist/sw.js');
   process.exit(1);
 }
+if (
+  !builtStaticAssets.includes('./js/app.bundle.js') ||
+  builtStaticAssets.includes('./js/app.js') ||
+  builtStaticAssets.includes('./quotes.js') ||
+  builtStaticAssets.some((u) => u.startsWith('./js/modules/'))
+) {
+  console.error('❌ Build verification failed: dist/sw.js STATIC_ASSETS must include ./js/app.bundle.js and exclude unbundled ESM files');
+  process.exit(1);
+}
+const precachedSeen = new Set();
+let precacheBytes = 0;
 for (const assetUrl of builtStaticAssets) {
   const cleanRel = assetUrl === './' || assetUrl === '/'
     ? 'index.html'
@@ -651,15 +395,20 @@ for (const assetUrl of builtStaticAssets) {
     console.error(`❌ Build verification failed: Precached STATIC_ASSETS entry "${assetUrl}" does not exist in dist/`);
     process.exit(1);
   }
+  if (!precachedSeen.has(cleanRel)) {
+    precachedSeen.add(cleanRel);
+    precacheBytes += fs.statSync(targetPath).size;
+  }
 }
-console.log(`   ✅ Verified all ${builtStaticAssets.length} precached STATIC_ASSETS paths exist in dist/`);
+console.log(`   ✅ Verified all ${builtStaticAssets.length} precached STATIC_ASSETS paths exist in dist/ (${(precacheBytes / 1024).toFixed(2)} KB / ${(precacheBytes / 1024 / 1024).toFixed(2)} MB)`);
 
 console.log('   ✅ All critical production assets confirmed in dist/\n');
 console.log('==================================================');
 console.log(`🎉 BUILD COMPLETED SUCCESSFULLY!`);
 console.log(`   Output Directory: ${DIST}`);
 console.log(`   Total Assets:     ${totalFiles} files`);
-console.log(`   Bundle Size:      ${(totalBytes / 1024 / 1024).toFixed(2)} MB`);
+console.log(`   Bundle Size:      ${(totalBytes / 1024 / 1024).toFixed(2)} MB (app.bundle.js: ${(bundleBytes / 1024).toFixed(2)} KB)`);
+console.log(`   Precache Size:    ${(precacheBytes / 1024).toFixed(2)} KB (${precacheBytes} B, ${precachedSeen.size} unique files)`);
 console.log(`   Production Ready: 100% Offline-First PWA`);
 console.log('==================================================\n');
 }
@@ -668,4 +417,4 @@ if (require.main === module) {
   runBuild();
 }
 
-module.exports = { minifyCss, minifyJs, runBuild };
+module.exports = { minifyCss, minifyJs, validateJsSyntax, runBuild };

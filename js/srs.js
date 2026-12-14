@@ -1,7 +1,37 @@
+// @ts-check
 /**
  * Spaced Repetition Engine (SM-2 Algorithm)
  * Implements the SuperMemo-2 spaced repetition calculation.
  */
+
+/**
+ * @typedef {'new' | 'learning' | 'review' | 'mastered'} SrsState
+ */
+
+/**
+ * @typedef {Object} SrsData
+ * @property {number} [repetition]
+ * @property {number} [interval]
+ * @property {number} [easeFactor]
+ * @property {number | null} [dueDate]
+ * @property {SrsState | string} [state]
+ */
+
+/**
+ * @typedef {Object} SrsOptions
+ * @property {boolean} [fuzz]
+ * @property {number} [now]
+ */
+
+/**
+ * @typedef {Object} SrsResult
+ * @property {number} repetition
+ * @property {number} interval
+ * @property {number} easeFactor
+ * @property {number} dueDate
+ * @property {SrsState} state
+ */
+
 const SRS = {
   // Ratings:
   // 1 = AGAIN (Quên hoàn toàn)
@@ -37,18 +67,21 @@ const SRS = {
 
   /**
    * Calculate next SRS values based on user rating.
-   * @param {Object} currentSrs - { repetition, interval, easeFactor, dueDate, state }
-   * @param {Number} rating - 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
-   * @param {Object} [options] - { fuzz?: boolean, now?: number }
-   * @returns {Object} Updated SRS data
+   * @param {SrsData} [currentSrs] - { repetition, interval, easeFactor, dueDate, state }
+   * @param {number} [rating] - 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
+   * @param {SrsOptions} [options] - { fuzz?: boolean, now?: number }
+   * @returns {SrsResult} Updated SRS data
    */
   calculateNext(currentSrs = {}, rating = 3, options = {}) {
+    /** @type {SrsData} */
     const srs = currentSrs && typeof currentSrs === 'object' ? currentSrs : {};
+    /** @type {SrsOptions} */
     const opts = options && typeof options === 'object' ? options : {};
     let rep = srs.repetition || 0;
     let interval = srs.interval || 0;
     let ef = srs.easeFactor || 2.5;
-    let state = srs.state || 'new';
+    /** @type {SrsState} */
+    let state = /** @type {SrsState} */ (srs.state || 'new');
 
     // Map 1-4 scale to SM-2 0-5 scale
     // 1 -> 1, 2 -> 2, 3 -> 4, 4 -> 5
@@ -64,7 +97,7 @@ const SRS = {
     ef = Math.round(ef * 100) / 100;
 
     let nextDueDate;
-    const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+    const now = typeof opts.now === 'number' && Number.isFinite(opts.now) ? opts.now : Date.now();
     const shouldFuzz = opts.fuzz !== false;
 
     if (rating === 1) {
@@ -113,9 +146,12 @@ const SRS = {
 
   /**
    * Returns human-readable interval preview for UI buttons (e.g. "< 10 phút", "12 giờ", "1 ngày", "4 ngày")
+   * @param {SrsData | undefined} currentSrs
+   * @param {number} [rating=3]
+   * @returns {string}
    */
-  getIntervalPreview(currentSrs = {}, rating) {
-    const next = this.calculateNext(currentSrs, rating, { fuzz: false });
+  getIntervalPreview(currentSrs, rating = 3) {
+    const next = this.calculateNext(currentSrs || {}, rating, { fuzz: false });
     if (next.interval === 0) {
       return '< 10 phút';
     } else if (next.interval === 0.5) {
@@ -135,6 +171,8 @@ const SRS = {
 
   /**
    * Format due time human-readable
+   * @param {number | null | undefined} timestamp
+   * @returns {string}
    */
   formatDueDate(timestamp) {
     if (!timestamp) return 'Ngay bây giờ';
@@ -151,3 +189,12 @@ const SRS = {
     return `Sau ${days} ngày`;
   }
 };
+
+if (typeof globalThis !== 'undefined') {
+  /** @type {any} */ (globalThis).SRS = SRS;
+}
+// @ts-ignore CommonJS export for Node test runners
+if (typeof module !== 'undefined' && module.exports) {
+  // @ts-ignore CommonJS export for Node test runners
+  module.exports = SRS;
+}

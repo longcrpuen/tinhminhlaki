@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.20.0';
+const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.21.0';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
@@ -45,7 +45,6 @@ const STATIC_ASSETS = [
   './js/audio.js',
   './js/confetti.js',
   './js/lofi-music.js',
-  './js/ascii-bg.js',
   './js/app.js',
   './js/modules/events.js',
   './js/modules/rich-text.js',
@@ -63,9 +62,7 @@ const STATIC_ASSETS = [
   './js/modules/dedup.js',
   './js/modules/arrive.js',
   './data/sample-deck.json',
-  './backgrounds/bg-2.webp',
-  './backgrounds/bg-noir-mono.webp',
-  './backgrounds/bg-white-orange.webp'
+  './backgrounds/bg-2.webp'
 ];
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {

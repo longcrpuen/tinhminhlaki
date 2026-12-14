@@ -87,78 +87,61 @@ function parseLmsQuestions(cleanedText) {
   return questions;
 }
 
-// --- 2. SM-2 SRS ALGORITHM ---
+// --- 2. SM-2 SRS ALGORITHM (Single Source of Truth: js/srs.js) ---
+let _workerSrsEngine = null;
+
+function _resolveGlobalSrs() {
+  if (typeof globalThis !== 'undefined' && globalThis.SRS && typeof globalThis.SRS.calculateNext === 'function') {
+    return globalThis.SRS;
+  }
+  if (typeof self !== 'undefined' && self.SRS && typeof self.SRS.calculateNext === 'function') {
+    return self.SRS;
+  }
+  return null;
+}
+
+function _ensureWorkerSrs() {
+  if (_workerSrsEngine && typeof _workerSrsEngine.calculateNext === 'function') {
+    return _workerSrsEngine;
+  }
+  const existing = _resolveGlobalSrs();
+  if (existing) {
+    _workerSrsEngine = existing;
+    return _workerSrsEngine;
+  }
+  if (typeof importScripts === 'function') {
+    try {
+      importScripts('./srs.js');
+      const loaded = _resolveGlobalSrs();
+      if (loaded) {
+        _workerSrsEngine = loaded;
+        return _workerSrsEngine;
+      }
+    } catch (_) {}
+  }
+  if (typeof require === 'function') {
+    try {
+      const mod = require('./srs.js');
+      const resolved = mod && typeof mod.calculateNext === 'function' ? mod : _resolveGlobalSrs();
+      if (resolved) {
+        _workerSrsEngine = resolved;
+        return _workerSrsEngine;
+      }
+    } catch (_) {}
+  }
+  throw new Error('SRS engine unavailable in worker');
+}
+
+if (typeof importScripts === 'function') {
+  try { _ensureWorkerSrs(); } catch (_) {}
+}
+
 function computeRolloverDueDate(nowMs, intervalDays) {
-  const d = new Date(nowMs);
-  const daysToAdd = Math.round(intervalDays);
-  const studyDayOffset = d.getHours() < 4 ? -1 : 0;
-  return new Date(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate() + studyDayOffset + daysToAdd,
-    4, 0, 0, 0
-  ).getTime();
+  return _ensureWorkerSrs().computeRolloverDueDate(nowMs, intervalDays);
 }
 
 function calculateSRS(currentSrs = {}, rating = 3, options = {}) {
-  const srs = currentSrs && typeof currentSrs === 'object' ? currentSrs : {};
-  const opts = options && typeof options === 'object' ? options : {};
-  let rep = srs.repetition || 0;
-  let interval = srs.interval || 0;
-  let ef = srs.easeFactor || 2.5;
-  let state = srs.state || 'new';
-
-  const sm2Quality = rating === 1 ? 1 : rating === 2 ? 2 : rating === 3 ? 4 : 5;
-  ef = ef + (0.1 - (5 - sm2Quality) * (0.08 + (5 - sm2Quality) * 0.02));
-  if (ef < 1.3) ef = 1.3;
-  if (rating === 3 && rep >= 2 && ef < 2.5) {
-    ef = Math.min(2.5, ef + 0.05);
-  }
-  ef = Math.round(ef * 100) / 100;
-
-  let nextDueDate;
-  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
-  const shouldFuzz = opts.fuzz !== false;
-
-  if (rating === 1) {
-    rep = 0;
-    interval = 0;
-    nextDueDate = now + 10 * 60 * 1000;
-    state = 'learning';
-  } else if (rating === 2 && rep === 0) {
-    rep = 0;
-    interval = 0.5;
-    nextDueDate = now + 12 * 60 * 60 * 1000;
-    state = 'learning';
-  } else {
-    if (rating === 2) {
-      interval = Math.max(1, Math.max(Math.floor(interval) + 1, Math.round(interval * 1.2)));
-    } else if (rep === 0) {
-      interval = rating === 4 ? 4 : 1;
-      rep = 1;
-    } else if (rep === 1) {
-      interval = rating === 4 ? 6 : 3;
-      rep = 2;
-    } else {
-      const bonus = rating === 4 ? 1.3 : 1.0;
-      interval = Math.max(1, Math.max(Math.floor(interval) + 1, Math.round(interval * ef * bonus)));
-      rep += 1;
-    }
-
-    if (shouldFuzz && interval >= 7) {
-      interval = Math.max(7, Math.round(interval * (0.95 + Math.random() * 0.1)));
-    }
-    nextDueDate = computeRolloverDueDate(now, interval);
-    state = interval >= 21 ? 'mastered' : 'review';
-  }
-
-  return {
-    repetition: rep,
-    interval: interval,
-    easeFactor: ef,
-    dueDate: nextDueDate,
-    state: state
-  };
+  return _ensureWorkerSrs().calculateNext(currentSrs, rating, options);
 }
 
 // --- 3. STATISTICAL AGGREGATION ---
