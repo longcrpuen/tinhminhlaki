@@ -465,8 +465,9 @@ function resolveOptionIndices(rawAnswer, rawOptions) {
   for (const tok of tokens) {
     const m = tok.match(/^(?:option[\s_-]*)?([a-d])(?:[\.\)\:]?)$/i);
     if (m) {
-      const idx = letters.indexOf(m[1].toLowerCase());
-      if (idx !== -1 && idx < rawOptions.length) {
+      const letter = m[1].toLowerCase();
+      const idx = rawOptions.findIndex(o => String(o?.id || '').toLowerCase() === letter);
+      if (idx !== -1) {
         indices.add(idx);
         continue;
       }
@@ -606,20 +607,21 @@ export function parseToCards(text, options = {}) {
       const presentOpts = [];
       for (let i = 0; i < optValues.length; i++) {
         if (optValues[i]) {
-          presentOpts.push({ id: letters[presentOpts.length], text: optValues[i], isCorrect: false });
+          presentOpts.push({ id: letters[i], text: optValues[i], isCorrect: false });
         }
       }
       const matchedIndices = resolveOptionIndices(answer, presentOpts);
       if (matchedIndices.length === 0) {
+        const validLetters = presentOpts.map(o => o.id.toUpperCase()).join(', ');
         errors.push({
           row: rowNum,
-          message: `Dòng ${rowNum}: Đáp án "${answer || '(trống)'}" không khớp lựa chọn A–${letters[presentOpts.length - 1].toUpperCase()}.`
+          message: `Dòng ${rowNum}: Đáp án "${answer || '(trống)'}" không khớp lựa chọn (${validLetters}).`
         });
         return;
       }
 
       const isMulti = explicitType === 'multi_select' || matchedIndices.length >= 2;
-      const displayOptions = presentOpts.map((o, idx) => `${letters[idx].toUpperCase()}. ${o.text}`);
+      const displayOptions = presentOpts.map(o => `${o.id.toUpperCase()}. ${o.text}`);
       presentOpts.forEach((o, idx) => {
         o.isCorrect = matchedIndices.includes(idx);
       });

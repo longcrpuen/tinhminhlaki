@@ -80,7 +80,21 @@ test('[Wave G4b-1] CSV/TSV & Anki parser: RFC-4180, BOM, Anki directives, 5 card
   assert.strictEqual(semiRes.cards[2].type, 'numeric', 'explicit numeric cardType maps to numeric');
   assert.strictEqual(semiRes.cards[2].correct_answer, '42', 'preserves numeric answer');
 
-  // 4. Custom column mapping & hasHeader override
+  // 4. Sparse MCQ columns (A, C, D filled, B empty, answer C) preserve original column letter IDs
+  const sparseCsv = [
+    'Question,Option A,Option B,Option C,Option D,Answer,Explanation',
+    'Sparse MCQ?,Alpha,,Gamma,Delta,C,Column C is Gamma',
+    'Sparse invalid B?,Alpha,,Gamma,Delta,B,Column B is empty'
+  ].join('\n');
+  const sparseRes = parseToCards(sparseCsv);
+  assert.strictEqual(sparseRes.cards.length, 1, 'sparse MCQ parses valid row and rejects empty column answer');
+  assert.strictEqual(sparseRes.errors.length, 1, 'sparse MCQ reports error when answer targets blank column B');
+  assert.deepStrictEqual(sparseRes.cards[0].rawOptions.map(o => o.id), ['a', 'c', 'd'], 'preserves original column letter IDs a, c, d');
+  assert.strictEqual(sparseRes.cards[0].answerIndex, 1, 'answer C resolves to index 1 (Gamma)');
+  assert.strictEqual(sparseRes.cards[0].correct_option_id, 'c', 'preserves correct_option_id as c');
+  assert.strictEqual(sparseRes.cards[0].options[1], 'C. Gamma', 'display option preserves C. Gamma label');
+
+  // 5. Custom column mapping & hasHeader override
   const headerless = 'ColA_ans,ColQ_front\n"Paris","Capital of France?"';
   const colCheck = detectColumnMapping([['ColA_ans', 'ColQ_front'], ['Paris', 'Capital of France?']], {}, { hasHeader: true });
   assert.strictEqual(colCheck.hasHeader, true, 'honors explicit hasHeader override');
@@ -161,7 +175,7 @@ test('[Wave G4b-2] Offline TTS sanitizer, language detector, chunker, voice sele
   console.log(`[ASSERTION_COUNT] wave-g4b-2: ${getCount()}`);
 });
 
-test('[Wave G4b-3] Strict CSP, SW v4.28.0, Spring Float CSS, perf guards & bundle parity', () => {
+test('[Wave G4b-3] Strict CSP, SW v4.28.0, CSS invariants & bundle parity', () => {
   const { assert, getCount } = createAssertTracker();
 
   // 1. SW version & precache entries
@@ -193,16 +207,14 @@ test('[Wave G4b-3] Strict CSP, SW v4.28.0, Spring Float CSS, perf guards & bundl
     assert(!/\sstyle\s*=\s*["'`]/.test(src), `zero HTML style= attribute in ${rel}`);
   }
 
-  // 3. CSS invariants: !important <= 67, zero ") :", Spring Float & perf guards
+  // 3. CSS invariants: !important <= 67, zero ") :", Wave G4b import/TTS CSS present & Spring Float hover reverted
   const styleCss = readProjectFile('css/style.css');
   const themeCss = readProjectFile('css/theme.css');
   const totalImportant = ((styleCss + themeCss).match(/!important/g) || []).length;
   assert(totalImportant <= 67, `total !important (${totalImportant}) stays <= 67`);
   assert(!/\)\s+:/.test(styleCss) && !/\)\s+:/.test(themeCss), 'CSS files contain zero ") :" pseudo-class bugs');
-  assert(styleCss.includes('transform: translate3d(0, -3px, 0);'), 'Spring Float uses GPU translate3d(0, -3px, 0)');
-  assert(styleCss.includes('.deck-card::after') && styleCss.includes('.stat-card::after') && styleCss.includes('.bank-card-item::after') && styleCss.includes('.study-mode-card::after'), 'all 4 card types define ::after glow layer');
-  assert(styleCss.includes('body.perf-lite :is(.deck-card, .study-mode-card, .stat-card, .bank-card-item)::after') && styleCss.includes('html[data-anim="off"] :is(.deck-card, .study-mode-card, .stat-card, .bank-card-item)::after'), 'perf-lite & data-anim="off" disable Spring Float ::after');
-  assert(styleCss.includes('.deck-card::after, .study-mode-card::after, .stat-card::after, .bank-card-item::after { display: none; opacity: 0; }'), 'prefers-reduced-motion disables Spring Float ::after');
+  assert(styleCss.includes('.import-mode-tabs') && styleCss.includes('.csv-preview-table') && styleCss.includes('.btn-card-tts.is-speaking'), 'Wave G4b CSV import and TTS CSS rules remain intact');
+  assert(!styleCss.includes('.bank-card-item::after {') && !styleCss.includes('.stat-card::after {'), 'Spring Float ::after shadow layers reverted on card components');
   assert(!/\.quiz-card:hover\b/.test(styleCss) && !/\.exam-question-card:hover\b/.test(styleCss), 'quiz-card and exam-question-card have no hover lift');
 
   // 4. Bundle parity
