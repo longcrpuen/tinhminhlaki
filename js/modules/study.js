@@ -323,6 +323,7 @@ export const studyModule = {
       if (focusBtn) focusBtn.style.display = 'none';
     }
     this.closeAllModals();
+    this._syncStudyUndoButtonUI(null);
     this.navigateTo(targetView || 'decks');
   },
 
@@ -377,6 +378,7 @@ export const studyModule = {
       timerRemaining: null
     };
     this._initCramSessionMeta(this.activeSession, isCram);
+    this._syncStudyUndoButtonUI(this.activeSession);
 
     this.saveActiveSessionState();
     this.navigateTo('study');
@@ -597,6 +599,7 @@ export const studyModule = {
       answeredList: []
     };
     this._initCramSessionMeta(this.activeSession, isCram);
+    this._syncStudyUndoButtonUI(this.activeSession);
 
     this.navigateTo('study');
     return this.activeSession;
@@ -2227,6 +2230,7 @@ export const studyModule = {
       answeredList: []
     };
     this._initCramSessionMeta(this.activeSession, isTopicCram);
+    this._syncStudyUndoButtonUI(this.activeSession);
 
     this.navigateTo('study');
     return this.activeSession;
@@ -2747,6 +2751,47 @@ export const studyModule = {
     }
 
     this._syncStartButtonState('btn-blind-start', available);
+  },
+
+  // --- FREE PRACTICE LAUNCH MODAL (MODE 1) ---
+  async openFreeModal(deckId = null) {
+    this.currentDeckIdForFree = deckId || null;
+    let cards = [];
+    if (typeof db !== 'undefined' && db) {
+      if (deckId && typeof db.getCardsByDeck === 'function') {
+        cards = await db.getCardsByDeck(deckId);
+      } else if (typeof db.getAllCards === 'function') {
+        cards = await db.getAllCards();
+      }
+    }
+    cards = Array.isArray(cards) ? cards : [];
+    const unseenCount = cards.filter((c) => this.isCardUnseen(c)).length;
+
+    const availEl = typeof document !== 'undefined' ? document.getElementById('free-available-count') : null;
+    if (availEl) {
+      availEl.textContent = `Khả dụng: ${cards.length} câu hỏi • Chưa học: ${unseenCount} câu`;
+    }
+
+    const freeUnseenToggle = typeof document !== 'undefined' ? document.getElementById('free-unseen-only-toggle') : null;
+    if (freeUnseenToggle) freeUnseenToggle.checked = false;
+    this._unseenBatchSizes = this._unseenBatchSizes || { free: '50', topic: '50', blind: '50' };
+    this._unseenBatchSizes.free = '50';
+    this.syncUnseenBatchControlsUI('free');
+    this._syncStartButtonState?.('btn-free-start', cards.length);
+
+    const modal = typeof document !== 'undefined' ? document.getElementById('modal-free-setup') : null;
+    if (modal && typeof this._showModal === 'function') this._showModal(modal);
+  },
+
+  async startFreeFromModal() {
+    const freeUnseenEl = typeof document !== 'undefined' ? document.getElementById('free-unseen-only-toggle') : null;
+    const unseenOnly = Boolean(freeUnseenEl?.checked);
+    const batchSize = this._unseenBatchSizes?.free ?? '50';
+    const res = await this.startSession(this.currentDeckIdForFree || null, 'free', { unseenOnly, batchSize });
+    if (res === null || res === undefined) return res;
+    const modal = typeof document !== 'undefined' ? document.getElementById('modal-free-setup') : null;
+    if (modal && typeof this._closeModal === 'function') this._closeModal(modal);
+    return res;
   },
 
   // --- BLIND RECALL MODAL (MODE 6) ---

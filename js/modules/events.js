@@ -76,6 +76,12 @@ export const eventsModule = {
         case 'start-session':
           this.startSession(ds.deckId || null, ds.mode || 'free');
           break;
+        case 'open-free-modal':
+          this.openFreeModal(ds.deckId || null);
+          break;
+        case 'start-free-modal':
+          this.startFreeFromModal();
+          break;
         case 'open-exam-modal':
           this.openExamModal(ds.deckId || null);
           break;
@@ -1229,7 +1235,7 @@ export const eventsModule = {
       const keyLower = String(e.key || '').toLowerCase();
       const optionKeyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
 
-      if (!isInput && !hasOpenModal && !hasOpenDropdown && this.currentView === 'study' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && keyLower === 'z') {
+      if (!isInput && !hasOpenModal && !hasOpenDropdown && this.currentView === 'study' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (keyLower === 'z' || e.code === 'KeyZ')) {
         if (this.activeSession?.lastActionSnapshot) {
           e.preventDefault();
           this.undoLastStudyAction();

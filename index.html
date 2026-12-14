@@ -416,7 +416,7 @@
 
             <div class="study-modes-grid" id="study-modes-grid">
               <!-- Mode 1: Luyện tập tự do -->
-              <div class="study-mode-card mode-card" data-mode="free" role="button" tabindex="0" data-action="start-session">
+              <div class="study-mode-card mode-card" data-mode="free" id="btn-mode-free" role="button" tabindex="0" data-action="open-free-modal">
                 <div>
                   <div class="study-mode-topbar">
                     <div class="study-mode-icon">
@@ -425,18 +425,6 @@
                   </div>
                   <h4 class="study-mode-title">1. Luyện tập tự do</h4>
                   <p class="study-mode-desc">Trộn ngẫu nhiên tất cả câu hỏi trong kho kiến thức để rèn luyện phản xạ không giới hạn.</p>
-                  <div class="unseen-batch-group unseen-batch-group--card" data-scope="free" data-stop-propagation="true">
-                    <label class="unseen-batch-toggle" for="free-unseen-only-toggle">
-                      <input type="checkbox" switch role="switch" id="free-unseen-only-toggle" class="cram-mode-switch" data-change-action="toggle-unseen-batch" data-scope="free">
-                      <span>Chỉ câu chưa học</span>
-                    </label>
-                    <div class="unseen-batch-sizes" role="group" aria-label="Số câu mỗi lượt">
-                      <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="30" data-stop-propagation="true" aria-pressed="false">30</button>
-                      <button type="button" class="unseen-batch-pill active" data-action="select-unseen-batch" data-scope="free" data-val="50" data-stop-propagation="true" aria-pressed="true">50</button>
-                      <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="100" data-stop-propagation="true" aria-pressed="false">100</button>
-                      <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="all" data-stop-propagation="true" aria-pressed="false">Tất cả</button>
-                    </div>
-                  </div>
                 </div>
                 <div class="study-mode-footer">
                   <span class="study-mode-pill-btn">Bắt đầu luyện tập</span>
@@ -2385,6 +2373,38 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
             Xem thống kê <svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Free Practice Setup for Mode 1 -->
+  <div id="modal-free-setup" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-free-setup-title">
+    <div class="modal-box u-max-w-500px" tabindex="-1">
+      <div class="modal-header">
+        <h3 id="modal-free-setup-title" class="modal-title">Cấu Hình Luyện Tập Tự Do (Mode 1)</h3>
+        <button type="button" class="icon-btn modal-close" aria-label="Đóng cửa sổ cấu hình luyện tập tự do">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="u-fs-0-9rem u-c-text-secondary u-mb-16px u-lh-1-5">
+          Trộn ngẫu nhiên câu hỏi trong kho kiến thức để rèn luyện phản xạ không giới hạn. Bật lọc câu chưa học để ưu tiên các thẻ mới theo từng lượt nhỏ.
+        </p>
+        <div id="free-available-count" class="modal-subject-meta u-mb-12px">Khả dụng: 0 câu hỏi</div>
+        <div class="unseen-batch-group" data-scope="free">
+          <label class="unseen-batch-toggle" for="free-unseen-only-toggle">
+            <input type="checkbox" switch role="switch" id="free-unseen-only-toggle" class="cram-mode-switch" data-change-action="toggle-unseen-batch" data-scope="free">
+            <span>Chỉ câu chưa học</span>
+          </label>
+          <div class="unseen-batch-sizes" role="group" aria-label="Số câu mỗi lượt">
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="30" aria-pressed="false">30</button>
+            <button type="button" class="unseen-batch-pill active" data-action="select-unseen-batch" data-scope="free" data-val="50" aria-pressed="true">50</button>
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="100" aria-pressed="false">100</button>
+            <button type="button" class="unseen-batch-pill" data-action="select-unseen-batch" data-scope="free" data-val="all" aria-pressed="false">Tất cả</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close">Hủy</button>
+        <button type="button" class="btn btn-primary" id="btn-free-start" data-action="start-free-modal">Bắt đầu</button>
       </div>
     </div>
   </div>

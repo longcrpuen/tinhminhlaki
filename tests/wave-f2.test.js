@@ -247,6 +247,8 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     await studyHarness.handleQuizAnswer(1, 1, card1, optList);
     assert.strictEqual(committed.logs.size, 1, '[F2-1-27] Quiz answer wrote 1 log');
     assert.strictEqual(studyHarness.getNewCardsStudiedToday(new Date(), 'subj_math'), 1, '[F2-1-28] Quiz answer incremented newStudiedToday to 1');
+    assert.strictEqual(els.get('btn-study-undo').hidden, false, '[F2-1-28b] Undo button becomes visible after handleQuizAnswer');
+    assert.strictEqual(els.get('btn-study-undo').disabled, false, '[F2-1-28c] Undo button is enabled after handleQuizAnswer');
 
     // Setup keyboard listener and test input guard vs Ctrl+Z
     studyHarness.initScrollTopButton = () => {};
@@ -285,6 +287,68 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
     assert.deepStrictEqual(committed.cards.get('c_undo_1').srs, initialSrs, '[F2-1-34] Ctrl+Z restores Quiz card SRS in DB');
     assert.strictEqual(committed.logs.size, 0, '[F2-1-35] Ctrl+Z deletes Quiz log from DB');
     assert.strictEqual(studyHarness.getNewCardsStudiedToday(new Date(), 'subj_math'), 0, '[F2-1-36] Ctrl+Z decrements newStudiedToday');
+    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-37] Undo button hides after Ctrl+Z undo');
+    assert.strictEqual(toasts.at(-1)?.msg, 'Đã hoàn tác câu vừa chấm', '[F2-1-38] Ctrl+Z shows undo toast');
+
+    // 5. Numeric Quiz submitNumericAnswer + Cmd+Z / Undo button visibility & new session reset
+    const numericCard = {
+      id: 'c_undo_num',
+      deckId: 'd_1',
+      subjectId: 'subj_math',
+      type: 'numeric',
+      question: '5*5?',
+      correct_answer: '25',
+      srs: { ...initialSrs },
+      stats: { ...initialStats }
+    };
+    await inst.saveCard(numericCard);
+    const numInput = makeMockEl('input', 'quiz-numeric-input');
+    numInput.value = '25';
+    els.set('quiz-numeric-input', numInput);
+    studyHarness.activeSession = {
+      mode: 'free',
+      subjectId: 'subj_math',
+      cards: [numericCard],
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      userAnswers: {},
+      answeredList: []
+    };
+    await studyHarness.submitNumericAnswer();
+    assert.strictEqual(els.get('btn-study-undo').hidden, false, '[F2-1-39] Undo button becomes visible after submitNumericAnswer');
+    assert.strictEqual(els.get('btn-study-undo').disabled, false, '[F2-1-40] Undo button is enabled after submitNumericAnswer');
+    let preventedCmdZ = false;
+    winListeners.keydown({
+      key: 'Z',
+      code: 'KeyZ',
+      ctrlKey: false,
+      metaKey: true,
+      altKey: false,
+      shiftKey: false,
+      target: { tagName: 'BODY' },
+      preventDefault() { preventedCmdZ = true; }
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.strictEqual(preventedCmdZ, true, '[F2-1-41] Cmd+Z triggers undo after numeric answer');
+    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-42] Undo button hides after numeric Cmd+Z undo');
+    assert.strictEqual(toasts.at(-1)?.msg, 'Đã hoàn tác câu vừa chấm', '[F2-1-43] Numeric Cmd+Z shows undo toast');
+    assert.strictEqual(committed.logs.size, 0, '[F2-1-44] Numeric Cmd+Z deletes log from DB');
+
+    // Starting a new session hides Undo button even if previously visible
+    els.get('btn-study-undo').hidden = false;
+    els.get('btn-study-undo').disabled = false;
+    studyHarness.navigateTo = () => {};
+    await studyHarness.startSession(null, 'free');
+    assert.strictEqual(els.get('btn-study-undo').hidden, true, '[F2-1-45] Starting new session hides Undo button');
+    assert.strictEqual(els.get('btn-study-undo').disabled, true, '[F2-1-46] Starting new session disables Undo button');
+
+    // Static CSS & HTML contract: sticky study header, fixed toast container, visible Undo button
+    const styleCss = readProjectFile('css/style.css');
+    const indexHtml = readProjectFile('index.html');
+    assert(styleCss.includes('.toast-container, #app-toast-container { position: fixed;'), '[F2-1-47] Toast container has fixed positioning in css/style.css');
+    assert(styleCss.includes('#view-study .quiz-header-bar { position: sticky;'), '[F2-1-48] Study header bar stays sticky in viewport for Undo visibility');
+    assert(indexHtml.includes('id="btn-study-undo"'), '[F2-1-49] #btn-study-undo exists in shared study header bar');
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
@@ -595,6 +659,42 @@ test('[Wave F2-3] Unseen-first batch filtering, 30/50/100/all slicing & 0-unseen
     await studyHarness.startBlindMode({ subjectId: 's1', unseenOnly: true, batchSize: 50 });
     assert.strictEqual(studyHarness.activeSession, null, '[F2-3-15] Mode 6 refuses empty session when 0 unseen cards');
     assert.strictEqual(toasts.at(-1)?.msg, 'Đã học hết câu mới trong phạm vi này', '[F2-3-16] Mode 6 shows 0-unseen toast');
+
+    // Mode 1 & Mode 6 launch popup modal contract + clean Dashboard mode cards
+    const indexHtml = readProjectFile('index.html');
+    const modesGridMatch = indexHtml.match(/<div class="study-modes-grid" id="study-modes-grid">([\s\S]*?)<!-- Section 2:/);
+    assert(modesGridMatch, '[F2-3-17] Found #study-modes-grid section in index.html');
+    assert(!modesGridMatch[1].includes('unseen-batch-group'), '[F2-3-18] Dashboard mode cards have zero exposed inline unseen-batch controls');
+    assert(modesGridMatch[1].includes('id="btn-mode-free"') && modesGridMatch[1].includes('data-action="open-free-modal"'), '[F2-3-19] Mode 1 card triggers open-free-modal launch popup');
+    assert(modesGridMatch[1].includes('id="btn-mode-blind"') && modesGridMatch[1].includes('data-action="open-blind-modal"'), '[F2-3-20] Mode 6 card triggers open-blind-modal launch popup');
+    assert(indexHtml.includes('id="modal-free-setup"') && indexHtml.includes('id="free-unseen-only-toggle"') && indexHtml.includes('id="btn-free-start"'), '[F2-3-21] Mode 1 launch popup modal contains unseen toggle, batch selector, and start button');
+    assert(indexHtml.includes('id="modal-blind-setup"') && indexHtml.includes('id="blind-unseen-only-toggle"') && indexHtml.includes('id="btn-blind-start"'), '[F2-3-22] Mode 6 launch popup modal contains unseen toggle, batch selector, and start button');
+
+    // Behavioral flow: openFreeModal -> toggle unseen -> select 30 -> startFreeFromModal
+    global.db.getAllCards = async () => allMixed;
+    const freeModalEl = makeMockEl('div', 'modal-free-setup');
+    const freeAvailEl = makeMockEl('div', 'free-available-count');
+    const freeStartBtn = makeMockEl('button', 'btn-free-start');
+    els.set('modal-free-setup', freeModalEl);
+    els.set('free-available-count', freeAvailEl);
+    els.set('btn-free-start', freeStartBtn);
+    let shownModal = null;
+    let closedModal = null;
+    studyHarness._showModal = (m) => { shownModal = m; };
+    studyHarness._closeModal = (m) => { closedModal = m; };
+
+    await studyHarness.openFreeModal();
+    assert.strictEqual(shownModal, freeModalEl, '[F2-3-23] openFreeModal opens #modal-free-setup');
+    assert.strictEqual(freeToggle.checked, false, '[F2-3-24] openFreeModal resets unseen toggle to false');
+    assert.strictEqual(studyHarness._unseenBatchSizes.free, '50', '[F2-3-25] openFreeModal defaults batch size to 50');
+    assert(freeAvailEl.textContent.includes('80') && freeAvailEl.textContent.includes('65'), '[F2-3-26] openFreeModal displays total and unseen counts');
+
+    freeToggle.checked = true;
+    studyHarness.setUnseenBatchSize('free', '30');
+    await studyHarness.startFreeFromModal();
+    assert.strictEqual(closedModal, freeModalEl, '[F2-3-27] startFreeFromModal closes modal after starting session');
+    assert.strictEqual(studyHarness.activeSession.cards.length, 30, '[F2-3-28] startFreeFromModal respects unseen toggle + 30 batch size');
+    assert(studyHarness.activeSession.cards.every((c) => studyHarness.isCardUnseen(c)), '[F2-3-29] startFreeFromModal session contains only unseen cards');
   } finally {
     global.document = prevDoc;
     global.db = prevDb;
