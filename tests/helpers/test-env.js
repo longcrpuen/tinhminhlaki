@@ -8,15 +8,53 @@ function readProjectFile(relPath) {
   return fs.readFileSync(path.join(ROOT_DIR, relPath), 'utf8');
 }
 
+const STUDY_SUBMODULE_ORDER = [
+  'study-undo.js',
+  'study-session.js',
+  'study-quiz.js',
+  'study-flashcard.js',
+  'study-topic-picker.js',
+  'study-modals.js'
+];
+
+function collectJsRecursive(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectJsRecursive(full));
+    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      out.push(full);
+    }
+  }
+  const sortKey = (fullPath) => {
+    const base = path.basename(fullPath);
+    const idx = STUDY_SUBMODULE_ORDER.indexOf(base);
+    return idx === -1 ? fullPath : path.join(path.dirname(fullPath), `${String(idx).padStart(2, '0')}_${base}`);
+  };
+  return out.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+}
+
 function readAppBundleSource() {
   const modDir = path.join(ROOT_DIR, 'js', 'modules');
-  const modFiles = fs.existsSync(modDir)
-    ? fs.readdirSync(modDir).filter((f) => f.endsWith('.js')).sort().map((f) => path.join(modDir, f))
-    : [];
+  const modFiles = collectJsRecursive(modDir);
   return [
     path.join(ROOT_DIR, 'js', 'boot.js'),
     path.join(ROOT_DIR, 'js', 'app.js'),
     ...modFiles
+  ]
+    .filter((p) => fs.existsSync(p))
+    .map((p) => fs.readFileSync(p, 'utf8'))
+    .join('\n');
+}
+
+function readStudyBundleSource() {
+  const studyDir = path.join(ROOT_DIR, 'js', 'modules', 'study');
+  const subFiles = collectJsRecursive(studyDir);
+  return [
+    ...subFiles,
+    path.join(ROOT_DIR, 'js', 'modules', 'study.js')
   ]
     .filter((p) => fs.existsSync(p))
     .map((p) => fs.readFileSync(p, 'utf8'))
@@ -332,6 +370,7 @@ module.exports = {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readStudyBundleSource,
   readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,

@@ -5,6 +5,7 @@ const {
   ROOT_DIR,
   readProjectFile,
   readAppBundleSource,
+  readStudyBundleSource,
   readDbBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
@@ -1879,7 +1880,7 @@ test("[Wave D1] Zero-FOUC Boot Hydration, Purple Purge, Progressive Scroll & CSS
   const themeCss = readProjectFile('css/theme.css');
   const bankJs = readProjectFile('js/modules/bank.js');
   const decksJs = readProjectFile('js/modules/decks.js');
-  const studyJs = readProjectFile('js/modules/study.js');
+  const studyJs = readStudyBundleSource();
 
   const runBoot = ({ theme = null, bg = null, throwStorage = false } = {}) => {
     const attrs = {};

@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.22.0';
+const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.23.0';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',

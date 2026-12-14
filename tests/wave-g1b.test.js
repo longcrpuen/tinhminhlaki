@@ -93,7 +93,10 @@ test('[Wave G1b-1] Modular split line counts, 97+ QuizDatabase methods, DB_VERSI
   const swPath = path.join(ROOT_DIR, 'sw.js');
   delete require.cache[require.resolve(swPath)];
   const { CACHE_VERSION_PREFIX, STATIC_ASSETS } = require(swPath);
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.22.0', '[G1b-1-7] sw.js CACHE_VERSION_PREFIX bumped to tinhminhlakey-v4.22.0');
+  assert(
+    /^tinhminhlakey-v4\.(2[2-9]|[3-9][0-9])\.[0-9]+$/.test(CACHE_VERSION_PREFIX),
+    '[G1b-1-7] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.22.0 or newer'
+  );
   assert(
     STATIC_ASSETS.includes('./js/db.js') && STATIC_ASSETS.every((u) => !u.startsWith('./js/db/')),
     '[G1b-1-8] sw.js STATIC_ASSETS keeps ./js/db.js and excludes dev js/db/ submodules'

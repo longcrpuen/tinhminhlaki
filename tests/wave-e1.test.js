@@ -4,6 +4,7 @@ const { test, after } = require('node:test');
 const {
   ROOT_DIR,
   readProjectFile,
+  readStudyBundleSource,
   loadLegacyGlobals,
   createAssertTracker,
   createTransactionalIdb
@@ -551,7 +552,7 @@ test('[Wave E1-Constraints] CSS @layer, !important <= 67, zero magic z-index, ze
   const styleCss = readProjectFile('css/style.css');
   const themeCss = readProjectFile('css/theme.css');
   const examJs = readProjectFile('js/modules/exam.js');
-  const studyJs = readProjectFile('js/modules/study.js');
+  const studyJs = readStudyBundleSource();
   const html = readProjectFile('index.html');
 
   const totalImportant = (themeCss.match(/!important/g) || []).length + (styleCss.match(/!important/g) || []).length;
@@ -617,7 +618,7 @@ test('[Wave E1b-R3] Exam setup multi-deck selection sums cards across every sele
 
 test('[Wave E1b-R2] Option rows: dedicated right-pinned status icon, KaTeX reset, no inline ✓/✕', () => {
   const bankJs = readProjectFile('js/modules/bank.js');
-  const studyJs = readProjectFile('js/modules/study.js');
+  const studyJs = readStudyBundleSource();
   const css = readProjectFile('css/style.css');
 
   assert(bankJs.includes('<span class="opt-status-icon" aria-hidden="true">✓</span>') && !/\$\{i === ansIdx \? '✓' : ''\}\s*\n\s*\$\{optImg/.test(bankJs),

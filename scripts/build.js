@@ -414,6 +414,10 @@ if (fs.existsSync(path.join(DIST, 'js', 'db'))) {
   console.error('❌ Build verification failed: dist/js/db/ directory must not exist in production build');
   process.exit(1);
 }
+if (fs.existsSync(path.join(DIST, 'js', 'modules'))) {
+  console.error('❌ Build verification failed: dist/js/modules/ directory must not exist in production build');
+  process.exit(1);
+}
 const precachedSeen = new Set();
 let precacheBytes = 0;
 for (const assetUrl of builtStaticAssets) {
