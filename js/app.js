@@ -345,6 +345,9 @@ const App = {
         goalInput.value = dailyGoal;
         this.syncNumberStepper(goalInput);
       }
+      if (typeof this.initSrsAlgorithm === 'function') {
+        await this.initSrsAlgorithm();
+      }
 
       // @ts-ignore
       const perQTimer = await db.getMeta('perQTimerEnabled', false);

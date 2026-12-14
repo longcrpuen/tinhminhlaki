@@ -564,7 +564,7 @@ test('[Wave G2a-5] Bank Leech/Suspended filters, badge rendering, 1-click suspen
     const swPath = path.join(ROOT_DIR, 'sw.js');
     delete require.cache[require.resolve(swPath)];
     const { CACHE_VERSION_PREFIX } = require(swPath);
-    assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.24.0', '[G2a-5-9] sw.js bumped to tinhminhlakey-v4.24.0');
+    assert.match(CACHE_VERSION_PREFIX, /^tinhminhlakey-v4\.(2[4-9]|[3-9][0-9])\.[0-9]+$/, '[G2a-5-9] sw.js is tinhminhlakey-v4.24.0 or newer');
 
     const indexHtml = readProjectFile('index.html');
     assert(

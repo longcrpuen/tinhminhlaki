@@ -1409,6 +1409,13 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 </div>
               </div>
               <div class="stat-card">
+                <div class="stat-icon-wrap teal"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg></div>
+                <div class="stat-info">
+                  <span class="stat-num" id="stat-true-retention-pct">—</span>
+                  <span class="stat-label" id="stat-true-retention-label">Ghi nhớ thực (0 lượt)</span>
+                </div>
+              </div>
+              <div class="stat-card">
                 <div class="stat-icon-wrap indigo"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></div>
                 <div class="stat-info">
                   <span class="stat-num" id="stat-total-reviews">0</span>
@@ -1476,6 +1483,30 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </div>
             </div>
 
+            <!-- 14-Day Review Forecast -->
+            <div class="quiz-card stats-chart-card stats-forecast-card u-mb-28px">
+              <div class="stats-chart-header">
+                <div>
+                  <h3 class="u-fs-1-05rem u-fw-700 u-mb-4px">Dự Báo Ôn Tập 14 Ngày Tới</h3>
+                  <p class="u-fs-0-82rem u-c-text-secondary">Số thẻ đến hạn theo từng ngày học (mốc 04:00 sáng, thẻ quá hạn gộp vào Hôm nay).</p>
+                </div>
+                <span id="stats-forecast-summary" class="stats-chart-summary">Tổng 14 ngày: 0 thẻ · Đỉnh: 0 thẻ</span>
+              </div>
+              <div id="stats-forecast-chart"></div>
+            </div>
+
+            <!-- Exam Score Trend -->
+            <div class="quiz-card stats-chart-card stats-exam-trend-card u-mb-28px">
+              <div class="stats-chart-header">
+                <div>
+                  <h3 class="u-fs-1-05rem u-fw-700 u-mb-4px">Xu Hướng Điểm Thi Thử</h3>
+                  <p class="u-fs-0-82rem u-c-text-secondary">Theo dõi 15 bài thi thử gần nhất để nhận biết độ ổn định kiến thức.</p>
+                </div>
+                <span id="stats-exam-trend-summary" class="stats-chart-summary">Chưa có bài thi thử</span>
+              </div>
+              <div id="stats-exam-trend"></div>
+            </div>
+
             <!-- GitHub-Style Contribution Heatmap -->
             <div class="heatmap-card">
               <div class="heatmap-header-wrap u-d-flex u-justify-space-between u-items-center u-mb-14px u-wrap-wrap u-gap-10px">
@@ -1496,13 +1527,16 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                 <div id="stats-heatmap-grid" class="heatmap-grid"></div>
               </div>
               <div class="heatmap-legend">
-                <span>Ít hơn</span>
-                <div class="heatmap-cell level-0"></div>
-                <div class="heatmap-cell level-1"></div>
-                <div class="heatmap-cell level-2"></div>
-                <div class="heatmap-cell level-3"></div>
-                <div class="heatmap-cell level-4"></div>
-                <span>Nhiều hơn</span>
+                <span id="heatmap-goal-legend" class="heatmap-goal-label">Mục tiêu: 20 lượt/ngày</span>
+                <div class="heatmap-legend-scale">
+                  <span>Ít hơn</span>
+                  <div class="heatmap-cell level-0"></div>
+                  <div class="heatmap-cell level-1"></div>
+                  <div class="heatmap-cell level-2"></div>
+                  <div class="heatmap-cell level-3"></div>
+                  <div class="heatmap-cell level-4"></div>
+                  <span>Nhiều hơn</span>
+                </div>
               </div>
             </div>
 
@@ -1824,6 +1858,20 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
                   <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="50">50</button>
                   <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="100">100</button>
                   <button type="button" class="perf-tier-btn new-cards-limit-btn" role="radio" aria-checked="false" data-action="set-new-cards-limit" data-limit="0">Không giới hạn</button>
+                </div>
+              </div>
+
+              <div class="settings-option-row settings-srs-algo-block">
+                <div class="settings-perf-tier-header">
+                  <div>
+                    <div class="u-fw-600" id="srs-algorithm-label">Thuật toán Lặp lại ngắt quãng (SRS)</div>
+                    <div class="u-fs-0-85rem u-c-text-secondary">SM-2: Cổ điển, dễ đoán · FSRS-5: Tối ưu trí nhớ, giảm 20–30% lượt ôn</div>
+                  </div>
+                  <span id="srs-algorithm-badge" class="perf-tier-status-badge">Đang dùng: SM-2</span>
+                </div>
+                <div id="setting-srs-algorithm" class="perf-tier-segmented srs-algo-segmented" role="radiogroup" aria-labelledby="srs-algorithm-label">
+                  <button type="button" class="perf-tier-btn srs-algo-btn active" role="radio" aria-checked="true" data-action="set-srs-algorithm" data-algorithm="sm2">SM-2 (Chuẩn)</button>
+                  <button type="button" class="perf-tier-btn srs-algo-btn" role="radio" aria-checked="false" data-action="set-srs-algorithm" data-algorithm="fsrs">FSRS-5 (Thích ứng)</button>
                 </div>
               </div>
 

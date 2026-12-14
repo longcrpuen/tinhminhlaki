@@ -574,7 +574,8 @@ export const studyUndoModule = {
               rating,
               isCorrect,
               mode: 'cram',
-              cramMode: true
+              cramMode: true,
+              prevState: (card.srs && card.srs.state) ? card.srs.state : 'new'
             })).then((entry) => {
               if (snapshot && entry && entry.id !== undefined && entry.id !== null) {
                 snapshot.logId = entry.id;
@@ -593,7 +594,9 @@ export const studyUndoModule = {
       return;
     }
 
-    const wasNewCard = !card.srs?.dueDate || card.srs.state === 'new';
+    const baseSrs = card.srs || {};
+    const prevState = baseSrs.state || 'new';
+    const wasNewCard = !baseSrs.dueDate || prevState === 'new';
     const nextSrs = SRS.calculateNext(card.srs, rating);
     card.srs = nextSrs;
     if (wasNewCard && typeof this.incrementNewCardsStudiedToday === 'function') {
@@ -648,7 +651,8 @@ export const studyUndoModule = {
             cardId: card.id,
             rating,
             isCorrect,
-            mode: mode || session.mode
+            mode: mode || session.mode,
+            prevState
           })).then((entry) => {
             if (snapshot && entry && entry.id !== undefined && entry.id !== null) {
               snapshot.logId = entry.id;

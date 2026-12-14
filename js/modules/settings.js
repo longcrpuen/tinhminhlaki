@@ -1,6 +1,8 @@
 export const NEW_CARDS_PER_DAY_KEY = 'tinhminh_new_cards_per_day';
 export const NEW_CARDS_PER_DAY_DEFAULT = 30;
 export const NEW_CARDS_PER_DAY_PRESETS = [20, 30, 50, 100, 0];
+export const SRS_ALGORITHM_KEY = 'tinhminh_srs_algorithm';
+export const SRS_ALGORITHM_DEFAULT = 'sm2';
 export const NEW_STUDIED_TODAY_KEY = 'tinhminh_new_studied_today';
 export const LAST_BACKUP_TS_KEY = 'tinhminh_last_backup_ts';
 export const BACKUP_REMINDER_SNOOZE_KEY = 'tinhminh_backup_reminder_snooze_until';
@@ -207,6 +209,9 @@ export const settingsModule = {
     if (typeof this.syncNewCardsPerDayUI === 'function') {
       this.syncNewCardsPerDayUI();
     }
+    if (typeof this.syncSrsAlgorithmUI === 'function') {
+      this.syncSrsAlgorithmUI();
+    }
     if (typeof this.refreshSelectiveExportControls === 'function') {
       this.refreshSelectiveExportControls();
     }
@@ -371,6 +376,92 @@ export const settingsModule = {
       badge.textContent = limit > 0
         ? `Hôm nay: ${studied} / ${limit}`
         : `Không giới hạn (Hôm nay: ${studied})`;
+    }
+  },
+
+  async initSrsAlgorithm() {
+    let stored = null;
+    if (typeof db !== 'undefined' && db && typeof db.getMeta === 'function') {
+      try {
+        stored = await db.getMeta('srsAlgorithm', null);
+      } catch (_) {}
+    }
+    if (stored !== 'fsrs' && stored !== 'sm2') {
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage) {
+          stored = localStorage.getItem(SRS_ALGORITHM_KEY);
+        }
+      } catch (_) {}
+    }
+    const mode = stored === 'fsrs' ? 'fsrs' : SRS_ALGORITHM_DEFAULT;
+    if (typeof SRS !== 'undefined' && SRS && typeof SRS.setAlgorithm === 'function') {
+      SRS.setAlgorithm(mode);
+    }
+    if (typeof this.syncSrsAlgorithmUI === 'function') {
+      this.syncSrsAlgorithmUI(mode);
+    }
+    return mode;
+  },
+
+  getSrsAlgorithm() {
+    if (typeof SRS !== 'undefined' && SRS && typeof SRS.getAlgorithm === 'function') {
+      return SRS.getAlgorithm();
+    }
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        const raw = localStorage.getItem(SRS_ALGORITHM_KEY);
+        if (raw === 'fsrs' || raw === 'sm2') return raw;
+      }
+    } catch (_) {}
+    return SRS_ALGORITHM_DEFAULT;
+  },
+
+  setSrsAlgorithm(mode, options = {}) {
+    const normalized = mode === 'fsrs' ? 'fsrs' : 'sm2';
+    if (typeof SRS !== 'undefined' && SRS && typeof SRS.setAlgorithm === 'function') {
+      SRS.setAlgorithm(normalized);
+    } else {
+      try {
+        if (typeof localStorage !== 'undefined' && localStorage) {
+          localStorage.setItem(SRS_ALGORITHM_KEY, normalized);
+        }
+      } catch (_) {}
+    }
+    if (typeof db !== 'undefined' && db && typeof db.setMeta === 'function') {
+      Promise.resolve(db.setMeta('srsAlgorithm', normalized)).catch(() => {});
+    }
+    this.syncSrsAlgorithmUI(normalized);
+    if (this._viewRendered && typeof this._viewRendered === 'object') {
+      this._viewRendered.stats = false;
+    }
+    if (!options?.silent && typeof this.showToast === 'function') {
+      const msg = normalized === 'fsrs'
+        ? 'Đã chuyển thuật toán lặp lại sang FSRS-5 (Thích ứng)'
+        : 'Đã chuyển thuật toán lặp lại sang SM-2 (Chuẩn)';
+      this.showToast(msg, 'info');
+    }
+    return normalized;
+  },
+
+  syncSrsAlgorithmUI(modeOverride) {
+    if (typeof document === 'undefined') return;
+    const mode = (modeOverride === 'fsrs' || modeOverride === 'sm2')
+      ? modeOverride
+      : this.getSrsAlgorithm();
+
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.srs-algo-btn[data-algorithm]').forEach((btn) => {
+        const isActive = btn.dataset?.algorithm === mode;
+        btn.classList?.toggle('active', isActive);
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+        }
+      });
+    }
+
+    const badge = document.getElementById('srs-algorithm-badge');
+    if (badge) {
+      badge.textContent = mode === 'fsrs' ? 'Đang dùng: FSRS-5' : 'Đang dùng: SM-2';
     }
   },
 

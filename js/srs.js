@@ -20,12 +20,16 @@
  * @property {boolean} [isLeech]
  * @property {boolean} [suspended]
  * @property {number} [buriedUntil]
+ * @property {number} [fsrsStability]
+ * @property {number} [fsrsDifficulty]
+ * @property {number} [fsrsLastReview]
  */
 
 /**
  * @typedef {Object} SrsOptions
  * @property {boolean} [fuzz]
  * @property {number} [now]
+ * @property {'sm2' | 'fsrs' | string} [algorithm]
  */
 
 /**
@@ -40,6 +44,9 @@
  * @property {boolean} isLeech
  * @property {boolean} suspended
  * @property {number} buriedUntil
+ * @property {number} [fsrsStability]
+ * @property {number} [fsrsDifficulty]
+ * @property {number} [fsrsLastReview]
  */
 
 const SRS = {
@@ -58,6 +65,54 @@ const SRS = {
 
   LEECH_THRESHOLD: 6,
   LAPSE_INTERVAL_RATIO: 0.25,
+  ALGORITHM_KEY: 'tinhminh_srs_algorithm',
+  FSRS_RETENTION: 0.90,
+  FSRS_DECAY: -0.5,
+  FSRS_FACTOR: 19 / 81,
+  FSRS_MAX_INTERVAL: 36500,
+  FSRS_WEIGHTS: [
+    0.40255, 1.18385, 3.173, 15.69105,
+    7.1949, 0.5345, 1.4604, 0.0046,
+    1.54575, 0.1192, 1.01925, 1.9395,
+    0.11, 0.29605, 2.2698, 0.2315,
+    2.9898, 0.51655, 0.6621
+  ],
+  /** @type {'sm2' | 'fsrs'} */
+  _algorithm: 'sm2',
+
+  /**
+   * Read active SRS scheduling algorithm ('sm2' | 'fsrs').
+   * @returns {'sm2' | 'fsrs'}
+   */
+  getAlgorithm() {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        const stored = localStorage.getItem(this.ALGORITHM_KEY);
+        if (stored === 'fsrs' || stored === 'sm2') {
+          this._algorithm = stored;
+          return stored;
+        }
+      }
+    } catch (_) {}
+    return this._algorithm === 'fsrs' ? 'fsrs' : 'sm2';
+  },
+
+  /**
+   * Set active SRS scheduling algorithm ('sm2' | 'fsrs').
+   * @param {string} mode
+   * @returns {'sm2' | 'fsrs'}
+   */
+  setAlgorithm(mode) {
+    /** @type {'sm2' | 'fsrs'} */
+    const normalized = mode === 'fsrs' ? 'fsrs' : 'sm2';
+    this._algorithm = normalized;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(this.ALGORITHM_KEY, normalized);
+      }
+    } catch (_) {}
+    return normalized;
+  },
 
   /**
    * Return true if a card is suspended or actively buried beyond nowMs.
@@ -92,10 +147,181 @@ const SRS = {
   },
 
   /**
+   * Pure-JS FSRS-5 scheduler preserving 04:00 rollover, fuzz, lapses, leech, and buried/suspended fields.
+   * @param {SrsData} srs
+   * @param {number} rating
+   * @param {SrsOptions} opts
+   * @returns {SrsResult}
+   */
+  _calculateNextFsrs(srs, rating, opts) {
+    let rep = typeof srs.repetition === 'number' && Number.isFinite(srs.repetition) && srs.repetition > 0
+      ? Math.floor(srs.repetition)
+      : 0;
+    let interval = typeof srs.interval === 'number' && Number.isFinite(srs.interval) && srs.interval > 0
+      ? srs.interval
+      : 0;
+    const ef = typeof srs.easeFactor === 'number' && Number.isFinite(srs.easeFactor) && srs.easeFactor > 0
+      ? Math.max(1.3, Math.round(srs.easeFactor * 100) / 100)
+      : 2.5;
+    let lapses = typeof srs.lapses === 'number' && Number.isFinite(srs.lapses) && srs.lapses > 0
+      ? Math.floor(srs.lapses)
+      : 0;
+    let lapseInterval = typeof srs.lapseInterval === 'number' && Number.isFinite(srs.lapseInterval) && srs.lapseInterval > 0
+      ? srs.lapseInterval
+      : 0;
+    let isLeech = Boolean(srs.isLeech) || lapses >= this.LEECH_THRESHOLD;
+    const suspended = Boolean(srs.suspended);
+    const buriedUntil = typeof srs.buriedUntil === 'number' && Number.isFinite(srs.buriedUntil) && srs.buriedUntil > 0
+      ? srs.buriedUntil
+      : 0;
+    const now = typeof opts.now === 'number' && Number.isFinite(opts.now) ? opts.now : Date.now();
+    const shouldFuzz = opts.fuzz !== false;
+    const w = this.FSRS_WEIGHTS;
+    const DAY_MS = 86400000;
+    /** @type {(v: number, lo: number, hi: number) => number} */
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    /** @type {(v: number) => number} */
+    const round4 = (v) => Math.round(v * 10000) / 10000;
+
+    /** @type {(g: number) => number} */
+    const initDifficulty = (g) => clamp(w[4] - Math.exp(w[5] * (g - 1)) + 1, 1, 10);
+    /** @type {(g: number) => number} */
+    const initStability = (g) => Math.max(0.1, w[g - 1]);
+    /** @type {(d: number, g: number) => number} */
+    const nextDifficulty = (d, g) => {
+      const delta = -w[6] * (g - 3);
+      const dNext = d + (delta * (10 - d)) / 9;
+      return clamp(w[7] * initDifficulty(4) + (1 - w[7]) * dNext, 1, 10);
+    };
+    /** @type {(elapsed: number, s: number) => number} */
+    const retrievability = (elapsed, s) =>
+      Math.pow(1 + (this.FSRS_FACTOR * Math.max(0, elapsed)) / Math.max(0.1, s), this.FSRS_DECAY);
+    /** @type {(s: number, g: number) => number} */
+    const shortTermStability = (s, g) => Math.max(0.1, s * Math.exp(w[17] * (g - 3 + w[18])));
+    /** @type {(d: number, s: number, r: number, g: number) => number} */
+    const nextRecallStability = (d, s, r, g) => {
+      const hardPenalty = g === 2 ? w[15] : 1;
+      const easyBonus = g === 4 ? w[16] : 1;
+      return Math.max(
+        0.1,
+        s * (Math.exp(w[8]) * (11 - d) * Math.pow(s, -w[9]) * (Math.exp(w[10] * (1 - r)) - 1) * hardPenalty * easyBonus + 1)
+      );
+    };
+    /** @type {(d: number, s: number, r: number) => number} */
+    const nextForgetStability = (d, s, r) =>
+      Math.min(s, Math.max(0.1, w[11] * Math.pow(d, -w[12]) * (Math.pow(s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r))));
+    /** @type {(s: number) => number} */
+    const intervalFromStability = (s) =>
+      clamp((s / this.FSRS_FACTOR) * (Math.pow(this.FSRS_RETENTION, 1 / this.FSRS_DECAY) - 1), 1, this.FSRS_MAX_INTERVAL);
+
+    const hasValidFsrs = typeof srs.fsrsStability === 'number' && Number.isFinite(srs.fsrsStability) && srs.fsrsStability > 0;
+    const isMigratedSm2 = !hasValidFsrs && interval >= 1;
+    let isFirstReview = false;
+    let prevS = 0;
+    let prevD = 0;
+    let elapsedDays = 0;
+
+    if (hasValidFsrs) {
+      prevS = /** @type {number} */ (srs.fsrsStability);
+      prevD = typeof srs.fsrsDifficulty === 'number' && Number.isFinite(srs.fsrsDifficulty)
+        ? clamp(srs.fsrsDifficulty, 1, 10)
+        : clamp(10 - (ef - 1.3) * 3.5, 1, 10);
+      elapsedDays = typeof srs.fsrsLastReview === 'number' && Number.isFinite(srs.fsrsLastReview) && srs.fsrsLastReview > 0
+        ? Math.max(0, (now - srs.fsrsLastReview) / DAY_MS)
+        : Math.max(0, interval);
+    } else if (isMigratedSm2) {
+      // Bootstrap existing SM-2 cards into FSRS stability/difficulty without losing progress
+      prevS = Math.max(1, interval);
+      prevD = clamp(10 - (ef - 1.3) * 3.5, 1, 10);
+      elapsedDays = typeof srs.dueDate === 'number' && Number.isFinite(srs.dueDate)
+        ? Math.max(0, (now - (srs.dueDate - interval * DAY_MS)) / DAY_MS)
+        : Math.max(1, interval);
+    } else {
+      isFirstReview = true;
+    }
+
+    /** @type {(g: number) => { s: number, d: number }} */
+    const stepForRating = (g) => {
+      if (isFirstReview) {
+        return { s: initStability(g), d: initDifficulty(g) };
+      }
+      if (elapsedDays < 1) {
+        return { s: shortTermStability(prevS, g), d: nextDifficulty(prevD, g) };
+      }
+      const r = retrievability(elapsedDays, prevS);
+      const nextSVal = g === 1 ? nextForgetStability(prevD, prevS, r) : nextRecallStability(prevD, prevS, r, g);
+      return { s: nextSVal, d: nextDifficulty(prevD, g) };
+    };
+
+    const rVal = rating === 1 || rating === 2 || rating === 3 || rating === 4 ? rating : 3;
+    let nextDueDate;
+    let nextS;
+    let nextD;
+    /** @type {SrsState} */
+    let state = /** @type {SrsState} */ (srs.state || 'new');
+
+    if (rVal === 1) {
+      if (rep >= 1) {
+        lapses += 1;
+        isLeech = isLeech || lapses >= this.LEECH_THRESHOLD;
+        lapseInterval = interval >= 7
+          ? Math.max(1, Math.round(interval * this.LAPSE_INTERVAL_RATIO))
+          : 1;
+      }
+      const res1 = stepForRating(1);
+      nextS = res1.s;
+      nextD = res1.d;
+      rep = 0;
+      interval = 0;
+      nextDueDate = now + 10 * 60 * 1000;
+      state = 'learning';
+    } else {
+      const res2 = stepForRating(2);
+      const res3 = stepForRating(3);
+      const res4 = stepForRating(4);
+      let hardIvl = Math.max(1, Math.round(intervalFromStability(res2.s)));
+      let goodIvl = Math.max(1, Math.round(intervalFromStability(res3.s)));
+      let easyIvl = Math.max(1, Math.round(intervalFromStability(res4.s)));
+      hardIvl = Math.min(hardIvl, goodIvl);
+      goodIvl = Math.max(goodIvl, hardIvl);
+      easyIvl = Math.max(easyIvl, goodIvl + 1);
+
+      let nextInterval = rVal === 2 ? hardIvl : (rVal === 3 ? goodIvl : easyIvl);
+      if (shouldFuzz && nextInterval >= 7) {
+        nextInterval = Math.max(7, Math.round(nextInterval * (0.95 + Math.random() * 0.1)));
+      }
+      const chosen = rVal === 2 ? res2 : (rVal === 3 ? res3 : res4);
+      nextS = chosen.s;
+      nextD = chosen.d;
+      interval = nextInterval;
+      rep += 1;
+      lapseInterval = 0;
+      nextDueDate = this.computeRolloverDueDate(now, interval);
+      state = interval >= 21 ? 'mastered' : 'review';
+    }
+
+    return {
+      repetition: rep,
+      interval: interval,
+      easeFactor: ef,
+      dueDate: nextDueDate,
+      state: state,
+      lapses: lapses,
+      lapseInterval: lapseInterval,
+      isLeech: isLeech,
+      suspended: suspended,
+      buriedUntil: buriedUntil,
+      fsrsStability: round4(nextS),
+      fsrsDifficulty: round4(nextD),
+      fsrsLastReview: now
+    };
+  },
+
+  /**
    * Calculate next SRS values based on user rating.
    * @param {SrsData} [currentSrs] - { repetition, interval, easeFactor, dueDate, state, lapses, lapseInterval, isLeech, suspended, buriedUntil }
    * @param {number} [rating] - 1 (Again), 2 (Hard), 3 (Good), 4 (Easy)
-   * @param {SrsOptions} [options] - { fuzz?: boolean, now?: number }
+   * @param {SrsOptions} [options] - { fuzz?: boolean, now?: number, algorithm?: 'sm2' | 'fsrs' | string }
    * @returns {SrsResult} Updated SRS data
    */
   calculateNext(currentSrs = {}, rating = 3, options = {}) {
@@ -103,6 +329,10 @@ const SRS = {
     const srs = currentSrs && typeof currentSrs === 'object' ? currentSrs : {};
     /** @type {SrsOptions} */
     const opts = options && typeof options === 'object' ? options : {};
+    const algo = (opts.algorithm || this.getAlgorithm()) === 'fsrs' ? 'fsrs' : 'sm2';
+    if (algo === 'fsrs') {
+      return this._calculateNextFsrs(srs, rating, opts);
+    }
     let rep = typeof srs.repetition === 'number' && Number.isFinite(srs.repetition) && srs.repetition > 0
       ? Math.floor(srs.repetition)
       : 0;

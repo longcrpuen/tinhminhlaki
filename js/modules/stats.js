@@ -12,13 +12,15 @@ export const statsModule = {
       0, 0, 0, 0
     ).getTime();
 
-    const [allCards, logs, allLogStats, streak, subjects, decks] = await Promise.all([
+    const [allCards, logs, allLogStats, streak, subjects, decks, dailyGoal, examHistory] = await Promise.all([
       db.getAllCards(),
       typeof db.getLogsSince === 'function' ? db.getLogsSince(oneYearAgoTs) : db.getRecentLogs(2000),
       typeof db.getAllLogStats === 'function' ? db.getAllLogStats() : Promise.resolve(null),
       db.getMeta('streak', { count: 0, history: [] }),
       db.getAllSubjects(),
-      db.getAllDecks()
+      db.getAllDecks(),
+      db.getMeta('dailyGoal', 20),
+      db.getMeta('exam_history', [])
     ]);
     if (seq !== this._renderSeq.stats) return;
 
@@ -34,10 +36,15 @@ export const statsModule = {
         for (let i = 0; i < allCards.length; i++) {
           const c = allCards[i];
           lightCards[i] = {
+            id: c.id,
             topic: c.topic,
             tag: c.tag,
             subjectId: c.subjectId,
-            srs: c.srs ? { state: c.srs.state, dueDate: c.srs.dueDate } : null,
+            srs: c.srs ? {
+              state: c.srs.state,
+              dueDate: c.srs.dueDate,
+              suspended: Boolean(c.srs.suspended)
+            } : null,
             stats: c.stats ? {
               reviewsCount: c.stats.reviewsCount || 0,
               correctCount: c.stats.correctCount || 0,
@@ -48,7 +55,15 @@ export const statsModule = {
         const lightLogs = new Array(logs.length);
         for (let i = 0; i < logs.length; i++) {
           const l = logs[i];
-          lightLogs[i] = { timestamp: l.timestamp, isCorrect: l.isCorrect };
+          lightLogs[i] = {
+            timestamp: l.timestamp,
+            isCorrect: l.isCorrect,
+            cardId: l.cardId,
+            rating: l.rating,
+            prevState: l.prevState,
+            cramMode: l.cramMode,
+            mode: l.mode
+          };
         }
         statsWorkerRes = await this.callWorker('COMPUTE_STATS', {
           cards: lightCards,
@@ -123,12 +138,30 @@ export const statsModule = {
     if (barReview) barReview.style.width = `${pctReview}%`;
     if (barMastered) barMastered.style.width = `${pctMastered}%`;
 
+    const forecast = Array.isArray(statsWorkerRes?.forecast)
+      ? statsWorkerRes.forecast
+      : this.computeReviewForecast(allCards);
+    const trueRetention = (statsWorkerRes?.trueRetention && typeof statsWorkerRes.trueRetention === 'object')
+      ? statsWorkerRes.trueRetention
+      : this.computeTrueRetention(allCards, logs);
+
     const elAccPct = document.getElementById('stat-acc-pct');
     if (elAccPct) elAccPct.textContent = `${accPct}%`;
+    const elTrueRetPct = document.getElementById('stat-true-retention-pct');
+    if (elTrueRetPct) {
+      elTrueRetPct.textContent = trueRetention.pct === null ? '—' : `${trueRetention.pct}%`;
+    }
+    const elTrueRetLabel = document.getElementById('stat-true-retention-label');
+    if (elTrueRetLabel) {
+      elTrueRetLabel.textContent = `Ghi nhớ thực (${trueRetention.total} lượt)`;
+    }
     const elTotalReviews = document.getElementById('stat-total-reviews');
     if (elTotalReviews) elTotalReviews.textContent = totalReviews;
     const elViewStreak = document.getElementById('stat-view-streak');
     if (elViewStreak) elViewStreak.textContent = `${streak.count} ngày`;
+
+    this.renderReviewForecast(forecast);
+    this.renderExamScoreTrend(examHistory);
 
     const logList = document.getElementById('stats-recent-logs');
     if (logList) {
@@ -160,7 +193,7 @@ export const statsModule = {
       }
     }
 
-    await this.renderContributionHeatmap(statsWorkerRes?.heatmapMap || null);
+    await this.renderContributionHeatmap(statsWorkerRes?.heatmapMap || null, dailyGoal);
     if (seq !== this._renderSeq.stats) return;
     await this.renderSubjectPerformanceTable(allCards, {
       subjects,
@@ -177,14 +210,307 @@ export const statsModule = {
     }
   },
 
+  _esc(str) {
+    if (typeof this._escapeHtml === 'function') return this._escapeHtml(str);
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  },
+
+  computeReviewForecast(cards = [], nowMs = Date.now()) {
+    const now = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : Date.now();
+    const dNow = new Date(now);
+    const studyDayOffset = dNow.getHours() < 4 ? -1 : 0;
+    const baseY = dNow.getFullYear();
+    const baseM = dNow.getMonth();
+    const baseD = dNow.getDate() + studyDayOffset;
+    const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const boundaries = new Array(15);
+    const forecast = new Array(14);
+    for (let k = 0; k <= 14; k++) {
+      boundaries[k] = new Date(baseY, baseM, baseD + k, 4, 0, 0, 0).getTime();
+    }
+    for (let k = 0; k < 14; k++) {
+      const dt = new Date(boundaries[k]);
+      const dateKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      const dateShort = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      const dayOfWeek = WEEKDAYS[dt.getDay()];
+      forecast[k] = {
+        dayOffset: k,
+        dateKey,
+        dayOfWeek,
+        dateShort,
+        label: k === 0 ? 'Nay' : (k < 7 ? dayOfWeek : dateShort),
+        count: 0,
+        overdue: 0
+      };
+    }
+
+    const list = Array.isArray(cards) ? cards : [];
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c || !c.srs) continue;
+      const s = c.srs.state || 'new';
+      if (c.srs.suspended || s === 'new') continue;
+      const dueDate = c.srs.dueDate;
+      if (typeof dueDate !== 'number' || !Number.isFinite(dueDate)) continue;
+      if (dueDate < boundaries[1]) {
+        forecast[0].count++;
+        if (dueDate <= now) forecast[0].overdue++;
+      } else if (dueDate < boundaries[14]) {
+        for (let k = 1; k < 14; k++) {
+          if (dueDate >= boundaries[k] && dueDate < boundaries[k + 1]) {
+            forecast[k].count++;
+            break;
+          }
+        }
+      }
+    }
+    return forecast;
+  },
+
+  computeTrueRetention(cards = [], logs = []) {
+    const graduatedCardIds = new Set();
+    const cardList = Array.isArray(cards) ? cards : [];
+    for (let i = 0; i < cardList.length; i++) {
+      const c = cardList[i];
+      const s = c?.srs?.state || 'new';
+      if (c && c.id !== undefined && c.id !== null && (s === 'review' || s === 'mastered')) {
+        graduatedCardIds.add(c.id);
+      }
+    }
+
+    let total = 0;
+    let passed = 0;
+    const logList = Array.isArray(logs) ? logs : [];
+    for (let i = 0; i < logList.length; i++) {
+      const l = logList[i];
+      if (!l) continue;
+      if (l.cramMode === true || l.mode === 'cram') continue;
+      const hasPrevState = typeof l.prevState === 'string' && l.prevState.length > 0;
+      const isGraduated = hasPrevState
+        ? (l.prevState === 'review' || l.prevState === 'mastered')
+        : (l.cardId !== undefined && l.cardId !== null && graduatedCardIds.has(l.cardId));
+      if (!isGraduated) continue;
+      total++;
+      const ok = (typeof l.rating === 'number' && Number.isFinite(l.rating))
+        ? l.rating >= 2
+        : Boolean(l.isCorrect);
+      if (ok) passed++;
+    }
+
+    return {
+      pct: total > 0 ? Math.round((passed / total) * 100) : null,
+      total,
+      passed
+    };
+  },
+
+  computeHeatmapLevel(count, dailyGoal = 20) {
+    const cnt = Math.max(0, Number(count) || 0);
+    if (cnt === 0) return 0;
+    const goal = Math.max(4, Number(dailyGoal) || 20);
+    if (cnt >= goal) return 4;
+    if (cnt >= Math.max(3, Math.ceil(goal * 0.60))) return 3;
+    if (cnt >= Math.max(2, Math.ceil(goal * 0.25))) return 2;
+    return 1;
+  },
+
+  renderReviewForecast(forecast = []) {
+    const container = document.getElementById('stats-forecast-chart');
+    const summaryEl = document.getElementById('stats-forecast-summary');
+    if (!container) return;
+
+    const list = Array.isArray(forecast) ? forecast : [];
+    let total = 0;
+    let peak = 0;
+    for (let i = 0; i < list.length; i++) {
+      const cnt = Math.max(0, Number(list[i]?.count) || 0);
+      total += cnt;
+      if (cnt > peak) peak = cnt;
+    }
+
+    if (summaryEl) {
+      summaryEl.textContent = `Tổng 14 ngày: ${total} thẻ · Đỉnh: ${peak} thẻ`;
+    }
+
+    if (total === 0) {
+      if (typeof this.renderEmptyState === 'function') {
+        container.innerHTML = this.renderEmptyState({
+          icon: 'chart',
+          title: 'Chưa có lịch ôn trong 14 ngày tới',
+          desc: 'Ôn tập thẻ mới hoặc thẻ đến hạn để hệ thống lập lịch dự báo.',
+          compact: true
+        });
+      } else {
+        container.innerHTML = '<div class="stats-chart-empty">Chưa có lịch ôn trong 14 ngày tới.</div>';
+      }
+      return;
+    }
+
+    let barsHtml = '<div class="forecast-bars" role="img" aria-label="Biểu đồ dự báo 14 ngày ôn tập">';
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i] || {};
+      const cnt = Math.max(0, Number(d.count) || 0);
+      const pct = peak > 0 ? (cnt > 0 ? Math.max(8, Math.round((cnt / peak) * 100)) : 0) : 0;
+      const isToday = i === 0;
+      const isPeak = cnt > 0 && cnt === peak;
+      const dayTitle = d.dayOffset === 0 ? 'Hôm nay' : (d.dayOfWeek || '');
+      const overdueNote = d.overdue > 0 ? ` (${d.overdue} quá hạn)` : '';
+      const tip = `${dayTitle} ${d.dateShort || d.dateKey || ''}: ${cnt} thẻ${overdueNote}`.trim();
+      barsHtml += `
+        <div class="forecast-col${isToday ? ' is-today' : ''}${isPeak ? ' is-peak' : ''}" title="${this._esc(tip)}">
+          <span class="forecast-count">${cnt > 0 ? cnt : ''}</span>
+          <div class="forecast-bar-track">
+            <div class="forecast-bar-fill" style="height: ${pct}%;"></div>
+          </div>
+          <span class="forecast-day">${this._esc(d.label || d.dateShort || '')}</span>
+        </div>
+      `;
+    }
+    barsHtml += '</div>';
+    container.innerHTML = barsHtml;
+  },
+
+  renderExamScoreTrend(examHistory = []) {
+    const container = document.getElementById('stats-exam-trend');
+    const summaryEl = document.getElementById('stats-exam-trend-summary');
+    if (!container) return;
+
+    const valid = (Array.isArray(examHistory) ? examHistory : [])
+      .filter((item) => (
+        item &&
+        item.scorePct !== null &&
+        item.scorePct !== undefined &&
+        item.scorePct !== '' &&
+        Number.isFinite(Number(item.scorePct))
+      ))
+      .slice(-15);
+
+    if (valid.length === 0) {
+      if (summaryEl) summaryEl.textContent = 'Chưa có bài thi thử';
+      if (typeof this.renderEmptyState === 'function') {
+        container.innerHTML = this.renderEmptyState({
+          icon: 'chart',
+          title: 'Chưa có dữ liệu thi thử',
+          desc: 'Hoàn thành một bài thi thử để theo dõi xu hướng điểm số.',
+          compact: true
+        });
+      } else {
+        container.innerHTML = '<div class="stats-chart-empty">Chưa có dữ liệu thi thử.</div>';
+      }
+      return;
+    }
+
+    const scores = valid.map((item) => Math.max(0, Math.min(100, Math.round(Number(item.scorePct)))));
+    const avgScore = Math.round(scores.reduce((acc, s) => acc + s, 0) / scores.length);
+    const bestScore = Math.max(...scores);
+    const latestScore = scores[scores.length - 1];
+
+    if (summaryEl) {
+      summaryEl.textContent = `Trung bình: ${avgScore}% · Cao nhất: ${bestScore}% (${valid.length} bài)`;
+    }
+
+    const svgW = 600;
+    const svgH = 180;
+    const left = 42;
+    const right = 582;
+    const top = 22;
+    const bottom = 148;
+    const plotW = right - left;
+    const plotH = bottom - top;
+    const barW = Math.max(10, Math.min(24, Math.floor(plotW / Math.max(valid.length * 1.8, 6))));
+
+    const formatShortDate = (ts) => {
+      const dt = new Date(ts || Date.now());
+      if (Number.isNaN(dt.getTime())) return '';
+      return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    };
+
+    const points = valid.map((item, idx) => {
+      const pct = scores[idx];
+      const x = valid.length === 1
+        ? left + plotW / 2
+        : left + (idx / (valid.length - 1)) * plotW;
+      const y = bottom - (pct / 100) * plotH;
+      const dateStr = formatShortDate(item.timestamp);
+      const title = `${item.title || 'Bài thi thử'}${dateStr ? ` (${dateStr})` : ''}: ${pct}%` +
+        (Number.isFinite(item.correct) && Number.isFinite(item.total) ? ` (${item.correct}/${item.total})` : '');
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, pct, dateStr, title };
+    });
+
+    const gridLines = [0, 50, 100].map((val) => {
+      const gy = Math.round((bottom - (val / 100) * plotH) * 10) / 10;
+      return `
+        <line class="exam-trend-grid" x1="${left}" y1="${gy}" x2="${right}" y2="${gy}" />
+        <text class="exam-trend-axis-label" x="${left - 8}" y="${gy + 3}" text-anchor="end">${val}%</text>
+      `;
+    }).join('');
+
+    const barsSvg = points.map((p) => {
+      const h = Math.max(2, Math.round((bottom - p.y) * 10) / 10);
+      const bx = Math.round((p.x - barW / 2) * 10) / 10;
+      return `<rect class="exam-trend-bar" x="${bx}" y="${p.y}" width="${barW}" height="${h}" rx="3" />`;
+    }).join('');
+
+    const polylineSvg = points.length >= 2
+      ? `<polyline class="exam-trend-line" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${points.map((p) => `${p.x},${p.y}`).join(' ')}" />`
+      : '';
+
+    const labelStep = valid.length > 9 ? 2 : 1;
+    const markersSvg = points.map((p, idx) => {
+      const showLabel = idx === 0 || idx === points.length - 1 || idx % labelStep === 0;
+      const dateLabel = showLabel && p.dateStr
+        ? `<text class="exam-trend-axis-label" x="${p.x}" y="${svgH - 10}" text-anchor="middle">${this._esc(p.dateStr)}</text>`
+        : '';
+      const valLabel = showLabel
+        ? `<text class="exam-trend-val" x="${p.x}" y="${Math.max(12, p.y - 9)}" text-anchor="middle">${p.pct}%</text>`
+        : '';
+      return `
+        <g>
+          ${dateLabel}
+          ${valLabel}
+          <circle class="exam-trend-dot" cx="${p.x}" cy="${p.y}" r="4.5">
+            <title>${this._esc(p.title)}</title>
+          </circle>
+        </g>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="exam-trend-meta">
+        <span class="exam-trend-pill">Trung bình: <strong>${avgScore}%</strong></span>
+        <span class="exam-trend-pill">Cao nhất: <strong>${bestScore}%</strong></span>
+        <span class="exam-trend-pill">Gần nhất: <strong>${latestScore}%</strong></span>
+      </div>
+      <div class="exam-trend-svg-wrap">
+        <svg class="exam-trend-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="Xu hướng điểm thi thử">
+          ${gridLines}
+          ${barsSvg}
+          ${polylineSvg}
+          ${markersSvg}
+        </svg>
+      </div>
+    `;
+  },
+
   _formatLocalDateKey(d) {
     const dt = d instanceof Date ? d : new Date(d);
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
   },
 
-  async renderContributionHeatmap(precomputedHeatmapMap = null) {
+  async renderContributionHeatmap(precomputedHeatmapMap = null, dailyGoal = 20) {
     const grid = document.getElementById('stats-heatmap-grid');
     if (!grid) return;
+
+    const goal = Math.max(4, Number(dailyGoal) || 20);
+    const goalLegendEl = document.getElementById('heatmap-goal-legend');
+    if (goalLegendEl) {
+      goalLegendEl.textContent = `Mục tiêu: ${goal} lượt/ngày`;
+    }
 
     const now = new Date();
     const todayStr = this._formatLocalDateKey(now);
@@ -197,12 +523,7 @@ export const statsModule = {
           const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
           const dateStr = this._formatLocalDateKey(d);
           const count = precomputedHeatmapMap[dateStr] || 0;
-          let level = 0;
-          if (count >= 10) level = 4;
-          else if (count >= 6) level = 3;
-          else if (count >= 3) level = 2;
-          else if (count >= 1) level = 1;
-          data.push({ date: dateStr, count, level });
+          data.push({ date: dateStr, count, level: this.computeHeatmapLevel(count, goal) });
         }
       } else {
         data = await db.getContributionHeatmapData(365);
@@ -214,16 +535,16 @@ export const statsModule = {
         if (data && typeof data === 'object') {
           data = Object.entries(data).map(([date, count]) => {
             const cnt = typeof count === 'number' ? count : (count?.count || 0);
-            let level = 0;
-            if (cnt >= 10) level = 4;
-            else if (cnt >= 6) level = 3;
-            else if (cnt >= 3) level = 2;
-            else if (cnt >= 1) level = 1;
-            return { date, count: cnt, level };
+            return { date, count: cnt, level: this.computeHeatmapLevel(cnt, goal) };
           });
         } else {
           data = [];
         }
+      } else {
+        data = data.map((day) => {
+          const cnt = Math.max(0, Number(day?.count) || 0);
+          return { ...day, count: cnt, level: this.computeHeatmapLevel(cnt, goal) };
+        });
       }
 
       let maxStreak = 0;
@@ -243,7 +564,7 @@ export const statsModule = {
       data.forEach(day => {
         const cell = document.createElement('div');
         cell.className = `heatmap-cell level-${day.level || 0}`;
-        cell.title = `Ngày ${day.date}: ${day.count} lượt ôn tập`;
+        cell.title = `Ngày ${day.date}: ${day.count}/${goal} lượt ôn tập (Mục tiêu: ${goal} lượt/ngày)`;
         if (day.date === todayStr) {
           cell.classList.add('today');
         }

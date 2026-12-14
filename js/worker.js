@@ -145,16 +145,63 @@ function calculateSRS(currentSrs = {}, rating = 3, options = {}) {
 }
 
 // --- 3. STATISTICAL AGGREGATION ---
-function computeStatsData(cards = [], logs = [], allLogStats = null) {
+function computeStatsData(cards = [], logs = [], allLogStats = null, nowMs = Date.now()) {
   const states = { new: 0, learning: 0, review: 0, mastered: 0 };
   const topicMap = {};
   const subjectMap = {};
-  const now = Date.now();
+  const now = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : Date.now();
+
+  // 14-day review forecast buckets anchored at local 04:00 study-day rollover
+  const dNow = new Date(now);
+  const studyDayOffset = dNow.getHours() < 4 ? -1 : 0;
+  const baseY = dNow.getFullYear();
+  const baseM = dNow.getMonth();
+  const baseD = dNow.getDate() + studyDayOffset;
+  const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  const boundaries = new Array(15);
+  const forecast = new Array(14);
+  for (let k = 0; k <= 14; k++) {
+    boundaries[k] = new Date(baseY, baseM, baseD + k, 4, 0, 0, 0).getTime();
+  }
+  for (let k = 0; k < 14; k++) {
+    const dt = new Date(boundaries[k]);
+    const dateKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const dateShort = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const dayOfWeek = WEEKDAYS[dt.getDay()];
+    forecast[k] = {
+      dayOffset: k,
+      dateKey,
+      dayOfWeek,
+      dateShort,
+      label: k === 0 ? 'Nay' : (k < 7 ? dayOfWeek : dateShort),
+      count: 0,
+      overdue: 0
+    };
+  }
+  const graduatedCardIds = new Set();
 
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];
     const s = c.srs?.state || 'new';
     states[s] = (states[s] || 0) + 1;
+    if (c.id !== undefined && c.id !== null && (s === 'review' || s === 'mastered')) {
+      graduatedCardIds.add(c.id);
+    }
+
+    const dueDate = c.srs?.dueDate;
+    if (!c.srs?.suspended && s !== 'new' && typeof dueDate === 'number' && Number.isFinite(dueDate)) {
+      if (dueDate < boundaries[1]) {
+        forecast[0].count++;
+        if (dueDate <= now) forecast[0].overdue++;
+      } else if (dueDate < boundaries[14]) {
+        for (let k = 1; k < 14; k++) {
+          if (dueDate >= boundaries[k] && dueDate < boundaries[k + 1]) {
+            forecast[k].count++;
+            break;
+          }
+        }
+      }
+    }
 
     // Topic aggregation
     const topic = (c.topic || c.tag || 'Chung').trim();
@@ -180,15 +227,37 @@ function computeStatsData(cards = [], logs = [], allLogStats = null) {
     }
   }
 
-  // Logs aggregation for heatmap
+  // Logs aggregation for heatmap & true retention
   const heatmapMap = {};
+  let trTotal = 0;
+  let trPassed = 0;
   for (let i = 0; i < logs.length; i++) {
     const l = logs[i];
-    if (!l.timestamp) continue;
-    const d = new Date(l.timestamp);
-    const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    heatmapMap[dateKey] = (heatmapMap[dateKey] || 0) + 1;
+    if (l.timestamp) {
+      const d = new Date(l.timestamp);
+      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      heatmapMap[dateKey] = (heatmapMap[dateKey] || 0) + 1;
+    }
+
+    if (l.cramMode === true || l.mode === 'cram') continue;
+    const hasPrevState = typeof l.prevState === 'string' && l.prevState.length > 0;
+    const isGraduated = hasPrevState
+      ? (l.prevState === 'review' || l.prevState === 'mastered')
+      : (l.cardId !== undefined && l.cardId !== null && graduatedCardIds.has(l.cardId));
+    if (isGraduated) {
+      trTotal++;
+      const passed = (typeof l.rating === 'number' && Number.isFinite(l.rating))
+        ? l.rating >= 2
+        : Boolean(l.isCorrect);
+      if (passed) trPassed++;
+    }
   }
+
+  const trueRetention = {
+    pct: trTotal > 0 ? Math.round((trPassed / trTotal) * 100) : null,
+    total: trTotal,
+    passed: trPassed
+  };
 
   const hasAllLogStats = allLogStats && Number.isFinite(allLogStats.totalReviews);
   const totalReviews = hasAllLogStats ? allLogStats.totalReviews : logs.length;
@@ -204,7 +273,9 @@ function computeStatsData(cards = [], logs = [], allLogStats = null) {
     accPct,
     topicStats: Object.values(topicMap),
     subjectStats: subjectMap,
-    heatmapMap
+    heatmapMap,
+    forecast,
+    trueRetention
   };
 }
 
@@ -747,11 +818,15 @@ if (typeof self !== 'undefined') {
         break;
       }
       case 'CALCULATE_SRS': {
-        result = calculateSRS(payload.currentSrs, payload.rating, payload.options);
+        const srsOpts = payload?.options && typeof payload.options === 'object' ? { ...payload.options } : {};
+        if (payload?.algorithm && !srsOpts.algorithm) {
+          srsOpts.algorithm = payload.algorithm;
+        }
+        result = calculateSRS(payload?.currentSrs, payload?.rating, srsOpts);
         break;
       }
       case 'COMPUTE_STATS': {
-        result = computeStatsData(payload.cards || [], payload.logs || [], payload.allLogStats || null);
+        result = computeStatsData(payload?.cards || [], payload?.logs || [], payload?.allLogStats || null, payload?.now);
         break;
       }
       case 'RENDER_KATEX_BATCH':

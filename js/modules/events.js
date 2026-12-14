@@ -532,6 +532,11 @@ export const eventsModule = {
             this.setNewCardsPerDayLimit(parseInt(ds.limit, 10));
           }
           break;
+        case 'set-srs-algorithm':
+          if (typeof this.setSrsAlgorithm === 'function') {
+            this.setSrsAlgorithm(ds.algorithm || 'sm2');
+          }
+          break;
         case 'export-backup':
           if (typeof this.handleBackupExportClick === 'function') {
             this.handleBackupExportClick();
@@ -973,6 +978,9 @@ export const eventsModule = {
       goalInput.addEventListener('change', (e) => {
         const val = parseInt(e.target.value) || 20;
         db.setMeta('dailyGoal', val);
+        if (this._viewRendered && typeof this._viewRendered === 'object') {
+          this._viewRendered.stats = false;
+        }
         this.updateGlobalStats();
       });
     }
