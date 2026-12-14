@@ -747,11 +747,11 @@ test('[Wave D2-6] Duplicate Scanner answer-equivalence analysis, richness scorin
   ];
 
   const clusters = findDuplicateClusters(allCards, decks, subjects, { scope: 'library' });
-  assert.strictEqual(clusters.length, 3, '[D2-Polish-12] Produces 3 clusters (2 exact, 1 diff_answers)');
+  assert.strictEqual(clusters.length, 3, '[D2-Polish-12] Produces 3 clusters (2 exact, 1 diff_options)');
   assert.strictEqual(clusters[0].clusterType, 'exact', '[D2-Polish-13a] Exact cluster with highest copy count (3) sorts #1');
   assert.strictEqual(clusters[0].cards.length, 3, '[D2-Polish-13b] Exact cluster #1 has 3 copies');
-  assert.strictEqual(clusters[1].clusterType, 'exact', '[D2-Polish-13c] Smaller exact cluster (2 copies) still sorts ahead of 3-copy diff_answers cluster');
-  assert.strictEqual(clusters[2].clusterType, 'diff_answers', '[D2-Polish-13d] diff_answers cluster sorts after all exact clusters');
+  assert.strictEqual(clusters[1].clusterType, 'exact', '[D2-Polish-13c] Smaller exact cluster (2 copies) still sorts ahead of 3-copy diff_options cluster');
+  assert.strictEqual(clusters[2].clusterType, 'diff_options', '[D2-Polish-13d] diff_options cluster sorts after all exact clusters');
 
   const sameCluster = clusters[0];
   const exactSmallCluster = clusters[1];
@@ -788,6 +788,7 @@ test('[Wave D2-6] Duplicate Scanner answer-equivalence analysis, richness scorin
   const tabAllCount = makeMockEl('dedup-tab-count-all');
   const tabExactCount = makeMockEl('dedup-tab-count-exact');
   const tabDiffCount = makeMockEl('dedup-tab-count-diff');
+  const tabDiffOptionsCount = makeMockEl('dedup-tab-count-diff-options');
   const tabsWrap = makeMockEl('dedup-filter-tabs');
 
   // Mock incremental DOM nodes for checkbox toggle verification (without full re-render)
@@ -819,6 +820,7 @@ test('[Wave D2-6] Duplicate Scanner answer-equivalence analysis, richness scorin
     ['dedup-tab-count-all', tabAllCount],
     ['dedup-tab-count-exact', tabExactCount],
     ['dedup-tab-count-diff', tabDiffCount],
+    ['dedup-tab-count-diff-options', tabDiffOptionsCount],
     ['dedup-filter-tabs', tabsWrap]
   ]);
   const hydratedRoots = [];
@@ -866,7 +868,8 @@ test('[Wave D2-6] Duplicate Scanner answer-equivalence analysis, richness scorin
     // Tab counters & nav state
     assert.strictEqual(tabAllCount.textContent, '3', '[D2-Polish-19a] Tab Tất cả count is 3');
     assert.strictEqual(tabExactCount.textContent, '2', '[D2-Polish-19b] Tab Trùng hoàn toàn count is 2');
-    assert.strictEqual(tabDiffCount.textContent, '1', '[D2-Polish-19c] Tab Khác đáp án count is 1');
+    assert.strictEqual(tabDiffCount.textContent, '0', '[D2-Polish-19c] Tab Khác đáp án count is 0');
+    assert.strictEqual(tabDiffOptionsCount.textContent, '1', '[D2-Polish-19c2] Tab Khác bộ đáp án count is 1');
     assert.strictEqual(navCounter.textContent, '1 / 3', '[D2-Polish-19d] Footer nav counter displays 1 / 3');
     assert.strictEqual(prevBtn.disabled, true, '[D2-Polish-19e] Prev button disabled on first cluster');
     assert.strictEqual(nextBtn.disabled, false, '[D2-Polish-19f] Next button enabled when more clusters exist');
@@ -874,8 +877,8 @@ test('[Wave D2-6] Duplicate Scanner answer-equivalence analysis, richness scorin
     // Left master pane has ZERO KaTeX and displays clean plain-text cluster items
     assert(!listEl.innerHTML.includes('katex-mock') && !listEl.innerHTML.includes('$') && !listEl.innerHTML.includes('\\frac'),
       '[D2-Polish-20] Left master pane renders ZERO KaTeX and zero raw LaTeX syntax');
-    assert(listEl.innerHTML.includes('Trùng hoàn toàn') && listEl.innerHTML.includes('Khác đáp án!') && listEl.innerHTML.includes('Liên bộ thẻ'),
-      '[D2-Polish-21] Left master pane displays Trùng hoàn toàn, Khác đáp án!, and Liên bộ thẻ tags');
+    assert(listEl.innerHTML.includes('Trùng hoàn toàn') && listEl.innerHTML.includes('Khác bộ đáp án') && listEl.innerHTML.includes('Liên bộ thẻ'),
+      '[D2-Polish-21] Left master pane displays Trùng hoàn toàn, Khác bộ đáp án, and Liên bộ thẻ tags');
 
     // Right detail pane renders ONLY the 1 currently selected cluster (sameCluster) with KaTeX & hydrated images
     assert(detailEl.innerHTML.includes('dedup-compare-grid') && detailEl.innerHTML.includes('katex-mock'),
@@ -942,12 +945,12 @@ test('[Wave D2-6] Duplicate Scanner answer-equivalence analysis, richness scorin
       '[D2-Polish-24c] dedupSelectRecommended skips differing-answer clusters');
     assert.strictEqual(richTextCalls, richTextCallsBeforeToggle, '[D2-Polish-24d] dedupSelectRecommended does NOT re-run KaTeX');
 
-    // Filter tabs (exact / diff_answers / all)
-    Harness.setDedupFilter('diff_answers');
-    assert.strictEqual(Harness._dedupFilteredClusters.length, 1, '[D2-Polish-25a] diff_answers filter shows only 1 cluster');
-    assert.strictEqual(Harness._dedupActiveClusterId, diffCluster.id, '[D2-Polish-25b] diff_answers filter switches active detail to diff cluster');
-    assert(detailEl.innerHTML.includes('c_diff_choice') && detailEl.innerHTML.includes('Khác đáp án!'),
-      '[D2-Polish-25c] Detail pane updates to render the selected diff_answers cluster');
+    // Filter tabs (exact / diff_options / all)
+    Harness.setDedupFilter('diff_options');
+    assert.strictEqual(Harness._dedupFilteredClusters.length, 1, '[D2-Polish-25a] diff_options filter shows only 1 cluster');
+    assert.strictEqual(Harness._dedupActiveClusterId, diffCluster.id, '[D2-Polish-25b] diff_options filter switches active detail to diff cluster');
+    assert(detailEl.innerHTML.includes('c_diff_choice') && detailEl.innerHTML.includes('Khác bộ đáp án'),
+      '[D2-Polish-25c] Detail pane updates to render the selected diff_options cluster');
 
     Harness.setDedupFilter('exact');
     assert.strictEqual(Harness._dedupFilteredClusters.length, 2, '[D2-Polish-25d] exact filter shows 2 exact clusters');

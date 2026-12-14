@@ -306,3 +306,174 @@ test('[Wave G3] GPU tuning, perf-lite parity, content-visibility offscreen lists
   assert(styleCss.includes('@layer reset, tokens, base, layout, components, views, themes, perf, utilities;'),
     'style.css preserves exact 9-@layer declaration order');
 });
+
+test('[Wave G3 Follow-up] Vietnamese bold base rule & sibling font-weight 900 parity sweep', () => {
+  const styleCss = readFile('css/style.css');
+  const themeCss = readFile('css/theme.css');
+
+  // 1. b, strong clamped to 700 inside @layer base
+  const baseLayerStart = styleCss.indexOf('@layer base {');
+  const layoutLayerStart = styleCss.indexOf('@layer layout {');
+  assert(baseLayerStart !== -1 && layoutLayerStart > baseLayerStart, '@layer base block exists');
+  const baseLayer = styleCss.slice(baseLayerStart, layoutLayerStart);
+  assert(/b\s*,\s*strong\s*\{\s*font-weight:\s*700;\s*\}/.test(baseLayer),
+    '@layer base defines b, strong { font-weight: 700; } to prevent Plus Jakarta Sans >800 faux-bold on Vietnamese diacritics');
+
+  // 2. Zero font-weight: bolder across style.css and theme.css
+  assert(!/font-weight\s*:\s*bolder\b/i.test(styleCss + themeCss), 'zero font-weight: bolder declarations in CSS');
+
+  // 3. Every font-weight: 900 rule is strictly paired with poster/Montserrat display font
+  for (const [label, css] of [['css/style.css', styleCss], ['css/theme.css', themeCss]]) {
+    const blocks = css.match(/[^{}]+\{[^{}]*font-weight\s*:\s*900[^{}]*\}/g) || [];
+    assert(blocks.length > 0, `${label} retains Montserrat/poster 900 display rules`);
+    for (const block of blocks) {
+      assert(/var\(--font-poster\)|['"]Montserrat['"]/.test(block),
+        `${label} restricts font-weight: 900 strictly to poster/Montserrat: ${block.slice(0, 120)}`);
+    }
+  }
+  assert(!/quiz-option-letter\s*\{[^}]*font-weight\s*:\s*900/.test(styleCss),
+    'exam selected .quiz-option-letter clamped to <= 800 on body font');
+});
+
+test('[Wave G3 Follow-up] ASCII #ascii-bg-canvas GPU layer pin, .app-main isolation & compositor-friendly hover', () => {
+  const styleCss = readFile('css/style.css');
+  const themeCss = readFile('css/theme.css');
+
+  const canvasMatch = themeCss.match(/#ascii-bg-canvas\s*\{[\s\S]*?\}/);
+  assert(Boolean(canvasMatch), '#ascii-bg-canvas rule exists in css/theme.css');
+  const canvasBlock = canvasMatch[0];
+  assert(canvasBlock.includes('transform: translate3d(0, 0, 0);'), '#ascii-bg-canvas pins transform: translate3d(0, 0, 0)');
+  assert(canvasBlock.includes('backface-visibility: hidden;'), '#ascii-bg-canvas sets backface-visibility: hidden');
+  assert(canvasBlock.includes('will-change: transform;'), '#ascii-bg-canvas pins will-change: transform');
+
+  const appMainMatch = styleCss.match(/\.app-main\s*\{[\s\S]*?\}/);
+  assert(Boolean(appMainMatch) && appMainMatch[0].includes('isolation: isolate;'),
+    '.app-main isolates foreground stacking context from #ascii-bg-canvas');
+
+  const asciiHoverRule = styleCss.match(/html\[data-theme="ascii"\][^\n]*:is\(\.study-mode-card,\s*\.deck-card,\s*\.bank-card-item\)[^\n]*/g) || [];
+  assert(asciiHoverRule.length >= 2, 'ASCII theme defines dedicated compositor-friendly rest & hover rules for study-mode/deck/bank cards');
+  assert(asciiHoverRule.some(r => r.includes('transform: translate3d(0, 0, 0);') && r.includes('transition: transform')),
+    'ASCII cards stay on compositor layer at rest and transition transform/border-color cleanly');
+  assert(asciiHoverRule.every(r => !r.includes('0 14px 34px')),
+    'ASCII card hover avoids heavy outer blurred drop-shadow repaints over the 30 FPS canvas');
+});
+
+test('[Wave G3 Follow-up] Dedup 3-way classification (exact / diff_answers / diff_options), 4th filter tab & default keep-all', () => {
+  const indexHtml = readFile('index.html');
+  const styleCss = readFile('css/style.css');
+  const { findDuplicateClusters, dedupModule } = require('../js/modules/dedup.js');
+
+  // 1. Markup & CSS parity
+  assert(indexHtml.includes('data-filter="diff_options"') && indexHtml.includes('id="dedup-tab-count-diff-options"'),
+    'index.html adds 4th filter tab for diff_options with #dedup-tab-count-diff-options');
+  assert(styleCss.includes('.dedup-status-indicator.is-diff-options') && styleCss.includes('.dedup-detail-diff-hint.is-diff-options'),
+    'css/style.css defines distinct neutral/info styling for diff_options badge & detail hint');
+
+  // 2. 3-way cluster classification & sorting
+  const decks = [
+    { id: 'd1', name: 'Đề 1', subjectId: 's1' },
+    { id: 'd2', name: 'Đề 2', subjectId: 's1' }
+  ];
+  const subjects = [{ id: 's1', name: 'Toán', icon: 'math' }];
+  const cards = [
+    // diff_options: same stem, different option sets
+    { id: 'opt_1', deckId: 'd1', question: 'Đâu là số nguyên tố nhỏ nhất?', options: ['A. 2', 'B. 3', 'C. 5', 'D. 7'], answerIndex: 0 },
+    { id: 'opt_2', deckId: 'd2', question: 'Câu 4: Đâu là số nguyên tố nhỏ nhất?', options: ['A. 2', 'B. 4', 'C. 6', 'D. 8'], answerIndex: 0 },
+    // diff_answers: same stem & same option set, conflicting correct answer
+    { id: 'ans_1', deckId: 'd1', question: 'Giá trị của (-2)^3 bằng bao nhiêu?', options: ['A. -8', 'B. 8', 'C. -6', 'D. 6'], answerIndex: 0 },
+    { id: 'ans_2', deckId: 'd2', question: 'Giá trị của (-2)^3 bằng bao nhiêu', options: ['A. -8', 'B. 8', 'C. -6', 'D. 6'], answerIndex: 1 },
+    // exact: same stem, same option set, same correct answer
+    { id: 'ex_1', deckId: 'd1', question: 'Đạo hàm của x^2 là gì?', options: ['A. 2x', 'B. x', 'C. 2', 'D. x^2'], answerIndex: 0, explanation: 'Theo công thức lũy thừa.' },
+    { id: 'ex_2', deckId: 'd2', question: 'Câu 1. Đạo hàm của x^2 là gì', options: ['A. 2x', 'B. x', 'C. 2', 'D. x^2'], answerIndex: 0 }
+  ];
+
+  const clusters = findDuplicateClusters(cards, decks, subjects, { scope: 'library' });
+  assert.strictEqual(clusters.length, 3, 'produces 3 clusters');
+  assert.strictEqual(clusters[0].clusterType, 'exact', 'exact sorts first');
+  assert.strictEqual(clusters[1].clusterType, 'diff_answers', 'diff_answers sorts second');
+  assert.strictEqual(clusters[2].clusterType, 'diff_options', 'diff_options sorts third');
+  assert.strictEqual(clusters[2].optionsMatch, false, 'diff_options has optionsMatch: false');
+
+  // 3. UI filter tab, counts, badges, and default keep-all behavior
+  const savedDoc = global.document;
+  try {
+    const ids = [
+      'dedup-summary-bar', 'dedup-clusters-list', 'dedup-detail-pane',
+      'btn-dedup-delete-selected', 'btn-dedup-prev-cluster', 'btn-dedup-next-cluster',
+      'dedup-nav-counter', 'dedup-tab-count-all', 'dedup-tab-count-exact',
+      'dedup-tab-count-diff', 'dedup-tab-count-diff-options', 'dedup-filter-tabs'
+    ];
+    const els = new Map(ids.map((id) => [id, makeMockElement('div', id)]));
+    const tabsWrap = els.get('dedup-filter-tabs');
+    const tabBtns = ['all', 'exact', 'diff_answers', 'diff_options'].map((f) => {
+      const b = makeMockElement('button');
+      b.dataset = { filter: f };
+      b.classList.add('dedup-filter-tab');
+      return b;
+    });
+    tabsWrap.querySelectorAll = () => tabBtns;
+
+    global.document = {
+      getElementById: (id) => els.get(id) || null,
+      querySelector: () => null,
+      querySelectorAll: () => []
+    };
+
+    const ctx = Object.assign(Object.create(dedupModule), {
+      _dedupScope: 'library',
+      _dedupSubjectId: 'all',
+      _dedupFilter: 'all',
+      _dedupSearchQuery: '',
+      _dedupActiveClusterId: null,
+      _dedupModalCache: { subjects, decks, allCards: cards },
+      _dedupClusters: [],
+      _dedupFilteredClusters: [],
+      _dedupCardToClusterId: new Map(),
+      _dedupSelectedDeleteIds: new Set()
+    });
+
+    ctx.runDuplicateScan();
+
+    // Exact auto-selects duplicate; diff_answers and diff_options default to keep-all
+    assert.strictEqual(ctx._dedupSelectedDeleteIds.has('ex_2'), true, 'exact duplicate auto-selected for deletion');
+    assert.strictEqual(ctx._dedupSelectedDeleteIds.has('ex_1'), false, 'recommended keep card preserved');
+    assert.strictEqual(ctx._dedupSelectedDeleteIds.has('ans_1') || ctx._dedupSelectedDeleteIds.has('ans_2'), false, 'diff_answers never auto-selected');
+    assert.strictEqual(ctx._dedupSelectedDeleteIds.has('opt_1') || ctx._dedupSelectedDeleteIds.has('opt_2'), false, 'diff_options default keep-all (never auto-selected)');
+
+    // Tab counts match all 4 tabs
+    assert.strictEqual(els.get('dedup-tab-count-all').textContent, '3');
+    assert.strictEqual(els.get('dedup-tab-count-exact').textContent, '1');
+    assert.strictEqual(els.get('dedup-tab-count-diff').textContent, '1');
+    assert.strictEqual(els.get('dedup-tab-count-diff-options').textContent, '1');
+
+    // Badges rendered cleanly without inline styles
+    const listHtml = els.get('dedup-clusters-list').innerHTML;
+    assert(listHtml.includes('Trùng hoàn toàn') && listHtml.includes('Khác đáp án!') && listHtml.includes('Khác bộ đáp án'),
+      'master list renders all 3 status badges');
+    assert(listHtml.includes('dedup-status-indicator is-diff-options'), 'renders neutral/info badge class for diff_options');
+    assert(!/\sstyle\s*=/i.test(listHtml), 'master list emits zero inline style= attributes');
+
+    // Filter to diff_options tab
+    ctx.setDedupFilter('diff_options');
+    assert.strictEqual(ctx._dedupFilteredClusters.length, 1);
+    assert.strictEqual(ctx._dedupFilteredClusters[0].clusterType, 'diff_options');
+    const detailHtml = els.get('dedup-detail-pane').innerHTML;
+    assert(detailHtml.includes('Khác bộ đáp án') && detailHtml.includes('dedup-detail-diff-hint is-diff-options'),
+      'detail pane displays diff_options badge and keep-all hint');
+    assert(!/\sstyle\s*=/i.test(detailHtml), 'detail pane emits zero inline style= attributes');
+
+    // Filter to diff_answers tab
+    ctx.setDedupFilter('diff_answers');
+    assert.strictEqual(ctx._dedupFilteredClusters.length, 1);
+    assert.strictEqual(ctx._dedupFilteredClusters[0].clusterType, 'diff_answers');
+    assert(els.get('dedup-detail-pane').innerHTML.includes('Khác đáp án!'));
+
+    // dedupSelectRecommended never auto-selects diff_options or diff_answers
+    ctx.dedupClearSelection();
+    ctx.dedupSelectRecommended();
+    assert.deepStrictEqual(Array.from(ctx._dedupSelectedDeleteIds), ['ex_2'],
+      'dedupSelectRecommended selects only exact non-recommended copies');
+  } finally {
+    global.document = savedDoc;
+  }
+});

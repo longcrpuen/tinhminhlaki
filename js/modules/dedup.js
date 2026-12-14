@@ -343,6 +343,15 @@ export function analyzeClusterAnswers(cards = []) {
   };
 }
 
+function _getClusterType(cluster) {
+  if (!cluster) return 'exact';
+  if (cluster.clusterType === 'exact' || cluster.clusterType === 'diff_answers' || cluster.clusterType === 'diff_options') {
+    return cluster.clusterType;
+  }
+  if (cluster.optionsMatch === false) return 'diff_options';
+  return cluster.answersMatch === false ? 'diff_answers' : 'exact';
+}
+
 function _compareCardsForKeep(a, b) {
   const sa = scoreCardForKeep(a);
   const sb = scoreCardForKeep(b);
@@ -400,7 +409,9 @@ export function findDuplicateClusters(cards = [], decks = [], subjects = [], { s
     const recommendedKeepId = items[0].card.id;
     const deckIds = new Set(items.map(it => it.meta.deckId));
     const answerAnalysis = analyzeClusterAnswers(items.map(it => it.card));
-    const clusterType = answerAnalysis.answersMatch ? 'exact' : 'diff_answers';
+    const clusterType = answerAnalysis.optionsMatch
+      ? (answerAnalysis.correctAnswerMatch ? 'exact' : 'diff_answers')
+      : 'diff_options';
     const previewText = formatDedupPlainText(items[0].card.question, 180) || stem;
 
     const searchParts = [previewText, stem];
@@ -433,11 +444,12 @@ export function findDuplicateClusters(cards = [], decks = [], subjects = [], { s
     });
   }
 
-  // Exact duplicates FIRST (highest duplicate count first), followed by diff_answers clusters
+  // Exact duplicates FIRST (highest duplicate count first), then diff_answers conflicts, then diff_options
+  const typeRank = (t) => (t === 'exact' ? 0 : (t === 'diff_answers' ? 1 : 2));
   clusters.sort((a, b) => {
-    const aExact = a.answersMatch !== false ? 1 : 0;
-    const bExact = b.answersMatch !== false ? 1 : 0;
-    if (bExact !== aExact) return bExact - aExact;
+    const ra = typeRank(_getClusterType(a));
+    const rb = typeRank(_getClusterType(b));
+    if (ra !== rb) return ra - rb;
     if (b.cards.length !== a.cards.length) return b.cards.length - a.cards.length;
     if (b.isCrossDeck !== a.isCrossDeck) return b.isCrossDeck ? 1 : -1;
     return a.normalizedStem.localeCompare(b.normalizedStem);
@@ -625,8 +637,10 @@ export const dedupModule = {
       : [];
 
     return clusters.filter((cl) => {
-      if (filter === 'exact' && cl.answersMatch === false) return false;
-      if (filter === 'diff_answers' && cl.answersMatch !== false) return false;
+      const cType = _getClusterType(cl);
+      if (filter === 'exact' && cType !== 'exact') return false;
+      if (filter === 'diff_answers' && cType !== 'diff_answers') return false;
+      if (filter === 'diff_options' && cType !== 'diff_options') return false;
       if (tokens.length > 0) {
         const hay = cl._searchText || '';
         for (let i = 0; i < tokens.length; i++) {
@@ -648,9 +662,10 @@ export const dedupModule = {
     this._dedupSelectedDeleteIds = new Set();
 
     clusters.forEach((cluster) => {
+      const isExact = _getClusterType(cluster) === 'exact';
       cluster.cards.forEach((entry) => {
         this._dedupCardToClusterId.set(String(entry.card.id), cluster.id);
-        if (cluster.answersMatch !== false && !entry.isRecommendedKeep) {
+        if (isExact && !entry.isRecommendedKeep) {
           this._dedupSelectedDeleteIds.add(String(entry.card.id));
         }
       });
@@ -661,7 +676,7 @@ export const dedupModule = {
   },
 
   setDedupFilter(filter) {
-    const next = (filter === 'exact' || filter === 'diff_answers') ? filter : 'all';
+    const next = (filter === 'exact' || filter === 'diff_answers' || filter === 'diff_options') ? filter : 'all';
     if (this._dedupFilter === next) return;
     this._dedupFilter = next;
     this._renderDuplicateScannerResults({ forceDetailRender: false, animateDetail: true });
@@ -839,25 +854,35 @@ export const dedupModule = {
     `;
   },
 
+  _renderDedupStatusIndicatorHtml(clusterType) {
+    const meta = clusterType === 'diff_answers'
+      ? { cls: 'is-diff', label: 'Khác đáp án!' }
+      : (clusterType === 'diff_options'
+        ? { cls: 'is-diff-options', label: 'Khác bộ đáp án' }
+        : { cls: 'is-same', label: 'Trùng hoàn toàn' });
+    return `
+      <span class="dedup-status-indicator ${meta.cls}">
+        <span class="dedup-status-dot" aria-hidden="true"></span>
+        <span>${meta.label}</span>
+      </span>
+    `;
+  },
+
   _renderDedupMasterItemHtml(cluster, idx) {
     const esc = (s) => this._escapeDedupHtml(s);
     const isActive = cluster.id === this._dedupActiveClusterId;
     const delCount = this._countClusterSelectedDelete(cluster);
     const total = cluster.cards.length;
-    const isDiff = cluster.answersMatch === false;
-    const statusHtml = `
-      <span class="dedup-status-indicator ${isDiff ? 'is-diff' : 'is-same'}">
-        <span class="dedup-status-dot" aria-hidden="true"></span>
-        <span>${isDiff ? 'Khác đáp án!' : 'Trùng hoàn toàn'}</span>
-      </span>
-    `;
+    const cType = _getClusterType(cluster);
+    const statusHtml = this._renderDedupStatusIndicatorHtml(cType);
+    const itemTypeClass = cType === 'diff_answers' ? 'has-answer-diff' : (cType === 'diff_options' ? 'has-diff-options' : '');
     const deckScopeText = cluster.isCrossDeck
       ? `${cluster.deckCount || 2} bộ thẻ · Liên bộ thẻ`
       : 'Cùng bộ thẻ';
     const delLabel = delCount > 0 ? `Xóa ${delCount}/${total}` : 'Giữ tất cả';
 
     return `
-      <button type="button" class="dedup-master-item ${isActive ? 'is-active' : ''} ${isDiff ? 'has-answer-diff' : ''}" data-action="select-dedup-cluster" data-cluster-id="${esc(cluster.id)}" aria-current="${isActive ? 'true' : 'false'}">
+      <button type="button" class="dedup-master-item ${isActive ? 'is-active' : ''} ${itemTypeClass}" data-action="select-dedup-cluster" data-cluster-id="${esc(cluster.id)}" aria-current="${isActive ? 'true' : 'false'}">
         <div class="dedup-master-item-top">
           <span class="dedup-master-num">Nhóm #${idx + 1}</span>
           ${statusHtml}
@@ -894,19 +919,16 @@ export const dedupModule = {
     }
 
     const esc = (s) => this._escapeDedupHtml(s);
-    const isDiff = cluster.answersMatch === false;
-    const statusHtml = `
-      <span class="dedup-status-indicator ${isDiff ? 'is-diff' : 'is-same'}">
-        <span class="dedup-status-dot" aria-hidden="true"></span>
-        <span>${isDiff ? 'Khác đáp án!' : 'Trùng hoàn toàn'}</span>
-      </span>
-    `;
+    const cType = _getClusterType(cluster);
+    const statusHtml = this._renderDedupStatusIndicatorHtml(cType);
     const scopeSummary = cluster.isCrossDeck
       ? `Liên bộ thẻ (${cluster.deckCount || 2} bộ)`
       : 'Cùng bộ thẻ';
-    const diffHint = isDiff
-      ? '<div class="dedup-detail-diff-hint">Các bản sao có lựa chọn hoặc đáp án đúng khác nhau — không tự động chọn xóa, hãy đối chiếu kỹ trước khi đánh dấu.</div>'
-      : '';
+    const diffHint = cType === 'diff_answers'
+      ? '<div class="dedup-detail-diff-hint">Các bản sao có cùng bộ lựa chọn nhưng đáp án đúng khác nhau — không tự động chọn xóa, hãy đối chiếu kỹ trước khi đánh dấu.</div>'
+      : (cType === 'diff_options'
+        ? '<div class="dedup-detail-diff-hint is-diff-options">Các câu dùng chung đề bài nhưng khác bộ đáp án — mặc định giữ tất cả, không tự động chọn xóa.</div>'
+        : '');
 
     const detailHtml = `
       <div class="dedup-detail-stage ${animate ? 'is-animating' : ''}" data-active-cluster-id="${esc(cluster.id)}">
@@ -944,10 +966,13 @@ export const dedupModule = {
     if (typeof document === 'undefined') return;
     const clusters = Array.isArray(this._dedupClusters) ? this._dedupClusters : [];
     let exactCount = 0;
-    let diffCount = 0;
+    let diffAnswersCount = 0;
+    let diffOptionsCount = 0;
     for (let i = 0; i < clusters.length; i++) {
-      if (clusters[i].answersMatch === false) diffCount++;
-      else exactCount++;
+      const cType = _getClusterType(clusters[i]);
+      if (cType === 'exact') exactCount++;
+      else if (cType === 'diff_options') diffOptionsCount++;
+      else diffAnswersCount++;
     }
 
     const setTxt = (id, val) => {
@@ -956,7 +981,8 @@ export const dedupModule = {
     };
     setTxt('dedup-tab-count-all', clusters.length);
     setTxt('dedup-tab-count-exact', exactCount);
-    setTxt('dedup-tab-count-diff', diffCount);
+    setTxt('dedup-tab-count-diff', diffAnswersCount);
+    setTxt('dedup-tab-count-diff-options', diffOptionsCount);
 
     const tabsWrap = document.getElementById('dedup-filter-tabs');
     if (tabsWrap && typeof tabsWrap.querySelectorAll === 'function') {
@@ -1143,7 +1169,7 @@ export const dedupModule = {
   dedupSelectRecommended() {
     this._dedupSelectedDeleteIds = new Set();
     (this._dedupClusters || []).forEach((cluster) => {
-      if (cluster.answersMatch === false) return;
+      if (_getClusterType(cluster) !== 'exact') return;
       cluster.cards.forEach((entry) => {
         if (!entry.isRecommendedKeep) {
           this._dedupSelectedDeleteIds.add(String(entry.card.id));
