@@ -377,8 +377,12 @@ test('[Wave F2-1] 1-step Undo in Flashcard and Quiz (log ID, deleteLog, decremen
       quizMetaHeaderMatch[1].includes('id="btn-quiz-card-next"'),
       '[F2-1-53] Merged .quiz-card-meta-header holds tags on left and utility actions + next button on right'
     );
-    assert(styleCss.includes('.btn-card-action.active-bookmark svg { fill: currentColor; }'), '[F2-1-54] Active bookmark star SVG is filled with currentColor');
-    assert(styleCss.includes('.btn-card-action.active-flag svg { fill: currentColor; }'), '[F2-1-55] Active flag SVG is filled with currentColor');
+    assert(
+      styleCss.includes('.btn-card-action.active-bookmark, .btn-card-action.active-bookmark:hover { background: #f59e0b; color: #ffffff;') &&
+      styleCss.includes('.btn-card-action.active-flag, .btn-card-action.active-flag:hover { background: #ef4444; color: #ffffff;'),
+      '[F2-1-54] Active bookmark and flag buttons use solid #f59e0b/#ef4444 background with white text on rest and hover'
+    );
+    assert(styleCss.includes('.btn-card-action.active-bookmark svg, .btn-card-action.active-flag svg { fill: currentColor; stroke: currentColor; }'), '[F2-1-55] Active bookmark and flag SVGs are filled and stroked with currentColor');
   } finally {
     global.document = prevDoc;
     global.window = prevWin;
