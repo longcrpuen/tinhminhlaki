@@ -1582,14 +1582,23 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               <div id="stats-forecast-chart"></div>
             </div>
 
-            <!-- Exam Score Trend -->
+            <!-- Score Trend & Session History -->
             <div class="quiz-card stats-chart-card stats-exam-trend-card u-mb-28px">
               <div class="stats-chart-header">
                 <div>
-                  <h3 class="u-fs-1-05rem u-fw-700 u-mb-4px">Xu Hướng Điểm Thi Thử</h3>
-                  <p class="u-fs-0-82rem u-c-text-secondary">Theo dõi 15 bài thi thử gần nhất để nhận biết độ ổn định kiến thức.</p>
+                  <h3 class="u-fs-1-05rem u-fw-700 u-mb-4px">Xu Hướng Điểm &amp; Lịch Sử Phiên</h3>
+                  <p class="u-fs-0-82rem u-c-text-secondary">Theo dõi tiến độ qua 15 phiên gần nhất (Ôn tập &amp; Thi thử) và lọc theo từng bộ thẻ.</p>
                 </div>
                 <span id="stats-exam-trend-summary" class="stats-chart-summary">Chưa có bài thi thử</span>
+              </div>
+              <div class="stats-trend-controls">
+                <div class="stats-seg-tabs" role="tablist" aria-label="Lọc loại phiên">
+                  <button type="button" id="stats-trend-tab-all" class="stats-seg-btn active" role="tab" aria-selected="true" data-action="set-stats-trend-tab" data-tab="all">Tất cả phiên</button>
+                  <button type="button" id="stats-trend-tab-exam" class="stats-seg-btn" role="tab" aria-selected="false" data-action="set-stats-trend-tab" data-tab="exam">Chỉ Thi thử</button>
+                </div>
+                <select id="stats-trend-deck-filter" class="stats-deck-filter-select" aria-label="Lọc xu hướng theo bộ thẻ" data-change-action="stats-trend-deck-change" hidden>
+                  <option value="all">Tất cả bộ thẻ</option>
+                </select>
               </div>
               <div id="stats-exam-trend"></div>
             </div>
@@ -1627,25 +1636,36 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
               </div>
             </div>
 
-            <!-- Subject Performance Breakdown Table -->
+            <!-- Deck & Subject Performance Breakdown -->
             <div class="quiz-card u-mb-28px">
-              <h3 class="u-fs-1-05rem u-fw-700 u-mb-14px">Hiệu Suất Theo Môn Học</h3>
-              <div class="u-ovx-auto">
-                <table class="u-w-100pct u-border-collapse-collapse u-fs-0-9rem">
-                  <thead>
-                    <tr class="u-bb-1px-solid-border-color u-text-left u-c-text-muted u-fs-0-8rem">
-                      <th class="u-p-10px-12px">Môn học</th>
-                      <th class="u-p-10px-12px u-text-center">Số bộ thẻ</th>
-                      <th class="u-p-10px-12px u-text-center">Tổng câu</th>
-                      <th class="u-p-10px-12px u-text-center">Cần ôn</th>
-                      <th class="u-p-10px-12px u-text-center">Tỉ lệ đúng</th>
-                      <th class="u-p-10px-12px u-text-center">Hành động</th>
-                    </tr>
-                  </thead>
-                  <tbody id="stats-subject-tbody">
-                    <tr><td class="u-text-center u-c-text-muted u-p-20px" colspan="6">Đang tính toán dữ liệu môn học...</td></tr>
-                  </tbody>
-                </table>
+              <div class="stats-breakdown-header">
+                <h3 class="u-fs-1-05rem u-fw-700">Hiệu Suất Theo Bộ Thẻ &amp; Môn</h3>
+                <div class="stats-seg-tabs" role="tablist" aria-label="Chế độ xem hiệu suất">
+                  <button type="button" id="stats-breakdown-tab-deck" class="stats-seg-btn active" role="tab" aria-selected="true" data-action="set-stats-breakdown-tab" data-tab="deck">Theo Bộ thẻ</button>
+                  <button type="button" id="stats-breakdown-tab-subject" class="stats-seg-btn" role="tab" aria-selected="false" data-action="set-stats-breakdown-tab" data-tab="subject">Theo Môn</button>
+                </div>
+              </div>
+              <div id="stats-panel-deck" role="tabpanel" aria-labelledby="stats-breakdown-tab-deck">
+                <div id="stats-deck-performance-list" class="stats-deck-perf-list"></div>
+              </div>
+              <div id="stats-panel-subject" role="tabpanel" aria-labelledby="stats-breakdown-tab-subject" hidden>
+                <div class="u-ovx-auto">
+                  <table class="u-w-100pct u-border-collapse-collapse u-fs-0-9rem">
+                    <thead>
+                      <tr class="u-bb-1px-solid-border-color u-text-left u-c-text-muted u-fs-0-8rem">
+                        <th class="u-p-10px-12px">Môn học</th>
+                        <th class="u-p-10px-12px u-text-center">Số bộ thẻ</th>
+                        <th class="u-p-10px-12px u-text-center">Tổng câu</th>
+                        <th class="u-p-10px-12px u-text-center">Cần ôn</th>
+                        <th class="u-p-10px-12px u-text-center">Tỉ lệ đúng</th>
+                        <th class="u-p-10px-12px u-text-center">Hành động</th>
+                      </tr>
+                    </thead>
+                    <tbody id="stats-subject-tbody">
+                      <tr><td class="u-text-center u-c-text-muted u-p-20px" colspan="6">Đang tính toán dữ liệu môn học...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 

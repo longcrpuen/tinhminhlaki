@@ -1,20 +1,12 @@
 export const studySessionModule = {
   cramModeEnabled: false,
-
   _isCompletingSession: false,
-
   _batteryCountTimer: null,
-
   _batterySegTimer: null,
-
   _batteryAnimToken: 0,
-
   perQuestionTimerTimeout: null,
-
   _perQTimerRafId: null,
-
   _perQTimerToken: 0,
-
   _saveSessionTimer: null,
 
   exitStudySession(targetView = 'decks') {
@@ -309,7 +301,8 @@ export const studySessionModule = {
       userAnswers: {},
       answeredList: [],
       _undoStack: [],
-      lastActionSnapshot: null
+      lastActionSnapshot: null,
+      startTime: Date.now()
     };
     this._initCramSessionMeta(this.activeSession, isCram);
     this._syncStudyUndoButtonUI(this.activeSession);
@@ -475,36 +468,16 @@ export const studySessionModule = {
     const modalBox = modal ? modal.querySelector('.modal-box') : null;
 
     this._batteryAnimToken++;
-    if (this._batteryCountTimer) {
-      clearInterval(this._batteryCountTimer);
-      this._batteryCountTimer = null;
-    }
-    if (this._batterySegTimer) {
-      clearInterval(this._batterySegTimer);
-      this._batterySegTimer = null;
-    }
+    if (this._batteryCountTimer) { clearInterval(this._batteryCountTimer); this._batteryCountTimer = null; }
+    if (this._batterySegTimer) { clearInterval(this._batterySegTimer); this._batterySegTimer = null; }
 
-    segments.forEach(s => {
-      s.classList.remove('active', 'high', 'next-charging', 'unstable-pulse', 'reverse-wave');
-    });
-    if (resultContainer) {
-      resultContainer.classList.remove('charged', 'overcharged');
-    }
-    if (modalBox) {
-      modalBox.classList.remove('overcharged-pulse');
-    }
-    if (resultFill) {
-      resultFill.style.width = '0%';
-      resultFill.style.height = '0%';
-    }
+    segments.forEach(s => s.classList.remove('active', 'high', 'next-charging', 'unstable-pulse', 'reverse-wave'));
+    if (resultContainer) resultContainer.classList.remove('charged', 'overcharged');
+    if (modalBox) modalBox.classList.remove('overcharged-pulse');
+    if (resultFill) { resultFill.style.width = '0%'; resultFill.style.height = '0%'; }
     if (resultPct) resultPct.textContent = '0%';
     if (resultBadge) resultBadge.style.display = 'none';
-
-    if (ratioEl) {
-      ratioEl.textContent = isCram
-        ? `${correct} / ${total} câu đã thuộc (Ôn thi gấp)`
-        : `${correct} / ${total} câu đúng`;
-    }
+    if (ratioEl) ratioEl.textContent = isCram ? `${correct} / ${total} câu đã thuộc (Ôn thi gấp)` : `${correct} / ${total} câu đúng`;
 
     let message = 'Bạn đã hoàn thành phiên ôn tập xuất sắc!';
     if (pct < 60) message = 'Hãy tiếp tục kiên trì! Ôn lại các câu sai để ghi nhớ sâu hơn nhé.';
@@ -512,13 +485,43 @@ export const studySessionModule = {
     if (msgEl) msgEl.textContent = message;
 
     if (typeof this.hideExamReviewSection === 'function') this.hideExamReviewSection();
-    if (session.mode === 'exam' && typeof this.syncExamCompleteActions === 'function') {
-      this.syncExamCompleteActions(session);
-    }
+    if (session.mode === 'exam' && typeof this.syncExamCompleteActions === 'function') this.syncExamCompleteActions(session);
     this.syncSessionCompleteAIExportAction?.(session);
 
     document.body.classList.add('modal-open');
     if (modal) modal.classList.add('show');
+
+    if (!session._historyRecorded && typeof db !== 'undefined' && typeof db?.recordStudySession === 'function') {
+      try {
+        const isFc = session.mode === 'flashcard';
+        const fcRatings = isFc ? Object.values(session.flashcardHistory || {}) : [];
+        const fcTotal = fcRatings.length || ((session.correctCount || 0) + (session.incorrectCount || 0));
+        const hasQuiz = !isFc && (
+          Object.keys(session.userAnswers || {}).length > 0 ||
+          (Array.isArray(session.answeredList) && session.answeredList.length > 0) ||
+          ((session.correctCount || 0) + (session.incorrectCount || 0)) > 0 ||
+          (Array.isArray(session.cramMasteredIds) && session.cramMasteredIds.length > 0)
+        );
+        const recTotal = isFc ? fcTotal : (hasQuiz ? total : 0);
+        if (recTotal >= 1) {
+          session._historyRecorded = true;
+          const recCorrect = isFc
+            ? (fcRatings.length ? fcRatings.filter(r => Number(r) >= 3).length : Math.min(fcTotal, session.correctCount || 0))
+            : Math.min(recTotal, Math.max(0, correct));
+          const validModes = new Set(['srs', 'cram', 'sprint', 'topic', 'mistakes', 'flashcard', 'exam', 'bank']);
+          const recMode = isCram ? 'cram' : (session.source === 'bank' ? 'bank' : (validModes.has(session.mode) ? session.mode : 'srs'));
+          const durSec = Number.isFinite(session.startTime) ? Math.max(0, Math.round((Date.now() - session.startTime) / 1000)) : 0;
+          Promise.resolve(db.recordStudySession({
+            ts: Date.now(), mode: recMode, deckId: session.deckId || null,
+            deckName: session.deckId ? (session.deckName || '') : (session.title || ''),
+            subjectId: (session.subjectId && session.subjectId !== 'all') ? session.subjectId : null,
+            correct: recCorrect, total: recTotal, durationSec: durSec
+          })).then(() => this.markDbDirty?.()).catch(err => console.warn('[Study] Could not record session history:', err));
+        }
+      } catch (err) {
+        console.warn('[Study] Session history recording failed:', err);
+      }
+    }
 
     this.animateCompletionBattery(correct, total, pct);
   },
@@ -888,6 +891,7 @@ export const studySessionModule = {
         srsRetryCounts: s.srsRetryCounts || null,
         cardShuffledOptions: s.cardShuffledOptions || null,
         userAnswers: s.userAnswers || {},
+        startTime: s.startTime || Date.now(),
         savedAt: Date.now()
       };
       if (s.mode === 'exam') {
@@ -1018,7 +1022,8 @@ export const studySessionModule = {
       userAnswers: backup.userAnswers || {},
       answeredList: [],
       _undoStack: [],
-      lastActionSnapshot: null
+      lastActionSnapshot: null,
+      startTime: backup.startTime || Date.now()
     };
 
     const banner = document.getElementById('session-restore-banner');

@@ -714,6 +714,8 @@
   
       if (scope === 'all') {
         payload.streak = await this.getMeta('streak', { count: 0, lastDate: null, history: [] });
+        payload.study_history = typeof this.getStudyHistory === 'function' ? await this.getStudyHistory(100) : await this.getMeta('study_history', []);
+        payload.exam_history = await this.getMeta('exam_history', []);
         payload.settings = {
           theme: await this.getMeta('theme', 'dark'),
           soundEnabled: await this.getMeta('soundEnabled', true),
@@ -938,6 +940,13 @@
         }
       }
   
+      const nextStudyHistory = Array.isArray(data.study_history) && typeof this._prepareImportedHistory === 'function'
+        ? this._prepareImportedHistory(data.study_history, mode === 'replace' ? [] : await this.getStudyHistory(100), deckIdMap, subjectIdMap, 'study')
+        : null;
+      const nextExamHistory = Array.isArray(data.exam_history) && typeof this._prepareImportedHistory === 'function'
+        ? this._prepareImportedHistory(data.exam_history, mode === 'replace' ? [] : await this.getMeta('exam_history', []), deckIdMap, subjectIdMap, 'exam')
+        : null;
+
       if (mode === 'replace') {
         if (this._logStatsQueue) await this._logStatsQueue;
         const hasStore = (name) => !this.db?.objectStoreNames || typeof this.db.objectStoreNames.contains !== 'function' || this.db.objectStoreNames.contains(name);
@@ -1001,6 +1010,8 @@
               const metaStore = tx.objectStore('meta');
               metaStore.put({ key: 'lifetime_log_stats', value: null });
               if (data.streak) metaStore.put({ key: 'streak', value: data.streak });
+              if (nextStudyHistory) metaStore.put({ key: 'study_history', value: nextStudyHistory });
+              if (nextExamHistory) metaStore.put({ key: 'exam_history', value: nextExamHistory });
               if (data.settings) {
                 if (data.settings.theme) metaStore.put({ key: 'theme', value: data.settings.theme });
                 if (data.settings.soundEnabled !== undefined) metaStore.put({ key: 'soundEnabled', value: data.settings.soundEnabled });
@@ -1046,6 +1057,8 @@
         for (const deck of decksToImport) await this.saveDeck(deck, { skipCardSync: true });
         await this.saveCardsBatch(cardsToImport);
         if (data.streak) await this.setMeta('streak', data.streak);
+        if (nextStudyHistory) await this.setMeta('study_history', nextStudyHistory);
+        if (nextExamHistory) await this.setMeta('exam_history', nextExamHistory);
         if (data.settings) {
           if (data.settings.theme) await this.setMeta('theme', data.settings.theme);
           if (data.settings.soundEnabled !== undefined) await this.setMeta('soundEnabled', data.settings.soundEnabled);

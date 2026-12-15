@@ -618,7 +618,7 @@ test('[Wave F1-6] KaTeX fonts trimmed to WOFF2-only, katex.min.css cleaned, SW b
 
   const swExports = require(path.join(ROOT_DIR, 'sw.js'));
   assert(
-    /^tinhminhlakey-v4\.(19|2[0-9])\.[0-9]+$/.test(swExports.CACHE_VERSION_PREFIX),
+    /^tinhminhlakey-v4\.(19|[2-9][0-9])\.[0-9]+$/.test(swExports.CACHE_VERSION_PREFIX),
     '[F1-6-6] sw.js CACHE_VERSION_PREFIX is tinhminhlakey-v4.19.0 or newer'
   );
   assert(

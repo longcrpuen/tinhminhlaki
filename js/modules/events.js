@@ -525,6 +525,12 @@ export const eventsModule = {
         case 'scroll-heatmap-today':
           this.scrollHeatmapToToday();
           break;
+        case 'set-stats-trend-tab':
+          if (typeof this.setStatsTrendTab === 'function') this.setStatsTrendTab(ds.tab || 'all');
+          break;
+        case 'set-stats-breakdown-tab':
+          if (typeof this.setStatsBreakdownTab === 'function') this.setStatsBreakdownTab(ds.tab || 'deck');
+          break;
         case 'toggle-ascii-bar':
           this.toggleAsciiSettingsBar();
           break;
@@ -838,6 +844,9 @@ export const eventsModule = {
           break;
         case 'bank-filter-change':
           this.onBankFilterChange();
+          break;
+        case 'stats-trend-deck-change':
+          if (typeof this.setStatsTrendDeckFilter === 'function') this.setStatsTrendDeckFilter(el.value || 'all');
           break;
         case 'import-subject-change':
           this.onImportSubjectChange(e);

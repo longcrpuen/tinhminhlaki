@@ -1,4 +1,222 @@
+const SESSION_MODE_LABELS = {
+  srs: 'Ôn tập',
+  cram: 'Ôn gấp',
+  sprint: 'Nước rút',
+  topic: 'Theo chương',
+  mistakes: 'Câu sai',
+  flashcard: 'Lật thẻ',
+  exam: 'Thi thử',
+  bank: 'Ngân hàng'
+};
+
+export function mergeTrendSessions(studyHistory = [], examHistory = [], options = {}) {
+  const tab = options?.tab === 'exam' ? 'exam' : 'all';
+  const requestedDeckId = (options?.deckId && options.deckId !== 'all') ? String(options.deckId) : 'all';
+  const decksById = new Map();
+  (Array.isArray(options?.decks) ? options.decks : []).forEach((d) => {
+    if (d && d.id !== undefined && d.id !== null) decksById.set(String(d.id), d);
+  });
+
+  const combined = [];
+  const seenIds = new Set();
+  const examFingerprints = [];
+  let seqOrder = 0;
+
+  (Array.isArray(studyHistory) ? studyHistory : []).forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const total = Math.floor(Number(item.total));
+    if (!Number.isFinite(total) || total < 1) return;
+    const correct = Math.max(0, Math.min(total, Math.floor(Number(item.correct) || 0)));
+    const rawPct = (item.accuracyPct !== null && item.accuracyPct !== undefined && item.accuracyPct !== '')
+      ? Number(item.accuracyPct)
+      : Math.round((correct / total) * 100);
+    if (!Number.isFinite(rawPct)) return;
+    const pct = Math.max(0, Math.min(100, Math.round(rawPct)));
+    const ts = Number.isFinite(Number(item.ts)) ? Number(item.ts) : 0;
+    const mode = SESSION_MODE_LABELS[item.mode] ? item.mode : 'srs';
+    const rawDeckId = (item.deckId !== null && item.deckId !== undefined) ? String(item.deckId).trim() : '';
+    const deckId = (rawDeckId && rawDeckId !== 'all') ? rawDeckId : null;
+    const deckName = String(item.deckName ?? '').trim()
+      || (deckId ? decksById.get(deckId)?.name : '')
+      || String(item.subjectName ?? '').trim()
+      || (mode === 'exam' ? 'Bài thi thử' : 'Phiên ôn tập');
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (id && seenIds.has(id)) return;
+    if (id) seenIds.add(id);
+    if (mode === 'exam') {
+      examFingerprints.push({ ts, deckId: deckId || '', pct });
+    }
+    combined.push({
+      id: id || `study_${seqOrder}`,
+      ts,
+      mode,
+      modeLabel: SESSION_MODE_LABELS[mode] || 'Ôn tập',
+      deckId,
+      deckName,
+      correct,
+      total,
+      pct,
+      order: seqOrder++
+    });
+  });
+
+  (Array.isArray(examHistory) ? examHistory : []).forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    if (item.scorePct === null || item.scorePct === undefined || item.scorePct === '' || !Number.isFinite(Number(item.scorePct))) {
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(Number(item.scorePct))));
+    const ts = Number.isFinite(Number(item.timestamp)) ? Number(item.timestamp) : 0;
+    const rawDeckId = (item.deckId !== null && item.deckId !== undefined) ? String(item.deckId).trim() : '';
+    const deckId = (rawDeckId && rawDeckId !== 'all') ? rawDeckId : null;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    if (id && seenIds.has(id)) return;
+    const isDuplicateExam = examFingerprints.some((fp) =>
+      Math.abs(fp.ts - ts) <= 2000 && fp.deckId === (deckId || '') && fp.pct === pct
+    );
+    if (isDuplicateExam) return;
+    if (id) seenIds.add(id);
+    examFingerprints.push({ ts, deckId: deckId || '', pct });
+
+    const deckName = (deckId ? decksById.get(deckId)?.name : '')
+      || String(item.title ?? '').trim()
+      || 'Bài thi thử';
+    const correct = Number.isFinite(Number(item.correct)) ? Number(item.correct) : null;
+    const total = Number.isFinite(Number(item.total)) ? Number(item.total) : null;
+    combined.push({
+      id: id || `exam_${seqOrder}`,
+      ts,
+      mode: 'exam',
+      modeLabel: SESSION_MODE_LABELS.exam,
+      deckId,
+      deckName,
+      correct,
+      total,
+      pct,
+      order: seqOrder++
+    });
+  });
+
+  const tabFiltered = tab === 'exam' ? combined.filter((s) => s.mode === 'exam') : combined;
+  const deckMap = new Map();
+  tabFiltered.forEach((s) => {
+    if (!s.deckId) return;
+    if (!deckMap.has(s.deckId)) {
+      deckMap.set(s.deckId, decksById.get(s.deckId)?.name || s.deckName);
+    }
+  });
+  const deckOptions = Array.from(deckMap.entries())
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+
+  const activeDeckId = (requestedDeckId !== 'all' && deckMap.has(requestedDeckId)) ? requestedDeckId : 'all';
+  const deckFiltered = activeDeckId === 'all'
+    ? tabFiltered
+    : tabFiltered.filter((s) => s.deckId === activeDeckId);
+
+  deckFiltered.sort((a, b) => (a.ts - b.ts) || (a.order - b.order));
+  return {
+    points: deckFiltered.slice(-15),
+    recent5: deckFiltered.slice(-5).reverse(),
+    totalMatched: deckFiltered.length,
+    deckOptions,
+    activeDeckId
+  };
+}
+
+export function computeDeckPerformanceRows(decks = [], subjects = [], cards = [], studyHistory = []) {
+  const subjectNameById = new Map();
+  (Array.isArray(subjects) ? subjects : []).forEach((s) => {
+    if (s && s.id !== undefined && s.id !== null) {
+      subjectNameById.set(String(s.id), String(s.name || 'Chưa phân loại'));
+    }
+  });
+
+  const bucketMap = new Map();
+  (Array.isArray(decks) ? decks : []).forEach((d) => {
+    if (!d || d.id === undefined || d.id === null) return;
+    const deckId = String(d.id);
+    const subjectId = d.subjectId ? String(d.subjectId) : 'subj_unassigned';
+    bucketMap.set(deckId, {
+      deckId,
+      deckName: String(d.name || 'Bộ thẻ'),
+      subjectId,
+      subjectName: subjectNameById.get(subjectId) || 'Chưa phân loại',
+      totalCards: 0,
+      studiedCards: 0,
+      correctSum: 0,
+      incorrectSum: 0,
+      completedSessions: 0,
+      sessionAccSum: 0,
+      latestSessionPct: null,
+      latestSessionTs: null
+    });
+  });
+
+  (Array.isArray(cards) ? cards : []).forEach((c) => {
+    if (!c || c.deckId === undefined || c.deckId === null) return;
+    const row = bucketMap.get(String(c.deckId));
+    if (!row) return;
+    row.totalCards += 1;
+    if ((c.stats?.reviewsCount || 0) > 0 || (c.srs?.state && c.srs.state !== 'new')) {
+      row.studiedCards += 1;
+    }
+    row.correctSum += (c.stats?.correctCount || 0);
+    row.incorrectSum += (c.stats?.incorrectCount || 0);
+  });
+
+  (Array.isArray(studyHistory) ? studyHistory : []).forEach((s) => {
+    if (!s || !s.deckId) return;
+    const row = bucketMap.get(String(s.deckId));
+    if (!row) return;
+    const total = Number(s.total) || 0;
+    if (total < 1) return;
+    const pct = (s.accuracyPct !== null && s.accuracyPct !== undefined && s.accuracyPct !== '' && Number.isFinite(Number(s.accuracyPct)))
+      ? Math.max(0, Math.min(100, Math.round(Number(s.accuracyPct))))
+      : Math.max(0, Math.min(100, Math.round((Math.max(0, Number(s.correct) || 0) / total) * 100)));
+    const ts = Number.isFinite(Number(s.ts)) ? Number(s.ts) : 0;
+    row.completedSessions += 1;
+    row.sessionAccSum += pct;
+    if (row.latestSessionTs === null || ts > row.latestSessionTs) {
+      row.latestSessionTs = ts;
+      row.latestSessionPct = pct;
+    }
+  });
+
+  const rows = [];
+  for (const row of bucketMap.values()) {
+    if (row.totalCards === 0 && row.completedSessions === 0) continue;
+    const attempts = row.correctSum + row.incorrectSum;
+    const avgAccuracyPct = attempts > 0
+      ? Math.round((row.correctSum / attempts) * 100)
+      : (row.completedSessions > 0 ? Math.round(row.sessionAccSum / row.completedSessions) : null);
+    rows.push({
+      deckId: row.deckId,
+      deckName: row.deckName,
+      subjectId: row.subjectId,
+      subjectName: row.subjectName,
+      totalCards: row.totalCards,
+      studiedCards: row.studiedCards,
+      completedSessions: row.completedSessions,
+      avgAccuracyPct,
+      latestSessionPct: row.latestSessionPct,
+      latestSessionTs: row.latestSessionTs
+    });
+  }
+
+  rows.sort((a, b) => (
+    ((b.latestSessionTs || 0) - (a.latestSessionTs || 0)) ||
+    (b.completedSessions - a.completedSessions) ||
+    (b.studiedCards - a.studiedCards) ||
+    (b.totalCards - a.totalCards) ||
+    a.deckName.localeCompare(b.deckName, 'vi')
+  ));
+  return rows;
+}
+
 export const statsModule = {
+  mergeTrendSessions,
+  computeDeckPerformanceRows,
   async renderStatsView() {
     if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
     const seq = ++this._renderSeq.stats;
@@ -12,7 +230,7 @@ export const statsModule = {
       0, 0, 0, 0
     ).getTime();
 
-    const [allCards, logs, allLogStats, streak, subjects, decks, dailyGoal, examHistory] = await Promise.all([
+    const [allCards, logs, allLogStats, streak, subjects, decks, dailyGoal, examHistory, studyHistory] = await Promise.all([
       db.getAllCards(),
       typeof db.getLogsSince === 'function' ? db.getLogsSince(oneYearAgoTs) : db.getRecentLogs(2000),
       typeof db.getAllLogStats === 'function' ? db.getAllLogStats() : Promise.resolve(null),
@@ -20,7 +238,8 @@ export const statsModule = {
       db.getAllSubjects(),
       db.getAllDecks(),
       db.getMeta('dailyGoal', 20),
-      db.getMeta('exam_history', [])
+      db.getMeta('exam_history', []),
+      typeof db.getStudyHistory === 'function' ? db.getStudyHistory(100) : db.getMeta('study_history', [])
     ]);
     if (seq !== this._renderSeq.stats) return;
 
@@ -160,8 +379,17 @@ export const statsModule = {
     const elViewStreak = document.getElementById('stat-view-streak');
     if (elViewStreak) elViewStreak.textContent = `${streak.count} ngày`;
 
+    const safeExamHistory = Array.isArray(examHistory) ? examHistory : [];
+    const safeStudyHistory = Array.isArray(studyHistory) ? studyHistory : [];
+    const safeDecks = Array.isArray(decks) ? decks : [];
+    this._statsTrendCache = {
+      examHistory: safeExamHistory,
+      studyHistory: safeStudyHistory,
+      decks: safeDecks
+    };
+
     this.renderReviewForecast(forecast);
-    this.renderExamScoreTrend(examHistory);
+    this.renderExamScoreTrend(safeExamHistory, safeStudyHistory, { decks: safeDecks });
 
     const logList = document.getElementById('stats-recent-logs');
     if (logList) {
@@ -195,11 +423,15 @@ export const statsModule = {
 
     await this.renderContributionHeatmap(statsWorkerRes?.heatmapMap || null, dailyGoal);
     if (seq !== this._renderSeq.stats) return;
+    this.renderDeckPerformanceList?.(safeDecks, subjects, allCards, safeStudyHistory);
     await this.renderSubjectPerformanceTable(allCards, {
       subjects,
-      decks,
+      decks: safeDecks,
       subjectStats: statsWorkerRes?.subjectStats || null
     });
+    if (typeof this.setStatsBreakdownTab === 'function') {
+      this.setStatsBreakdownTab(this._statsBreakdownTab || 'deck');
+    }
     if (seq !== this._renderSeq.stats) return;
     await this.renderTopicPerformanceTable(allCards, statsWorkerRes?.topicStats || null);
     if (seq !== this._renderSeq.stats) return;
@@ -380,43 +612,122 @@ export const statsModule = {
     }
   },
 
-  renderExamScoreTrend(examHistory = []) {
+  setStatsTrendTab(tab = 'all') {
+    this._statsTrendTab = tab === 'exam' ? 'exam' : 'all';
+    if (this._statsTrendCache) {
+      this.renderExamScoreTrend(
+        this._statsTrendCache.examHistory,
+        this._statsTrendCache.studyHistory,
+        { decks: this._statsTrendCache.decks, tab: this._statsTrendTab, deckId: this._statsTrendDeckFilter || 'all' }
+      );
+    }
+  },
+
+  setStatsTrendDeckFilter(deckId = 'all') {
+    this._statsTrendDeckFilter = deckId && deckId !== 'all' ? String(deckId) : 'all';
+    if (this._statsTrendCache) {
+      this.renderExamScoreTrend(
+        this._statsTrendCache.examHistory,
+        this._statsTrendCache.studyHistory,
+        { decks: this._statsTrendCache.decks, tab: this._statsTrendTab || 'all', deckId: this._statsTrendDeckFilter }
+      );
+    }
+  },
+
+  setStatsBreakdownTab(tab = 'deck') {
+    const activeTab = tab === 'subject' ? 'subject' : 'deck';
+    this._statsBreakdownTab = activeTab;
+    const deckTab = document.getElementById('stats-breakdown-tab-deck');
+    const subjTab = document.getElementById('stats-breakdown-tab-subject');
+    const deckPanel = document.getElementById('stats-panel-deck');
+    const subjPanel = document.getElementById('stats-panel-subject');
+    if (deckTab) {
+      deckTab.classList.toggle('active', activeTab === 'deck');
+      deckTab.setAttribute?.('aria-selected', activeTab === 'deck' ? 'true' : 'false');
+    }
+    if (subjTab) {
+      subjTab.classList.toggle('active', activeTab === 'subject');
+      subjTab.setAttribute?.('aria-selected', activeTab === 'subject' ? 'true' : 'false');
+    }
+    if (deckPanel) deckPanel.hidden = activeTab !== 'deck';
+    if (subjPanel) subjPanel.hidden = activeTab !== 'subject';
+  },
+
+  renderExamScoreTrend(examHistory = [], studyHistory = undefined, options = {}) {
     const container = document.getElementById('stats-exam-trend');
     const summaryEl = document.getElementById('stats-exam-trend-summary');
     if (!container) return;
 
-    const valid = (Array.isArray(examHistory) ? examHistory : [])
-      .filter((item) => (
-        item &&
-        item.scorePct !== null &&
-        item.scorePct !== undefined &&
-        item.scorePct !== '' &&
-        Number.isFinite(Number(item.scorePct))
-      ))
-      .slice(-15);
+    const legacyExamOnly = studyHistory === undefined;
+    const activeTab = legacyExamOnly ? 'exam' : (options?.tab || this._statsTrendTab || 'all');
+    const requestedDeck = legacyExamOnly ? 'all' : (options?.deckId ?? this._statsTrendDeckFilter ?? 'all');
+    const merged = mergeTrendSessions(
+      legacyExamOnly ? [] : (Array.isArray(studyHistory) ? studyHistory : []),
+      Array.isArray(examHistory) ? examHistory : [],
+      { tab: activeTab, deckId: requestedDeck, decks: options?.decks || this._statsTrendCache?.decks || [] }
+    );
+    if (!legacyExamOnly) {
+      this._statsTrendTab = activeTab;
+      this._statsTrendDeckFilter = merged.activeDeckId;
+    }
 
+    const tabAllEl = document.getElementById('stats-trend-tab-all');
+    const tabExamEl = document.getElementById('stats-trend-tab-exam');
+    if (tabAllEl) {
+      tabAllEl.classList.toggle('active', activeTab === 'all');
+      tabAllEl.setAttribute?.('aria-selected', activeTab === 'all' ? 'true' : 'false');
+    }
+    if (tabExamEl) {
+      tabExamEl.classList.toggle('active', activeTab === 'exam');
+      tabExamEl.setAttribute?.('aria-selected', activeTab === 'exam' ? 'true' : 'false');
+    }
+
+    const deckSelect = document.getElementById('stats-trend-deck-filter');
+    if (deckSelect) {
+      const showFilter = !legacyExamOnly && merged.deckOptions.length >= 2;
+      deckSelect.hidden = !showFilter;
+      if (showFilter) {
+        let optHtml = '<option value="all">Tất cả bộ thẻ</option>';
+        merged.deckOptions.forEach((opt) => {
+          const sel = opt.id === merged.activeDeckId ? ' selected' : '';
+          optHtml += `<option value="${this._esc(opt.id)}"${sel}>${this._esc(opt.name)}</option>`;
+        });
+        deckSelect.innerHTML = optHtml;
+        deckSelect.value = merged.activeDeckId;
+      } else {
+        deckSelect.innerHTML = '<option value="all">Tất cả bộ thẻ</option>';
+        deckSelect.value = 'all';
+      }
+    }
+
+    const valid = merged.points;
     if (valid.length === 0) {
-      if (summaryEl) summaryEl.textContent = 'Chưa có bài thi thử';
+      if (summaryEl) {
+        summaryEl.textContent = activeTab === 'exam' ? 'Chưa có bài thi thử' : 'Chưa có phiên hoàn thành';
+      }
       if (typeof this.renderEmptyState === 'function') {
         container.innerHTML = this.renderEmptyState({
           icon: 'chart',
-          title: 'Chưa có dữ liệu thi thử',
-          desc: 'Hoàn thành một bài thi thử để theo dõi xu hướng điểm số.',
+          title: activeTab === 'exam' ? 'Chưa có dữ liệu thi thử' : 'Chưa có phiên học hoàn thành',
+          desc: activeTab === 'exam'
+            ? 'Hoàn thành một bài thi thử để theo dõi xu hướng điểm số.'
+            : 'Hoàn thành một phiên ôn tập hoặc thi thử để theo dõi xu hướng điểm.',
           compact: true
         });
       } else {
-        container.innerHTML = '<div class="stats-chart-empty">Chưa có dữ liệu thi thử.</div>';
+        container.innerHTML = `<div class="stats-chart-empty">${activeTab === 'exam' ? 'Chưa có dữ liệu thi thử.' : 'Chưa có phiên học hoàn thành.'}</div>`;
       }
       return;
     }
 
-    const scores = valid.map((item) => Math.max(0, Math.min(100, Math.round(Number(item.scorePct)))));
+    const scores = valid.map((item) => item.pct);
     const avgScore = Math.round(scores.reduce((acc, s) => acc + s, 0) / scores.length);
     const bestScore = Math.max(...scores);
     const latestScore = scores[scores.length - 1];
 
     if (summaryEl) {
-      summaryEl.textContent = `Trung bình: ${avgScore}% · Cao nhất: ${bestScore}% (${valid.length} bài)`;
+      const unitLabel = activeTab === 'exam' ? 'bài' : 'phiên';
+      summaryEl.textContent = `Trung bình: ${avgScore}% · Cao nhất: ${bestScore}% (${valid.length} ${unitLabel})`;
     }
 
     const svgW = 600;
@@ -430,7 +741,8 @@ export const statsModule = {
     const barW = Math.max(10, Math.min(24, Math.floor(plotW / Math.max(valid.length * 1.8, 6))));
 
     const formatShortDate = (ts) => {
-      const dt = new Date(ts || Date.now());
+      if (!ts) return '';
+      const dt = new Date(ts);
       if (Number.isNaN(dt.getTime())) return '';
       return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
     };
@@ -441,9 +753,12 @@ export const statsModule = {
         ? left + plotW / 2
         : left + (idx / (valid.length - 1)) * plotW;
       const y = bottom - (pct / 100) * plotH;
-      const dateStr = formatShortDate(item.timestamp);
-      const title = `${item.title || 'Bài thi thử'}${dateStr ? ` (${dateStr})` : ''}: ${pct}%` +
-        (Number.isFinite(item.correct) && Number.isFinite(item.total) ? ` (${item.correct}/${item.total})` : '');
+      const dateStr = formatShortDate(item.ts);
+      const ratioStr = (Number.isFinite(item.correct) && Number.isFinite(item.total))
+        ? ` (${item.correct}/${item.total})`
+        : '';
+      const modeTag = activeTab === 'all' && item.modeLabel ? ` · ${item.modeLabel}` : '';
+      const title = `${item.deckName}${modeTag}${dateStr ? ` (${dateStr})` : ''}: ${pct}%${ratioStr}`;
       return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, pct, dateStr, title };
     });
 
@@ -485,6 +800,32 @@ export const statsModule = {
       `;
     }).join('');
 
+    const recentRows = merged.recent5.map((s) => {
+      const ratioText = (Number.isFinite(s.correct) && Number.isFinite(s.total)) ? `${s.correct}/${s.total}` : '—';
+      const toneCls = s.pct >= 80 ? 'is-good' : (s.pct >= 50 ? 'is-warn' : 'is-bad');
+      const dateStr = formatShortDate(s.ts) || '—';
+      return `
+        <div class="stats-recent-session-row">
+          <span class="stats-session-name" title="${this._esc(s.deckName)}">${this._esc(s.deckName)}</span>
+          <span class="stats-session-meta">
+            <span class="stats-session-mode">${this._esc(s.modeLabel)}</span>
+            <span class="stats-session-ratio">${ratioText}</span>
+            <span class="stats-session-pct ${toneCls}">${s.pct}%</span>
+            <span class="stats-session-date">${this._esc(dateStr)}</span>
+          </span>
+        </div>
+      `;
+    }).join('');
+
+    const recentHtml = recentRows
+      ? `
+        <div class="stats-recent-sessions">
+          <div class="stats-recent-sessions-head">5 phiên gần nhất</div>
+          <div class="stats-recent-sessions-list">${recentRows}</div>
+        </div>
+      `
+      : '';
+
     container.innerHTML = `
       <div class="exam-trend-meta">
         <span class="exam-trend-pill">Trung bình: <strong>${avgScore}%</strong></span>
@@ -492,14 +833,69 @@ export const statsModule = {
         <span class="exam-trend-pill">Gần nhất: <strong>${latestScore}%</strong></span>
       </div>
       <div class="exam-trend-svg-wrap">
-        <svg class="exam-trend-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="Xu hướng điểm thi thử">
+        <svg class="exam-trend-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="${activeTab === 'exam' ? 'Xu hướng điểm thi thử' : 'Xu hướng điểm các phiên học'}">
           ${gridLines}
           ${barsSvg}
           ${polylineSvg}
           ${markersSvg}
         </svg>
       </div>
+      ${recentHtml}
     `;
+  },
+
+  renderDeckPerformanceList(decks = [], subjects = [], cards = [], studyHistory = []) {
+    const container = document.getElementById('stats-deck-performance-list');
+    if (!container) return;
+
+    const rows = computeDeckPerformanceRows(decks, subjects, cards, studyHistory);
+    if (rows.length === 0) {
+      if (typeof this.renderEmptyState === 'function') {
+        container.innerHTML = this.renderEmptyState({
+          icon: 'book',
+          title: 'Chưa có dữ liệu bộ thẻ',
+          desc: 'Tạo bộ thẻ và hoàn thành phiên học để xem hiệu suất theo từng bộ.',
+          compact: true
+        });
+      } else {
+        container.innerHTML = '<div class="stats-chart-empty">Chưa có dữ liệu bộ thẻ.</div>';
+      }
+      return;
+    }
+
+    container.innerHTML = rows.map((row) => {
+      const progressPct = row.totalCards > 0 ? Math.min(100, Math.round((row.studiedCards / row.totalCards) * 100)) : 0;
+      const accTone = row.avgAccuracyPct === null ? 'is-muted' : (row.avgAccuracyPct >= 80 ? 'is-good' : (row.avgAccuracyPct >= 50 ? 'is-warn' : 'is-bad'));
+      const accText = row.avgAccuracyPct === null ? 'Chưa có' : `${row.avgAccuracyPct}%`;
+      const sessText = row.completedSessions > 0 ? `${row.completedSessions} lượt` : 'Chưa hoàn thành lượt nào';
+      const latestText = row.latestSessionPct !== null ? ` · Gần nhất: ${row.latestSessionPct}%` : '';
+      return `
+        <div class="stats-deck-row">
+          <div class="stats-deck-row-top">
+            <div class="stats-deck-row-info">
+              <div class="stats-deck-row-name" title="${this._esc(row.deckName)}">${this._esc(row.deckName)}</div>
+              <div class="stats-deck-row-subject">${this._esc(row.subjectName)}</div>
+            </div>
+            <div class="stats-deck-row-scores">
+              <span class="stats-deck-acc-pill ${accTone}">${accText}</span>
+              ${latestText ? `<span class="stats-deck-latest">${this._esc(latestText.replace(/^ · /, ''))}</span>` : ''}
+            </div>
+          </div>
+          <div class="stats-deck-row-bottom">
+            <div class="stats-deck-progress-track">
+              <div class="stats-deck-progress-fill" data-width-pct="${progressPct}"></div>
+            </div>
+            <span class="stats-deck-row-meta">${row.studiedCards}/${row.totalCards} thẻ · ${this._esc(sessText)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (typeof container.querySelectorAll === 'function') {
+      container.querySelectorAll('.stats-deck-progress-fill[data-width-pct]').forEach((bar) => {
+        if (bar && bar.style) bar.style.width = `${bar.dataset?.widthPct ?? '0'}%`;
+      });
+    }
   },
 
   _formatLocalDateKey(d) {

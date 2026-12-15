@@ -276,7 +276,7 @@ export const bankModule = {
     const topicMenu = document.getElementById('bank-topic-dropdown-menu');
     const topicLabel = document.getElementById('bank-topic-dropdown-label');
     if (topicLabel) {
-      topicLabel.textContent = curTopic ? curTopic : 'Chọn chủ đề / chương';
+      topicLabel.textContent = curTopic ? curTopic : 'Mọi chủ đề';
     }
     if (topicMenu) {
       let menuHtml = `
@@ -1780,7 +1780,9 @@ export const bankModule = {
 
     this.activeSession = {
       mode: 'free',
+      source: 'bank',
       deckId: null,
+      startTime: Date.now(),
       title,
       cards: sessionCards,
       currentIndex: 0,
@@ -1814,8 +1816,10 @@ export const bankModule = {
     this._shuffleArray(sessionCards);
     this.activeSession = {
       mode: 'free',
+      source: 'bank',
       deckId: null,
       subjectId: targetSubj === '__all__' ? 'all' : targetSubj,
+      startTime: Date.now(),
       title: `Ôn thi gấp: Sai + Bookmark + Đang học (${sessionCards.length} câu)`,
       cards: sessionCards,
       currentIndex: 0,

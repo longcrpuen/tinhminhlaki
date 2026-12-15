@@ -1572,6 +1572,22 @@ export const examModule = {
         const nextHistory = [...prevHistory, entry];
         const cappedHistory = nextHistory.length > 50 ? nextHistory.slice(-50) : nextHistory;
         await db.setMeta('exam_history', cappedHistory);
+        if (typeof db.recordStudySession === 'function' && total >= 1 && !session._historyRecorded) {
+          session._historyRecorded = true;
+          await db.recordStudySession({
+            id: entry.id,
+            ts: now,
+            mode: 'exam',
+            deckId: entry.deckId,
+            deckName: entry.deckId ? '' : entry.title,
+            subjectId: entry.subjectId === 'all' ? null : entry.subjectId,
+            correct,
+            total,
+            accuracyPct: scorePct,
+            durationSec
+          });
+          this.markDbDirty?.();
+        }
       } catch (histErr) {
         console.warn('[Exam] Could not save exam_history:', histErr);
       }

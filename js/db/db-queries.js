@@ -689,6 +689,156 @@
   
       await this.setMeta('streak', streakData);
       return streakData;
+    },
+
+    // --- COMPLETED STUDY SESSION HISTORY (WAVE G5) ---
+    _withStudyHistoryLock(fn) {
+      const prev = this._studyHistoryQueue || Promise.resolve();
+      const next = prev.then(fn, fn);
+      this._studyHistoryQueue = next.catch(() => {});
+      return next;
+    },
+
+    _normalizeStudySessionEntry(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const total = Math.floor(Number(raw.total));
+      if (!Number.isFinite(total) || total < 1) return null;
+      const correct = Math.max(0, Math.min(total, Math.floor(Number(raw.correct) || 0)));
+      const accuracyPct = Math.max(0, Math.min(100, Math.round((correct / total) * 100)));
+      const rawTs = Number(raw.ts);
+      const ts = (Number.isFinite(rawTs) && rawTs > 0) ? Math.floor(rawTs) : Date.now();
+      const durationSec = Math.max(0, Math.round(Number(raw.durationSec) || 0));
+      const allowedModes = new Set(['srs', 'cram', 'sprint', 'topic', 'mistakes', 'flashcard', 'exam', 'bank']);
+      const modeRaw = typeof raw.mode === 'string' ? raw.mode.trim().toLowerCase() : '';
+      const mode = allowedModes.has(modeRaw) ? modeRaw : 'srs';
+      const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+      const id = rawId || `sess_${ts}_${Math.random().toString(36).slice(2, 7)}`;
+      const rawDeckId = (raw.deckId !== null && raw.deckId !== undefined) ? String(raw.deckId).trim() : '';
+      const deckId = (rawDeckId && rawDeckId !== 'all') ? rawDeckId : null;
+      const deckName = String(raw.deckName ?? '').trim();
+      const rawSubjId = (raw.subjectId !== null && raw.subjectId !== undefined) ? String(raw.subjectId).trim() : '';
+      const subjectId = (rawSubjId && rawSubjId !== 'all') ? rawSubjId : null;
+      const subjectName = String(raw.subjectName ?? '').trim();
+      return {
+        id,
+        ts,
+        mode,
+        deckId,
+        deckName,
+        subjectId,
+        subjectName,
+        correct,
+        total,
+        accuracyPct,
+        durationSec
+      };
+    },
+
+    _mergeStudyHistoryLists(primaryList = [], secondaryList = [], limit = 100) {
+      const cap = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 100;
+      const seenIds = new Set();
+      const seenComposite = new Set();
+      const merged = [];
+      const combined = [
+        ...(Array.isArray(primaryList) ? primaryList : []),
+        ...(Array.isArray(secondaryList) ? secondaryList : [])
+      ];
+      for (const raw of combined) {
+        const entry = this._normalizeStudySessionEntry(raw);
+        if (!entry) continue;
+        const compKey = `${entry.ts}|${entry.mode}|${entry.deckId || ''}`;
+        if (seenIds.has(entry.id) || seenComposite.has(compKey)) continue;
+        seenIds.add(entry.id);
+        seenComposite.add(compKey);
+        merged.push(entry);
+      }
+      merged.sort((a, b) => (b.ts - a.ts) || b.id.localeCompare(a.id));
+      return merged.slice(0, cap);
+    },
+
+    _mergeExamHistoryLists(existingList = [], incomingList = [], limit = 50) {
+      const cap = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 50) : 50;
+      const seenIds = new Set();
+      const seenComposite = new Set();
+      const merged = [];
+      const combined = [
+        ...(Array.isArray(existingList) ? existingList : []),
+        ...(Array.isArray(incomingList) ? incomingList : [])
+      ];
+      for (const item of combined) {
+        if (!item || typeof item !== 'object') continue;
+        const id = typeof item.id === 'string' ? item.id.trim() : '';
+        const ts = Number(item.timestamp) || 0;
+        const compKey = `${ts}|${item.deckId || ''}|${item.total || 0}|${item.correct || 0}`;
+        if ((id && seenIds.has(id)) || seenComposite.has(compKey)) continue;
+        if (id) seenIds.add(id);
+        seenComposite.add(compKey);
+        merged.push(item);
+      }
+      merged.sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
+      return merged.length > cap ? merged.slice(-cap) : merged;
+    },
+
+    _prepareImportedHistory(rawList, existingList, deckIdMap, subjectIdMap, kind) {
+      if (!Array.isArray(rawList)) return null;
+      const remapId = (map, val) => {
+        if (val === null || val === undefined || val === '') return val;
+        const key = String(val);
+        return (map && map.has(key)) ? map.get(key) : val;
+      };
+      const remapped = rawList
+        .filter(item => item && typeof item === 'object')
+        .map(item => ({
+          ...item,
+          deckId: remapId(deckIdMap, item.deckId),
+          subjectId: remapId(subjectIdMap, item.subjectId)
+        }));
+      return kind === 'exam'
+        ? this._mergeExamHistoryLists(existingList, remapped, 50)
+        : this._mergeStudyHistoryLists(remapped, existingList, 100);
+    },
+
+    async getStudyHistory(limit = 100) {
+      try {
+        const raw = await this.getMeta('study_history', []);
+        const cap = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 100;
+        return this._mergeStudyHistoryLists(raw, [], cap);
+      } catch (err) {
+        console.warn('[db.getStudyHistory] Could not read study_history:', err);
+        return [];
+      }
+    },
+
+    async recordStudySession(entry) {
+      const normalized = this._normalizeStudySessionEntry(entry);
+      if (!normalized) return null;
+
+      try {
+        if (normalized.deckId && (!normalized.deckName || !normalized.subjectId) && typeof this.getDeck === 'function') {
+          const deck = await this.getDeck(normalized.deckId);
+          if (deck) {
+            if (!normalized.deckName && deck.name) normalized.deckName = String(deck.name).trim();
+            if (!normalized.subjectId && deck.subjectId && deck.subjectId !== 'all') {
+              normalized.subjectId = String(deck.subjectId).trim();
+            }
+          }
+        }
+        if (normalized.subjectId && !normalized.subjectName && typeof this.getSubject === 'function') {
+          const subj = await this.getSubject(normalized.subjectId);
+          if (subj && subj.name) normalized.subjectName = String(subj.name).trim();
+        }
+      } catch (_) {}
+
+      if (!normalized.deckName) {
+        normalized.deckName = normalized.subjectName || 'Tất cả bộ thẻ';
+      }
+
+      return this._withStudyHistoryLock(async () => {
+        const raw = await this.getMeta('study_history', []);
+        const merged = this._mergeStudyHistoryLists([normalized], raw, 100);
+        await this.setMeta('study_history', merged);
+        return normalized;
+      });
     }
   };
 
