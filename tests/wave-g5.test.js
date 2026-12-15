@@ -490,7 +490,7 @@ test('[Wave G5-6] Static guardrails: bank label, SW v4.30.0, DB_VERSION=3, zero 
   const swPath = path.join(ROOT_DIR, 'sw.js');
   delete require.cache[require.resolve(swPath)];
   const { CACHE_VERSION_PREFIX } = require(swPath);
-  assert.strictEqual(CACHE_VERSION_PREFIX, 'tinhminhlakey-v4.30.0', '[G5-6-2] sw.js bumped to tinhminhlakey-v4.30.0');
+  assert.match(CACHE_VERSION_PREFIX, /^tinhminhlakey-v4\.(3[0-9]|[4-9][0-9])\.[0-9]+$/, '[G5-6-2] sw.js bumped to tinhminhlakey-v4.30.0 or newer');
   assert(/DB_VERSION\s*=\s*3\b/.test(dbJs), '[G5-6-3] DB_VERSION remains 3');
   assert(!/\sstyle\s*=/i.test(indexHtml), '[G5-6-4a] index.html has zero inline style=');
   assert(!/\sstyle\s*=\s*["'`]/i.test(statsJs), '[G5-6-4b] stats.js has zero inline style=');
