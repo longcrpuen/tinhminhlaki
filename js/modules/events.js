@@ -1659,14 +1659,9 @@ export const eventsModule = {
         }).catch(() => {});
       } else {
         const registerSW = () => {
+          // Track initial controller state; skip automatic controllerchange reload
+          // so active study or import sessions are never interrupted.
           const hadController = Boolean(navigator.serviceWorker.controller);
-          let refreshing = false;
-
-          navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (!hadController || refreshing) return;
-            refreshing = true;
-            window.location.reload();
-          });
 
           navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
             .then((reg) => {
@@ -1675,10 +1670,10 @@ export const eventsModule = {
                 const newWorker = reg.installing;
                 if (!newWorker) return;
                 newWorker.addEventListener('statechange', () => {
-                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                    try {
-                      newWorker.postMessage({ type: 'SKIP_WAITING' });
-                    } catch (_) {}
+                  if (newWorker.state === 'installed' && (hadController || navigator.serviceWorker.controller)) {
+                    if (typeof this.showToast === 'function') {
+                      this.showToast('Đã có phiên bản mới — tải lại trang để cập nhật', 'info');
+                    }
                   }
                 });
               });
