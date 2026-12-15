@@ -2273,8 +2273,9 @@
     .lms-sample-snippet { font-size: var(--fs-xs); padding: 8px 10px; }
     #lms-raw-input.lms-textarea { min-height: 190px; width: 100%; box-sizing: border-box; font-size: var(--fs-base); }
     .lms-parse-btn-row { width: 100%; }
-    /* Toasts sit under the top edge so they never cover bottom Prev/Next */
-    html body .toast-container, html body #app-toast-container { top: calc(env(safe-area-inset-top, 0px) + 60px); bottom: auto; }
+    /* Toasts sit above mobile bottom-nav so they never cover quiz questions */
+    html body .toast-container, html body #app-toast-container { top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+    html body.quiz-active .toast-container, html body.quiz-active #app-toast-container, html body.flashcard-active .toast-container, html body.flashcard-active #app-toast-container, html body.focus-mode-active .toast-container, html body.focus-mode-active #app-toast-container { top: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   }
   @media (max-width: 640px) {
     html body #view-stats .quiz-card table { min-width: 520px; }
@@ -3529,8 +3530,8 @@
     #view-study .quiz-option-content, #view-study .quiz-option-letter { font-size: 0.92rem; }
     #view-study #quiz-explanation-box.show { padding: 12px; border-radius: 14px; margin-top: 10px; margin-bottom: 10px; }
     #view-study #quiz-explanation-box #quiz-explanation-text { font-size: 0.9rem; line-height: 1.55; }
-    #view-study .quiz-footer-actions.show { margin-top: 10px; gap: 8px; }
-    #view-study #btn-quiz-prev, #view-study #btn-quiz-next, #view-study #btn-quiz-undo { min-height: 40px; height: 40px; padding: 0 14px; font-size: 0.86rem; }
+    #view-study .quiz-footer-actions.show { margin-top: 10px; gap: 6px; flex-wrap: nowrap; }
+    #view-study #btn-quiz-prev, #view-study #btn-quiz-next, #view-study #btn-quiz-undo { min-height: 38px; height: 38px; padding: 8px 10px; font-size: 0.82rem; white-space: nowrap; }
     .flashcard-player-container { gap: 10px; }
     .flashcard-stage, .flashcard-card { min-height: 220px; }
     .flashcard-card:not(.flipped) .flashcard-front, .flashcard-card.flipped .flashcard-back { min-height: 220px; padding: 14px 12px; border-radius: 16px; }
@@ -3568,8 +3569,9 @@
     #view-bank .bank-header-wrap { gap: 10px; margin-bottom: 12px; }
     #view-bank .bank-main-heading { font-size: 1.15rem; }
     #view-bank .bank-actions-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-    #view-bank .bank-actions-row .btn { width: 100%; height: 36px; min-height: 36px; padding: 6px 8px; font-size: 0.76rem; justify-content: center; overflow: hidden; text-overflow: ellipsis; }
-    #view-bank .bank-actions-row .btn.btn-primary { grid-column: 1 / -1; order: -1; height: 40px; min-height: 40px; font-size: 0.86rem; }
+    #view-bank .bank-actions-row .btn { width: 100%; height: 36px; min-height: 36px; padding: 6px 8px; font-size: 0.78rem; justify-content: center; overflow: hidden; text-overflow: ellipsis; }
+    #view-bank .bank-actions-row .btn.btn-primary { order: -2; height: 40px; min-height: 40px; font-size: 0.84rem; }
+    #view-bank .bank-actions-row #btn-bank-start-cram { order: -1; height: 40px; min-height: 40px; font-size: 0.84rem; }
     #view-bank .bank-filter-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
     #view-bank .bank-filter-bar .bank-search-input { grid-column: 1 / -1; width: 100%; min-width: 0; padding: 9px 14px; min-height: 42px; box-sizing: border-box; }
     #view-bank .bank-filter-bar .cyber-dropdown { width: 100%; min-width: 0; }
@@ -3616,12 +3618,16 @@
     #view-stats .stat-icon-wrap { width: 36px; height: 36px; }
     #view-stats .stat-num { font-size: 1.2rem; margin-bottom: 2px; }
     #view-stats .stat-label { font-size: 0.74rem; line-height: 1.25; }
-    #view-stats .stat-card-streak.col-span-2 { grid-column: 1 / -1; }
+    #view-stats .stats-grid .stat-card.col-span-2, #view-stats .stats-grid .stat-card.stat-card-streak { grid-column: span 1; }
+    #view-stats .stat-streak-banner { gap: 8px; }
     #view-stats .sm2-breakdown-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     #view-stats .sm2-stage-card { padding: 10px; border-radius: 14px; }
     #view-stats .sm2-stage-num { font-size: 1.35rem; }
     #view-stats .stats-chart-header { gap: 8px; margin-bottom: 10px; }
+    #view-stats #stats-forecast-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; padding-bottom: 4px; }
+    #view-stats .forecast-bars { min-width: 560px; grid-template-columns: repeat(14, minmax(36px, 1fr)); gap: 4px; }
     #view-stats .forecast-bar-track { height: 84px; }
+    #view-stats .forecast-day { font-size: 0.68rem; }
     #view-stats .exam-trend-svg { max-height: 150px; }
     #view-stats .heatmap-scroll-container, #view-stats #heatmap-scroll-wrap { overflow-x: auto; max-width: 100%; padding-right: 12px; }
 
