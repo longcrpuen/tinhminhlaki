@@ -4508,4 +4508,350 @@ test("[UX-Fix-5] Bank & Decks lazy-load cold-worker timeout recovery, sentinel c
   }
 });
 
+test("[Audio-Latency] SoundEffects low-latency init, pre-unlock, keep-alive, visibility, attack/stagger & node cleanup", async () => {
+  const vm = require('node:vm');
+  const audioConfigCode = readProjectFile('js/audio-config.js');
+  const audioCode = readProjectFile('js/audio.js');
+
+  function createAudioHarness({
+    initialState = 'running',
+    initialTime = 0,
+    rejectOptions = false,
+    withConstantSource = true,
+    initialHidden = false
+  } = {}) {
+    const docListeners = new Map();
+    const ctorCalls = [];
+    const createdContexts = [];
+
+    const mockDocument = {
+      hidden: initialHidden,
+      addEventListener(type, fn, opts) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push({ fn, opts });
+      },
+      removeEventListener(type, fn) {
+        const list = docListeners.get(type);
+        if (!list) return;
+        const idx = list.findIndex((entry) => entry.fn === fn);
+        if (idx !== -1) list.splice(idx, 1);
+      },
+      dispatch(type) {
+        const list = (docListeners.get(type) || []).slice();
+        for (const entry of list) {
+          if (entry.opts && entry.opts.once) {
+            mockDocument.removeEventListener(type, entry.fn);
+          }
+          entry.fn();
+        }
+      }
+    };
+
+    class MockAudioContext {
+      constructor(...args) {
+        ctorCalls.push(args);
+        if (rejectOptions && args.length > 0 && args[0] !== undefined) {
+          throw new TypeError('Options rejected');
+        }
+        this.state = initialState;
+        this.currentTime = initialTime;
+        this.sampleRate = 48000;
+        this.destination = { kind: 'destination' };
+        this.oscillators = [];
+        this.filters = [];
+        this.gains = [];
+        this.constantSources = [];
+        this.bufferSources = [];
+        this.resumeCalls = 0;
+        this.suspendCalls = 0;
+        this._pendingResume = null;
+        createdContexts.push(this);
+      }
+
+      resume() {
+        this.resumeCalls++;
+        if (this._pendingResume) return this._pendingResume;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+
+      suspend() {
+        this.suspendCalls++;
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+
+      createOscillator() {
+        const osc = {
+          type: 'sine',
+          frequency: { value: 440, setValueAtTimeCalls: [], expRampCalls: [], setValueAtTime(v, t) { this.value = v; this.setValueAtTimeCalls.push([v, t]); }, exponentialRampToValueAtTime(v, t) { this.expRampCalls.push([v, t]); } },
+          connectedTo: [],
+          disconnected: false,
+          startedAt: null,
+          stoppedAt: null,
+          onended: null,
+          connect(dest) { this.connectedTo.push(dest); return dest; },
+          disconnect() { this.disconnected = true; },
+          start(t) { this.startedAt = t; },
+          stop(t) { this.stoppedAt = t; }
+        };
+        this.oscillators.push(osc);
+        return osc;
+      }
+
+      createBiquadFilter() {
+        const filter = {
+          type: 'lowpass',
+          frequency: { value: 0 },
+          Q: { value: 0 },
+          connectedTo: [],
+          disconnected: false,
+          connect(dest) { this.connectedTo.push(dest); return dest; },
+          disconnect() { this.disconnected = true; }
+        };
+        this.filters.push(filter);
+        return filter;
+      }
+
+      createGain() {
+        const gain = {
+          gain: {
+            value: 1,
+            setCalls: [],
+            linearCalls: [],
+            expCalls: [],
+            setValueAtTime(v, t) { this.value = v; this.setCalls.push([v, t]); },
+            linearRampToValueAtTime(v, t) { this.linearCalls.push([v, t]); },
+            exponentialRampToValueAtTime(v, t) { this.expCalls.push([v, t]); }
+          },
+          connectedTo: [],
+          disconnected: false,
+          connect(dest) { this.connectedTo.push(dest); return dest; },
+          disconnect() { this.disconnected = true; }
+        };
+        this.gains.push(gain);
+        return gain;
+      }
+
+      createBuffer(channels, length, sampleRate) {
+        return { numberOfChannels: channels, length, sampleRate };
+      }
+
+      createBufferSource() {
+        const src = {
+          buffer: null,
+          loop: false,
+          connectedTo: [],
+          started: false,
+          stopped: false,
+          disconnected: false,
+          connect(dest) { this.connectedTo.push(dest); return dest; },
+          disconnect() { this.disconnected = true; },
+          start() { this.started = true; },
+          stop() { this.stopped = true; }
+        };
+        this.bufferSources.push(src);
+        return src;
+      }
+    }
+
+    if (withConstantSource) {
+      MockAudioContext.prototype.createConstantSource = function () {
+        const src = {
+          offset: { value: 1 },
+          connectedTo: [],
+          started: false,
+          stopped: false,
+          disconnected: false,
+          connect(dest) { this.connectedTo.push(dest); return dest; },
+          disconnect() { this.disconnected = true; },
+          start() { this.started = true; },
+          stop() { this.stopped = true; }
+        };
+        this.constantSources.push(src);
+        return src;
+      };
+    }
+
+    const sandbox = {
+      AudioContext: MockAudioContext,
+      document: mockDocument,
+      Promise,
+      console
+    };
+    sandbox.window = sandbox;
+    sandbox.self = sandbox;
+    sandbox.globalThis = sandbox;
+
+    const vmCtx = vm.createContext(sandbox);
+    vm.runInContext(audioConfigCode, vmCtx, { filename: 'js/audio-config.js' });
+    vm.runInContext(audioCode, vmCtx, { filename: 'js/audio.js' });
+    const exported = vm.runInContext('({ SoundEffects, sounds, AUDIO_CONFIG: window.AUDIO_CONFIG })', vmCtx);
+    return {
+      ...exported,
+      mockDocument,
+      docListeners,
+      ctorCalls,
+      createdContexts
+    };
+  }
+
+  // (a) AudioContext created with { latencyHint: 'interactive' } + fallback + one-time passive gesture unlock
+  {
+    const h = createAudioHarness({ initialState: 'suspended' });
+    for (const evt of ['pointerdown', 'keydown', 'touchstart']) {
+      const entries = h.docListeners.get(evt) || [];
+      assert.strictEqual(entries.length, 1, `[Audio-a1] Registers startup listener for ${evt}`);
+      assert.strictEqual(entries[0].opts.once, true, `[Audio-a2] ${evt} listener is once:true`);
+      assert.strictEqual(entries[0].opts.passive, true, `[Audio-a3] ${evt} listener is passive:true`);
+    }
+
+    // Trigger first user gesture while enabled -> pre-creates ctx with interactive latencyHint & resumes
+    h.mockDocument.dispatch('pointerdown');
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.strictEqual(h.createdContexts.length, 1, '[Audio-a4] Pre-creates AudioContext on first gesture');
+    assert.strictEqual(h.ctorCalls[0][0] && h.ctorCalls[0][0].latencyHint, 'interactive', '[Audio-a5] Uses { latencyHint: "interactive" }');
+    assert.strictEqual(h.createdContexts[0].resumeCalls, 1, '[Audio-a6] Resumes suspended context on first gesture');
+    assert.strictEqual((h.docListeners.get('keydown') || []).length, 0, '[Audio-a7] Cleans up sibling gesture listeners after first unlock');
+
+    // Fallback when constructor rejects options object
+    const hFallback = createAudioHarness({ rejectOptions: true });
+    hFallback.sounds.playFlip();
+    assert.strictEqual(hFallback.createdContexts.length, 1, '[Audio-a8] Falls back to new AudioCtx() when options rejected');
+    assert.strictEqual(hFallback.ctorCalls.length, 2, '[Audio-a9] Retries constructor with no arguments');
+    assert.strictEqual(hFallback.ctorCalls[1].length, 0, '[Audio-a10] Fallback constructor called with 0 args');
+  }
+
+  // (b) Suspended context defers scheduling until resume() resolves and reads fresh currentTime
+  {
+    const h = createAudioHarness({ initialState: 'suspended', initialTime: 0 });
+    // Skip gesture unlock; directly trigger playCorrect while suspended
+    let resolveResume;
+    const resumePromise = new Promise((r) => { resolveResume = r; });
+    h.sounds._initContext();
+    const ctx = h.sounds.ctx;
+    ctx._pendingResume = resumePromise.then(() => {
+      ctx.state = 'running';
+      ctx.currentTime = 1.25;
+    });
+
+    h.sounds.playCorrect();
+    assert.strictEqual(ctx.oscillators.length, 0, '[Audio-b1] Does NOT schedule oscillators while context is suspended');
+    assert.strictEqual(ctx.resumeCalls, 1, '[Audio-b2] Calls ctx.resume() on suspended context');
+
+    resolveResume();
+    await resumePromise;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    assert.strictEqual(ctx.oscillators.length, 6, '[Audio-b3] Schedules all 6 oscillators (3 fundamental + 3 harmonic) after resume() resolves');
+    assert.strictEqual(ctx.oscillators[0].startedAt, 1.25, '[Audio-b4] Uses fresh post-resume currentTime (1.25) instead of stale 0');
+    assert.strictEqual(ctx.oscillators[2].startedAt, 1.25 + 0.04, '[Audio-b5] Uses tightened 0.04s staggerDelay from audio-config');
+    assert.strictEqual(h.AUDIO_CONFIG.correct.staggerDelay, 0.04, '[Audio-b6] AUDIO_CONFIG.correct.staggerDelay is 0.04');
+    assert.strictEqual(h.AUDIO_CONFIG.incorrect.staggerDelay, 0.055, '[Audio-b7] AUDIO_CONFIG.incorrect.staggerDelay is 0.055');
+  }
+
+  // (c) Keep-alive starts when enabled & running, stops on setEnabled(false) / document.hidden, and supports BufferSource fallback
+  {
+    const h = createAudioHarness({ initialState: 'running', withConstantSource: true });
+    h.sounds.playFlip();
+    const ctx = h.sounds.ctx;
+    assert.strictEqual(ctx.constantSources.length, 1, '[Audio-c1] Starts single ConstantSourceNode keep-alive when running & enabled');
+    const kaSrc = ctx.constantSources[0];
+    assert.strictEqual(kaSrc.offset.value, 0, '[Audio-c2] ConstantSource offset is 0');
+    assert.strictEqual(kaSrc.started, true, '[Audio-c3] ConstantSource keep-alive started');
+    const kaGain = kaSrc.connectedTo[0];
+    assert.strictEqual(kaGain.gain.value, 0, '[Audio-c4] Keep-alive GainNode gain is 0');
+    assert.strictEqual(kaGain.connectedTo[0], ctx.destination, '[Audio-c5] Keep-alive routes into ctx.destination');
+
+    // Calling another sound reuses the same single keep-alive node
+    h.sounds.playTabWhoosh();
+    assert.strictEqual(ctx.constantSources.length, 1, '[Audio-c6] Reuses single keep-alive node across multiple SFX calls');
+
+    // setEnabled(false) stops keep-alive cleanly
+    h.sounds.setEnabled(false);
+    assert.strictEqual(kaSrc.stopped, true, '[Audio-c7] setEnabled(false) stops keep-alive source');
+    assert.strictEqual(kaSrc.disconnected, true, '[Audio-c8] setEnabled(false) disconnects keep-alive source');
+    assert.strictEqual(kaGain.disconnected, true, '[Audio-c9] setEnabled(false) disconnects keep-alive gain');
+
+    // Re-enable -> restarts keep-alive when running & visible
+    h.sounds.setEnabled(true);
+    assert.strictEqual(ctx.constantSources.length, 2, '[Audio-c10] setEnabled(true) restarts keep-alive while running');
+
+    // document.hidden -> visibilitychange stops keep-alive and suspends ctx
+    h.mockDocument.hidden = true;
+    h.mockDocument.dispatch('visibilitychange');
+    assert.strictEqual(ctx.constantSources[1].stopped, true, '[Audio-c11] visibilitychange (hidden=true) stops keep-alive');
+    assert.strictEqual(ctx.suspendCalls, 1, '[Audio-c12] visibilitychange (hidden=true) suspends AudioContext');
+
+    // document becomes visible again -> resumes and restarts keep-alive
+    h.mockDocument.hidden = false;
+    h.mockDocument.dispatch('visibilitychange');
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.strictEqual(ctx.resumeCalls, 1, '[Audio-c13] visibilitychange (hidden=false) resumes AudioContext');
+    assert.strictEqual(ctx.constantSources.length, 3, '[Audio-c14] visibilitychange (hidden=false) restarts keep-alive');
+
+    // BufferSource fallback when createConstantSource is unavailable
+    const hBuf = createAudioHarness({ initialState: 'running', withConstantSource: false });
+    hBuf.sounds.playFlip();
+    const bufCtx = hBuf.sounds.ctx;
+    assert.strictEqual(bufCtx.bufferSources.length, 1, '[Audio-c15] Falls back to BufferSource when createConstantSource unavailable');
+    assert.strictEqual(bufCtx.bufferSources[0].loop, true, '[Audio-c16] Fallback BufferSource loops');
+    assert.strictEqual(bufCtx.bufferSources[0].buffer.length, 1, '[Audio-c17] Fallback BufferSource uses 1-sample silent buffer');
+    assert.strictEqual(bufCtx.bufferSources[0].started, true, '[Audio-c18] Fallback BufferSource started');
+  }
+
+  // (d) Oscillator onended disconnects osc, filter, and gain across ALL 6 play* methods + tightened attack/filter
+  {
+    const h = createAudioHarness({ initialState: 'running', initialTime: 2.0 });
+    h.sounds.playTabWhoosh();
+    h.sounds.playCorrect();
+    h.sounds.playIncorrect();
+    h.sounds.playFlip();
+    h.sounds.playFanfare();
+    h.sounds.playBatteryCharged();
+
+    const ctx = h.sounds.ctx;
+    // Total oscillators: tabWhoosh(2) + correct(6) + incorrect(2) + flip(1) + fanfare(5) + batteryCharged(5) = 21
+    assert.strictEqual(ctx.oscillators.length, 21, '[Audio-d1] All 6 play* methods create expected 21 oscillators');
+    for (let i = 0; i < ctx.oscillators.length; i++) {
+      const osc = ctx.oscillators[i];
+      assert.strictEqual(typeof osc.onended, 'function', `[Audio-d2.${i}] Oscillator has onended cleanup handler`);
+      osc.onended();
+      assert.strictEqual(osc.disconnected, true, `[Audio-d3.${i}] Oscillator disconnected on onended`);
+    }
+    for (let i = 0; i < ctx.filters.length; i++) {
+      assert.strictEqual(ctx.filters[i].disconnected, true, `[Audio-d4.${i}] BiquadFilter disconnected on onended`);
+    }
+    // Note: gains[0] is keep-alive gain; SFX gains are gains.slice(1)
+    for (let i = 1; i < ctx.gains.length; i++) {
+      assert.strictEqual(ctx.gains[i].disconnected, true, `[Audio-d5.${i}] GainNode disconnected on onended`);
+    }
+
+    // Verify playIncorrect filter cutoff raised from 600 to 900
+    const incorrectFilters = ctx.filters.filter((f) => f.frequency.value === 900);
+    assert.strictEqual(incorrectFilters.length, 2, '[Audio-d6] playIncorrect uses 900Hz lowpass filter cutoff');
+  }
+
+  // (e) SSR / Node safety when window, document, and AudioContext are absent
+  {
+    const ssrCtx = vm.createContext({ Promise, console });
+    vm.runInContext(audioCode, ssrCtx, { filename: 'js/audio.js' });
+    const ssrSounds = vm.runInContext('sounds', ssrCtx);
+    ssrSounds.setEnabled(false);
+    ssrSounds.setEnabled(true);
+    ssrSounds.setTabSoundEnabled(true);
+    ssrSounds.playTabWhoosh();
+    ssrSounds.playCorrect();
+    ssrSounds.playIncorrect();
+    ssrSounds.playFlip();
+    ssrSounds.playFanfare();
+    ssrSounds.playBatteryCharged();
+    assert.strictEqual(ssrSounds.ctx, null, '[Audio-e1] Safe no-op in SSR/Node without window/document/AudioContext');
+  }
+});
+
+
 

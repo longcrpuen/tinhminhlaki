@@ -25,7 +25,7 @@ window.AUDIO_CONFIG = {
     enabled: true,
     waveType: 'sine',
     notes: [659.25, 987.77, 1318.5],
-    staggerDelay: 0.06,
+    staggerDelay: 0.04,
     duration: 0.24,
     volume: 0.12
   },
@@ -35,7 +35,7 @@ window.AUDIO_CONFIG = {
     enabled: true,
     waveType: 'triangle',
     notes: [220, 164.81],
-    staggerDelay: 0.08,
+    staggerDelay: 0.055,
     duration: 0.18,
     volume: 0.12
   },
