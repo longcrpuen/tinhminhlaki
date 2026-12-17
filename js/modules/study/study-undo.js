@@ -90,6 +90,10 @@ export const studyUndoModule = {
   },
 
   _createStudyActionSnapshot(session, card) {
+    const cardKey = String(card.id);
+    const firstTryMap = session.firstTryResults && typeof session.firstTryResults === 'object' ? session.firstTryResults : null;
+    const prevHasFirstTry = Boolean(firstTryMap && Object.prototype.hasOwnProperty.call(firstTryMap, cardKey));
+    const prevFirstTryVal = prevHasFirstTry ? Boolean(firstTryMap[cardKey]) : undefined;
     const snapshot = {
       index: session.currentIndex,
       cardId: card.id,
@@ -110,6 +114,8 @@ export const studyUndoModule = {
       prevAnsweredListLength: Array.isArray(session.answeredList) ? session.answeredList.length : 0,
       prevCramMasteredLen: Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds.length : null,
       prevSrsMasteredLen: Array.isArray(session.srsMasteredIds) ? session.srsMasteredIds.length : null,
+      prevHasFirstTry,
+      prevFirstTryVal,
       overriddenRating: null,
       _pendingPersistence: null
     };
@@ -389,6 +395,17 @@ export const studyUndoModule = {
       if (Array.isArray(session.srsMasteredIds) && Number.isInteger(snap.prevSrsMasteredLen)) {
         session.srsMasteredIds.length = Math.min(session.srsMasteredIds.length, snap.prevSrsMasteredLen);
       }
+      if (snap.prevHasFirstTry !== undefined) {
+        const cardKey = String(snap.cardId);
+        if (snap.prevHasFirstTry) {
+          session.firstTryResults = (session.firstTryResults && typeof session.firstTryResults === 'object')
+            ? session.firstTryResults
+            : {};
+          session.firstTryResults[cardKey] = Boolean(snap.prevFirstTryVal);
+        } else if (session.firstTryResults && typeof session.firstTryResults === 'object') {
+          delete session.firstTryResults[cardKey];
+        }
+      }
 
       session.currentIndex = Math.max(0, Math.min(snap.index, Math.max(0, (session.cards?.length || 1) - 1)));
       this._isSwitchingFlashcard = false;
@@ -444,6 +461,14 @@ export const studyUndoModule = {
         session.srsMasteredIds = session.srsMasteredIds.filter((id) => id !== card.id);
       }
       const retryKey = session.mode === 'srs' ? 'srsRetryCounts' : 'quizOverrideRetryCounts';
+      const retryCountBefore = session[retryKey]?.[card.id] || 0;
+      if (!(retryCountBefore > 0)) {
+        const cardKey = String(card.id);
+        session.firstTryResults = (session.firstTryResults && typeof session.firstTryResults === 'object')
+          ? session.firstTryResults
+          : {};
+        session.firstTryResults[cardKey] = false;
+      }
       const requeued = this._requeueSessionCard(session, card, { retryKey, maxRetries: 5 });
       if (requeued) {
         const foundIdx = (session.cards || []).findIndex((c, idx) => idx > (session.currentIndex || 0) && c && c.id === card.id);
@@ -523,6 +548,13 @@ export const studyUndoModule = {
 
   async _applyStudyAnswerPersistence(session, card, { isCorrect, rating, mode, awaitDb = true, snapshot = null } = {}) {
     if (!session || !card) return;
+    const cardKey = String(card.id);
+    session.firstTryResults = (session.firstTryResults && typeof session.firstTryResults === 'object')
+      ? session.firstTryResults
+      : {};
+    if (!Object.prototype.hasOwnProperty.call(session.firstTryResults, cardKey)) {
+      session.firstTryResults[cardKey] = Boolean(isCorrect);
+    }
     if (session.cramMode) {
       session.cramUniqueIds = Array.isArray(session.cramUniqueIds)
         ? session.cramUniqueIds

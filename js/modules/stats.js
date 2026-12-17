@@ -683,8 +683,12 @@ export const statsModule = {
     }
 
     const deckSelect = document.getElementById('stats-trend-deck-filter');
+    const deckWrap = document.getElementById('stats-trend-deck-dropdown-wrap');
+    const deckLabel = document.getElementById('stats-trend-deck-dropdown-label');
+    const deckMenu = document.getElementById('stats-trend-deck-dropdown-menu');
+    const showFilter = !legacyExamOnly && merged.deckOptions.length >= 2;
+
     if (deckSelect) {
-      const showFilter = !legacyExamOnly && merged.deckOptions.length >= 2;
       deckSelect.hidden = !showFilter;
       if (showFilter) {
         let optHtml = '<option value="all">Tất cả bộ thẻ</option>';
@@ -697,6 +701,56 @@ export const statsModule = {
       } else {
         deckSelect.innerHTML = '<option value="all">Tất cả bộ thẻ</option>';
         deckSelect.value = 'all';
+      }
+    }
+
+    if (deckWrap) {
+      deckWrap.hidden = !showFilter;
+      if (!showFilter) {
+        deckWrap.classList.remove('open', 'dropup', 'align-right');
+        const trigger = typeof deckWrap.querySelector === 'function'
+          ? deckWrap.querySelector('.cyber-dropdown-trigger')
+          : null;
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        if (typeof deckWrap.closest === 'function') {
+          const parentControls = deckWrap.closest('.stats-trend-controls');
+          if (parentControls) parentControls.classList.remove('has-open-dropdown');
+          const parentCard = deckWrap.closest('.quiz-card');
+          if (parentCard) parentCard.classList.remove('has-open-dropdown');
+        }
+      }
+    }
+
+    const activeDeckOpt = showFilter
+      ? merged.deckOptions.find((opt) => opt.id === merged.activeDeckId)
+      : null;
+    if (deckLabel) {
+      deckLabel.textContent = activeDeckOpt ? activeDeckOpt.name : 'Tất cả bộ thẻ';
+    }
+    if (deckMenu) {
+      if (showFilter) {
+        let menuHtml = `
+          <button type="button" class="cyber-dropdown-item ${merged.activeDeckId === 'all' ? 'active' : ''}" data-action="select-stats-trend-deck" data-deck-id="all">
+            <span>Tất cả bộ thẻ</span>
+          </button>
+        `;
+        merged.deckOptions.forEach((opt) => {
+          const isActive = opt.id === merged.activeDeckId;
+          const escapedName = this._esc(opt.name);
+          const escapedId = this._esc(opt.id);
+          menuHtml += `
+            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedName}" data-action="select-stats-trend-deck" data-deck-id="${escapedId}">
+              <span>${escapedName}</span>
+            </button>
+          `;
+        });
+        deckMenu.innerHTML = menuHtml;
+      } else {
+        deckMenu.innerHTML = `
+          <button type="button" class="cyber-dropdown-item active" data-action="select-stats-trend-deck" data-deck-id="all">
+            <span>Tất cả bộ thẻ</span>
+          </button>
+        `;
       }
     }
 

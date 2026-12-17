@@ -1,6 +1,80 @@
 export const eventsModule = {
   _delegatedBound: false,
 
+  _toggleNamedCyberDropdown(wrapId, e) {
+    if (typeof this._toggleCyberDropdownById === 'function') {
+      this._toggleCyberDropdownById(wrapId, e);
+    } else if (typeof document !== 'undefined') {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      const wrap = document.getElementById(wrapId);
+      if (!wrap) return;
+      const wasOpen = wrap.classList.contains('open');
+      this.closeAllCyberDropdowns?.();
+      if (!wasOpen) {
+        wrap.classList.add('open');
+        const trigger = wrap.querySelector?.('.cyber-dropdown-trigger');
+        if (trigger) trigger.setAttribute('aria-expanded', 'true');
+      }
+    }
+    if (typeof document !== 'undefined') {
+      const wrap = document.getElementById(wrapId);
+      if (wrap && wrap.classList.contains('open') && typeof wrap.closest === 'function') {
+        const parent = wrap.closest('.stats-trend-controls, .csv-controls-row');
+        if (parent) parent.classList.add('has-open-dropdown');
+      }
+    }
+  },
+
+  _syncImportCsvDelimiterDropdown(value = 'auto', triggerEl = null) {
+    const val = value !== undefined && value !== null && value !== '' ? String(value) : 'auto';
+    const delimLabels = {
+      auto: 'Tự động',
+      '\t': 'Tab (Anki/TSV)',
+      ',': 'Phẩy (,)',
+      ';': 'Chấm phẩy (;)'
+    };
+    const delimSelect = document.getElementById('import-csv-delimiter');
+    if (delimSelect) delimSelect.value = val;
+    const labelEl = document.getElementById('import-csv-delimiter-dropdown-label');
+    if (labelEl) {
+      const itemLabel = triggerEl?.querySelector?.('span')?.textContent?.trim();
+      labelEl.textContent = itemLabel || delimLabels[val] || 'Tự động';
+    }
+    const menuEl = document.getElementById('import-csv-delimiter-dropdown-menu');
+    if (menuEl && typeof menuEl.querySelectorAll === 'function') {
+      menuEl.querySelectorAll('.cyber-dropdown-item').forEach((item) => {
+        item.classList.toggle('active', (item.dataset?.value ?? '') === val);
+      });
+    }
+  },
+
+  _selectImportCsvDelimiter(value = 'auto', triggerEl = null) {
+    this._syncImportCsvDelimiterDropdown(value, triggerEl);
+    this.closeAllCyberDropdowns?.();
+    if (typeof this.onCsvOptionsChange === 'function') this.onCsvOptionsChange();
+  },
+
+  _selectStatsTrendDeck(deckId = 'all', triggerEl = null) {
+    const resolvedDeckId = deckId && deckId !== 'all' ? String(deckId) : 'all';
+    const deckSelect = document.getElementById('stats-trend-deck-filter');
+    if (deckSelect) deckSelect.value = resolvedDeckId;
+    const labelEl = document.getElementById('stats-trend-deck-dropdown-label');
+    if (labelEl) {
+      const itemLabel = triggerEl?.querySelector?.('span')?.textContent?.trim();
+      labelEl.textContent = itemLabel || (resolvedDeckId === 'all' ? 'Tất cả bộ thẻ' : resolvedDeckId);
+    }
+    const menuEl = document.getElementById('stats-trend-deck-dropdown-menu');
+    if (menuEl && typeof menuEl.querySelectorAll === 'function') {
+      menuEl.querySelectorAll('.cyber-dropdown-item').forEach((item) => {
+        item.classList.toggle('active', (item.dataset?.deckId || 'all') === resolvedDeckId);
+      });
+    }
+    this.closeAllCyberDropdowns?.();
+    if (typeof this.setStatsTrendDeckFilter === 'function') {
+      this.setStatsTrendDeckFilter(resolvedDeckId);
+    }
+  },
+
   setupDelegatedEvents() {
     if (this._delegatedBound || typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
       return;
@@ -472,6 +546,12 @@ export const eventsModule = {
         case 'set-import-mode':
           if (typeof this.setImportMode === 'function') this.setImportMode(ds.mode || 'ai');
           break;
+        case 'toggle-import-csv-delimiter-dd':
+          this._toggleNamedCyberDropdown('import-csv-delimiter-dropdown-wrap', e);
+          break;
+        case 'select-import-csv-delimiter':
+          this._selectImportCsvDelimiter(ds.value !== undefined ? ds.value : 'auto', el);
+          break;
         case 'paste-csv-sample':
           if (typeof this.pasteCsvSampleData === 'function') this.pasteCsvSampleData();
           break;
@@ -527,6 +607,12 @@ export const eventsModule = {
           break;
         case 'set-stats-trend-tab':
           if (typeof this.setStatsTrendTab === 'function') this.setStatsTrendTab(ds.tab || 'all');
+          break;
+        case 'toggle-stats-trend-deck-dd':
+          this._toggleNamedCyberDropdown('stats-trend-deck-dropdown-wrap', e);
+          break;
+        case 'select-stats-trend-deck':
+          this._selectStatsTrendDeck(ds.deckId || 'all', el);
           break;
         case 'set-stats-breakdown-tab':
           if (typeof this.setStatsBreakdownTab === 'function') this.setStatsBreakdownTab(ds.tab || 'deck');
@@ -855,6 +941,9 @@ export const eventsModule = {
           if (typeof this.handleCsvFileChosen === 'function') this.handleCsvFileChosen(e);
           break;
         case 'csv-options-change':
+          if (el.id === 'import-csv-delimiter') {
+            this._syncImportCsvDelimiterDropdown(el.value !== undefined ? el.value : 'auto');
+          }
           if (typeof this.onCsvOptionsChange === 'function') this.onCsvOptionsChange();
           break;
         case 'csv-mapping-change':

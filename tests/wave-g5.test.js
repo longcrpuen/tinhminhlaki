@@ -10,12 +10,14 @@ const {
 
 const { QuizDatabase } = require(path.join(ROOT_DIR, 'js/db.js'));
 const { studySessionModule } = require(path.join(ROOT_DIR, 'js/modules/study/study-session.js'));
+const { studyUndoModule } = require(path.join(ROOT_DIR, 'js/modules/study/study-undo.js'));
 const { examModule } = require(path.join(ROOT_DIR, 'js/modules/exam.js'));
 const {
   statsModule,
   mergeTrendSessions,
   computeDeckPerformanceRows
 } = require(path.join(ROOT_DIR, 'js/modules/stats.js'));
+const { eventsModule } = require(path.join(ROOT_DIR, 'js/modules/events.js'));
 
 const tracker = createAssertTracker();
 const { assert } = tracker;
@@ -381,14 +383,25 @@ test('[Wave G5-4] Trend session deduplication, tab toggle, deck filter, 5-recent
     assert.deepStrictEqual(deck1Res.points.map((p) => p.pct), [60, 80, 90, 90], '[G5-4-3] Isolating d1 shows attempt progression');
 
     // DOM render verification with zero inline style=
+    const ddLabelEl = makeMockEl('span', 'stats-trend-deck-dropdown-label');
+    ddLabelEl.textContent = 'Tất cả bộ thẻ';
+    const ddMenuEl = makeMockEl('div', 'stats-trend-deck-dropdown-menu');
+    const ddWrapEl = makeMockEl('div', 'stats-trend-deck-dropdown-wrap');
+    ddWrapEl.hidden = true;
     const els = {
       'stats-exam-trend': makeMockEl('div', 'stats-exam-trend'),
       'stats-exam-trend-summary': makeMockEl('span', 'stats-exam-trend-summary'),
       'stats-trend-tab-all': makeMockEl('button', 'stats-trend-tab-all'),
       'stats-trend-tab-exam': makeMockEl('button', 'stats-trend-tab-exam'),
-      'stats-trend-deck-filter': makeMockEl('select', 'stats-trend-deck-filter')
+      'stats-trend-deck-filter': makeMockEl('select', 'stats-trend-deck-filter'),
+      'stats-trend-deck-dropdown-wrap': ddWrapEl,
+      'stats-trend-deck-dropdown-label': ddLabelEl,
+      'stats-trend-deck-dropdown-menu': ddMenuEl
     };
-    global.document = { getElementById: (id) => els[id] || null };
+    global.document = {
+      getElementById: (id) => els[id] || null,
+      querySelectorAll: () => []
+    };
 
     const ctx = Object.assign(Object.create(null), statsModule, {
       _statsTrendCache: { examHistory, studyHistory, decks }
@@ -397,6 +410,9 @@ test('[Wave G5-4] Trend session deduplication, tab toggle, deck filter, 5-recent
 
     const trendHtml = els['stats-exam-trend'].innerHTML;
     assert.strictEqual(els['stats-trend-deck-filter'].hidden, false, '[G5-4-4a] Deck filter shown when >=2 decks');
+    assert.strictEqual(ddWrapEl.hidden, false, '[G5-4-4a2] Custom deck dropdown wrapper shown when >=2 decks');
+    assert(ddMenuEl.innerHTML.includes('data-action="select-stats-trend-deck"') && ddMenuEl.innerHTML.includes('data-deck-id="d1"') && ddMenuEl.innerHTML.includes('&lt;script&gt;'), '[G5-4-4a3] Custom deck dropdown populates escaped deck items');
+    assert.strictEqual(ddLabelEl.textContent, 'Tất cả bộ thẻ', '[G5-4-4a4] Custom deck dropdown label defaults to Tất cả bộ thẻ');
     assert(!trendHtml.includes('<script>') && trendHtml.includes('&lt;script&gt;'), '[G5-4-4b] Escapes HTML in deck names');
     assert.strictEqual((trendHtml.match(/class="stats-recent-session-row"/g) || []).length, 5, '[G5-4-4c] Renders exactly 5 recent session rows');
     assert(!/\sstyle\s*=/i.test(trendHtml), '[G5-4-4d] Trend + recent sessions HTML emits zero inline style=');
@@ -405,9 +421,43 @@ test('[Wave G5-4] Trend session deduplication, tab toggle, deck filter, 5-recent
     assert.strictEqual(els['stats-trend-tab-exam'].getAttribute('aria-selected'), 'true', '[G5-4-5a] Switching tab updates aria-selected');
     assert.strictEqual((els['stats-exam-trend'].innerHTML.match(/class="exam-trend-dot"/g) || []).length, 2, '[G5-4-5b] Exam tab renders 2 exam dots');
 
+    // Legacy exam-only render hides both <select> and custom dropdown wrapper & closes open menu
+    ddWrapEl.classList.add('open');
+    ctx.renderExamScoreTrend(examHistory);
+    assert.strictEqual(els['stats-trend-deck-filter'].hidden, true, '[G5-4-5c] Deck filter select hidden when <2 decks');
+    assert.strictEqual(ddWrapEl.hidden, true, '[G5-4-5d] Custom deck dropdown wrapper hidden when <2 decks');
+    assert.strictEqual(ddWrapEl.classList.contains('open'), false, '[G5-4-5e] Custom deck dropdown closes when hidden');
+
+    ctx.renderExamScoreTrend(examHistory, studyHistory, { decks });
     ctx.setStatsTrendTab('all');
     ctx.setStatsTrendDeckFilter('d1');
     assert.strictEqual((els['stats-exam-trend'].innerHTML.match(/class="exam-trend-dot"/g) || []).length, 4, '[G5-4-6] Deck filter isolates 4 dots for d1');
+    assert.strictEqual(ddLabelEl.textContent, 'Giải tích 1', '[G5-4-6b] Custom deck dropdown label syncs to active deck name');
+
+    // Events module selection updates #stats-trend-deck-filter.value and #import-csv-delimiter.value
+    const csvDelimSelect = makeMockEl('select', 'import-csv-delimiter');
+    csvDelimSelect.value = 'auto';
+    const csvDelimLabel = makeMockEl('span', 'import-csv-delimiter-dropdown-label');
+    csvDelimLabel.textContent = 'Tự động';
+    els['import-csv-delimiter'] = csvDelimSelect;
+    els['import-csv-delimiter-dropdown-label'] = csvDelimLabel;
+
+    let csvChangeCount = 0;
+    let closeCount = 0;
+    const evCtx = Object.assign(Object.create(null), statsModule, eventsModule, {
+      _statsTrendCache: { examHistory, studyHistory, decks },
+      _statsTrendTab: 'all',
+      closeAllCyberDropdowns() { closeCount++; },
+      onCsvOptionsChange() { csvChangeCount++; }
+    });
+    evCtx._selectStatsTrendDeck('d2');
+    assert.strictEqual(els['stats-trend-deck-filter'].value, 'd2', '[G5-4-7a] Selecting deck item updates #stats-trend-deck-filter.value');
+    assert.strictEqual(ddLabelEl.textContent, 'Đại số <script>', '[G5-4-7b] Selecting deck item updates label textContent');
+    evCtx._selectImportCsvDelimiter('\t');
+    assert.strictEqual(csvDelimSelect.value, '\t', '[G5-4-7c] Selecting tab delimiter updates #import-csv-delimiter.value cleanly');
+    assert.strictEqual(csvDelimLabel.textContent, 'Tab (Anki/TSV)', '[G5-4-7d] Selecting tab delimiter updates dropdown label');
+    assert.strictEqual(csvChangeCount, 1, '[G5-4-7e] Selecting CSV delimiter triggers onCsvOptionsChange');
+    assert.strictEqual(closeCount, 2, '[G5-4-7f] Both dropdown selections close open cyber-dropdown menus');
   } finally {
     if (prevDoc === undefined) delete global.document; else global.document = prevDoc;
   }
@@ -500,4 +550,234 @@ test('[Wave G5-6] Static guardrails: bank label, SW v4.30.0, DB_VERSION=3, zero 
   assert(!/\)\s+:/.test(styleCss), '[G5-6-6] Zero ) : descendant selectors in style.css');
   const outsideRootStyle = styleCss.replace(/:root\s*\{[\s\S]*?\}/g, '');
   assert(!/z-index\s*:\s*[0-9]{2,}/.test(outsideRootStyle), '[G5-6-7] Zero magic z-index >= 10 in style.css');
+
+  const selectTags = indexHtml.match(/<select\b[^>]*>/gi) || [];
+  assert(selectTags.length >= 30, `[G5-6-8a] Expected all <select> tags in index.html (${selectTags.length})`);
+  const exposedSelects = selectTags.filter((tag) => !/\bclass\s*=\s*["'][^"']*\bis-hidden\b[^"']*["']/i.test(tag));
+  assert.deepStrictEqual(exposedSelects, [], `[G5-6-8b] Zero exposed native <select> elements in index.html (found: ${exposedSelects.join(', ')})`);
+});
+
+test('[Wave G5-7] First-Try Accuracy for SM-2 (SRS) and Cram, plus Undo and Guess-Override parity', async () => {
+  const prevDoc = global.document;
+  const prevDb = global.db;
+  const prevSounds = global.sounds;
+  const prevSrs = global.SRS;
+
+  try {
+    const recorded = [];
+    const batteryCalls = [];
+    const metaStore = new Map();
+    const cardsMap = new Map([
+      ['s_c1', { id: 's_c1', deckId: 'd1', srs: { state: 'new', repetition: 0 } }],
+      ['s_c2', { id: 's_c2', deckId: 'd1', srs: { state: 'new', repetition: 0 } }]
+    ]);
+    global.sounds = { playFanfare() {}, playBatteryCharged() {}, playCorrect() {}, playIncorrect() {} };
+    global.SRS = {
+      calculateNext(srs, rating) {
+        const prev = srs || { repetition: 0, interval: 0, easeFactor: 2.5, state: 'new' };
+        return {
+          ...prev,
+          repetition: rating === 1 ? 0 : (prev.repetition || 0) + 1,
+          state: rating === 1 ? 'learning' : 'review'
+        };
+      }
+    };
+    global.db = {
+      async saveCard() {},
+      async logReview(entry) { return { id: `log_${Date.now()}`, ...entry }; },
+      async deleteLog() {},
+      async getMeta(k, d) { return metaStore.has(k) ? metaStore.get(k) : d; },
+      async setMeta(k, v) { metaStore.set(k, v); },
+      async getCard(id) { return cardsMap.get(id) || null; },
+      async recordStudySession(entry) {
+        recorded.push(entry);
+        return { id: `sess_${recorded.length}`, ...entry };
+      }
+    };
+
+    const modalEl = makeMockEl('div', 'modal-session-complete');
+    const ratioEl = makeMockEl('div', 'complete-correct-ratio');
+    const msgEl = makeMockEl('div', 'complete-message');
+    const els = {
+      'modal-session-complete': modalEl,
+      'complete-correct-ratio': ratioEl,
+      'complete-message': msgEl,
+      'result-battery-pct': makeMockEl('span', 'result-battery-pct')
+    };
+    global.document = {
+      body: makeMockEl('body'),
+      getElementById: (id) => els[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => []
+    };
+
+    const makeStudyCtx = () => Object.assign(Object.create(null), studySessionModule, studyUndoModule, {
+      clearPerQuestionTimer() {},
+      clearActiveSessionState() {},
+      animateCompletionBattery(correct, total, pct) {
+        batteryCalls.push({ correct, total, pct });
+      },
+      ensureModalMounted: () => modalEl,
+      markDbDirty() {},
+      saveActiveSessionState() {},
+      renderActiveStudyCard() {},
+      showToast() {},
+      navigateTo() {},
+      _syncCramBadgeUI() {},
+      _syncStudyUndoButtonUI() {},
+      _syncQuizGuessOverrideUI() {},
+      _clonePlain(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+    });
+
+    // (a) SRS session with 3 cards: 1 fails first try, re-queues, succeeds on retry -> records 2/3 (67%)
+    const srsCtx = makeStudyCtx();
+    const sCards = [
+      { id: 's_c1', deckId: 'd1', srs: { state: 'new', repetition: 0 } },
+      { id: 's_c2', deckId: 'd1', srs: { state: 'new', repetition: 0 } },
+      { id: 's_c3', deckId: 'd1', srs: { state: 'new', repetition: 0 } }
+    ];
+    srsCtx._isCompletingSession = false;
+    srsCtx.activeSession = {
+      mode: 'srs',
+      cramMode: false,
+      deckId: 'd1',
+      cards: [...sCards],
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      userAnswers: {},
+      answeredList: [],
+      startTime: Date.now() - 10000
+    };
+    await srsCtx._applyStudyAnswerPersistence(srsCtx.activeSession, sCards[0], { isCorrect: false, rating: 1, mode: 'srs' });
+    srsCtx.activeSession.incorrectCount++;
+    srsCtx.activeSession.currentIndex = 1;
+    await srsCtx._applyStudyAnswerPersistence(srsCtx.activeSession, sCards[1], { isCorrect: true, rating: 3, mode: 'srs' });
+    srsCtx.activeSession.correctCount++;
+    srsCtx.activeSession.currentIndex = 2;
+    await srsCtx._applyStudyAnswerPersistence(srsCtx.activeSession, sCards[2], { isCorrect: true, rating: 3, mode: 'srs' });
+    srsCtx.activeSession.correctCount++;
+    // Re-queued s_c1 at index 3 succeeds on retry
+    srsCtx.activeSession.currentIndex = 3;
+    await srsCtx._applyStudyAnswerPersistence(srsCtx.activeSession, sCards[0], { isCorrect: true, rating: 3, mode: 'srs' });
+    srsCtx.activeSession.correctCount++;
+
+    assert.strictEqual(srsCtx.activeSession.firstTryResults.s_c1, false, '[G5-7a-1] Retry success does not overwrite first-try false');
+    assert.strictEqual(srsCtx.activeSession.srsMasteredIds.length, 3, '[G5-7a-2] All 3 cards mastered in-session');
+    srsCtx.completeSession();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(recorded[0].correct, 2, '[G5-7a-3] SRS session records first-try correct=2');
+    assert.strictEqual(recorded[0].total, 3, '[G5-7a-4] SRS session records total=3');
+    assert.deepStrictEqual(batteryCalls[0], { correct: 2, total: 3, pct: 67 }, '[G5-7a-5] Battery animates 67% first-try accuracy');
+    assert.strictEqual(ratioEl.textContent, '2 / 3 đúng lần đầu (đã thuộc 3/3)', '[G5-7a-6] Modal ratio shows first-try and mastered counts');
+
+    // (b) Cram session with 2 cards: 1 fails first try then is mastered on retry -> records 1/2 (50%)
+    const cramCtx = makeStudyCtx();
+    const cCards = [
+      { id: 'cr_1', deckId: 'd2', srs: { state: 'review', repetition: 2 } },
+      { id: 'cr_2', deckId: 'd2', srs: { state: 'review', repetition: 2 } }
+    ];
+    cramCtx._isCompletingSession = false;
+    cramCtx.activeSession = {
+      mode: 'free',
+      cramMode: true,
+      deckId: 'd2',
+      cards: [...cCards],
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      userAnswers: {},
+      answeredList: [],
+      startTime: Date.now() - 8000
+    };
+    await cramCtx._applyStudyAnswerPersistence(cramCtx.activeSession, cCards[0], { isCorrect: false, rating: 1, mode: 'cram' });
+    cramCtx.activeSession.incorrectCount++;
+    cramCtx.activeSession.currentIndex = 1;
+    await cramCtx._applyStudyAnswerPersistence(cramCtx.activeSession, cCards[1], { isCorrect: true, rating: 3, mode: 'cram' });
+    cramCtx.activeSession.correctCount++;
+    cramCtx.activeSession.currentIndex = 2;
+    await cramCtx._applyStudyAnswerPersistence(cramCtx.activeSession, cCards[0], { isCorrect: true, rating: 3, mode: 'cram' });
+    cramCtx.activeSession.correctCount++;
+
+    assert.strictEqual(cramCtx.activeSession.firstTryResults.cr_1, false, '[G5-7b-1] Cram retry success keeps firstTryResults.cr_1=false');
+    cramCtx.completeSession();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(recorded[1].correct, 1, '[G5-7b-2] Cram session records first-try correct=1');
+    assert.strictEqual(recorded[1].total, 2, '[G5-7b-3] Cram session records total=2');
+    assert.deepStrictEqual(batteryCalls[1], { correct: 1, total: 2, pct: 50 }, '[G5-7b-4] Battery animates 50% first-try accuracy');
+    assert.strictEqual(ratioEl.textContent, '1 / 2 đúng lần đầu (đã thuộc 2/2)', '[G5-7b-5] Cram modal ratio shows first-try and mastered counts');
+
+    // (c) Undo on a first-try answer removes firstTryResults entry so re-answering correctly counts as first-try correct
+    const undoCtx = makeStudyCtx();
+    const uCard = { id: 'u_1', deckId: 'd1', srs: { state: 'new', repetition: 0 }, stats: {} };
+    undoCtx.activeSession = {
+      mode: 'srs',
+      cramMode: false,
+      cards: [uCard],
+      currentIndex: 0,
+      correctCount: 0,
+      incorrectCount: 0,
+      userAnswers: {},
+      answeredList: []
+    };
+    const snap1 = undoCtx._createStudyActionSnapshot(undoCtx.activeSession, uCard);
+    await undoCtx._applyStudyAnswerPersistence(undoCtx.activeSession, uCard, { isCorrect: false, rating: 1, mode: 'srs', snapshot: snap1 });
+    assert.strictEqual(undoCtx.activeSession.firstTryResults.u_1, false, '[G5-7c-1] Initial wrong answer records firstTryResults.u_1=false');
+    await undoCtx.undoLastStudyAction();
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(undoCtx.activeSession.firstTryResults, 'u_1'), false, '[G5-7c-2] Undo removes firstTryResults.u_1');
+    const snap2 = undoCtx._createStudyActionSnapshot(undoCtx.activeSession, uCard);
+    await undoCtx._applyStudyAnswerPersistence(undoCtx.activeSession, uCard, { isCorrect: true, rating: 3, mode: 'srs', snapshot: snap2 });
+    assert.strictEqual(undoCtx.activeSession.firstTryResults.u_1, true, '[G5-7c-3] Re-answering correctly after undo records firstTryResults.u_1=true');
+
+    // (d) Guess-override on a first-try correct card flips its firstTryResults entry to false
+    const ovCtx = makeStudyCtx();
+    const ovCard = { id: 'ov_1', deckId: 'd1', srs: { state: 'new', repetition: 0 }, stats: {} };
+    ovCtx.activeSession = {
+      mode: 'srs',
+      cramMode: false,
+      cards: [ovCard],
+      currentIndex: 0,
+      correctCount: 1,
+      incorrectCount: 0,
+      userAnswers: { 0: { isCorrect: true } },
+      answeredList: [0]
+    };
+    const ovSnap = ovCtx._createStudyActionSnapshot(ovCtx.activeSession, ovCard);
+    await ovCtx._applyStudyAnswerPersistence(ovCtx.activeSession, ovCard, { isCorrect: true, rating: 3, mode: 'srs', snapshot: ovSnap });
+    assert.strictEqual(ovCtx.activeSession.firstTryResults.ov_1, true, '[G5-7d-1] Initial correct answer records firstTryResults.ov_1=true');
+    const didOverride = await ovCtx.overrideQuizAnswerRating(1);
+    assert.strictEqual(didOverride, true, '[G5-7d-2] overrideQuizAnswerRating(1) succeeds');
+    assert.strictEqual(ovCtx.activeSession.firstTryResults.ov_1, false, '[G5-7d-3] Guess-override flips firstTryResults.ov_1 to false');
+
+    // (e) saveActiveSessionState & resumeSavedSession preserve firstTryResults across reload
+    const persistCtx = Object.assign(Object.create(null), studySessionModule, {
+      showToast() {},
+      navigateTo() {}
+    });
+    persistCtx.activeSession = {
+      mode: 'srs',
+      deckId: 'd1',
+      cards: [cardsMap.get('s_c1'), cardsMap.get('s_c2')],
+      currentIndex: 1,
+      srsUniqueIds: ['s_c1', 's_c2'],
+      srsMasteredIds: ['s_c2'],
+      srsRetryCounts: { s_c1: 1 },
+      firstTryResults: { s_c1: false, s_c2: true },
+      userAnswers: {},
+      startTime: Date.now()
+    };
+    persistCtx.saveActiveSessionState(true);
+    persistCtx.activeSession = null;
+    await persistCtx.resumeSavedSession();
+    assert.deepStrictEqual(
+      persistCtx.activeSession.firstTryResults,
+      { s_c1: false, s_c2: true },
+      '[G5-7e] saveActiveSessionState + resumeSavedSession round-trips firstTryResults'
+    );
+  } finally {
+    if (prevDoc === undefined) delete global.document; else global.document = prevDoc;
+    if (prevDb === undefined) delete global.db; else global.db = prevDb;
+    if (prevSounds === undefined) delete global.sounds; else global.sounds = prevSounds;
+    if (prevSrs === undefined) delete global.SRS; else global.SRS = prevSrs;
+  }
 });

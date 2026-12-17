@@ -443,15 +443,29 @@ export const studySessionModule = {
     }
 
     const isCram = Boolean(session.cramMode);
-    const hasSrsRetry = !isCram && session.mode === 'srs' &&
-      session.srsRetryCounts && Object.keys(session.srsRetryCounts).length > 0 &&
-      Array.isArray(session.srsUniqueIds) && session.srsUniqueIds.length > 0;
-    const total = isCram
-      ? (Array.isArray(session.cramUniqueIds) && session.cramUniqueIds.length > 0 ? session.cramUniqueIds.length : session.cards.length)
-      : (hasSrsRetry ? session.srsUniqueIds.length : session.cards.length);
-    const correct = isCram
-      ? (Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds.length : session.correctCount)
-      : (hasSrsRetry && Array.isArray(session.srsMasteredIds) ? session.srsMasteredIds.length : session.correctCount);
+    const hasSrsRetry = !isCram && session.mode === 'srs' && Object.keys(session.srsRetryCounts || {}).length > 0 && Array.isArray(session.srsUniqueIds) && session.srsUniqueIds.length > 0;
+    const hasFirstTryResults = Boolean(session.firstTryResults && typeof session.firstTryResults === 'object' && Object.keys(session.firstTryResults).length > 0);
+    const hasRequeue = isCram || hasSrsRetry || (!isCram && session.mode !== 'flashcard' && Object.keys(session.quizOverrideRetryCounts || {}).length > 0);
+    const useFirstTry = isCram || hasSrsRetry || (hasFirstTryResults && hasRequeue);
+    const rawUniqueIds = useFirstTry
+      ? (isCram && session.cramUniqueIds?.length ? session.cramUniqueIds
+        : (session.mode === 'srs' && session.srsUniqueIds?.length ? session.srsUniqueIds
+          : (session.cards || []).map(c => c?.id).filter(id => id !== undefined && id !== null)))
+      : [];
+    const uniqueIds = useFirstTry ? Array.from(new Set(rawUniqueIds.map(id => String(id)))) : [];
+    const total = useFirstTry ? (uniqueIds.length || session.cards.length) : session.cards.length;
+    const masteredIds = isCram ? session.cramMasteredIds : session.srsMasteredIds;
+    const masteredCount = Array.isArray(masteredIds) ? masteredIds.length : Math.min(total, session.correctCount || 0);
+    let correct = session.correctCount;
+    if (useFirstTry) {
+      if (hasFirstTryResults) {
+        correct = uniqueIds.reduce((acc, idKey) => acc + (session.firstTryResults[idKey] === true ? 1 : 0), 0);
+      } else if (hasSrsRetry || isCram) {
+        const retryCounts = (isCram ? session.cramRetryCounts : session.srsRetryCounts) || {};
+        const masteredSet = new Set(Array.isArray(masteredIds) ? masteredIds.map(id => String(id)) : []);
+        correct = uniqueIds.reduce((acc, idKey) => acc + (masteredSet.has(idKey) && !(retryCounts[idKey] > 0) ? 1 : 0), 0);
+      }
+    }
     const pct = total > 0 ? Math.min(100, Math.round((correct / total) * 100)) : 0;
 
     sounds.playFanfare();
@@ -477,7 +491,11 @@ export const studySessionModule = {
     if (resultFill) { resultFill.style.width = '0%'; resultFill.style.height = '0%'; }
     if (resultPct) resultPct.textContent = '0%';
     if (resultBadge) resultBadge.style.display = 'none';
-    if (ratioEl) ratioEl.textContent = isCram ? `${correct} / ${total} câu đã thuộc (Ôn thi gấp)` : `${correct} / ${total} câu đúng`;
+    if (ratioEl) {
+      ratioEl.textContent = (isCram || hasSrsRetry)
+        ? `${correct} / ${total} đúng lần đầu (đã thuộc ${masteredCount}/${total})`
+        : `${correct} / ${total} câu đúng`;
+    }
 
     let message = 'Bạn đã hoàn thành phiên ôn tập xuất sắc!';
     if (pct < 60) message = 'Hãy tiếp tục kiên trì! Ôn lại các câu sai để ghi nhớ sâu hơn nhé.';
@@ -500,7 +518,8 @@ export const studySessionModule = {
           Object.keys(session.userAnswers || {}).length > 0 ||
           (Array.isArray(session.answeredList) && session.answeredList.length > 0) ||
           ((session.correctCount || 0) + (session.incorrectCount || 0)) > 0 ||
-          (Array.isArray(session.cramMasteredIds) && session.cramMasteredIds.length > 0)
+          (Array.isArray(session.cramMasteredIds) && session.cramMasteredIds.length > 0) ||
+          hasFirstTryResults
         );
         const recTotal = isFc ? fcTotal : (hasQuiz ? total : 0);
         if (recTotal >= 1) {
@@ -872,27 +891,19 @@ export const studySessionModule = {
       if (!this.activeSession) return;
       const s = this.activeSession;
       const state = {
-        mode: s.mode,
-        deckId: s.deckId,
-        subjectId: s.subjectId || null,
-        title: s.title,
-        cardIds: s.cards.map(c => c.id),
-        currentIndex: s.currentIndex,
-        score: s.score || 0,
-        correctCount: s.correctCount || 0,
-        incorrectCount: s.incorrectCount || 0,
-        blindMode: s.blindMode,
-        cramMode: Boolean(s.cramMode),
+        mode: s.mode, deckId: s.deckId, subjectId: s.subjectId || null, title: s.title,
+        cardIds: s.cards.map(c => c.id), currentIndex: s.currentIndex,
+        score: s.score || 0, correctCount: s.correctCount || 0, incorrectCount: s.incorrectCount || 0,
+        blindMode: s.blindMode, cramMode: Boolean(s.cramMode),
         cramUniqueIds: Array.isArray(s.cramUniqueIds) ? s.cramUniqueIds : null,
         cramMasteredIds: Array.isArray(s.cramMasteredIds) ? s.cramMasteredIds : null,
         cramRetryCounts: s.cramRetryCounts || null,
         srsUniqueIds: Array.isArray(s.srsUniqueIds) ? s.srsUniqueIds : null,
         srsMasteredIds: Array.isArray(s.srsMasteredIds) ? s.srsMasteredIds : null,
         srsRetryCounts: s.srsRetryCounts || null,
+        firstTryResults: (s.firstTryResults && typeof s.firstTryResults === 'object') ? { ...s.firstTryResults } : null,
         cardShuffledOptions: s.cardShuffledOptions || null,
-        userAnswers: s.userAnswers || {},
-        startTime: s.startTime || Date.now(),
-        savedAt: Date.now()
+        userAnswers: s.userAnswers || {}, startTime: s.startTime || Date.now(), savedAt: Date.now()
       };
       if (s.mode === 'exam') {
         state.startTime = s.startTime ?? Date.now();
@@ -1000,30 +1011,20 @@ export const studySessionModule = {
     }
 
     this.activeSession = {
-      mode: backup.mode || 'srs',
-      deckId: backup.deckId,
-      subjectId: backup.subjectId || 'all',
-      title: backup.title || 'Phiên học khôi phục',
-      cards: cards,
+      mode: backup.mode || 'srs', deckId: backup.deckId, subjectId: backup.subjectId || 'all',
+      title: backup.title || 'Phiên học khôi phục', cards: cards,
       currentIndex: Math.min(backup.currentIndex || 0, cards.length - 1),
-      score: backup.score || 0,
-      correctCount: backup.correctCount || 0,
-      incorrectCount: backup.incorrectCount || 0,
-      blindMode: !!backup.blindMode,
-      cramMode: !!backup.cramMode,
+      score: backup.score || 0, correctCount: backup.correctCount || 0, incorrectCount: backup.incorrectCount || 0,
+      blindMode: !!backup.blindMode, cramMode: !!backup.cramMode,
       cramUniqueIds: Array.isArray(backup.cramUniqueIds) ? backup.cramUniqueIds : cards.map(c => c.id),
       cramMasteredIds: Array.isArray(backup.cramMasteredIds) ? backup.cramMasteredIds : [],
-      cramRetryCounts: backup.cramRetryCounts || {},
-      maxCramRetries: 5,
+      cramRetryCounts: backup.cramRetryCounts || {}, maxCramRetries: 5,
       srsUniqueIds: Array.isArray(backup.srsUniqueIds) ? backup.srsUniqueIds : null,
       srsMasteredIds: Array.isArray(backup.srsMasteredIds) ? backup.srsMasteredIds : null,
       srsRetryCounts: backup.srsRetryCounts || null,
-      cardShuffledOptions: backup.cardShuffledOptions || {},
-      userAnswers: backup.userAnswers || {},
-      answeredList: [],
-      _undoStack: [],
-      lastActionSnapshot: null,
-      startTime: backup.startTime || Date.now()
+      firstTryResults: (backup.firstTryResults && typeof backup.firstTryResults === 'object') ? { ...backup.firstTryResults } : null,
+      cardShuffledOptions: backup.cardShuffledOptions || {}, userAnswers: backup.userAnswers || {},
+      answeredList: [], _undoStack: [], lastActionSnapshot: null, startTime: backup.startTime || Date.now()
     };
 
     const banner = document.getElementById('session-restore-banner');
