@@ -6,9 +6,19 @@ export const studyTopicPickerModule = {
     this.currentSubjectIdForTopic = preselectedSubjectId || null;
     if (!this.selectedTopicsForReview) this.selectedTopicsForReview = new Set();
     this.selectedTopicsForReview.clear();
+    this._topicPickerCache = null;
 
     const modal = this.ensureModalMounted?.('modal-topic-picker') || document.getElementById('modal-topic-picker');
     if (!modal) return;
+
+    if (typeof modal.addEventListener === 'function' && !modal._topicCacheCleanupBound) {
+      modal._topicCacheCleanupBound = true;
+      modal.addEventListener('click', (ev) => {
+        if (ev.target === modal || ev.target?.closest?.('.modal-close')) {
+          this._topicPickerCache = null;
+        }
+      });
+    }
 
     const modalBody = modal.querySelector('.modal-body');
     const modalFooter = modal.querySelector('.modal-footer');
@@ -66,6 +76,7 @@ export const studyTopicPickerModule = {
     const wholeSubjBtn = document.getElementById('btn-topic-study-whole-subject');
     if (wholeSubjBtn) {
       wholeSubjBtn.onclick = () => {
+        this._topicPickerCache = null;
         this._closeModal(modal);
         this.startSubjectSession(this.selectedSubjectForTopicPicker || 'all', 'srs');
       };
@@ -80,22 +91,43 @@ export const studyTopicPickerModule = {
     }
   },
 
+  _sortTopicEntries(entries) {
+    return [...entries].sort(([a], [b]) => {
+      const aFallback = a.localeCompare('Chương chung', 'vi', { sensitivity: 'base' }) === 0;
+      const bFallback = b.localeCompare('Chương chung', 'vi', { sensitivity: 'base' }) === 0;
+      if (aFallback !== bFallback) return aFallback ? 1 : -1;
+      return a.localeCompare(b, 'vi', { numeric: true, sensitivity: 'base' });
+    });
+  },
+
+  async _getTopicPickerCache() {
+    if (this._topicPickerCache) return this._topicPickerCache;
+    const [allCards, allDecks, subjects] = await Promise.all([
+      db.getAllCards(),
+      db.getAllDecks(),
+      db.getAllSubjects()
+    ]);
+    const deckToSubj = new Map();
+    allDecks.forEach(d => deckToSubj.set(String(d.id), d.subjectId || 'subj_unassigned'));
+    const getCardSubjectId = (c) => {
+      if (c.subjectId && c.subjectId !== 'subj_unassigned') return c.subjectId;
+      return deckToSubj.get(String(c.deckId)) || c.subjectId || 'subj_unassigned';
+    };
+    const subjectCounts = new Map();
+    allCards.forEach(c => {
+      const sid = getCardSubjectId(c);
+      subjectCounts.set(sid, (subjectCounts.get(sid) || 0) + 1);
+    });
+    this._topicPickerCache = { allCards, allDecks, subjects, deckToSubj, getCardSubjectId, subjectCounts };
+    return this._topicPickerCache;
+  },
+
   async renderTopicPickerModalContent() {
     const subjContainer = document.getElementById('topic-picker-subjects');
     const chipsContainer = document.getElementById('topic-picker-chips');
     if (!chipsContainer) return;
 
-    const allCards = await db.getAllCards();
-    const allDecks = await db.getAllDecks();
-    const subjects = await db.getAllSubjects();
-
-    const deckToSubj = new Map();
-    allDecks.forEach(d => deckToSubj.set(String(d.id), d.subjectId || 'subj_unassigned'));
-
-    const getCardSubjectId = (c) => {
-      if (c.subjectId && c.subjectId !== 'subj_unassigned') return c.subjectId;
-      return deckToSubj.get(String(c.deckId)) || c.subjectId || 'subj_unassigned';
-    };
+    const { allCards, allDecks, subjects, getCardSubjectId, subjectCounts } = await this._getTopicPickerCache();
 
     const wholeSubjBtn = document.getElementById('btn-topic-study-whole-subject');
     if (wholeSubjBtn) {
@@ -130,27 +162,34 @@ export const studyTopicPickerModule = {
           };
         }
       } else {
-        const subjList = [
-          { id: 'all', name: `Tất cả môn (${allCards.length})` },
-          ...subjects.map(s => {
-            const cnt = allCards.filter(c => getCardSubjectId(c) === s.id).length;
-            return { id: s.id, name: `${s.name} (${cnt})` };
-          })
-        ];
-        subjContainer.innerHTML = subjList.map(s => `
-          <button type="button" class="subject-filter-pill topic-picker-pill ${String(this.selectedSubjectForTopicPicker) === String(s.id) ? 'active' : ''}" data-subj-id="${this._escapeHtml(String(s.id))}">
-            ${this._escapeHtml(s.name)}
-          </button>
-        `).join('');
+        const existingPills = subjContainer.querySelectorAll('button[data-subj-id]');
+        if (existingPills.length === subjects.length + 1) {
+          const activeSubj = String(this.selectedSubjectForTopicPicker);
+          existingPills.forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-subj-id') === activeSubj);
+          });
+        } else {
+          const subjList = [
+            { id: 'all', name: `Tất cả môn (${allCards.length})` },
+            ...subjects.map(s => ({ id: s.id, name: `${s.name} (${subjectCounts.get(s.id) || 0})` }))
+          ];
+          subjContainer.innerHTML = subjList.map(s => `
+            <button type="button" class="subject-filter-pill topic-picker-pill ${String(this.selectedSubjectForTopicPicker) === String(s.id) ? 'active' : ''}" data-subj-id="${this._escapeHtml(String(s.id))}">
+              ${this._escapeHtml(s.name)}
+            </button>
+          `).join('');
 
-        subjContainer.querySelectorAll('button[data-subj-id]').forEach(btn => {
-          btn.onclick = async (ev) => {
+          subjContainer.onclick = async (ev) => {
+            const btn = ev.target?.closest?.('button[data-subj-id]');
+            if (!btn || !subjContainer.contains(btn)) return;
             ev.stopPropagation();
-            this.selectedSubjectForTopicPicker = btn.getAttribute('data-subj-id') || 'all';
+            const nextSubj = btn.getAttribute('data-subj-id') || 'all';
+            if (String(this.selectedSubjectForTopicPicker) === String(nextSubj)) return;
+            this.selectedSubjectForTopicPicker = nextSubj;
             this.selectedTopicsForReview.clear();
             await this.renderTopicPickerModalContent();
           };
-        });
+        }
       }
     }
 
@@ -168,13 +207,15 @@ export const studyTopicPickerModule = {
       return;
     }
 
+    const sortedTopics = this._sortTopicEntries(topicCounts.entries());
+
     if (this.selectedTopicsForReview.size === 0) {
-      for (const tName of topicCounts.keys()) {
+      for (const [tName] of sortedTopics) {
         this.selectedTopicsForReview.add(tName);
       }
     }
 
-    chipsContainer.innerHTML = Array.from(topicCounts.entries()).map(([tName, cnt]) => {
+    chipsContainer.innerHTML = sortedTopics.map(([tName, cnt]) => {
       const isSelected = this.selectedTopicsForReview.has(tName);
       return `
         <button type="button" class="topic-chip ${isSelected ? 'selected' : ''}" data-topic-val="${this._escapeHtml(tName)}">
@@ -184,20 +225,20 @@ export const studyTopicPickerModule = {
       `;
     }).join('');
 
-    chipsContainer.querySelectorAll('.topic-chip').forEach(chip => {
-      chip.onclick = (ev) => {
-        ev.stopPropagation();
-        const val = chip.getAttribute('data-topic-val');
-        if (!val) return;
-        if (this.selectedTopicsForReview.has(val)) {
-          this.selectedTopicsForReview.delete(val);
-          chip.classList.remove('selected');
-        } else {
-          this.selectedTopicsForReview.add(val);
-          chip.classList.add('selected');
-        }
-      };
-    });
+    chipsContainer.onclick = (ev) => {
+      const chip = ev.target?.closest?.('.topic-chip');
+      if (!chip || !chipsContainer.contains(chip)) return;
+      ev.stopPropagation();
+      const val = chip.getAttribute('data-topic-val');
+      if (!val) return;
+      if (this.selectedTopicsForReview.has(val)) {
+        this.selectedTopicsForReview.delete(val);
+        chip.classList.remove('selected');
+      } else {
+        this.selectedTopicsForReview.add(val);
+        chip.classList.add('selected');
+      }
+    };
   },
 
   toggleAllTopicsInPicker() {
@@ -218,10 +259,11 @@ export const studyTopicPickerModule = {
   },
 
   async startTopicReview(options = {}) {
-    const allCards = await db.getAllCards();
-    const allDecks = await db.getAllDecks();
-    const deckToSubj = new Map();
-    allDecks.forEach(d => deckToSubj.set(String(d.id), d.subjectId || 'subj_unassigned'));
+    const modalEl = typeof document !== 'undefined' ? document.getElementById('modal-topic-picker') : null;
+    const useCache = Boolean(this._topicPickerCache && modalEl?.classList?.contains('show'));
+    const allCards = useCache ? this._topicPickerCache.allCards : await db.getAllCards();
+    const allDecks = useCache ? this._topicPickerCache.allDecks : await db.getAllDecks();
+    const deckToSubj = useCache ? this._topicPickerCache.deckToSubj : new Map(allDecks.map(d => [String(d.id), d.subjectId || 'subj_unassigned']));
     const getCardSubjectId = (c) => {
       if (c.subjectId && c.subjectId !== 'subj_unassigned') return c.subjectId;
       return deckToSubj.get(String(c.deckId)) || c.subjectId || 'subj_unassigned';
@@ -265,6 +307,7 @@ export const studyTopicPickerModule = {
       this._shuffleArray(sessionCards);
     }
 
+    this._topicPickerCache = null;
     const modal = document.getElementById('modal-topic-picker');
     if (modal) this._closeModal(modal);
 

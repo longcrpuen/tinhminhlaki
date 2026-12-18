@@ -23,6 +23,49 @@ function _stripLeadingOptionPrefix(rawOpt) {
   return (m && m[1].trim().length > 0) ? m[1].trim() : text;
 }
 
+const _OPT_LETTER_REF_PATTERNS = [
+  /(?<![\p{L}\p{N}_+#-])cả\s+(?:(?:hai|ba|bốn|2|3|4)\s+)?(?:(?:đáp\s+án|câu|phương\s+án|ý)\s+)?\(?[A-F]\)?(?:\s*[,&]\s*|\s+(?:và|hoặc|and|or)\s+)\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])(?:đáp\s+án|câu|phương\s+án|ý)\s+\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])(?:ngoại\s+trừ|trừ)\s+(?:(?:đáp\s+án|câu|phương\s+án|ý)\s+)?\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])\(?[A-F]\)?(?:\s*,\s*\(?[A-F]\)?)*\s*(?:và|&|hoặc|,)\s*\(?[A-F]\)?[\s(]+đều(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])both\s+(?:(?:options?|choices?|answers?)\s+)?\(?[A-F]\)?\s*(?:and|&|,)\s*\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])\(?[A-F]\)?(?:\s*,\s*\(?[A-F]\)?)*\s*(?:and|&|or)\s*\(?[A-F]\)?\s+(?:are|is)\s+(?:both\s+|all\s+)?(?:correct|true|false|wrong|incorrect|valid|right)(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])\(?[A-F]\)?\s*,\s*\(?[A-F]\)?\s*,?\s*(?:và|and|&)\s*\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
+  /(?<![\p{L}\p{N}_+#-])\(?[A-F]\)?\s*&\s*\(?[A-F]\)?(?![\p{L}\p{N}_+#-])(?=\s*(?:$|[.,;)]|đều|và|are|is|cả|đúng|sai))/iu,
+  /^\s*\(?[A-F]\)?(?:\s*,\s*\(?[A-F]\)?)*\s*(?:&|và|and|hoặc|or|,)\s*\(?[A-F]\)?\s*\.?\s*$/iu
+];
+
+const _OPT_EXCEPT_EN_RE = /(?<![\p{L}\p{N}_+#-])(?:all\s+)?except(?:\s+for)?\s+(?:(?:options?|choices?|answers?)\s+)?(\(?[A-F]\)?)(?![\p{L}\p{N}_+#-])(\s+\p{L}+)?/iu;
+
+const _OPT_CATCH_ALL_PATTERNS = [
+  /(?<![\p{L}\p{N}_])tất\s+cả(?:\s+(?:các\s+)?(?:đáp\s+án|phương\s+án|ý|câu))?(?:\s+trên)?(?:\s+đều)?\s+(?:đúng|sai)(?![\p{L}\p{N}_])/iu,
+  /(?<![\p{L}\p{N}_])tất\s+cả\s+(?:các\s+)?(?:đáp\s+án|phương\s+án|ý\s+trên|câu\s+trên)(?![\p{L}\p{N}_])/iu,
+  /(?<![\p{L}\p{N}_])cả\s+(?:2|3|4|hai|ba|bốn)(?:\s+(?:đáp\s+án|phương\s+án|ý|câu))?(?:\s+trên)?\s+đều\s+(?:đúng|sai)(?![\p{L}\p{N}_])/iu,
+  /(?<![\p{L}\p{N}_])không(?:\s+có)?\s+(?:đáp\s+án|phương\s+án|câu|ý)\s+nào(?:\s+(?:đúng|trên|phù\s+hợp))?(?![\p{L}\p{N}_])/iu,
+  /(?<![\p{L}\p{N}_])(?:all|none)\s+of\s+(?:the\s+above|these|the\s+options)(?![\p{L}\p{N}_])/iu
+];
+
+function _hasOptionLetterReference(text) {
+  if (!text) return false;
+  if (_OPT_LETTER_REF_PATTERNS.some((re) => re.test(text))) return true;
+  const exMatch = text.match(_OPT_EXCEPT_EN_RE);
+  if (exMatch) {
+    const token = exMatch[1] || '';
+    const trailingWord = (exMatch[2] || '').trim().toLowerCase();
+    // Avoid matching English indefinite article "except a <noun>"
+    if (token === 'a' && trailingWord && !/^(?:and|or|are|is)$/.test(trailingWord)) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function _isCatchAllOption(text) {
+  if (!text) return false;
+  return _OPT_CATCH_ALL_PATTERNS.some((re) => re.test(text));
+}
+
 function _resolvePureCorrectIndex(card) {
   const cType = card?.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
   if (!card || cType === 'numeric' || cType === 'short_text' || cType === 'cloze') return -1;
@@ -255,6 +298,43 @@ export function formatCardsForAIReview(items, { title, mode } = {}) {
 }
 
 export const examModule = {
+  smartShuffleOptions(preparedOptions) {
+    if (!Array.isArray(preparedOptions)) return [];
+    if (preparedOptions.length <= 1) return [...preparedOptions];
+
+    const cleanedTexts = preparedOptions.map((opt) =>
+      _stripLeadingOptionPrefix(opt).replace(/\s+/g, ' ').trim()
+    );
+
+    if (cleanedTexts.some((txt) => _hasOptionLetterReference(txt))) {
+      return [...preparedOptions];
+    }
+
+    const doShuffle = (arr) => {
+      if (typeof this?.shuffleArray === 'function') return this.shuffleArray(arr);
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+
+    const regular = [];
+    const pinned = [];
+    preparedOptions.forEach((opt, idx) => {
+      if (_isCatchAllOption(cleanedTexts[idx])) pinned.push(opt);
+      else regular.push(opt);
+    });
+
+    if (pinned.length > 0) {
+      if (regular.length <= 1) return [...regular, ...pinned];
+      return [...doShuffle(regular), ...pinned];
+    }
+
+    return doShuffle(preparedOptions);
+  },
+
   _getExamAvailableCards() {
     const cache = this._examModalCache;
     if (!cache) return null;
@@ -1044,7 +1124,7 @@ export const examModule = {
             isCorrect: correctSet.has(idx)
           };
         });
-        this._shuffleArray(shuffledList);
+        shuffledList = this.smartShuffleOptions(shuffledList);
         session.cardShuffledOptions[session.currentIndex] = shuffledList;
       }
 
@@ -1237,7 +1317,7 @@ export const examModule = {
                 isCorrect: correctSet.has(origIdx)
               };
             });
-            this._shuffleArray(shuffledList);
+            shuffledList = this.smartShuffleOptions(shuffledList);
             session.cardShuffledOptions[idx] = shuffledList;
           }
 

@@ -161,6 +161,87 @@ export const importModule = {
     }
   },
 
+  async _syncImportDeckSelector(deckSelectId, targetSubjectId, targetDeckId) {
+    if (!targetDeckId || targetDeckId === '__new__') return;
+    if (deckSelectId === 'lms-deck-select') {
+      if (typeof this._refreshLmsDecksDropdown === 'function') {
+        await this._refreshLmsDecksDropdown(targetSubjectId, targetDeckId);
+      }
+    } else if (deckSelectId === 'import-deck-select') {
+      if (typeof this._refreshImportDecksDropdown === 'function') {
+        await this._refreshImportDecksDropdown(targetSubjectId, targetDeckId);
+      }
+    }
+  },
+
+  async _resolveImportTargetDeck({
+    targetDeckId,
+    targetSubjectId,
+    inputName = '',
+    inputDesc = '',
+    fallbackName = 'Bộ thẻ mới',
+    fallbackDesc = '',
+    cardCount = 0,
+    deckSelectId = '',
+    nameInputId = ''
+  } = {}) {
+    if (targetDeckId && targetDeckId !== '__new__') {
+      return { deckId: targetDeckId, cancelled: false, merged: false, created: false };
+    }
+
+    const deckName = String(inputName ?? '').trim() || String(fallbackName ?? '').trim() || 'Bộ thẻ mới';
+    const deckDesc = String(inputDesc ?? '').trim() || String(fallbackDesc ?? '').trim() || '';
+    const normName = deckName.trim().replace(/\s+/g, ' ').toLowerCase();
+    const targetSubjKey = String(targetSubjectId || 'subj_unassigned');
+
+    const allDecks = await db.getAllDecks();
+    const existingDeck = (allDecks || []).find((d) =>
+      String(d.subjectId || 'subj_unassigned') === targetSubjKey
+      && String(d.name || '').trim().replace(/\s+/g, ' ').toLowerCase() === normName
+    );
+
+    if (existingDeck) {
+      let existingCount = 0;
+      if (typeof db.getCardsByDeck === 'function') {
+        const existingCards = await db.getCardsByDeck(existingDeck.id);
+        existingCount = Array.isArray(existingCards) ? existingCards.length : 0;
+      } else if (typeof db.getAllCards === 'function') {
+        const allCards = await db.getAllCards();
+        existingCount = (allCards || []).filter((c) => String(c.deckId) === String(existingDeck.id)).length;
+      }
+
+      const confirmFn = typeof this.showConfirm === 'function'
+        ? this.showConfirm.bind(this)
+        : (typeof this.openConfirmDialog === 'function' ? this.openConfirmDialog.bind(this) : null);
+
+      const shouldMerge = confirmFn
+        ? await confirmFn({
+            title: 'Bộ thẻ đã tồn tại',
+            message: `Bộ thẻ "${existingDeck.name}" đã có trong môn này (${existingCount} câu). Bạn muốn gộp thêm ${cardCount} câu mới vào bộ đó hay quay lại đổi tên khác?`,
+            confirmText: 'Gộp vào bộ này',
+            cancelText: 'Đổi tên khác'
+          })
+        : false;
+
+      if (shouldMerge) {
+        return { deckId: existingDeck.id, cancelled: false, merged: true, created: false };
+      }
+
+      const nameInput = nameInputId && typeof document !== 'undefined' ? document.getElementById(nameInputId) : null;
+      if (nameInput) {
+        if (typeof nameInput.focus === 'function') nameInput.focus();
+        if (typeof nameInput.select === 'function') nameInput.select();
+      }
+      if (typeof this.showToast === 'function') {
+        this.showToast('Vui lòng đổi tên bộ thẻ khác trước khi nhập.', 'warning');
+      }
+      return { deckId: null, cancelled: true, merged: false, created: false };
+    }
+
+    const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
+    return { deckId: newDeck.id, cancelled: false, merged: false, created: true };
+  },
+
   pasteSampleData() {
     const sample = `{
   "quiz_title": "Chương 3: Đạo hàm",
@@ -434,15 +515,19 @@ export const importModule = {
         }
         this.setLastUsedSubject(targetSubjectId);
 
-        if (targetDeckId === '__new__') {
-          const inputName = document.getElementById('import-new-deck-name')?.value;
-          const inputDesc = document.getElementById('import-new-deck-desc')?.value;
-          const deckName = inputName?.trim() || parsed.deckName || 'Bộ thẻ mới';
-          const deckDesc = inputDesc?.trim() || parsed.description || '';
-
-          const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
-          targetDeckId = newDeck.id;
-        }
+        const resolvedDeck = await this._resolveImportTargetDeck({
+          targetDeckId,
+          targetSubjectId,
+          inputName: document.getElementById('import-new-deck-name')?.value,
+          inputDesc: document.getElementById('import-new-deck-desc')?.value,
+          fallbackName: parsed.deckName || 'Bộ thẻ mới',
+          fallbackDesc: parsed.description || '',
+          cardCount: parsed.cards.length,
+          deckSelectId: 'import-deck-select',
+          nameInputId: 'import-new-deck-name'
+        });
+        if (resolvedDeck.cancelled) return;
+        targetDeckId = resolvedDeck.deckId;
 
         const cardsToSave = parsed.cards.map(c => ({
           ...c,
@@ -454,6 +539,7 @@ export const importModule = {
 
         await db.createSnapshot('before_import_' + targetDeckId);
         await db.saveCardsBatch(cardsToSave, { forceNew: true });
+        await this._syncImportDeckSelector('import-deck-select', targetSubjectId, targetDeckId);
 
         if (this.activeSession && this.activeSession.deckId === targetDeckId) {
           this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
@@ -802,17 +888,20 @@ export const importModule = {
         }
         this.setLastUsedSubject(targetSubjectId);
 
-        if (targetDeckId === '__new__') {
-          const inputName = /** @type {HTMLInputElement | null} */ (document.getElementById('import-new-deck-name'))?.value;
-          const inputDesc = /** @type {HTMLInputElement | null} */ (document.getElementById('import-new-deck-desc'))?.value;
-          const fallbackName = result.meta?.deck || (this._csvFileName ? this._csvFileName.replace(/\.(csv|tsv|txt)$/i, '') : 'Bộ thẻ CSV mới');
-          const newDeck = await db.saveDeck({
-            name: inputName?.trim() || fallbackName,
-            description: inputDesc?.trim() || '',
-            subjectId: targetSubjectId
-          });
-          targetDeckId = newDeck.id;
-        }
+        const fallbackName = result.meta?.deck || (this._csvFileName ? this._csvFileName.replace(/\.(csv|tsv|txt)$/i, '') : 'Bộ thẻ CSV mới');
+        const resolvedDeck = await this._resolveImportTargetDeck({
+          targetDeckId,
+          targetSubjectId,
+          inputName: /** @type {HTMLInputElement | null} */ (document.getElementById('import-new-deck-name'))?.value,
+          inputDesc: /** @type {HTMLInputElement | null} */ (document.getElementById('import-new-deck-desc'))?.value,
+          fallbackName,
+          fallbackDesc: '',
+          cardCount: result.cards.length,
+          deckSelectId: 'import-deck-select',
+          nameInputId: 'import-new-deck-name'
+        });
+        if (resolvedDeck.cancelled) return;
+        targetDeckId = resolvedDeck.deckId;
 
         const cardsToSave = result.cards.map(c => ({
           ...c,
@@ -824,6 +913,7 @@ export const importModule = {
 
         await db.createSnapshot('before_csv_import_' + targetDeckId);
         await db.saveCardsBatch(cardsToSave, { forceNew: true });
+        await this._syncImportDeckSelector('import-deck-select', targetSubjectId, targetDeckId);
         if (typeof this.markDbDirty === 'function') this.markDbDirty();
 
         if (this.activeSession && this.activeSession.deckId === targetDeckId) {
@@ -1490,15 +1580,19 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       this.setLastUsedSubject(targetSubjectId);
       const batchTopic = document.getElementById('lms-batch-topic')?.value?.trim() || '';
 
-      if (!targetDeckId || targetDeckId === '__new__') {
-        const inputName = document.getElementById('lms-new-deck-name')?.value;
-        const inputDesc = document.getElementById('lms-new-deck-desc')?.value;
-        const deckName = inputName?.trim() || (batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS');
-        const deckDesc = inputDesc?.trim() || 'Nhập từ LMS Moodle';
-
-        const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
-        targetDeckId = newDeck.id;
-      }
+      const resolvedDeck = await this._resolveImportTargetDeck({
+        targetDeckId,
+        targetSubjectId,
+        inputName: document.getElementById('lms-new-deck-name')?.value,
+        inputDesc: document.getElementById('lms-new-deck-desc')?.value,
+        fallbackName: batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS',
+        fallbackDesc: 'Nhập từ LMS Moodle',
+        cardCount: questions.length,
+        deckSelectId: 'lms-deck-select',
+        nameInputId: 'lms-new-deck-name'
+      });
+      if (resolvedDeck.cancelled) return;
+      targetDeckId = resolvedDeck.deckId;
 
       const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
       const cardsToSave = questions.map((q) => {
@@ -1594,6 +1688,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
       await db.createSnapshot('before_lms_import_' + targetDeckId);
       await db.saveCardsBatch(cardsToSave, { forceNew: true });
+      await this._syncImportDeckSelector('lms-deck-select', targetSubjectId, targetDeckId);
 
       if (this.activeSession && this.activeSession.deckId === targetDeckId) {
         this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];

@@ -387,7 +387,7 @@ export const studyQuizModule = {
         };
       });
 
-      shuffledList = this.shuffleArray(prepared);
+      shuffledList = typeof this.smartShuffleOptions === 'function' ? this.smartShuffleOptions(prepared) : this.shuffleArray(prepared);
       if (session) {
         session.cardShuffledOptions[session.currentIndex] = shuffledList;
       }

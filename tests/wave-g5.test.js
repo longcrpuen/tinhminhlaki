@@ -11,13 +11,16 @@ const {
 const { QuizDatabase } = require(path.join(ROOT_DIR, 'js/db.js'));
 const { studySessionModule } = require(path.join(ROOT_DIR, 'js/modules/study/study-session.js'));
 const { studyUndoModule } = require(path.join(ROOT_DIR, 'js/modules/study/study-undo.js'));
+const { studyTopicPickerModule } = require(path.join(ROOT_DIR, 'js/modules/study/study-topic-picker.js'));
 const { examModule } = require(path.join(ROOT_DIR, 'js/modules/exam.js'));
+const { importModule } = require(path.join(ROOT_DIR, 'js/modules/import.js'));
 const {
   statsModule,
   mergeTrendSessions,
   computeDeckPerformanceRows
 } = require(path.join(ROOT_DIR, 'js/modules/stats.js'));
 const { eventsModule } = require(path.join(ROOT_DIR, 'js/modules/events.js'));
+const { richTextModule } = require(path.join(ROOT_DIR, 'js/modules/rich-text.js'));
 
 const tracker = createAssertTracker();
 const { assert } = tracker;
@@ -780,4 +783,279 @@ test('[Wave G5-7] First-Try Accuracy for SM-2 (SRS) and Cram, plus Undo and Gues
     if (prevSounds === undefined) delete global.sounds; else global.sounds = prevSounds;
     if (prevSrs === undefined) delete global.SRS; else global.SRS = prevSrs;
   }
+});
+
+test('[v4.30.4-1] Natural Vietnamese topic sorting & modal DB read cache', async () => {
+  const prevDb = global.db;
+  try {
+    const unsorted = [
+      ['Chương 10', 4],
+      ['Chương chung', 9],
+      ['Chương 2', 3],
+      ['Chương 1', 5],
+      ['Chương 9', 2]
+    ];
+    const sortedNames = studyTopicPickerModule._sortTopicEntries(unsorted).map(([name]) => name);
+    assert.deepStrictEqual(
+      sortedNames,
+      ['Chương 1', 'Chương 2', 'Chương 9', 'Chương 10', 'Chương chung'],
+      '[v4.30.4-1a] Natural Vietnamese numeric sort places Chương 1..2..9..10 in order with Chương chung last'
+    );
+
+    let dbCalls = 0;
+    global.db = {
+      async getAllCards() { dbCalls++; return [{ id: 'c1', deckId: 'd1', topic: 'Chương 1' }]; },
+      async getAllDecks() { dbCalls++; return [{ id: 'd1', subjectId: 's1', name: 'Deck 1' }]; },
+      async getAllSubjects() { dbCalls++; return [{ id: 's1', name: 'Môn 1' }]; }
+    };
+    const pickerCtx = Object.assign(Object.create(null), studyTopicPickerModule);
+    const c1 = await pickerCtx._getTopicPickerCache();
+    const c2 = await pickerCtx._getTopicPickerCache();
+    assert.strictEqual(c1, c2, '[v4.30.4-1b] _getTopicPickerCache reuses cached snapshot while modal is open');
+    assert.strictEqual(dbCalls, 3, '[v4.30.4-1c] IndexedDB queried once (3 stores) instead of every click');
+    pickerCtx._topicPickerCache = null;
+    await pickerCtx._getTopicPickerCache();
+    assert.strictEqual(dbCalls, 6, '[v4.30.4-1d] Clearing _topicPickerCache triggers fresh DB read on next open');
+  } finally {
+    if (prevDb === undefined) delete global.db; else global.db = prevDb;
+  }
+});
+
+test('[v4.30.4-2] smartShuffleOptions: letter-reference lock, catch-all pin, and anti-false-positive guard', () => {
+  const mkOpts = (texts) => texts.map((text, idx) => ({ id: String.fromCharCode(97 + idx), text, originalIdx: idx, isCorrect: idx === 0 }));
+  const textsOf = (arr) => arr.map((o) => o.text);
+
+  // Rule A: Letter-referenced options must NEVER shuffle
+  const lockedCases = [
+    ['Phương án 1', 'Phương án 2', 'Phương án 3', 'Cả A và B đều đúng'],
+    ['First option', 'Second option', 'Third option', 'Both A and B'],
+    ['Ý thứ nhất', 'Ý thứ hai', 'Ý thứ ba', 'Đáp án A, B và C đều đúng'],
+    ['Alpha', 'Beta', 'Gamma', 'A, B, and C'],
+    ['Lựa chọn 1', 'Lựa chọn 2', 'Lựa chọn 3', 'Ngoại trừ A'],
+    ['Choice 1', 'Choice 2', 'Choice 3', 'All except A'],
+    ['Mục 1', 'Mục 2', 'Mục 3', 'A & B']
+  ];
+  for (const list of lockedCases) {
+    const input = mkOpts(list);
+    for (let trial = 0; trial < 20; trial++) {
+      assert.deepStrictEqual(
+        textsOf(examModule.smartShuffleOptions(input)),
+        list,
+        `[v4.30.4-2a] Rule A preserves exact order for "${list[3]}"`
+      );
+    }
+  }
+
+  // Rule B: Catch-all options must stay pinned at the bottom while others shuffle
+  const catchAllCases = [
+    ['Đáp án 1', 'Đáp án 2', 'Đáp án 3', 'Tất cả đều đúng'],
+    ['Option 1', 'Option 2', 'Option 3', 'All of the above'],
+    ['Lựa chọn 1', 'Lựa chọn 2', 'Lựa chọn 3', 'Không có đáp án nào đúng'],
+    ['Ý 1', 'Ý 2', 'Ý 3', 'Cả 3 đều sai']
+  ];
+  for (const list of catchAllCases) {
+    const input = mkOpts(list);
+    let prefixShuffled = false;
+    for (let trial = 0; trial < 40; trial++) {
+      const out = textsOf(examModule.smartShuffleOptions(input));
+      assert.strictEqual(out[out.length - 1], list[list.length - 1], `[v4.30.4-2b] Rule B pins "${list[3]}" to last slot`);
+      if (out.slice(0, 3).join('|') !== list.slice(0, 3).join('|')) prefixShuffled = true;
+    }
+    assert(prefixShuffled, `[v4.30.4-2c] Rule B shuffles non-catch-all options for "${list[3]}"`);
+  }
+
+  // Rule C + Anti-false-positive guard: ordinary text with single letters MUST still shuffle
+  const normalOpts = mkOpts([
+    'Ngôn ngữ C và C++',
+    'Declare a variable in memory',
+    'Vitamin B12 deficiency',
+    'Earn grade A except a penguin'
+  ]);
+  let normalShuffled = false;
+  for (let trial = 0; trial < 40; trial++) {
+    const out = textsOf(examModule.smartShuffleOptions(normalOpts));
+    if (out.join('|') !== textsOf(normalOpts).join('|')) {
+      normalShuffled = true;
+      break;
+    }
+  }
+  assert(normalShuffled, '[v4.30.4-2d] Anti-false-positive guard allows normal shuffle for "Ngôn ngữ C", "C++", "a variable", "vitamin B12", "grade A", "except a penguin"');
+});
+
+test('[v4.30.4-3] _resolveImportTargetDeck: duplicate deck guard across same/different subjects', async () => {
+  const prevDb = global.db;
+  const prevDoc = global.document;
+  try {
+    const decks = [
+      { id: 'deck_1', name: 'Giải Tích 1', subjectId: 'subj_math' }
+    ];
+    const cardsByDeck = { deck_1: [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] };
+    const savedDecks = [];
+    global.db = {
+      async getAllDecks() { return decks.slice(); },
+      async getCardsByDeck(id) { return cardsByDeck[id] || []; },
+      async saveDeck(d) {
+        const created = { id: `deck_new_${savedDecks.length + 1}`, ...d };
+        savedDecks.push(created);
+        decks.push(created);
+        return created;
+      }
+    };
+
+    let focused = false;
+    let selected = false;
+    const mockNameInput = {
+      value: '  giải   tích 1 ',
+      focus() { focused = true; },
+      select() { selected = true; }
+    };
+    global.document = {
+      getElementById: (id) => (id === 'import-new-deck-name' ? mockNameInput : null)
+    };
+
+    const confirmCalls = [];
+    const toasts = [];
+    let confirmAnswer = true;
+    const importCtx = Object.assign(Object.create(null), importModule, {
+      async showConfirm(opts) {
+        confirmCalls.push(opts);
+        return confirmAnswer;
+      },
+      showToast(msg, type) {
+        toasts.push({ msg, type });
+      }
+    });
+
+    // (a) Same subject, case + whitespace duplicate -> Confirm merges into existing deck
+    confirmAnswer = true;
+    const mergedRes = await importCtx._resolveImportTargetDeck({
+      targetDeckId: '__new__',
+      targetSubjectId: 'subj_math',
+      inputName: '  giải   tích 1 ',
+      cardCount: 12,
+      deckSelectId: 'import-deck-select',
+      nameInputId: 'import-new-deck-name'
+    });
+    assert.strictEqual(confirmCalls.length, 1, '[v4.30.4-3a-1] Duplicate in same subject prompts showConfirm');
+    assert.strictEqual(confirmCalls[0].title, 'Bộ thẻ đã tồn tại', '[v4.30.4-3a-2] Confirm dialog title matches spec');
+    assert(confirmCalls[0].message.includes('(3 câu)') && confirmCalls[0].message.includes('12 câu mới'), '[v4.30.4-3a-3] Confirm message includes existing and new card counts');
+    assert.strictEqual(confirmCalls[0].confirmText, 'Gộp vào bộ này', '[v4.30.4-3a-4] Confirm button text matches spec');
+    assert.strictEqual(confirmCalls[0].cancelText, 'Đổi tên khác', '[v4.30.4-3a-5] Cancel button text matches spec');
+    assert.strictEqual(mergedRes.deckId, 'deck_1', '[v4.30.4-3a-6] Confirm merges into existingDeck.id');
+    assert.strictEqual(mergedRes.cancelled, false, '[v4.30.4-3a-7] Confirm returns cancelled=false');
+    assert.strictEqual(savedDecks.length, 0, '[v4.30.4-3a-8] Confirm does not create a duplicate deck');
+
+    // (b) Same subject duplicate -> Cancel aborts cleanly, keeps input intact, focuses & selects name input
+    confirmAnswer = false;
+    const cancelRes = await importCtx._resolveImportTargetDeck({
+      targetDeckId: '__new__',
+      targetSubjectId: 'subj_math',
+      inputName: 'GIẢI TÍCH 1',
+      cardCount: 5,
+      deckSelectId: 'import-deck-select',
+      nameInputId: 'import-new-deck-name'
+    });
+    assert.strictEqual(cancelRes.cancelled, true, '[v4.30.4-3b-1] Cancel returns { cancelled: true }');
+    assert.strictEqual(focused && selected, true, '[v4.30.4-3b-2] Cancel focuses and selects deck name input');
+    assert.strictEqual(mockNameInput.value, '  giải   tích 1 ', '[v4.30.4-3b-3] Cancel preserves input value');
+    assert(toasts.some((t) => t.type === 'warning' && t.msg.includes('đổi tên bộ thẻ')), '[v4.30.4-3b-4] Cancel shows warning toast');
+
+    // (c) Same deck name in a DIFFERENT subject -> allowed without collision or confirm prompt
+    const prevConfirmCount = confirmCalls.length;
+    const diffSubjRes = await importCtx._resolveImportTargetDeck({
+      targetDeckId: '__new__',
+      targetSubjectId: 'subj_physics',
+      inputName: 'Giải Tích 1',
+      cardCount: 8,
+      deckSelectId: 'import-deck-select',
+      nameInputId: 'import-new-deck-name'
+    });
+    assert.strictEqual(confirmCalls.length, prevConfirmCount, '[v4.30.4-3c-1] Different subject does NOT trigger false collision');
+    assert.strictEqual(diffSubjRes.cancelled, false, '[v4.30.4-3c-2] Different subject succeeds cleanly');
+    assert.strictEqual(savedDecks.length, 1, '[v4.30.4-3c-3] Different subject creates a new deck');
+    assert.strictEqual(diffSubjRes.deckId, savedDecks[0].id, '[v4.30.4-3c-4] Returns newly created deck ID');
+  } finally {
+    if (prevDb === undefined) delete global.db; else global.db = prevDb;
+    if (prevDoc === undefined) delete global.document; else global.document = prevDoc;
+  }
+});
+
+test('[v4.30.4-4] formatRichText renders safe inline HTTPS images and rejects unsafe/code-wrapped URLs', () => {
+  const ctx = Object.assign(Object.create(null), richTextModule);
+
+  // (a) Bracketed HTTPS image URL (onthiez course asset)
+  const bracketUrl = 'https://onthiez.com/public/images/course/487/lesson/1792059542_image.png';
+  const bracketOut = ctx.formatRichText(`Quan sát hình: [${bracketUrl}]`);
+  assert(
+    bracketOut.includes('<img class="rich-inline-img"') &&
+    bracketOut.includes(`src="${bracketUrl}"`) &&
+    bracketOut.includes('alt="Hình minh họa"') &&
+    bracketOut.includes('loading="lazy"') &&
+    bracketOut.includes('decoding="async"') &&
+    bracketOut.includes('referrerpolicy="no-referrer"'),
+    '[v4.30.4-4a] Bracketed HTTPS PNG renders safe <img class="rich-inline-img" ... referrerpolicy="no-referrer">'
+  );
+
+  // (b) Markdown image syntax & query-string .webp with escaped alt & src
+  const mdOut = ctx.formatRichText('![Sơ đồ "A&B" <x>](https://example.com/a.webp?v=2&mode=dark)');
+  assert(
+    mdOut.includes('<img class="rich-inline-img"') &&
+    mdOut.includes('src="https://example.com/a.webp?v=2&amp;mode=dark"') &&
+    mdOut.includes('alt="Sơ đồ &quot;A&amp;B&quot; &lt;x&gt;"') &&
+    mdOut.includes('referrerpolicy="no-referrer"'),
+    '[v4.30.4-4b-1] Markdown HTTPS webp renders <img> with escaped alt and src'
+  );
+
+  const webpBracketOut = ctx.formatRichText('[https://example.com/a.webp?v=2]');
+  assert(
+    webpBracketOut.includes('<img class="rich-inline-img"') &&
+    webpBracketOut.includes('src="https://example.com/a.webp?v=2"') &&
+    webpBracketOut.includes('alt="Hình minh họa"'),
+    '[v4.30.4-4b-2] Bracketed HTTPS webp with query renders <img>'
+  );
+
+  const emptyAltOut = ctx.formatRichText('![   ](https://example.com/b.jpg)');
+  assert(
+    emptyAltOut.includes('src="https://example.com/b.jpg"') &&
+    emptyAltOut.includes('alt="Hình minh họa"'),
+    '[v4.30.4-4b-3] Blank markdown alt falls back to default alt'
+  );
+
+  // (c) Rejects http://, .svg, javascript:, data:, quote/paren injection, and ignores code blocks/inline code
+  const rejectedInputs = [
+    '[http://example.com/a.png]',
+    '![alt](http://example.com/a.png)',
+    '[https://example.com/a.svg]',
+    '![alt](https://example.com/a.svg?v=1)',
+    '[javascript:alert(1)]',
+    '![alt](javascript:alert(1))',
+    '[data:image/png;base64,AAAA]',
+    '[https://example.com/a.png"onerror="alert(1)]',
+    '![alt](https://example.com/a.png"onerror="alert(1))',
+    '[https://example.com/a.png?a=1;b=2]',
+    '[https://example.com/a(1).png]'
+  ];
+  for (const payload of rejectedInputs) {
+    const out = ctx.formatRichText(payload);
+    assert(!out.includes('<img'), `[v4.30.4-4c] Rejects unsafe/unsupported inline image payload: ${payload}`);
+  }
+
+  const inlineCodeOut = ctx.formatRichText('`[https://example.com/a.png]`');
+  assert(
+    !inlineCodeOut.includes('<img') &&
+    inlineCodeOut.includes('<code class="inline-code">[https://example.com/a.png]</code>'),
+    '[v4.30.4-4c-code1] Leaves bracketed URL inside inline code untouched'
+  );
+
+  const fencedCodeOut = ctx.formatRichText('```text\n[https://example.com/a.png]\n```');
+  assert(
+    !fencedCodeOut.includes('<img') &&
+    fencedCodeOut.includes('<pre class="code-block"') &&
+    fencedCodeOut.includes('[https://example.com/a.png]'),
+    '[v4.30.4-4c-code2] Leaves bracketed URL inside fenced code block untouched'
+  );
+
+  // (d) Existing card.image allowlist remains strict
+  assert.strictEqual(ctx.sanitizeImageUrl('https://evil.com/track.png'), '', '[v4.30.4-4d-1] sanitizeImageUrl still blocks external URLs');
+  assert.strictEqual(ctx.isAllowedImageUrl('https://evil.com/track.png'), false, '[v4.30.4-4d-2] isAllowedImageUrl still blocks external URLs');
 });

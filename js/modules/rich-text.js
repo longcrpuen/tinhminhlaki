@@ -119,6 +119,21 @@ export const richTextModule = {
     return Boolean(this.sanitizeImageUrl(rawUrl, options));
   },
 
+  _sanitizeInlineHttpsImageUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return '';
+    const trimmed = rawUrl.trim();
+    if (!trimmed || !trimmed.startsWith('https://')) return '';
+    if (/[\x00-\x20\x7f\s<>"'`\\;()]/.test(trimmed)) return '';
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' || !parsed.hostname) return '';
+      if (!/\.(?:png|jpe?g|webp|gif)$/i.test(parsed.pathname)) return '';
+      return parsed.href;
+    } catch (_) {
+      return '';
+    }
+  },
+
   getCardImages(card, options = {}) {
     if (!card || typeof card !== 'object') return [];
     const allowBlob = !options || options.allowBlob !== false;
@@ -880,6 +895,25 @@ export const richTextModule = {
       const cleanMathCode = code.split(dollarToken).join('\\$').trim();
       const renderedHtml = this._renderMathCode(cleanMathCode, isBlock);
       return isBlock ? `\n${makeToken('BLOCK', renderedHtml)}\n` : makeToken('INLINE', renderedHtml);
+    });
+
+    const makeInlineImageToken = (url, rawAlt) => {
+      const safeUrl = this._sanitizeInlineHttpsImageUrl(url);
+      if (!safeUrl) return null;
+      const safeSrc = this._escapeHtml(safeUrl);
+      const safeAlt = this._escapeHtml((rawAlt && rawAlt.trim()) ? rawAlt.trim() : 'Hình minh họa');
+      return makeToken(
+        'INLINE',
+        `<img class="rich-inline-img" src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+      );
+    };
+
+    str = str.replace(/!\[([^\]\r\n]{0,120})\]\((https:\/\/[^\s)\r\n]+)\)/g, (match, alt, url) => {
+      return makeInlineImageToken(url, alt) || match;
+    });
+
+    str = str.replace(/\[(https:\/\/[^\s\]\r\n]+)\]/g, (match, url) => {
+      return makeInlineImageToken(url, '') || match;
     });
 
     const tokenRegex = new RegExp(`(@@@MS_${nonce}_(?:BLOCK|INLINE)_\\d+@@@)`, 'g');
