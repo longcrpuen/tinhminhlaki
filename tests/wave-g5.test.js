@@ -1059,3 +1059,32 @@ test('[v4.30.4-4] formatRichText renders safe inline HTTPS images and rejects un
   assert.strictEqual(ctx.sanitizeImageUrl('https://evil.com/track.png'), '', '[v4.30.4-4d-1] sanitizeImageUrl still blocks external URLs');
   assert.strictEqual(ctx.isAllowedImageUrl('https://evil.com/track.png'), false, '[v4.30.4-4d-2] isAllowedImageUrl still blocks external URLs');
 });
+
+test('[v4.30.5-1] sw.js bypasses cross-origin fetch requests so external HTTPS images load directly', () => {
+  const vm = require('node:vm');
+  const swSrc = readProjectFile('sw.js');
+  const listeners = new Map();
+  const mockSelf = {
+    location: { origin: 'https://tinhminhlakey.example', href: 'https://tinhminhlakey.example/' },
+    addEventListener(type, fn) { listeners.set(type, fn); }
+  };
+  vm.runInNewContext(swSrc, {
+    self: mockSelf,
+    URL,
+    caches: { match: async () => undefined, open: async () => ({ put: async () => {} }) },
+    fetch: () => { throw new Error('SW must not fetch cross-origin requests'); },
+    Response: { error: () => ({ ok: false }) }
+  });
+
+  const fetchHandler = listeners.get('fetch');
+  assert(typeof fetchHandler === 'function', '[v4.30.5-1a] sw.js registers a fetch handler');
+
+  let respondWithCalled = false;
+  fetchHandler({
+    request: { method: 'GET', url: 'https://onthiez.com/public/images/course/487/lesson/1792059542_image.png', mode: 'no-cors' },
+    respondWith() { respondWithCalled = true; },
+    waitUntil() {}
+  });
+  assert.strictEqual(respondWithCalled, false, '[v4.30.5-1b] Cross-origin GET bypasses event.respondWith');
+  assert(/if\s*\(\s*!isSameOrigin\s*\)\s*\{\s*return;\s*\}/.test(swSrc), '[v4.30.5-1c] sw.js returns early on !isSameOrigin inside fetch handler');
+});

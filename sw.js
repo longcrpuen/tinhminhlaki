@@ -1,4 +1,4 @@
-const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.30.4';
+const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.30.5';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
 const STATIC_ASSETS = [
   './',
@@ -103,6 +103,10 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
       isSameOrigin = reqUrl.origin === self.location.origin;
       pathname = reqUrl.pathname;
     } catch (_) {}
+
+    if (!isSameOrigin) {
+      return;
+    }
 
     const isCoreCodeAsset = isSameOrigin && (
       event.request.mode === 'navigate' ||
