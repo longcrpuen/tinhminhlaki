@@ -19,6 +19,8 @@
     FPS_LIMIT: 30,
     TARGET_FPS: 30,
     FRAME_INTERVAL_MS: 1000 / 30,
+    MAX_BACKING_WIDTH: 1280,
+    MAX_BACKING_HEIGHT: 720,
     CAMERA_PITCH_DEG: 20,
     Y0: 0.42,
     Y1: 2.55,
@@ -3001,11 +3003,18 @@
       if (!ctx) return false;
       this._ctx = ctx;
 
-      const width = Math.max(1, Math.floor(window.innerWidth || canvas.clientWidth || 800));
-      const height = Math.max(1, Math.floor(window.innerHeight || canvas.clientHeight || 600));
+      const rawWidth = Math.max(1, Math.floor(window.innerWidth || canvas.clientWidth || 800));
+      const rawHeight = Math.max(1, Math.floor(window.innerHeight || canvas.clientHeight || 600));
+      const scale = Math.min(1, CONFIG.MAX_BACKING_WIDTH / rawWidth, CONFIG.MAX_BACKING_HEIGHT / rawHeight);
+      const width = Math.max(1, Math.round(rawWidth * scale));
+      const height = Math.max(1, Math.round(rawHeight * scale));
 
-      const isMobile = !isDesktopViewport(width, height);
+      const isMobile = !isDesktopViewport(rawWidth, rawHeight);
       this._isMobileViewport = isMobile;
+      if (canvas.style) {
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+      }
       const cellW = isMobile ? 4.2 : 3.6;
       const cellH = isMobile ? 7.4 : 6.5;
       const fontStr = isMobile

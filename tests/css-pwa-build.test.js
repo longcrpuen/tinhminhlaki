@@ -972,8 +972,9 @@ test("[L7726] Audit Wave B4 — CSS Hotfixes, PWA Icons & Hygiene", async () => 
     reducedMotionIdx !== -1 &&
     btnSpinnerIdx < reducedMotionIdx &&
     /@keyframes\s+slideReveal\b/.test(styleCss) &&
-    /@keyframes\s+fadeIn\b/.test(styleCss),
-    'css/style.css places base .btn-spinner before @media (prefers-reduced-motion: reduce) and defines @keyframes slideReveal & fadeIn'
+    !/@keyframes\s+fadeIn\b/.test(styleCss) &&
+    !/flamePulse/.test(styleCss),
+    'css/style.css places base .btn-spinner before @media (prefers-reduced-motion: reduce), defines @keyframes slideReveal, and omits unused fadeIn/flamePulse'
   );
 
   const asciiCanvasMatch = themeCss.match(/#ascii-bg-canvas\s*\{[\s\S]*?\}/);
@@ -2132,4 +2133,170 @@ test("[Wave D1-Fix] Structural CSS Syntax & @layer Integrity (raw css/*.css & di
       );
     }
   }
+});
+
+test('[Wave H4] 144Hz perf, memory hygiene, dead-code removal & regression invariants', async () => {
+  const styleCss = readProjectFile('css/style.css');
+  const parserJs = readProjectFile('js/parser.js');
+  const workerClientJs = readProjectFile('js/modules/worker-client.js');
+  const eventsJs = readProjectFile('js/modules/events.js');
+  const flashcardJs = readProjectFile('js/modules/study/study-flashcard.js');
+  const confettiJs = readProjectFile('js/confetti.js');
+  const asciiBgJs = readProjectFile('js/ascii-bg.js');
+  const lofiJs = readProjectFile('js/lofi-music.js');
+
+  // 1. CSS scrolling, idle settings emblem, content-visibility restore & zero component duplicates
+  const examPaletteRule = styleCss.match(/\.exam-palette-bar\s*\{[^}]+\}/);
+  assert(examPaletteRule && !/backdrop-filter\s*:\s*blur/i.test(examPaletteRule[0]),
+    '[H4-CSS-1] Sticky .exam-palette-bar removes 16px backdrop-filter blur');
+  assert(styleCss.includes('html body #exam-palette-bar, html body .exam-palette-bar { backdrop-filter: none;'),
+    '[H4-CSS-2] @layer perf enforces backdrop-filter: none and high-opacity theme fill on exam palette');
+  assert(styleCss.includes('.m3e-theme-card.active:not(:hover):not(:focus-visible) .m3-loading-shape { animation-iteration-count: 1; animation-fill-mode: forwards; }'),
+    '[H4-CSS-3] Selected theme card emblem settles after one cycle when idle');
+  assert(styleCss.includes('.bank-card-item.arrive-item:is(.arrive-pending, .is-arriving)') &&
+    styleCss.includes('.deck-card.arrive-item:is(.arrive-pending, .is-arriving)'),
+    '[H4-CSS-4] Bank/Deck content-visibility: visible is scoped only to active entrance motion');
+  assert(!/@keyframes\s+fadeIn\b/.test(styleCss) && !/flamePulse/.test(styleCss),
+    '[H4-CSS-5] Unused @keyframes fadeIn and broken flamePulse declaration removed');
+
+  // Verify zero exact duplicate rules in @layer components
+  const compStart = styleCss.indexOf('@layer components {');
+  const compEnd = styleCss.indexOf('@layer views {');
+  const compLines = styleCss.slice(compStart, compEnd).split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('/*') && l !== '}' && l !== '{' && !l.startsWith('@media') && !l.endsWith(';'));
+  const seenComp = new Set();
+  let dupRuleCount = 0;
+  for (const line of compLines) {
+    if (!line.includes('{') || !line.includes('}')) continue;
+    if (seenComp.has(line)) dupRuleCount++;
+    seenComp.add(line);
+  }
+  assert.strictEqual(dupRuleCount, 0, '[H4-CSS-6] Zero exact duplicate single-line rules remain in @layer components');
+
+  // 2. Dead code removal & flashcard zero forced reflow
+  assert(!parserJs.includes('_areQuestionsDuplicate('), '[H4-Dead-1] Unused _areQuestionsDuplicate removed from parser.js');
+  assert(!workerClientJs.includes('yieldToMain('), '[H4-Dead-2] Unused yieldToMain removed from worker-client.js');
+  assert(!eventsJs.includes('initSmoothWheelGlide('), '[H4-Dead-3] Inert initSmoothWheelGlide() startup call removed from events.js');
+  assert(!flashcardJs.includes('offsetWidth'), '[H4-Flash-1] Redundant offsetWidth forced reflows removed from study-flashcard.js');
+
+  // 3. Canvas backing reset & ASCII cap
+  assert(confettiJs.includes('this.canvas.width = 0;') && confettiJs.includes('this.canvas.height = 0;'),
+    '[H4-Canvas-1] Confetti releases canvas backing dimensions on finish/clear');
+  assert(asciiBgJs.includes('MAX_BACKING_WIDTH:') && asciiBgJs.includes('MAX_BACKING_HEIGHT:'),
+    '[H4-Canvas-2] AsciiBg caps backing pixel buffer dimensions');
+  const AsciiBg = require('../js/ascii-bg.js');
+  const prevWin = global.window;
+  const prevDoc = global.document;
+  try {
+    const fakeCanvas = {
+      width: 0,
+      height: 0,
+      clientWidth: 3840,
+      clientHeight: 2160,
+      style: {},
+      getContext: () => ({
+        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) })
+      })
+    };
+    global.window = { innerWidth: 3840, innerHeight: 2160 };
+    global.document = {
+      getElementById: (id) => (id === 'ascii-bg-canvas' ? fakeCanvas : null),
+      createElement: () => ({ width: 0, height: 0, getContext: () => null })
+    };
+    AsciiBg._canvas = null;
+    AsciiBg._ctx = null;
+    AsciiBg._width = 0;
+    AsciiBg._height = 0;
+    AsciiBg._imageData = null;
+    AsciiBg.resize();
+    assert(fakeCanvas.width <= 1280 && fakeCanvas.height <= 720 && fakeCanvas.width > 0 && fakeCanvas.height > 0,
+      `[H4-Canvas-3] AsciiBg caps 4K viewport buffer to <=1280x720 (got ${fakeCanvas.width}x${fakeCanvas.height})`);
+    assert(fakeCanvas.style.width === '100%' && fakeCanvas.style.height === '100%',
+      '[H4-Canvas-4] AsciiBg scales capped backing canvas via CSS 100%');
+  } finally {
+    global.window = prevWin;
+    global.document = prevDoc;
+  }
+
+  // 4. Lo-fi metadata-only playlist & lazy ObjectURL
+  assert(lofiJs.includes('_loadTrackBlobById(') && lofiJs.includes('_revokeActiveBlobUrl('),
+    '[H4-Lofi-1] LofiMusicPlayer lazily loads track Blob and revokes active ObjectURL on switch');
+
+  // 5. worker-client computeStatsData aligns lifetime totals with worker.js
+  const { workerClientModule } = await import('../js/modules/worker-client.js');
+  const aligned = workerClientModule.computeStatsData(
+    [{ id: 'c1', srs: { state: 'review', dueDate: Date.now() + 10000 }, stats: { reviewsCount: 5, correctCount: 4, incorrectCount: 1 } }],
+    [{ timestamp: Date.now(), isCorrect: true }],
+    { totalReviews: 50, correctReviews: 40 }
+  );
+  assert.strictEqual(aligned.totalReviews, 50, '[H4-Stats-1] Main-thread computeStatsData uses lifetime allLogStats.totalReviews');
+  assert.strictEqual(aligned.correctReviews, 40, '[H4-Stats-2] Main-thread computeStatsData uses lifetime allLogStats.correctReviews');
+  assert.strictEqual(aligned.accPct, 80, '[H4-Stats-3] Main-thread computeStatsData computes lifetime accPct parity');
+
+  // 6. Modals portal dropdown caches metrics & releases setup dialog caches on close
+  const { modalsModule } = await import('../js/modules/modals.js');
+  let menuMeasureCount = 0;
+  const fakeMenu = {
+    classList: { _s: new Set(['cyber-dropdown-menu']), add(...xs) { xs.forEach(x => this._s.add(x)); }, remove(...xs) { xs.forEach(x => this._s.delete(x)); }, contains(x) { return this._s.has(x); } },
+    style: { removeProperty(k) { delete this[k]; } },
+    parentNode: null,
+    childElementCount: 3,
+    innerHTML: '<button>1</button><button>2</button><button>3</button>',
+    getBoundingClientRect: () => { menuMeasureCount++; return { width: 200, height: 120, left: 0, top: 0 }; }
+  };
+  const fakeTrigger = {
+    getBoundingClientRect: () => ({ left: 20, right: 220, top: 100, bottom: 140, width: 200, height: 40 })
+  };
+  const fakeWrap = {
+    classList: { _s: new Set(['cyber-dropdown', 'portal-dropdown', 'open']), add(...xs) { xs.forEach(x => this._s.add(x)); }, remove(...xs) { xs.forEach(x => this._s.delete(x)); }, contains(x) { return this._s.has(x); } },
+    dataset: { portalDropdown: 'true' },
+    querySelector: (sel) => (sel === '.cyber-dropdown-trigger' ? fakeTrigger : (sel === '.cyber-dropdown-menu' ? fakeMenu : null))
+  };
+  const fakeBody = { appendChild(el) { el.parentNode = fakeBody; }, classList: { remove() {} } };
+  const prevDoc2 = global.document;
+  const prevWin2 = global.window;
+  try {
+    global.document = { body: fakeBody, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
+    global.window = { innerWidth: 1280, innerHeight: 800 };
+    const mHost = Object.assign(Object.create(null), modalsModule, {
+      _portaledDropdownMenus: new Set(),
+      _examModalCache: { allCards: [1, 2, 3] },
+      _freeModalCache: { allCards: [1, 2] },
+      _blindModalCache: { allCards: [1] },
+      _sprintModalCache: { allCards: [1] },
+      _dedupModalCache: { allCards: [1] }
+    });
+    mHost._positionModalCyberDropdown(fakeWrap);
+    assert.strictEqual(menuMeasureCount, 1, '[H4-DD-1] Portal dropdown measures menu once on open');
+    mHost._positionModalCyberDropdown(fakeWrap, { triggerRect: { left: 20, right: 220, top: 120, bottom: 160, width: 200, height: 40 } });
+    assert.strictEqual(menuMeasureCount, 1, '[H4-DD-2] Portal dropdown scroll reposition skips menu re-measurement (zero thrashing)');
+    mHost._closeModal({ id: 'modal-exam-setup', classList: { remove() {} }, style: { removeProperty() {} }, querySelectorAll: () => [] });
+    assert.strictEqual(mHost._examModalCache, null, '[H4-Cache-1] Closing modal-exam-setup releases _examModalCache');
+    mHost.closeAllModals();
+    assert.strictEqual(mHost._freeModalCache, null, '[H4-Cache-2] closeAllModals releases _freeModalCache');
+    assert.strictEqual(mHost._blindModalCache, null, '[H4-Cache-3] closeAllModals releases _blindModalCache');
+    assert.strictEqual(mHost._sprintModalCache, null, '[H4-Cache-4] closeAllModals releases _sprintModalCache');
+    assert.strictEqual(mHost._dedupModalCache, null, '[H4-Cache-5] closeAllModals releases _dedupModalCache');
+  } finally {
+    global.document = prevDoc2;
+    global.window = prevWin2;
+  }
+
+  // 7. Exam O(1) answered counter & Set-bucket multi-block merge parity
+  const { examModule } = await import('../js/modules/exam.js');
+  const eHost = Object.assign(Object.create(null), examModule);
+  const examSess = { cards: [{ id: '1' }, { id: '2' }, { id: '3' }], userAnswers: { 0: 1 } };
+  assert.strictEqual(eHost._initExamAnsweredCount(examSess), 1, '[H4-Exam-1] _initExamAnsweredCount initializes once from session');
+  eHost._applyExamAnswerChange(examSess, 0, () => { examSess.userAnswers[0] = 2; });
+  assert.strictEqual(examSess._answeredCount, 1, '[H4-Exam-2] Changing an already-answered question keeps O(1) count unchanged');
+  eHost._applyExamAnswerChange(examSess, 1, () => { examSess.userAnswers[1] = '42'; });
+  assert.strictEqual(examSess._answeredCount, 2, '[H4-Exam-3] Answering an unanswered question increments O(1) count');
+  eHost._applyExamAnswerChange(examSess, 1, () => { examSess.userAnswers[1] = ''; });
+  assert.strictEqual(examSess._answeredCount, 1, '[H4-Exam-4] Clearing an answered question decrements O(1) count');
+
+  // 8. Multi-block Set-bucket merge preserves math-sign distinction (Wave H3) & dedup ordering
+  const mergedMath = AIParser.parse([
+    '```json\n{"quiz_title":"Math","questions":[{"id":"q1","question":"Tính biểu thức $x + y = 5$ khi $x = 2$","options":["A. 1","B. 3"],"correct_option_id":"b"}]}\n```',
+    '```json\n{"quiz_title":"Math","questions":[{"id":"q1","question":"Tính biểu thức $x - y = 5$ khi $x = 2$","options":["A. -3","B. 3"],"correct_option_id":"a"}]}\n```'
+  ].join('\n\n'));
+  assert.strictEqual(mergedMath.cards.length, 2, '[H4-Parser-1] Set-bucket multi-block merge preserves distinct math signs (+ vs -)');
 });

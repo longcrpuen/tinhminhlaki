@@ -49,6 +49,9 @@ class LofiMusicPlayer {
     this.vinylFilter = null;
     this.vinylGain = null;
     this._lofiDbPromise = null;
+    this._activeBlobUrl = null;
+    this._activeBlobTrackId = null;
+    this._playSeq = 0;
 
     // Load saved volume
     try {
@@ -202,14 +205,45 @@ class LofiMusicPlayer {
     }
   }
 
+  _revokeActiveBlobUrl(urlToRevoke = this._activeBlobUrl) {
+    if (typeof urlToRevoke === 'string' && urlToRevoke.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(urlToRevoke);
+      } catch (_) {}
+    }
+    if (!urlToRevoke || urlToRevoke === this._activeBlobUrl) {
+      this._activeBlobUrl = null;
+      this._activeBlobTrackId = null;
+    }
+  }
+
   revokeCustomTrackUrls() {
+    this._revokeActiveBlobUrl();
     if (!Array.isArray(this.customTracks)) return;
     for (const t of this.customTracks) {
       if (t && typeof t.url === 'string' && t.url.startsWith('blob:')) {
         try {
           URL.revokeObjectURL(t.url);
         } catch (_) {}
+        delete t.url;
       }
+    }
+  }
+
+  async _loadTrackBlobById(trackId) {
+    if (!trackId || typeof indexedDB === 'undefined') return null;
+    try {
+      const db = await this._openLofiDB();
+      if (!db) return null;
+      return await new Promise((resolve) => {
+        const tx = db.transaction('tracks', 'readonly');
+        const store = tx.objectStore('tracks');
+        const req = store.get(trackId);
+        req.onsuccess = () => resolve(req.result?.blob || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (_) {
+      return null;
     }
   }
 
@@ -360,9 +394,7 @@ class LofiMusicPlayer {
           return {
             id: f.id,
             title: cleanTitle,
-            type: 'uploaded',
-            blob: f.blob,
-            url: URL.createObjectURL(f.blob)
+            type: 'uploaded'
           };
         });
         this.updateUI();
@@ -394,9 +426,7 @@ class LofiMusicPlayer {
           this.customTracks.push({
             id: trackRecord.id,
             title: trackRecord.title,
-            type: 'uploaded',
-            blob: file,
-            url: URL.createObjectURL(file)
+            type: 'uploaded'
           });
           this.updateUI();
           resolve(trackRecord);
@@ -469,20 +499,69 @@ class LofiMusicPlayer {
   }
 
   async play() {
+    const playSeq = ++this._playSeq;
     this.isPlaying = true;
     const track = this.getCurrentTrack();
 
     if (track.type === 'procedural') {
+      const prevBlobUrl = this._activeBlobUrl;
       if (this.audioElement) {
         this.audioElement.pause();
+        this.audioElement.removeAttribute?.('src');
       }
+      this._activeBlobUrl = null;
+      this._activeBlobTrackId = null;
+      if (prevBlobUrl) this._revokeActiveBlobUrl(prevBlobUrl);
       this.ensureAudioContext();
       this.startProceduralSynth(track);
+    } else if (track.type === 'uploaded') {
+      this.stopProceduralSynth();
+      this.initAudioElement();
+      let resolvedUrl = track.url || null;
+      let createdNewBlobUrl = false;
+      if (!resolvedUrl) {
+        if (this._activeBlobTrackId === track.id && this._activeBlobUrl) {
+          resolvedUrl = this._activeBlobUrl;
+        } else {
+          const blob = await this._loadTrackBlobById(track.id);
+          if (playSeq !== this._playSeq || !this.isPlaying) return;
+          if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            resolvedUrl = URL.createObjectURL(blob);
+            createdNewBlobUrl = true;
+          }
+        }
+      }
+      if (!resolvedUrl || !this.audioElement) {
+        this.updateUI();
+        return;
+      }
+      const prevBlobUrl = this._activeBlobUrl;
+      this.audioElement.src = resolvedUrl;
+      this.audioElement.volume = this.volume;
+      if (createdNewBlobUrl) {
+        this._activeBlobUrl = resolvedUrl;
+        this._activeBlobTrackId = track.id;
+      } else if (resolvedUrl !== prevBlobUrl) {
+        this._activeBlobUrl = null;
+        this._activeBlobTrackId = null;
+      }
+      if (prevBlobUrl && prevBlobUrl !== resolvedUrl) {
+        this._revokeActiveBlobUrl(prevBlobUrl);
+      }
+      try {
+        await this.audioElement.play();
+      } catch (err) {
+        console.warn('[LofiPlayer] Direct audio play prevented:', err);
+      }
     } else if (track.url) {
       this.stopProceduralSynth();
       this.initAudioElement();
+      const prevBlobUrl = this._activeBlobUrl;
       this.audioElement.src = track.url;
       this.audioElement.volume = this.volume;
+      this._activeBlobUrl = null;
+      this._activeBlobTrackId = null;
+      if (prevBlobUrl) this._revokeActiveBlobUrl(prevBlobUrl);
       try {
         await this.audioElement.play();
       } catch (err) {

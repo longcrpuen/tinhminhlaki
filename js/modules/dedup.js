@@ -621,6 +621,15 @@ export const dedupModule = {
   analyzeClusterAnswers,
   findDuplicateClusters,
 
+  _releaseDedupModalCache() {
+    this._dedupModalCache = null;
+    this._dedupClusters = [];
+    this._dedupFilteredClusters = [];
+    this._dedupActiveClusterId = null;
+    if (this._dedupCardToClusterId instanceof Map) this._dedupCardToClusterId.clear();
+    if (this._dedupSelectedDeleteIds instanceof Set) this._dedupSelectedDeleteIds.clear();
+  },
+
   async openDuplicateScannerModal({ scope = null, subjectId = null } = {}) {
     this.ensureModalMounted?.('modal-duplicate-scanner');
     let subjects = [];

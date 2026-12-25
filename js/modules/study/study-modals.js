@@ -26,54 +26,25 @@ export const studyModalsModule = {
   },
 
   _renderFreeSubjectDropdown() {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || typeof this._renderModalSubjectDropdown !== 'function') return;
     const cache = this._freeModalCache || {};
     const subjects = Array.isArray(cache.subjects) ? cache.subjects : [];
     const allCards = Array.isArray(cache.allCards) ? cache.allCards : [];
     const countsBySubject = cache.countsBySubject || new Map();
     const selectedId = this.selectedFreeSubjectId || 'all';
-    const matchedSubj = selectedId === 'all' ? null : subjects.find((s) => String(s.id) === String(selectedId));
-    const esc = (v) => (typeof this._escapeHtml === 'function' ? this._escapeHtml(v) : String(v ?? ''));
-    const globeSvg = typeof this.getMonoSvg === 'function' ? this.getMonoSvg('globe') : '';
 
-    const menuEl = document.getElementById('free-subject-dropdown-menu');
-    if (menuEl) {
-      const allBtn = `
-        <button type="button" class="cyber-dropdown-item${selectedId === 'all' ? ' active' : ''}" data-action="select-free-subject" data-subject-id="all" data-label="Tất cả môn">
-          <span>${globeSvg} Tất cả môn</span><span class="pill-count-label">(${allCards.length})</span>
-        </button>
-      `;
-      const subjBtns = subjects.map((s) => {
-        const isActive = String(s.id) === String(selectedId);
-        const count = typeof countsBySubject.get === 'function' ? (countsBySubject.get(s.id) ?? 0) : (countsBySubject[s.id] ?? 0);
-        const iconHtml = typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(s.icon) : '';
-        return `
-          <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="select-free-subject" data-subject-id="${esc(s.id)}" data-label="${esc(s.name)}">
-            <span>${iconHtml} ${esc(s.name)}</span><span class="pill-count-label">(${count})</span>
-          </button>
-        `;
-      }).join('');
-      menuEl.innerHTML = allBtn + subjBtns;
-    }
-
-    const selectEl = document.getElementById('free-subject-select');
-    if (selectEl) {
-      selectEl.innerHTML = `<option value="all">Tất cả môn</option>` +
-        subjects.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
-      selectEl.value = selectedId;
-    }
-
-    const iconEl = document.getElementById('free-subject-dropdown-icon');
-    if (iconEl) {
-      iconEl.innerHTML = selectedId === 'all'
-        ? globeSvg
-        : (typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(matchedSubj?.icon) : '');
-    }
-
-    const labelEl = document.getElementById('free-subject-dropdown-label');
-    if (labelEl) {
-      labelEl.textContent = selectedId === 'all' ? 'Tất cả môn' : (matchedSubj?.name || 'Tất cả môn');
-    }
+    this._renderModalSubjectDropdown({
+      menuId: 'free-subject-dropdown-menu',
+      selectId: 'free-subject-select',
+      iconId: 'free-subject-dropdown-icon',
+      labelId: 'free-subject-dropdown-label',
+      action: 'select-free-subject',
+      subjects,
+      selectedSubjectId: selectedId,
+      countsBySubject,
+      totalCount: allCards.length,
+      allLabel: 'Tất cả môn'
+    });
   },
 
   _renderFreeDeckDropdown() {

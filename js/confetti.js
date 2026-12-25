@@ -69,6 +69,10 @@ const Confetti = {
       if (this.ctx) {
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       }
+      if (this.canvas) {
+        this.canvas.width = 0;
+        this.canvas.height = 0;
+      }
       this.particles = [];
       if (typeof onComplete === 'function') {
         onComplete();
@@ -119,6 +123,10 @@ const Confetti = {
     }
     if (this.ctx && this.canvas) {
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    if (this.canvas) {
+      this.canvas.width = 0;
+      this.canvas.height = 0;
     }
     this.particles = [];
   }

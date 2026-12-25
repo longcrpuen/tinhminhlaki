@@ -3,6 +3,9 @@ export const modalsModule = {
   _modalTrapBound: false,
   _resolveConfirmDialog: null,
   _portaledDropdownMenus: null,
+  _activePortalDropdownWrap: null,
+  _portalRepositionRafId: null,
+  _portalRepositionPending: null,
 
   ensureModalMounted(modalId) {
     if (!modalId || typeof document === 'undefined') return null;
@@ -64,6 +67,10 @@ export const modalsModule = {
         wrap.classList.remove('modal-fixed-dd', 'dropup');
       }
       delete wrap._portaledCyberMenu;
+      if (this._activePortalDropdownWrap === wrap) {
+        this._activePortalDropdownWrap = null;
+        this._cancelPortalDropdownReposition();
+      }
     }
 
     if (!menu) return;
@@ -84,6 +91,7 @@ export const modalsModule = {
     delete menu._portalOriginWrap;
     delete menu._portalOriginParent;
     delete menu._portalNextSibling;
+    delete menu._portalMetrics;
     if (this._portaledDropdownMenus instanceof Set) {
       this._portaledDropdownMenus.delete(menu);
     }
@@ -110,7 +118,73 @@ export const modalsModule = {
     menu.style.minWidth = '100%';
   },
 
+  _cancelPortalDropdownReposition() {
+    if (this._portalRepositionRafId !== null && this._portalRepositionRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._portalRepositionRafId);
+      }
+      this._portalRepositionRafId = null;
+    }
+    this._portalRepositionPending = null;
+  },
+
+  _schedulePortalDropdownReposition(wrap = null, { scrollContainer = null, forceMeasure = false } = {}) {
+    const targetWrap = wrap || this._activePortalDropdownWrap;
+    if (!targetWrap || !targetWrap.classList || !targetWrap.classList.contains('open')) {
+      if (!targetWrap || targetWrap === this._activePortalDropdownWrap) {
+        this._activePortalDropdownWrap = null;
+        this._cancelPortalDropdownReposition();
+      }
+      return false;
+    }
+    const prev = this._portalRepositionPending;
+    this._portalRepositionPending = {
+      wrap: targetWrap,
+      scrollContainer: scrollContainer || (prev && prev.wrap === targetWrap ? prev.scrollContainer : null),
+      forceMeasure: Boolean(forceMeasure || (prev && prev.wrap === targetWrap && prev.forceMeasure))
+    };
+
+    const flush = () => {
+      this._portalRepositionRafId = null;
+      const pending = this._portalRepositionPending;
+      this._portalRepositionPending = null;
+      if (!pending || !pending.wrap || !pending.wrap.classList || !pending.wrap.classList.contains('open')) {
+        return;
+      }
+      const openWrap = pending.wrap;
+      const trigger = typeof openWrap.querySelector === 'function' ? openWrap.querySelector('.cyber-dropdown-trigger') : null;
+      if (!trigger || typeof trigger.getBoundingClientRect !== 'function') return;
+
+      // Single read phase: trigger rect (and scroll container rect if scrolling inside modal-body)
+      const trigRect = trigger.getBoundingClientRect();
+      const sc = pending.scrollContainer;
+      if (sc && typeof sc.getBoundingClientRect === 'function') {
+        const bodyRect = sc.getBoundingClientRect();
+        if (trigRect.bottom <= bodyRect.top + 4 || trigRect.top >= bodyRect.bottom - 4) {
+          if (typeof this.closeAllCyberDropdowns === 'function') this.closeAllCyberDropdowns();
+          this._resetModalCyberDropdownMenu(openWrap);
+          return;
+        }
+      }
+      this._positionModalCyberDropdown(openWrap, {
+        forceMeasure: pending.forceMeasure,
+        triggerRect: trigRect
+      });
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      if (this._portalRepositionRafId === null || this._portalRepositionRafId === undefined) {
+        this._portalRepositionRafId = requestAnimationFrame(flush);
+      }
+    } else {
+      flush();
+    }
+    return true;
+  },
+
   _resetAllModalCyberDropdownMenus() {
+    this._activePortalDropdownWrap = null;
+    this._cancelPortalDropdownReposition();
     if (this._portaledDropdownMenus instanceof Set && this._portaledDropdownMenus.size > 0) {
       Array.from(this._portaledDropdownMenus).forEach((menu) => {
         this._resetModalCyberDropdownMenu(menu);
@@ -138,7 +212,7 @@ export const modalsModule = {
     );
   },
 
-  _positionModalCyberDropdown(wrap) {
+  _positionModalCyberDropdown(wrap, { forceMeasure = false, triggerRect = null } = {}) {
     if (!wrap || !wrap.classList || !wrap.classList.contains('open')) return;
     if (!this._isPortalDropdownWrap(wrap)) return;
     const trigger = typeof wrap.querySelector === 'function' ? wrap.querySelector('.cyber-dropdown-trigger') : null;
@@ -147,20 +221,23 @@ export const modalsModule = {
       return;
     }
 
-    const trigRect = trigger.getBoundingClientRect();
+    const trigRect = triggerRect || trigger.getBoundingClientRect();
     if (!trigRect || (trigRect.width <= 0 && trigRect.height <= 0)) return;
 
     const bodyEl = typeof document !== 'undefined' ? document.body : null;
+    let newlyPortaled = false;
     if (bodyEl && typeof bodyEl.appendChild === 'function' && menu.parentNode !== bodyEl && menu.parentElement !== bodyEl) {
       menu._portalOriginWrap = wrap;
       menu._portalOriginParent = menu.parentNode || menu.parentElement || wrap;
       menu._portalNextSibling = menu.nextSibling || null;
       bodyEl.appendChild(menu);
+      newlyPortaled = true;
     } else if (!menu._portalOriginWrap) {
       menu._portalOriginWrap = wrap;
       menu._portalOriginParent = menu.parentNode || menu.parentElement || wrap;
     }
     wrap._portaledCyberMenu = menu;
+    this._activePortalDropdownWrap = wrap;
     if (!(this._portaledDropdownMenus instanceof Set)) {
       this._portaledDropdownMenus = new Set();
     }
@@ -168,43 +245,85 @@ export const modalsModule = {
 
     const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1024;
     const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 768;
-
-    wrap.classList.add('modal-fixed-dd');
-    if (menu.classList && typeof menu.classList.add === 'function') {
-      menu.classList.add('cyber-dropdown-menu-portal', 'open');
-    }
-    menu.style.animation = 'none';
-    menu.style.maxHeight = '280px';
-    menu.style.width = `${trigRect.width}px`;
-    menu.style.minWidth = `${trigRect.width}px`;
-    menu.style.maxWidth = `${Math.max(trigRect.width, Math.min(340, vw - 16))}px`;
-    menu.style.top = '0px';
-    menu.style.bottom = 'auto';
-    menu.style.left = '0px';
-    menu.style.right = 'auto';
-
     const isPortaledToBody = Boolean(bodyEl && (menu.parentNode === bodyEl || menu.parentElement === bodyEl));
-    const cbRect = menu.getBoundingClientRect();
-    const naturalHeight = cbRect.height || menu.scrollHeight || 180;
-    const menuWidth = cbRect.width || trigRect.width;
+    const childCount = typeof menu.childElementCount === 'number'
+      ? menu.childElementCount
+      : (menu.children ? menu.children.length : 0);
+    const contentLen = typeof menu.innerHTML === 'string' ? menu.innerHTML.length : 0;
+
+    const cached = menu._portalMetrics;
+    const needsMeasure = Boolean(
+      forceMeasure ||
+      newlyPortaled ||
+      !cached ||
+      cached.vw !== vw ||
+      cached.vh !== vh ||
+      cached.isPortaledToBody !== isPortaledToBody ||
+      cached.childCount !== childCount ||
+      cached.contentLen !== contentLen ||
+      Math.abs(cached.trigWidth - trigRect.width) > 0.5
+    );
+
+    let naturalHeight;
+    let menuWidth;
+    let originLeft;
+    let originTop;
+
+    if (needsMeasure) {
+      wrap.classList.add('modal-fixed-dd');
+      if (menu.classList && typeof menu.classList.add === 'function') {
+        menu.classList.add('cyber-dropdown-menu-portal', 'open');
+      }
+      menu.style.animation = 'none';
+      menu.style.maxHeight = '280px';
+      menu.style.width = `${trigRect.width}px`;
+      menu.style.minWidth = `${trigRect.width}px`;
+      menu.style.maxWidth = `${Math.max(trigRect.width, Math.min(340, vw - 16))}px`;
+      menu.style.top = '0px';
+      menu.style.bottom = 'auto';
+      menu.style.left = '0px';
+      menu.style.right = 'auto';
+
+      const cbRect = menu.getBoundingClientRect();
+      naturalHeight = cbRect.height || menu.scrollHeight || 180;
+      menuWidth = cbRect.width || trigRect.width;
+      originLeft = isPortaledToBody ? 0 : (cbRect.left || 0);
+      originTop = isPortaledToBody ? 0 : (cbRect.top || 0);
+      menu._portalMetrics = {
+        naturalHeight,
+        menuWidth,
+        originLeft,
+        originTop,
+        vw,
+        vh,
+        trigWidth: trigRect.width,
+        childCount,
+        contentLen,
+        isPortaledToBody
+      };
+    } else {
+      naturalHeight = cached.naturalHeight;
+      menuWidth = cached.menuWidth;
+      originLeft = cached.originLeft;
+      originTop = cached.originTop;
+    }
 
     const spaceBelow = vh - trigRect.bottom - 12;
     const spaceAbove = trigRect.top - 12;
     const shouldDropUp = spaceBelow < naturalHeight && spaceAbove > spaceBelow;
 
     let targetTop;
+    let maxH;
     if (shouldDropUp) {
-      wrap.classList.add('dropup');
-      if (menu.classList && typeof menu.classList.add === 'function') menu.classList.add('dropup');
-      const maxH = Math.min(280, Math.max(96, spaceAbove - 6));
-      menu.style.maxHeight = `${maxH}px`;
+      if (!wrap.classList.contains('dropup')) wrap.classList.add('dropup');
+      if (menu.classList && !menu.classList.contains('dropup')) menu.classList.add('dropup');
+      maxH = Math.min(280, Math.max(96, spaceAbove - 6));
       const finalH = Math.min(naturalHeight, maxH);
       targetTop = Math.max(8, trigRect.top - 6 - finalH);
     } else {
-      wrap.classList.remove('dropup');
-      if (menu.classList && typeof menu.classList.remove === 'function') menu.classList.remove('dropup');
-      const maxH = Math.min(280, Math.max(96, spaceBelow - 6));
-      menu.style.maxHeight = `${maxH}px`;
+      if (wrap.classList.contains('dropup')) wrap.classList.remove('dropup');
+      if (menu.classList && menu.classList.contains('dropup')) menu.classList.remove('dropup');
+      maxH = Math.min(280, Math.max(96, spaceBelow - 6));
       targetTop = trigRect.bottom + 6;
     }
 
@@ -213,8 +332,7 @@ export const modalsModule = {
       : trigRect.left;
     targetLeft = Math.max(8, Math.min(vw - menuWidth - 8, targetLeft));
 
-    const originLeft = isPortaledToBody ? 0 : (cbRect.left || 0);
-    const originTop = isPortaledToBody ? 0 : (cbRect.top || 0);
+    menu.style.maxHeight = `${maxH}px`;
     menu.style.left = `${targetLeft - originLeft}px`;
     menu.style.top = `${targetTop - originTop}px`;
   },
@@ -351,6 +469,44 @@ export const modalsModule = {
     }
   },
 
+  _releaseSetupModalCache(modalId) {
+    switch (modalId) {
+      case 'modal-exam-setup':
+        this._examModalCache = null;
+        break;
+      case 'modal-free-setup':
+        this._freeModalCache = null;
+        break;
+      case 'modal-blind-setup':
+        this._blindModalCache = null;
+        break;
+      case 'modal-sprint-setup':
+        this._sprintModalCache = null;
+        break;
+      case 'modal-duplicate-scanner':
+        if (typeof this._releaseDedupModalCache === 'function') {
+          this._releaseDedupModalCache();
+        } else {
+          this._dedupModalCache = null;
+        }
+        break;
+      default:
+        break;
+    }
+  },
+
+  _releaseAllSetupModalCaches() {
+    this._examModalCache = null;
+    this._freeModalCache = null;
+    this._blindModalCache = null;
+    this._sprintModalCache = null;
+    if (typeof this._releaseDedupModalCache === 'function') {
+      this._releaseDedupModalCache();
+    } else {
+      this._dedupModalCache = null;
+    }
+  },
+
   _closeModal(modal) {
     if (!modal) {
       this.closeAllModals();
@@ -385,6 +541,9 @@ export const modalsModule = {
     if (el && el.id === 'modal-edit-card' && this._stagedEditMediaIds instanceof Set && this._stagedEditMediaIds.size > 0 && typeof this.cleanupStagedEditMedia === 'function') {
       this.cleanupStagedEditMedia();
     }
+    if (el && el.id) {
+      this._releaseSetupModalCache(el.id);
+    }
   },
 
   closeAllModals() {
@@ -410,6 +569,7 @@ export const modalsModule = {
       m.style.removeProperty('pointer-events');
     });
     document.body.classList.remove('modal-open');
+    this._releaseAllSetupModalCaches();
     if (this._stagedEditMediaIds instanceof Set && this._stagedEditMediaIds.size > 0 && typeof this.cleanupStagedEditMedia === 'function') {
       this.cleanupStagedEditMedia();
     }
@@ -2382,8 +2542,10 @@ export const modalsModule = {
     subjects = [],
     selectedSubjectId = 'all',
     countsBySubject = null,
-    totalCount = null
+    totalCount = null,
+    allLabel = 'Tất cả môn học'
   } = {}) {
+    if (typeof document === 'undefined') return;
     const menuEl = menuId ? document.getElementById(menuId) : null;
     const selectEl = selectId ? document.getElementById(selectId) : null;
     const iconEl = iconId ? document.getElementById(iconId) : null;
@@ -2391,8 +2553,12 @@ export const modalsModule = {
 
     const list = Array.isArray(subjects) ? subjects : [];
     const selectedId = selectedSubjectId || 'all';
-    const matchedSubj = selectedId === 'all' ? null : list.find(s => s.id === selectedId);
-    const escapedAction = this._escapeHtml(action || '');
+    const matchedSubj = selectedId === 'all' ? null : list.find(s => String(s.id) === String(selectedId));
+    const esc = (v) => (typeof this._escapeHtml === 'function' ? this._escapeHtml(v) : String(v ?? ''));
+    const globeSvg = typeof this.getMonoSvg === 'function' ? this.getMonoSvg('globe') : '';
+    const renderIcon = (ic) => (typeof this.renderSubjectIcon === 'function' ? this.renderSubjectIcon(ic) : '');
+    const escapedAction = esc(action || '');
+    const escapedAllLabel = esc(allLabel);
 
     if (menuEl) {
       const isAllActive = selectedId === 'all';
@@ -2400,18 +2566,18 @@ export const modalsModule = {
         ? `<span class="pill-count-label">(${totalCount})</span>`
         : '';
       const allBtn = `
-        <button type="button" class="cyber-dropdown-item${isAllActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="all" data-label="Tất cả môn học">
-          <span>${this.getMonoSvg('globe')} Tất cả môn học</span>${allCountHtml}
+        <button type="button" class="cyber-dropdown-item${isAllActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="all" data-label="${escapedAllLabel}">
+          <span>${globeSvg} ${escapedAllLabel}</span>${allCountHtml}
         </button>
       `;
       const subjBtns = list.map((s) => {
-        const isActive = s.id === selectedId;
+        const isActive = String(s.id) === String(selectedId);
         const countHtml = countsBySubject
           ? `<span class="pill-count-label">(${(typeof countsBySubject.get === 'function' ? countsBySubject.get(s.id) : countsBySubject[s.id]) ?? 0})</span>`
           : '';
         return `
-          <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="${this._escapeHtml(s.id)}" data-label="${this._escapeHtml(s.name)}">
-            <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>${countHtml}
+          <button type="button" class="cyber-dropdown-item${isActive ? ' active' : ''}" data-action="${escapedAction}" data-subject-id="${esc(s.id)}" data-label="${esc(s.name)}">
+            <span>${renderIcon(s.icon)} ${esc(s.name)}</span>${countHtml}
           </button>
         `;
       }).join('');
@@ -2419,21 +2585,21 @@ export const modalsModule = {
     }
 
     if (selectEl) {
-      selectEl.innerHTML = `<option value="all">Tất cả môn học</option>` +
-        list.map(s => `<option value="${this._escapeHtml(s.id)}">${this._escapeHtml(s.name)}</option>`).join('');
+      selectEl.innerHTML = `<option value="all">${escapedAllLabel}</option>` +
+        list.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
       selectEl.value = selectedId;
     }
 
     if (iconEl) {
       iconEl.innerHTML = selectedId === 'all'
-        ? this.getMonoSvg('globe')
-        : this.renderSubjectIcon(matchedSubj?.icon);
+        ? globeSvg
+        : renderIcon(matchedSubj?.icon);
     }
 
     if (labelEl) {
       labelEl.textContent = selectedId === 'all'
-        ? 'Tất cả môn học'
-        : (matchedSubj?.name || 'Tất cả môn học');
+        ? allLabel
+        : (matchedSubj?.name || allLabel);
     }
   }
 };

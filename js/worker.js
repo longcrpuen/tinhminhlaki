@@ -807,11 +807,12 @@ if (typeof self !== 'undefined') {
       case 'PARSE_AI_JSON': {
         let res = null;
         try {
-          if (typeof AIParser === 'undefined' && typeof importScripts === 'function') {
+          if (typeof AIParser === 'undefined' && (typeof self === 'undefined' || !self.AIParser) && typeof importScripts === 'function') {
             importScripts('./parser.js');
           }
-          if (typeof AIParser !== 'undefined' && typeof AIParser.parse === 'function') {
-            res = AIParser.parse(payload.rawInput || '');
+          const parser = typeof AIParser !== 'undefined' ? AIParser : (typeof self !== 'undefined' ? self.AIParser : null);
+          if (parser && typeof parser.parse === 'function') {
+            res = parser.parse(payload?.rawInput || '');
           }
         } catch (_) {}
         result = res;

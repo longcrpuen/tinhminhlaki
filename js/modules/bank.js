@@ -17,6 +17,7 @@ export const bankModule = {
   _bankFilterDebounceTimer: null,
   _bankLastRenderSig: null,
   _bankLastListEl: null,
+  _bankScopeCache: null,
   _bankInitialBatchDone: false,
   _bankChunkRafId: null,
   _bankCommitRafId: null,
@@ -98,11 +99,17 @@ export const bankModule = {
       clearTimeout(this._bankPrefetchTimerId);
       this._bankPrefetchTimerId = null;
     }
+    const prevListEl = this._bankLastListEl || (typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('bank-cards-list') : null);
+    if (prevListEl) {
+      this.unobserveArriveContainer?.(prevListEl);
+      this.unobserveRevealsIn?.(prevListEl);
+    }
     this._detachBankScrollFallback();
   },
 
-  async renderQuestionBank() {
-    const preRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
+  async renderQuestionBank({ searchOnly = false } = {}) {
+    const rawDbRev = (typeof db !== 'undefined' && db && Number.isFinite(db.revision)) ? db.revision : null;
+    const preRev = rawDbRev !== null ? rawDbRev : 1;
     const preListEl = document.getElementById('bank-cards-list');
     const preSig = this.currentBankSubjectId ? this._getBankRenderSignature(preRev) : null;
     const hasPopulatedList = Boolean(
@@ -120,246 +127,6 @@ export const bankModule = {
     if (!this._renderSeq) this._renderSeq = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
     const seq = ++this._renderSeq.bank;
 
-    const subjects = await db.getAllSubjects();
-    if (seq !== this._renderSeq.bank) return;
-    const startRev = (typeof db !== 'undefined' && db && db.revision) ? db.revision : 1;
-    if (!this.currentBankSubjectId) {
-      this.currentBankSubjectId = this.lastUsedSubjectId || subjects[0]?.id || '__all__';
-    }
-    const targetBankSubj = this.currentBankSubjectId;
-    const postSubjSig = this._getBankRenderSignature(startRev);
-    if (this._bankInitialBatchDone && this._bankLastRenderSig === postSubjSig && hasPopulatedList) {
-      if (typeof this._resumeBankInfiniteScroll === 'function') {
-        this._resumeBankInfiniteScroll();
-      }
-      return;
-    }
-
-    const [allCards, decks] = await Promise.all([
-      (targetBankSubj && targetBankSubj !== '__all__') ? db.getCardsBySubject(targetBankSubj) : db.getAllCards(),
-      (targetBankSubj && targetBankSubj !== '__all__') ? db.getDecksBySubject(targetBankSubj) : db.getAllDecks()
-    ]);
-    if (seq !== this._renderSeq.bank) return;
-
-    const curSubj = subjects.find(s => s.id === this.currentBankSubjectId);
-    const bankSubjLabel = document.getElementById('bank-subject-dropdown-label');
-    const bankSubjIcon = document.getElementById('bank-subject-dropdown-icon');
-    if (bankSubjIcon) {
-      bankSubjIcon.innerHTML = this.currentBankSubjectId === '__all__' ? this.getMonoSvg('globe') : this.renderSubjectIcon(curSubj?.icon);
-    }
-    if (bankSubjLabel) {
-      if (this.currentBankSubjectId === '__all__') {
-        bankSubjLabel.textContent = 'Tất cả môn';
-      } else {
-        bankSubjLabel.textContent = curSubj ? curSubj.name : 'Chọn môn học...';
-      }
-    }
-
-    const bankSubjSelect = document.getElementById('bank-subject-filter');
-    if (bankSubjSelect) {
-      let html = '<option value="__all__">Tất cả môn</option>';
-      subjects.forEach(s => {
-        const isSel = this.currentBankSubjectId === s.id ? 'selected' : '';
-        html += `<option value="${this._escapeHtml(s.id)}" ${isSel}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`;
-      });
-      bankSubjSelect.innerHTML = html;
-      bankSubjSelect.value = this.currentBankSubjectId;
-    }
-
-    const bankSubjMenu = document.getElementById('bank-subject-dropdown-menu');
-    if (bankSubjMenu) {
-      let menuHtml = '';
-      subjects.forEach(s => {
-        const isActive = s.id === this.currentBankSubjectId;
-        menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" data-action="select-bank-subject" data-subject-id="${this._escapeHtml(s.id)}">
-            <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
-          </button>
-        `;
-      });
-      menuHtml += `
-        <div class="cyber-dropdown-divider"></div>
-        <button type="button" class="cyber-dropdown-item ${this.currentBankSubjectId === '__all__' ? 'active' : ''}" data-action="select-bank-subject" data-subject-id="__all__">
-          <span>${this.getMonoSvg('globe')} Tất cả môn</span>
-        </button>
-        <button type="button" class="cyber-dropdown-item cyber-dropdown-item--accent" data-action="open-create-subject" data-context="bank">
-          <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
-        </button>
-      `;
-      bankSubjMenu.innerHTML = menuHtml;
-    }
-
-    const decksMap = {};
-    decks.forEach(d => { decksMap[d.id] = d.name; });
-
-    const deckCounts = {};
-    allCards.forEach(c => {
-      if (c.deckId) {
-        deckCounts[c.deckId] = (deckCounts[c.deckId] || 0) + 1;
-      }
-    });
-
-    if (this.bankFilters.deckId && !decksMap[this.bankFilters.deckId] && !deckCounts[this.bankFilters.deckId]) {
-      this.bankFilters.deckId = '';
-    }
-    const curDeckId = this.bankFilters.deckId || '';
-
-    const deckSelect = document.getElementById('bank-deck-filter');
-    if (deckSelect) {
-      deckSelect.innerHTML = `<option value="">Mọi bộ thẻ (${allCards.length})</option>`;
-      decks.forEach(d => {
-        const opt = document.createElement('option');
-        opt.value = d.id;
-        opt.textContent = `${d.name} (${deckCounts[d.id] || 0})`;
-        if (d.id === curDeckId) opt.selected = true;
-        deckSelect.appendChild(opt);
-      });
-      deckSelect.value = curDeckId;
-    }
-
-    const deckLabel = document.getElementById('bank-deck-dropdown-label');
-    if (deckLabel) {
-      deckLabel.textContent = (curDeckId && decksMap[curDeckId])
-        ? `${decksMap[curDeckId]} (${deckCounts[curDeckId] || 0})`
-        : 'Mọi bộ thẻ';
-    }
-
-    const deckMenu = document.getElementById('bank-deck-dropdown-menu');
-    if (deckMenu) {
-      let deckMenuHtml = `
-        <button type="button" class="cyber-dropdown-item ${curDeckId === '' ? 'active' : ''}" data-action="select-bank-deck" data-deck-id="">
-          <span>Mọi bộ thẻ</span>
-          <span class="item-count">(${allCards.length})</span>
-        </button>
-      `;
-      decks.forEach(d => {
-        const isActive = curDeckId === d.id;
-        const escapedDeckName = this._escapeHtml(d.name);
-        const escapedDeckIdAttr = this._escapeHtml(d.id);
-        deckMenuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedDeckName}" data-action="select-bank-deck" data-deck-id="${escapedDeckIdAttr}">
-            <span>${escapedDeckName}</span>
-            <span class="item-count">(${deckCounts[d.id] || 0})</span>
-          </button>
-        `;
-      });
-      deckMenu.innerHTML = deckMenuHtml;
-    }
-
-    const deckScopedCards = curDeckId ? allCards.filter(c => c.deckId === curDeckId) : allCards;
-
-    const topicCounts = {};
-    deckScopedCards.forEach(c => {
-      let t = c.topic || c.tag;
-      if (typeof t === 'object' && t !== null) {
-        t = t.name || t.title || t.topic || t.label || '';
-      }
-      const topicStr = (typeof t === 'string' && t.trim()) ? t.trim() : 'Chung';
-      topicCounts[topicStr] = (topicCounts[topicStr] || 0) + 1;
-    });
-
-    const uniqueTopics = Object.keys(topicCounts).sort();
-
-    const topicSelect = document.getElementById('bank-topic-filter');
-    const curTopic = this.bankFilters.topic || '';
-    if (topicSelect) {
-      topicSelect.innerHTML = '<option value="">Tất cả chủ đề</option>';
-      uniqueTopics.forEach(topName => {
-        const opt = document.createElement('option');
-        opt.value = topName;
-        opt.textContent = `${topName} (${topicCounts[topName]})`;
-        if (topName === curTopic) opt.selected = true;
-        topicSelect.appendChild(opt);
-      });
-    }
-
-    const topicMenu = document.getElementById('bank-topic-dropdown-menu');
-    const topicLabel = document.getElementById('bank-topic-dropdown-label');
-    if (topicLabel) {
-      topicLabel.textContent = curTopic ? curTopic : 'Mọi chủ đề';
-    }
-    if (topicMenu) {
-      let menuHtml = `
-        <button type="button" class="cyber-dropdown-item ${curTopic === '' ? 'active' : ''}" data-action="select-bank-topic" data-topic="">
-          <span>Tất cả chủ đề</span>
-          <span class="item-count">(${deckScopedCards.length})</span>
-        </button>
-      `;
-      uniqueTopics.forEach(topName => {
-        const isActive = curTopic === topName;
-        const escapedTopic = this._escapeHtml(topName);
-        menuHtml += `
-          <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedTopic}" data-action="select-bank-topic" data-topic="${escapedTopic}">
-            <span>${escapedTopic}</span>
-            <span class="item-count">(${topicCounts[topName]})</span>
-          </button>
-        `;
-      });
-      topicMenu.innerHTML = menuHtml;
-    }
-
-    const chipsContainer = document.getElementById('bank-topic-chips');
-    if (chipsContainer) {
-      let chipsHtml = `
-        <button type="button" class="topic-filter-chip ${curTopic === '' ? 'active' : ''}" data-action="select-bank-topic" data-topic="">
-          Tất cả (${deckScopedCards.length})
-        </button>
-      `;
-      uniqueTopics.forEach(topName => {
-        const isActive = curTopic === topName;
-        const escapedTopic = this._escapeHtml(topName);
-        chipsHtml += `
-          <button type="button" class="topic-filter-chip ${isActive ? 'active' : ''}" data-action="select-bank-topic" data-topic="${escapedTopic}">
-            ${escapedTopic} (${topicCounts[topName]})
-          </button>
-        `;
-      });
-      chipsContainer.innerHTML = chipsHtml;
-    }
-
-    const diffCounts = { easy: 0, medium: 0, hard: 0 };
-    deckScopedCards.forEach(c => {
-      const d = this.normalizeDifficulty(c.difficulty);
-      diffCounts[d] = (diffCounts[d] || 0) + 1;
-    });
-
-    const diffSelect = document.getElementById('bank-difficulty-filter');
-    const curDiff = this.bankFilters.difficulty || '';
-    if (diffSelect) {
-      diffSelect.innerHTML = `
-        <option value="">Mọi độ khó (${deckScopedCards.length})</option>
-        <option value="easy" ${curDiff === 'easy' ? 'selected' : ''}>Dễ (Easy) (${diffCounts.easy})</option>
-        <option value="medium" ${curDiff === 'medium' ? 'selected' : ''}>Vừa (Medium) (${diffCounts.medium})</option>
-        <option value="hard" ${curDiff === 'hard' ? 'selected' : ''}>Khó (Hard) (${diffCounts.hard})</option>
-      `;
-    }
-
-    const diffLabel = document.getElementById('bank-diff-dropdown-label');
-    if (diffLabel) {
-      const diffMap = {
-        '': 'Mọi độ khó',
-        'easy': 'Dễ (Easy)',
-        'medium': 'Vừa (Medium)',
-        'hard': 'Khó (Hard)'
-      };
-      diffLabel.textContent = diffMap[curDiff] || 'Mọi độ khó';
-    }
-    const diffAllCount = document.getElementById('bank-diff-count-all');
-    const diffEasyCount = document.getElementById('bank-diff-count-easy');
-    const diffMedCount = document.getElementById('bank-diff-count-medium');
-    const diffHardCount = document.getElementById('bank-diff-count-hard');
-    if (diffAllCount) diffAllCount.textContent = `(${deckScopedCards.length})`;
-    if (diffEasyCount) diffEasyCount.textContent = `(${diffCounts.easy})`;
-    if (diffMedCount) diffMedCount.textContent = `(${diffCounts.medium})`;
-    if (diffHardCount) diffHardCount.textContent = `(${diffCounts.hard})`;
-
-    const diffMenu = document.getElementById('bank-diff-dropdown-menu');
-    if (diffMenu) {
-      diffMenu.querySelectorAll('.cyber-dropdown-item').forEach(it => {
-        it.classList.toggle('active', (it.dataset.diff ?? '') === curDiff);
-      });
-    }
-
     const isCardBookmarked = c => Boolean(
       (typeof c.bookmarked === 'boolean' ? c.bookmarked : false) ||
       (typeof c.isBookmarked === 'boolean' ? c.isBookmarked : false) ||
@@ -370,29 +137,305 @@ export const bankModule = {
       (typeof c.isFlagged === 'boolean' ? c.isFlagged : false) ||
       (typeof c.flagged === 'object' && c.flagged !== null ? (c.flagged.isFlagged ?? c.flagged.flagged ?? false) : false)
     );
-
     const leechThreshold = (typeof SRS !== 'undefined' && Number.isFinite(SRS.LEECH_THRESHOLD)) ? SRS.LEECH_THRESHOLD : 6;
     const isCardLeech = c => Boolean(c?.srs?.isLeech) || (c?.srs?.lapses || 0) >= leechThreshold;
     const isCardSuspended = c => Boolean(c?.srs?.suspended);
 
-    const bookmarkCount = deckScopedCards.filter(isCardBookmarked).length;
-    const flagCount = deckScopedCards.filter(isCardFlagged).length;
-    const reviewCount = deckScopedCards.filter(c => this.isCardNeedsReview(c)).length;
-    const leechCount = deckScopedCards.filter(isCardLeech).length;
-    const suspendedCount = deckScopedCards.filter(isCardSuspended).length;
-    const cramPresetCount = allCards.filter(c => this.isCardInCramPreset(c)).length;
-    const bCountEl = document.getElementById('bank-count-bookmark');
-    const fCountEl = document.getElementById('bank-count-flag');
-    const rCountEl = document.getElementById('bank-count-review');
-    const lCountEl = document.getElementById('bank-leech-count');
-    const sCountEl = document.getElementById('bank-suspended-count');
-    const cpCountEl = document.getElementById('bank-count-cram-preset');
-    if (bCountEl) bCountEl.textContent = bookmarkCount;
-    if (fCountEl) fCountEl.textContent = flagCount;
-    if (rCountEl) rCountEl.textContent = reviewCount;
-    if (lCountEl) lCountEl.textContent = leechCount;
-    if (sCountEl) sCountEl.textContent = suspendedCount;
-    if (cpCountEl) cpCountEl.textContent = cramPresetCount;
+    const curDeckIdPre = this.bankFilters.deckId || '';
+    const curTopicPre = this.bankFilters.topic || '';
+    const curDiffPre = this.bankFilters.difficulty || '';
+    const scopeCache = this._bankScopeCache;
+    const canReuseScope = Boolean(
+      scopeCache &&
+      this.currentBankSubjectId &&
+      scopeCache.listEl === preListEl &&
+      scopeCache.rev === preRev &&
+      scopeCache.subjectId === this.currentBankSubjectId &&
+      scopeCache.deckId === curDeckIdPre &&
+      (searchOnly || (rawDbRev !== null && scopeCache.topic === curTopicPre && scopeCache.difficulty === curDiffPre))
+    );
+
+    let startRev = preRev;
+    let decksMap;
+    let deckScopedCards;
+    let reviewCount;
+
+    if (canReuseScope) {
+      decksMap = scopeCache.decksMap;
+      deckScopedCards = scopeCache.deckScopedCards;
+      reviewCount = scopeCache.reviewCount;
+    } else {
+      const subjects = await db.getAllSubjects();
+      if (seq !== this._renderSeq.bank) return;
+      startRev = (typeof db !== 'undefined' && db && Number.isFinite(db.revision)) ? db.revision : 1;
+      if (!this.currentBankSubjectId) {
+        this.currentBankSubjectId = this.lastUsedSubjectId || subjects[0]?.id || '__all__';
+      }
+      const targetBankSubj = this.currentBankSubjectId;
+      const postSubjSig = this._getBankRenderSignature(startRev);
+      if (this._bankInitialBatchDone && this._bankLastRenderSig === postSubjSig && hasPopulatedList) {
+        if (typeof this._resumeBankInfiniteScroll === 'function') {
+          this._resumeBankInfiniteScroll();
+        }
+        return;
+      }
+
+      const [allCards, decks] = await Promise.all([
+        (targetBankSubj && targetBankSubj !== '__all__') ? db.getCardsBySubject(targetBankSubj) : db.getAllCards(),
+        (targetBankSubj && targetBankSubj !== '__all__') ? db.getDecksBySubject(targetBankSubj) : db.getAllDecks()
+      ]);
+      if (seq !== this._renderSeq.bank) return;
+
+      const curSubj = subjects.find(s => s.id === this.currentBankSubjectId);
+      const bankSubjLabel = document.getElementById('bank-subject-dropdown-label');
+      const bankSubjIcon = document.getElementById('bank-subject-dropdown-icon');
+      if (bankSubjIcon) {
+        bankSubjIcon.innerHTML = this.currentBankSubjectId === '__all__' ? this.getMonoSvg('globe') : this.renderSubjectIcon(curSubj?.icon);
+      }
+      if (bankSubjLabel) {
+        if (this.currentBankSubjectId === '__all__') {
+          bankSubjLabel.textContent = 'Tất cả môn';
+        } else {
+          bankSubjLabel.textContent = curSubj ? curSubj.name : 'Chọn môn học...';
+        }
+      }
+
+      const bankSubjSelect = document.getElementById('bank-subject-filter');
+      if (bankSubjSelect) {
+        let html = '<option value="__all__">Tất cả môn</option>';
+        subjects.forEach(s => {
+          const isSel = this.currentBankSubjectId === s.id ? 'selected' : '';
+          html += `<option value="${this._escapeHtml(s.id)}" ${isSel}>${this._escapeHtml(s.icon || 'book')} ${this._escapeHtml(s.name)}</option>`;
+        });
+        bankSubjSelect.innerHTML = html;
+        bankSubjSelect.value = this.currentBankSubjectId;
+      }
+
+      const bankSubjMenu = document.getElementById('bank-subject-dropdown-menu');
+      if (bankSubjMenu) {
+        let menuHtml = '';
+        subjects.forEach(s => {
+          const isActive = s.id === this.currentBankSubjectId;
+          menuHtml += `
+            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" data-action="select-bank-subject" data-subject-id="${this._escapeHtml(s.id)}">
+              <span>${this.renderSubjectIcon(s.icon)} ${this._escapeHtml(s.name)}</span>
+            </button>
+          `;
+        });
+        menuHtml += `
+          <div class="cyber-dropdown-divider"></div>
+          <button type="button" class="cyber-dropdown-item ${this.currentBankSubjectId === '__all__' ? 'active' : ''}" data-action="select-bank-subject" data-subject-id="__all__">
+            <span>${this.getMonoSvg('globe')} Tất cả môn</span>
+          </button>
+          <button type="button" class="cyber-dropdown-item cyber-dropdown-item--accent" data-action="open-create-subject" data-context="bank">
+            <span>${this.getMonoSvg('plus')} Tạo môn mới...</span>
+          </button>
+        `;
+        bankSubjMenu.innerHTML = menuHtml;
+      }
+
+      decksMap = {};
+      decks.forEach(d => { decksMap[d.id] = d.name; });
+
+      const deckCounts = {};
+      allCards.forEach(c => {
+        if (c.deckId) {
+          deckCounts[c.deckId] = (deckCounts[c.deckId] || 0) + 1;
+        }
+      });
+
+      if (this.bankFilters.deckId && !decksMap[this.bankFilters.deckId] && !deckCounts[this.bankFilters.deckId]) {
+        this.bankFilters.deckId = '';
+      }
+      const curDeckId = this.bankFilters.deckId || '';
+
+      const deckSelect = document.getElementById('bank-deck-filter');
+      if (deckSelect) {
+        deckSelect.innerHTML = `<option value="">Mọi bộ thẻ (${allCards.length})</option>`;
+        decks.forEach(d => {
+          const opt = document.createElement('option');
+          opt.value = d.id;
+          opt.textContent = `${d.name} (${deckCounts[d.id] || 0})`;
+          if (d.id === curDeckId) opt.selected = true;
+          deckSelect.appendChild(opt);
+        });
+        deckSelect.value = curDeckId;
+      }
+
+      const deckLabel = document.getElementById('bank-deck-dropdown-label');
+      if (deckLabel) {
+        deckLabel.textContent = (curDeckId && decksMap[curDeckId])
+          ? `${decksMap[curDeckId]} (${deckCounts[curDeckId] || 0})`
+          : 'Mọi bộ thẻ';
+      }
+
+      const deckMenu = document.getElementById('bank-deck-dropdown-menu');
+      if (deckMenu) {
+        let deckMenuHtml = `
+          <button type="button" class="cyber-dropdown-item ${curDeckId === '' ? 'active' : ''}" data-action="select-bank-deck" data-deck-id="">
+            <span>Mọi bộ thẻ</span>
+            <span class="item-count">(${allCards.length})</span>
+          </button>
+        `;
+        decks.forEach(d => {
+          const isActive = curDeckId === d.id;
+          const escapedDeckName = this._escapeHtml(d.name);
+          const escapedDeckIdAttr = this._escapeHtml(d.id);
+          deckMenuHtml += `
+            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedDeckName}" data-action="select-bank-deck" data-deck-id="${escapedDeckIdAttr}">
+              <span>${escapedDeckName}</span>
+              <span class="item-count">(${deckCounts[d.id] || 0})</span>
+            </button>
+          `;
+        });
+        deckMenu.innerHTML = deckMenuHtml;
+      }
+
+      deckScopedCards = curDeckId ? allCards.filter(c => c.deckId === curDeckId) : allCards;
+
+      const topicCounts = {};
+      deckScopedCards.forEach(c => {
+        let t = c.topic || c.tag;
+        if (typeof t === 'object' && t !== null) {
+          t = t.name || t.title || t.topic || t.label || '';
+        }
+        const topicStr = (typeof t === 'string' && t.trim()) ? t.trim() : 'Chung';
+        topicCounts[topicStr] = (topicCounts[topicStr] || 0) + 1;
+      });
+
+      const uniqueTopics = Object.keys(topicCounts).sort();
+
+      const topicSelect = document.getElementById('bank-topic-filter');
+      const curTopic = this.bankFilters.topic || '';
+      if (topicSelect) {
+        topicSelect.innerHTML = '<option value="">Tất cả chủ đề</option>';
+        uniqueTopics.forEach(topName => {
+          const opt = document.createElement('option');
+          opt.value = topName;
+          opt.textContent = `${topName} (${topicCounts[topName]})`;
+          if (topName === curTopic) opt.selected = true;
+          topicSelect.appendChild(opt);
+        });
+      }
+
+      const topicMenu = document.getElementById('bank-topic-dropdown-menu');
+      const topicLabel = document.getElementById('bank-topic-dropdown-label');
+      if (topicLabel) {
+        topicLabel.textContent = curTopic ? curTopic : 'Mọi chủ đề';
+      }
+      if (topicMenu) {
+        let menuHtml = `
+          <button type="button" class="cyber-dropdown-item ${curTopic === '' ? 'active' : ''}" data-action="select-bank-topic" data-topic="">
+            <span>Tất cả chủ đề</span>
+            <span class="item-count">(${deckScopedCards.length})</span>
+          </button>
+        `;
+        uniqueTopics.forEach(topName => {
+          const isActive = curTopic === topName;
+          const escapedTopic = this._escapeHtml(topName);
+          menuHtml += `
+            <button type="button" class="cyber-dropdown-item ${isActive ? 'active' : ''}" title="${escapedTopic}" data-action="select-bank-topic" data-topic="${escapedTopic}">
+              <span>${escapedTopic}</span>
+              <span class="item-count">(${topicCounts[topName]})</span>
+            </button>
+          `;
+        });
+        topicMenu.innerHTML = menuHtml;
+      }
+
+      const chipsContainer = document.getElementById('bank-topic-chips');
+      if (chipsContainer) {
+        let chipsHtml = `
+          <button type="button" class="topic-filter-chip ${curTopic === '' ? 'active' : ''}" data-action="select-bank-topic" data-topic="">
+            Tất cả (${deckScopedCards.length})
+          </button>
+        `;
+        uniqueTopics.forEach(topName => {
+          const isActive = curTopic === topName;
+          const escapedTopic = this._escapeHtml(topName);
+          chipsHtml += `
+            <button type="button" class="topic-filter-chip ${isActive ? 'active' : ''}" data-action="select-bank-topic" data-topic="${escapedTopic}">
+              ${escapedTopic} (${topicCounts[topName]})
+            </button>
+          `;
+        });
+        chipsContainer.innerHTML = chipsHtml;
+      }
+
+      const diffCounts = { easy: 0, medium: 0, hard: 0 };
+      deckScopedCards.forEach(c => {
+        const d = this.normalizeDifficulty(c.difficulty);
+        diffCounts[d] = (diffCounts[d] || 0) + 1;
+      });
+
+      const diffSelect = document.getElementById('bank-difficulty-filter');
+      const curDiff = this.bankFilters.difficulty || '';
+      if (diffSelect) {
+        diffSelect.innerHTML = `
+          <option value="">Mọi độ khó (${deckScopedCards.length})</option>
+          <option value="easy" ${curDiff === 'easy' ? 'selected' : ''}>Dễ (Easy) (${diffCounts.easy})</option>
+          <option value="medium" ${curDiff === 'medium' ? 'selected' : ''}>Vừa (Medium) (${diffCounts.medium})</option>
+          <option value="hard" ${curDiff === 'hard' ? 'selected' : ''}>Khó (Hard) (${diffCounts.hard})</option>
+        `;
+      }
+
+      const diffLabel = document.getElementById('bank-diff-dropdown-label');
+      if (diffLabel) {
+        const diffMap = {
+          '': 'Mọi độ khó',
+          'easy': 'Dễ (Easy)',
+          'medium': 'Vừa (Medium)',
+          'hard': 'Khó (Hard)'
+        };
+        diffLabel.textContent = diffMap[curDiff] || 'Mọi độ khó';
+      }
+      const diffAllCount = document.getElementById('bank-diff-count-all');
+      const diffEasyCount = document.getElementById('bank-diff-count-easy');
+      const diffMedCount = document.getElementById('bank-diff-count-medium');
+      const diffHardCount = document.getElementById('bank-diff-count-hard');
+      if (diffAllCount) diffAllCount.textContent = `(${deckScopedCards.length})`;
+      if (diffEasyCount) diffEasyCount.textContent = `(${diffCounts.easy})`;
+      if (diffMedCount) diffMedCount.textContent = `(${diffCounts.medium})`;
+      if (diffHardCount) diffHardCount.textContent = `(${diffCounts.hard})`;
+
+      const diffMenu = document.getElementById('bank-diff-dropdown-menu');
+      if (diffMenu) {
+        diffMenu.querySelectorAll('.cyber-dropdown-item').forEach(it => {
+          it.classList.toggle('active', (it.dataset.diff ?? '') === curDiff);
+        });
+      }
+
+      const bookmarkCount = deckScopedCards.filter(isCardBookmarked).length;
+      const flagCount = deckScopedCards.filter(isCardFlagged).length;
+      reviewCount = deckScopedCards.filter(c => this.isCardNeedsReview(c)).length;
+      const leechCount = deckScopedCards.filter(isCardLeech).length;
+      const suspendedCount = deckScopedCards.filter(isCardSuspended).length;
+      const cramPresetCount = allCards.filter(c => this.isCardInCramPreset(c)).length;
+      const bCountEl = document.getElementById('bank-count-bookmark');
+      const fCountEl = document.getElementById('bank-count-flag');
+      const rCountEl = document.getElementById('bank-count-review');
+      const lCountEl = document.getElementById('bank-leech-count');
+      const sCountEl = document.getElementById('bank-suspended-count');
+      const cpCountEl = document.getElementById('bank-count-cram-preset');
+      if (bCountEl) bCountEl.textContent = bookmarkCount;
+      if (fCountEl) fCountEl.textContent = flagCount;
+      if (rCountEl) rCountEl.textContent = reviewCount;
+      if (lCountEl) lCountEl.textContent = leechCount;
+      if (sCountEl) sCountEl.textContent = suspendedCount;
+      if (cpCountEl) cpCountEl.textContent = cramPresetCount;
+
+      this._bankScopeCache = {
+        rev: startRev,
+        subjectId: this.currentBankSubjectId,
+        deckId: curDeckId,
+        topic: curTopic,
+        difficulty: curDiff,
+        listEl: preListEl,
+        decksMap,
+        deckScopedCards,
+        reviewCount
+      };
+    }
 
     const bBtnEl = document.getElementById('bank-filter-bookmark');
     if (bBtnEl) {
@@ -527,6 +570,9 @@ export const bankModule = {
     if (!listContainer) return;
 
     const finalRenderSig = this._getBankRenderSignature(startRev);
+    this.unobserveArriveContainer?.(listContainer);
+    this.unobserveRevealsIn?.(listContainer);
+    if (listContainer.dataset) delete listContainer.dataset.arriveGroupState;
 
     if (filtered.length === 0) {
       listContainer.innerHTML = this.renderEmptyState({
@@ -562,6 +608,7 @@ export const bankModule = {
       ? performance.now()
       : Date.now();
 
+    let sentinel = null;
     const appendCardSlice = (slice, isInitial = false, offset = 0) => {
       if (!slice || slice.length === 0) return;
       const fragment = document.createDocumentFragment();
@@ -585,7 +632,9 @@ export const bankModule = {
         fragment.appendChild(cardEl);
       });
 
-      const sentinelEl = listContainer.querySelector('.bank-lazy-sentinel');
+      const sentinelEl = (sentinel && sentinel.parentNode === listContainer)
+        ? sentinel
+        : (typeof listContainer.querySelector === 'function' ? listContainer.querySelector('.bank-lazy-sentinel') : null);
       if (sentinelEl) {
         listContainer.insertBefore(fragment, sentinelEl);
       } else {
@@ -609,7 +658,6 @@ export const bankModule = {
     listContainer.innerHTML = '';
     appendNextBankBatch(FIRST_PAINT_CHUNK, true);
 
-    let sentinel = null;
     if (filtered.length > INITIAL_BATCH) {
       sentinel = document.createElement('div');
       sentinel.className = 'bank-lazy-sentinel';
@@ -708,14 +756,14 @@ export const bankModule = {
                 return;
               }
               const t0 = nowMs();
-              const sliceBatch = [];
-              while (sliceBatch.length < SLICE_MAX_CARDS && commitQueue.length > 0) {
-                if (sliceBatch.length > 0 && (nowMs() - t0) >= FRAME_BUDGET_MS) break;
-                sliceBatch.push(commitQueue.shift());
-              }
-              if (sliceBatch.length > 0) {
-                renderedCount += sliceBatch.length;
-                appendCardSlice(sliceBatch, false, renderedCount - sliceBatch.length);
+              let committed = 0;
+              while (committed < SLICE_MAX_CARDS && commitQueue.length > 0) {
+                if (committed > 0 && (nowMs() - t0) >= FRAME_BUDGET_MS) break;
+                const card = commitQueue.shift();
+                const startOffset = renderedCount;
+                renderedCount += 1;
+                appendCardSlice([card], false, startOffset);
+                committed += 1;
               }
               if (commitQueue.length > 0) {
                 scheduleCommitSlices();
@@ -835,9 +883,9 @@ export const bankModule = {
         }
       }
 
-      this.observeUnrevealedItems();
+      this.observeUnrevealedItems(listContainer);
       if (typeof this.observeArriveGroups === 'function') {
-        this.observeArriveGroups(document.getElementById('view-bank'));
+        this.observeArriveGroups(listContainer);
       }
       if (gen === this._bankRenderGen && seq === this._renderSeq.bank) {
         this._bankLastRenderSig = finalRenderSig;
@@ -855,13 +903,16 @@ export const bankModule = {
         const remaining = initialTarget - renderedCount;
         if (remaining > 0) {
           const t0 = nowMs();
-          let sliceCount = 0;
+          let committed = 0;
           const maxChunk = Math.min(PROGRESSIVE_CHUNK, remaining);
-          while (sliceCount < maxChunk) {
-            if (sliceCount > 0 && (nowMs() - t0) >= FRAME_BUDGET_MS) break;
-            sliceCount++;
+          while (committed < maxChunk && renderedCount < initialTarget) {
+            if (committed > 0 && (nowMs() - t0) >= FRAME_BUDGET_MS) break;
+            const card = filtered[renderedCount];
+            const startOffset = renderedCount;
+            renderedCount += 1;
+            appendCardSlice([card], false, startOffset);
+            committed += 1;
           }
-          appendNextBankBatch(sliceCount, false);
         }
         if (renderedCount < initialTarget) {
           if (typeof requestAnimationFrame === 'function') {
@@ -1266,13 +1317,24 @@ export const bankModule = {
       const diffSelect = document.getElementById('bank-difficulty-filter');
       const sourceSelect = document.getElementById('bank-source-filter');
 
+      const prevDeckId = this.bankFilters.deckId || '';
+      const prevTopic = this.bankFilters.topic || '';
+      const prevDiff = this.bankFilters.difficulty || '';
+      const prevSource = this.bankFilters.source || '';
+
       this.bankFilters.search = searchInput?.value || '';
       if (deckSelect) this.bankFilters.deckId = deckSelect.value || '';
       this.bankFilters.topic = topicSelect?.value || '';
       this.bankFilters.difficulty = diffSelect?.value || '';
       this.bankFilters.source = sourceSelect?.value || '';
 
-      this.renderQuestionBank();
+      const searchOnly = (
+        (this.bankFilters.deckId || '') === prevDeckId &&
+        (this.bankFilters.topic || '') === prevTopic &&
+        (this.bankFilters.difficulty || '') === prevDiff &&
+        (this.bankFilters.source || '') === prevSource
+      );
+      this.renderQuestionBank({ searchOnly });
     };
 
     if (immediate) {

@@ -525,10 +525,11 @@
       });
     },
   
-    async getLogsSince(startTimestamp = 0) {
+    async getLogsSince(startTimestamp = 0, options = null) {
       try {
         await this.init();
         const startTs = Number.isFinite(Number(startTimestamp)) ? Number(startTimestamp) : 0;
+        const projectStats = Boolean(options && options.statsProjection);
         const tx = this._tx('logs', 'readonly');
         const store = tx.objectStore('logs');
         const index = store.index('timestamp');
@@ -543,7 +544,15 @@
             if (cursor) {
               const val = cursor.value;
               if (val && val.timestamp >= startTs) {
-                results.push(val);
+                results.push(projectStats ? {
+                  timestamp: val.timestamp,
+                  isCorrect: val.isCorrect,
+                  cardId: val.cardId,
+                  rating: val.rating,
+                  prevState: val.prevState,
+                  cramMode: val.cramMode,
+                  mode: val.mode
+                } : val);
                 cursor.continue();
               } else {
                 resolve(results);

@@ -100,6 +100,8 @@ export const arriveModule = {
   _arriveRafId: null,
   _arriveStorageBound: false,
   _arriveGroupItemsMap: new WeakMap(),
+  _pendingArriveGroups: new Set(),
+  _arriveSettleTimers: new Map(),
   _wheelGlideBound: false,
   _wheelGlideState: { target: null, isDoc: false, pending: 0, virtualScrollTop: 0, maxScroll: 0, rafId: null, lastTime: 0 },
 
@@ -250,6 +252,20 @@ export const arriveModule = {
         });
         addGroup(grp, items.length > 0 ? items : [grp]);
       });
+    } else if (viewId === 'decks-list-container') {
+      let deckArriveCount = 0;
+      container.querySelectorAll('.subject-group').forEach((grp) => {
+        const items = [];
+        const grpHead = grp.querySelector('.subject-group-header');
+        if (grpHead) items.push(grpHead);
+        grp.querySelectorAll('.deck-card').forEach((card) => {
+          if (deckArriveCount <= ARRIVE_MAX_SEQ) {
+            items.push(card);
+            deckArriveCount++;
+          }
+        });
+        addGroup(grp, items.length > 0 ? items : [grp]);
+      });
     } else if (viewId === 'view-bank') {
       const header = container.querySelector('.bank-header-wrap');
       if (header) addGroup(header, [header]);
@@ -260,6 +276,9 @@ export const arriveModule = {
         const initialCards = Array.from(list.querySelectorAll('.bank-card-item')).slice(0, ARRIVE_MAX_SEQ + 1);
         if (initialCards.length > 0) addGroup(list, initialCards);
       }
+    } else if (viewId === 'bank-cards-list') {
+      const initialCards = Array.from(container.querySelectorAll('.bank-card-item')).slice(0, ARRIVE_MAX_SEQ + 1);
+      if (initialCards.length > 0) addGroup(container, initialCards);
     } else if (viewId === 'view-stats') {
       const statsGrid = container.querySelector('.stats-grid');
       if (statsGrid) addGroup(statsGrid, statsGrid.querySelectorAll('.stat-card'));
@@ -283,14 +302,68 @@ export const arriveModule = {
     return groups;
   },
 
+  _clearArriveSettleTimer(groupEl) {
+    if (!groupEl || !(this._arriveSettleTimers instanceof Map)) return;
+    const prevTimer = this._arriveSettleTimers.get(groupEl);
+    if (prevTimer !== undefined) {
+      clearTimeout(prevTimer);
+      this._arriveSettleTimers.delete(groupEl);
+    }
+  },
+
+  unobserveArriveContainer(container) {
+    if (!container) return 0;
+    let removed = 0;
+    if (this._arriveGroupItemsMap && typeof this._arriveGroupItemsMap.delete === 'function') {
+      this._arriveGroupItemsMap.delete(container);
+    }
+    this._clearArriveSettleTimer(container);
+    if (this._arriveObserver && typeof this._arriveObserver.unobserve === 'function') {
+      try { this._arriveObserver.unobserve(container); } catch (_) {}
+    }
+    if (this._pendingArriveGroups instanceof Set && this._pendingArriveGroups.size > 0) {
+      for (const grp of Array.from(this._pendingArriveGroups)) {
+        const inside = grp === container ||
+          grp?.isConnected === false ||
+          (typeof container.contains === 'function' && grp && container.contains(grp));
+        if (!inside) continue;
+        if (this._arriveObserver && typeof this._arriveObserver.unobserve === 'function') {
+          try { this._arriveObserver.unobserve(grp); } catch (_) {}
+        }
+        this._arriveGroupItemsMap?.delete(grp);
+        this._clearArriveSettleTimer(grp);
+        this._pendingArriveGroups.delete(grp);
+        removed++;
+      }
+    }
+    if (this._arriveSettleTimers instanceof Map && this._arriveSettleTimers.size > 0) {
+      for (const [grp, timerId] of Array.from(this._arriveSettleTimers.entries())) {
+        const inside = grp === container ||
+          grp?.isConnected === false ||
+          (typeof container.contains === 'function' && grp && container.contains(grp));
+        if (!inside) continue;
+        clearTimeout(timerId);
+        this._arriveSettleTimers.delete(grp);
+      }
+    }
+    return removed;
+  },
+
   _triggerArriveGroup(groupEl, items) {
     if (!groupEl) return;
     if (groupEl.dataset) groupEl.dataset.arriveGroupState = 'arrived';
     if (this._arriveObserver && typeof this._arriveObserver.unobserve === 'function') {
       try { this._arriveObserver.unobserve(groupEl); } catch (_) {}
     }
+    if (this._arriveGroupItemsMap && typeof this._arriveGroupItemsMap.delete === 'function') {
+      this._arriveGroupItemsMap.delete(groupEl);
+    }
+    if (this._pendingArriveGroups instanceof Set) {
+      this._pendingArriveGroups.delete(groupEl);
+    }
+    this._clearArriveSettleTimer(groupEl);
 
-    const list = Array.isArray(items) ? items : [];
+    const list = Array.isArray(items) ? items.slice() : [];
     if (this.isArriveDisabled()) {
       for (let i = 0; i < list.length; i++) {
         list[i].classList?.remove('arrive-pending', 'is-arriving');
@@ -298,10 +371,12 @@ export const arriveModule = {
       return;
     }
 
+    let maxSeq = 0;
     for (let idx = 0; idx < list.length; idx++) {
       const item = list[idx];
       if (!item) continue;
       const seq = Math.min(idx, ARRIVE_MAX_SEQ);
+      if (seq > maxSeq) maxSeq = seq;
       if (item.style && typeof item.style.setProperty === 'function') {
         item.style.setProperty('--arrive-seq', String(seq));
       }
@@ -309,6 +384,21 @@ export const arriveModule = {
         item.classList.remove('arrive-pending');
         item.classList.add('arrive-item', 'is-arriving');
       }
+    }
+
+    // Clear .is-arriving after entrance motion completes so content-visibility: auto resumes
+    if (list.length > 0 && typeof setTimeout === 'function') {
+      const preset = ARRIVE_SPEED_PRESETS[normalizeAnimSpeed(this.getAnimSpeed?.())] || ARRIVE_SPEED_PRESETS['1x'];
+      const settleMs = Math.max(0, preset.durationMs + maxSeq * preset.stepMs + 40);
+      if (!(this._arriveSettleTimers instanceof Map)) this._arriveSettleTimers = new Map();
+      const timerId = setTimeout(() => {
+        this._arriveSettleTimers?.delete(groupEl);
+        for (let i = 0; i < list.length; i++) {
+          list[i]?.classList?.remove('is-arriving');
+        }
+        list.length = 0;
+      }, settleMs);
+      this._arriveSettleTimers.set(groupEl, timerId);
     }
   },
 
@@ -366,11 +456,15 @@ export const arriveModule = {
       }, { root: null, rootMargin: '0px 0px -24px 0px', threshold: 0.01 });
     }
 
+    if (!(this._pendingArriveGroups instanceof Set)) {
+      this._pendingArriveGroups = new Set();
+    }
     let observed = 0;
     for (let i = 0; i < groups.length; i++) {
       const { groupEl, items } = groups[i];
       if (groupEl.dataset?.arriveGroupState === 'arrived') continue;
       this._arriveGroupItemsMap.set(groupEl, items);
+      this._pendingArriveGroups.add(groupEl);
       if (groupEl.dataset) groupEl.dataset.arriveGroupState = 'pending';
       this._arriveObserver.observe(groupEl);
       observed++;
@@ -392,6 +486,7 @@ export const arriveModule = {
       cancelAnimationFrame(this._arriveRafId);
       this._arriveRafId = null;
     }
+    this.unobserveArriveContainer(viewEl);
 
     const groups = this._collectArriveGroups(viewEl);
     const disabled = this.isArriveDisabled();

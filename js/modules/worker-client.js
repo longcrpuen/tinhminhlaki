@@ -15,26 +15,6 @@ export const workerClientModule = {
   _workerFailCount: 0,
   _workerDisabled: false,
 
-  /**
-   * Yield control back to the browser event loop.
-   * @returns {Promise<void>}
-   */
-  yieldToMain() {
-    const sched = /** @type {any} */ (globalThis).scheduler;
-    if (sched && typeof sched.yield === 'function') {
-      return sched.yield();
-    }
-    return new Promise(resolve => {
-      if (typeof MessageChannel !== 'undefined') {
-        const channel = new MessageChannel();
-        channel.port1.onmessage = () => resolve();
-        channel.port2.postMessage(null);
-      } else {
-        setTimeout(resolve, 0);
-      }
-    });
-  },
-
   /** @this {any} */
   initWorker() {
     if (this._workerDisabled) return;
@@ -239,8 +219,9 @@ export const workerClientModule = {
    * Main-thread fallback matching js/worker.js computeStatsData output parity.
    * @param {Array<Record<string, any>>} [cards]
    * @param {Array<Record<string, any>>} [logs]
+   * @param {{ totalReviews?: number, correctReviews?: number } | null} [allLogStats]
    */
-  computeStatsData(cards = [], logs = []) {
+  computeStatsData(cards = [], logs = [], allLogStats = null) {
     /** @type {Record<string, number>} */
     const states = { new: 0, learning: 0, review: 0, mastered: 0 };
     /** @type {Record<string, { topic: string, total: number, reviewed: number, correct: number, incorrect: number }>} */
@@ -280,17 +261,21 @@ export const workerClientModule = {
 
     /** @type {Record<string, number>} */
     const heatmapMap = {};
-    let correctReviews = 0;
+    let logCorrectReviews = 0;
     for (let i = 0; i < logs.length; i++) {
       const l = logs[i];
-      if (l.isCorrect) correctReviews++;
+      if (l.isCorrect) logCorrectReviews++;
       if (!l.timestamp) continue;
       const d = new Date(l.timestamp);
       const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       heatmapMap[dateKey] = (heatmapMap[dateKey] || 0) + 1;
     }
 
-    const totalReviews = logs.length;
+    const hasAllLogStats = Boolean(allLogStats && Number.isFinite(allLogStats.totalReviews));
+    const totalReviews = hasAllLogStats ? /** @type {number} */ (allLogStats?.totalReviews) : logs.length;
+    const correctReviews = hasAllLogStats
+      ? (Number.isFinite(allLogStats?.correctReviews) ? /** @type {number} */ (allLogStats?.correctReviews) : 0)
+      : logCorrectReviews;
     const accPct = totalReviews > 0 ? Math.round((correctReviews / totalReviews) * 100) : 0;
 
     return {

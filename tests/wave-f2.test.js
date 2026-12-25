@@ -16,6 +16,7 @@ const { studyModule } = require(path.join(ROOT_DIR, 'js/modules/study.js'));
 const { examModule, formatCardsForAIReview } = require(path.join(ROOT_DIR, 'js/modules/exam.js'));
 const { bankModule } = require(path.join(ROOT_DIR, 'js/modules/bank.js'));
 const { eventsModule } = require(path.join(ROOT_DIR, 'js/modules/events.js'));
+const { modalsModule } = require(path.join(ROOT_DIR, 'js/modules/modals.js'));
 
 const tracker = createAssertTracker();
 const { assert } = tracker;
@@ -641,6 +642,7 @@ test('[Wave F2-3] Unseen-first batch filtering, 30/50/100/all slicing & 0-unseen
     const studyHarness = Object.assign(Object.create(null), studyModule, {
       activeSession: null,
       cramModeEnabled: false,
+      _renderModalSubjectDropdown: modalsModule._renderModalSubjectDropdown,
       _initCramSessionMeta() {},
       navigateTo() {},
       _closeModal() {},
