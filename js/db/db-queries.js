@@ -566,45 +566,63 @@
       return this._withLogStatsLock(async () => {
         try {
           await this.init();
-          try {
+          const hasMeta = Boolean(this.db?.objectStoreNames?.contains?.('meta'));
+          if (hasMeta) {
             const cached = await this.getMeta('lifetime_log_stats', null);
             if (this._isValidLifetimeLogStats(cached)) {
               return { totalReviews: cached.totalReviews, correctReviews: cached.correctReviews };
             }
-          } catch (_) {}
+          }
 
-          const tx = this._tx('logs', 'readonly');
+          const tx = hasMeta ? this._tx(['logs', 'meta'], 'readwrite') : this._tx('logs');
           const store = tx.objectStore('logs');
-          let scanFailed = false;
-          const stats = await new Promise((resolve) => {
-            let totalReviews = 0;
-            let correctReviews = 0;
-            const cursorReq = store.openCursor();
-            cursorReq.onsuccess = (e) => {
-              const cursor = e.target.result;
-              if (cursor) {
-                totalReviews++;
-                if (cursor.value && cursor.value.isCorrect) correctReviews++;
-                cursor.continue();
+          const metaStore = hasMeta ? tx.objectStore('meta') : null;
+          return await new Promise((resolve, reject) => {
+            const stats = { totalReviews: 0, correctReviews: 0 };
+            const waitsForCommit = 'oncomplete' in tx;
+            const rejectTransaction = (event) => {
+              reject(tx.error || event?.target?.error || new Error('Log statistics transaction aborted'));
+            };
+            tx.oncomplete = () => resolve(stats);
+            tx.onerror = rejectTransaction;
+            tx.onabort = rejectTransaction;
+
+            const scan = () => {
+              const cursorReq = store.openCursor();
+              cursorReq.onerror = rejectTransaction;
+              cursorReq.onsuccess = () => {
+                const cursor = cursorReq.result;
+                if (cursor) {
+                  stats.totalReviews++;
+                  if (cursor.value?.isCorrect) stats.correctReviews++;
+                  cursor.continue();
+                  return;
+                }
+                if (metaStore) {
+                  metaStore.put({
+                    key: 'lifetime_log_stats',
+                    value: { ...stats, version: 1 }
+                  });
+                }
+                if (!waitsForCommit) resolve(stats);
+              };
+            };
+            if (!metaStore) {
+              scan();
+              return;
+            }
+            // Another tab may have initialized the cache before this writer began.
+            const metaReq = metaStore.get('lifetime_log_stats');
+            metaReq.onsuccess = () => {
+              const cached = metaReq.result?.value;
+              if (this._isValidLifetimeLogStats(cached)) {
+                stats.totalReviews = cached.totalReviews;
+                stats.correctReviews = cached.correctReviews;
               } else {
-                resolve({ totalReviews, correctReviews });
+                scan();
               }
             };
-            cursorReq.onerror = () => { scanFailed = true; resolve({ totalReviews, correctReviews }); };
-            tx.onerror = () => { scanFailed = true; resolve({ totalReviews, correctReviews }); };
-            tx.onabort = () => { scanFailed = true; resolve({ totalReviews, correctReviews }); };
           });
-
-          if (!scanFailed) {
-            try {
-              await this.setMeta('lifetime_log_stats', {
-                totalReviews: stats.totalReviews,
-                correctReviews: stats.correctReviews,
-                version: 1
-              });
-            } catch (_) {}
-          }
-          return stats;
         } catch (err) {
           console.warn('[db.getAllLogStats] Lỗi đọc thống kê logs:', err);
           return { totalReviews: 0, correctReviews: 0 };
@@ -653,6 +671,28 @@
       const tx = this._tx('meta', 'readwrite');
       const store = tx.objectStore('meta');
       return this._promisify(store.put({ key, value }));
+    },
+
+    async updateMeta(key, update) {
+      await this.init();
+      const tx = this._tx('meta', 'readwrite');
+      const store = tx.objectStore('meta');
+      return new Promise((resolve, reject) => {
+        let value;
+        tx.oncomplete = () => resolve(value);
+        tx.onabort = (event) => reject(tx.error || event?.target?.error || new Error('Meta update aborted'));
+        tx.onerror = (event) => reject(tx.error || event?.target?.error || new Error('Meta update failed'));
+        const request = store.get(key);
+        request.onsuccess = () => {
+          try {
+            value = update(request.result?.value);
+            store.put({ key, value });
+          } catch (err) {
+            tx.abort();
+            reject(err);
+          }
+        };
+      });
     },
   
     // --- STREAK CALCULATION ---
@@ -739,17 +779,17 @@
       const seenIds = new Set();
       const seenComposite = new Set();
       const merged = [];
-      const combined = [
-        ...(Array.isArray(primaryList) ? primaryList : []),
-        ...(Array.isArray(secondaryList) ? secondaryList : [])
-      ];
-      for (const raw of combined) {
+      const primary = Array.isArray(primaryList) ? primaryList : [];
+      const secondary = Array.isArray(secondaryList) ? secondaryList : [];
+      // Match overlapping backups while retaining distinct IDs recorded in the same millisecond.
+      for (const [index, raw] of [...primary, ...secondary].entries()) {
         const entry = this._normalizeStudySessionEntry(raw);
         if (!entry) continue;
         const compKey = `${entry.ts}|${entry.mode}|${entry.deckId || ''}`;
-        if (seenIds.has(entry.id) || seenComposite.has(compKey)) continue;
+        const isPrimary = index < primary.length;
+        if (seenIds.has(entry.id) || (!isPrimary && seenComposite.has(compKey))) continue;
         seenIds.add(entry.id);
-        seenComposite.add(compKey);
+        if (isPrimary) seenComposite.add(compKey);
         merged.push(entry);
       }
       merged.sort((a, b) => (b.ts - a.ts) || b.id.localeCompare(a.id));
@@ -761,18 +801,17 @@
       const seenIds = new Set();
       const seenComposite = new Set();
       const merged = [];
-      const combined = [
-        ...(Array.isArray(existingList) ? existingList : []),
-        ...(Array.isArray(incomingList) ? incomingList : [])
-      ];
-      for (const item of combined) {
+      const existing = Array.isArray(existingList) ? existingList : [];
+      const incoming = Array.isArray(incomingList) ? incomingList : [];
+      for (const [index, item] of [...existing, ...incoming].entries()) {
         if (!item || typeof item !== 'object') continue;
         const id = typeof item.id === 'string' ? item.id.trim() : '';
         const ts = Number(item.timestamp) || 0;
         const compKey = `${ts}|${item.deckId || ''}|${item.total || 0}|${item.correct || 0}`;
-        if ((id && seenIds.has(id)) || seenComposite.has(compKey)) continue;
+        const isExisting = index < existing.length;
+        if ((id && seenIds.has(id)) || (!isExisting && seenComposite.has(compKey))) continue;
         if (id) seenIds.add(id);
-        seenComposite.add(compKey);
+        if (isExisting) seenComposite.add(compKey);
         merged.push(item);
       }
       merged.sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0));
@@ -834,9 +873,10 @@
       }
 
       return this._withStudyHistoryLock(async () => {
-        const raw = await this.getMeta('study_history', []);
-        const merged = this._mergeStudyHistoryLists([normalized], raw, 100);
-        await this.setMeta('study_history', merged);
+        await this.updateMeta('study_history', (raw) => this._mergeStudyHistoryLists([
+          normalized,
+          ...(Array.isArray(raw) ? raw : [])
+        ]));
         return normalized;
       });
     }

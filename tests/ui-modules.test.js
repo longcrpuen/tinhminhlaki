@@ -1191,7 +1191,10 @@ test("[L2824] Phase 2i Performance & Architecture Audit Wave 1", async () => {
   // #2: Version-gated ensureDataIntegrity()
   assert(dbJs.includes('integrityCheckVersion') && dbJs.includes('this._integrityVersion'), 'db.js gates ensureDataIntegrity() behind integrityCheckVersion meta');
   assert(dbJs.includes('async ensureDataIntegrity() {'), 'db.js preserves exact ensureDataIntegrity() signature for test compatibility');
-  assert(dbJs.includes('this.ensureDataIntegrity({ force: true })'), 'db.js importAll forces full ensureDataIntegrity pass');
+  const importSource = dbJs.slice(dbJs.indexOf('async importAll('));
+  assert(importSource.includes('this.validateBackup(data, mode, { requireFullBackup });') &&
+    importSource.indexOf('this.validateBackup(') < importSource.indexOf("this._tx(stores, 'readwrite')"),
+    'db.js importAll validates the backup before starting its write transaction');
 
   // #3: index.html KaTeX & Font cleanup + no-op initLiquidGlassLensFilter
   const katexCssLinks = indexHtml.match(/katex\.min\.css/g) || [];

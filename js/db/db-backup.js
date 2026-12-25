@@ -4,6 +4,25 @@
 (function (root) {
   'use strict';
 
+  const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const isId = value => (typeof value === 'string' && value.trim().length > 0) || Number.isFinite(value);
+  const isOptionalId = value => value == null || value === '' || isId(value);
+  const backupHistoryDefaults = { streak: { count: 0, lastDate: null, history: [] }, study_history: [], exam_history: [] };
+  const backupSettingDefaults = { theme: 'dark', soundEnabled: true, dailyGoal: 20 };
+
+  async function commitBackupWrite(tx, write) {
+    const committed = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error || new Error('Giao dịch sao lưu đã bị hủy.'));
+    });
+    const pending = write().catch(err => {
+      try { tx.abort(); } catch (_) {}
+      throw err;
+    });
+    const [result] = await Promise.all([pending, committed]);
+    return result;
+  }
+
   const methods = {
     // --- IMPORT / EXPORT ---
     async importDeckWithCards(data) {
@@ -66,42 +85,63 @@
     },
   
     // --- SNAPSHOTS & SELF-HEALING FALLBACK ---
-    async createSnapshot(label = 'auto') {
+    async createSnapshot(label = 'auto', { includeHistory = false } = {}) {
       try {
         await this.init();
-        const [subjects, decks, cards] = await Promise.all([
-          this.getAllSubjects(),
-          this.getAllDecks(),
-          this.getAllCards()
-        ]);
-        const existingSnapshots = await this.getMeta('db_snapshots', []);
-        const neededIds = new Set();
-        for (let i = 0; i < cards.length; i++) {
-          this._collectCardMediaIds(cards[i], neededIds);
+        const stores = ['subjects', 'decks', 'cards', 'meta'];
+        const hasMedia = this._hasMediaStore();
+        if (includeHistory) {
+          stores.push('logs');
+          if (hasMedia) stores.push('media');
         }
-  
-        const newSnapshot = {
-          id: 'snap_' + Date.now(),
-          timestamp: Date.now(),
-          label,
-          subjectsCount: subjects.length,
-          decksCount: decks.length,
-          cardsCount: cards.length,
-          subjects,
-          decks,
-          cards,
-          mediaIds: Array.from(neededIds)
-        };
-  
-        const prevSnapshots = Array.isArray(existingSnapshots) ? existingSnapshots : [];
-        const updated = [newSnapshot, ...prevSnapshots].slice(0, 2); // Keep last 2 slim snapshots
-        await this.setMeta('db_snapshots', updated);
-        if (prevSnapshots.length >= 2 && this._hasMediaStore()) {
+        const tx = this._tx(stores, 'readwrite');
+        const { snapshot, evicted } = await commitBackupWrite(tx, async () => {
+          const subjects = await this._promisify(tx.objectStore('subjects').getAll());
+          const decks = await this._promisify(tx.objectStore('decks').getAll());
+          const cards = await this._promisify(tx.objectStore('cards').getAll());
+          const meta = tx.objectStore('meta');
+          const previous = (await this._promisify(meta.get('db_snapshots')))?.value;
+          const snapshots = Array.isArray(previous) ? previous : [];
+          const neededIds = new Set();
+          for (const card of cards) this._collectCardMediaIds(card, neededIds);
+          const snapshot = {
+            id: `snap_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+            timestamp: Date.now(),
+            label,
+            subjectsCount: subjects.length,
+            decksCount: decks.length,
+            cardsCount: cards.length,
+            subjects,
+            decks,
+            cards,
+            mediaIds: Array.from(neededIds)
+          };
+          if (includeHistory) {
+            snapshot.review_logs = await this._promisify(tx.objectStore('logs').getAll());
+            snapshot.settings = {};
+            for (const [target, defaults] of [[snapshot, backupHistoryDefaults], [snapshot.settings, backupSettingDefaults]]) {
+              for (const [key, value] of Object.entries(defaults)) {
+                target[key] = (await this._promisify(meta.get(key)))?.value ?? value;
+              }
+            }
+            this.validateBackup(snapshot, 'replace');
+            if (hasMedia) {
+              const media = tx.objectStore('media');
+              for (const id of neededIds) {
+                const record = await this._promisify(media.get(id));
+                if (!(record?.blob instanceof Blob)) throw new Error(`Không tìm thấy ảnh gốc ${id}.`);
+              }
+            }
+          }
+          meta.put({ key: 'db_snapshots', value: [snapshot, ...snapshots].slice(0, 2) });
+          return { snapshot, evicted: snapshots.length >= 2 };
+        });
+        if (evicted && hasMedia) {
           try {
             await this.gcOrphanedMedia();
           } catch (_) {}
         }
-        return newSnapshot;
+        return snapshot;
       } catch (e) {
         if (this._isQuotaExceededError(e)) throw e;
         console.warn('Could not create DB snapshot:', e);
@@ -113,36 +153,17 @@
       return this.getMeta('db_snapshots', []);
     },
   
-    async restoreSnapshot(index = 0) {
+    async restoreSnapshot(indexOrId = 0) {
       await this.init();
       const snapshots = await this.getSnapshots();
-      if (!snapshots || index < 0 || snapshots.length <= index || !snapshots[index]) {
+      const snap = typeof indexOrId === 'string' ? snapshots?.find(s => s?.id === indexOrId) : snapshots?.[indexOrId];
+      if (!snap) {
         throw new Error('Không tìm thấy bản sao lưu snapshot phù hợp.');
       }
-      const snap = snapshots[index];
-      const currentSubjects = await this.getAllSubjects();
-      let subjectsToRestore = Array.isArray(snap.subjects) && snap.subjects.length > 0
-        ? snap.subjects.slice()
-        : currentSubjects.slice();
-  
-      // Preserve any existing custom subject still referenced by snapshot decks/cards
-      const subjIds = new Set(subjectsToRestore.filter(Boolean).map(s => s.id));
-      const currentById = new Map(currentSubjects.filter(Boolean).map(s => [s.id, s]));
-      const checkReferenced = (sid) => {
-        if (sid && !subjIds.has(sid) && currentById.has(sid)) {
-          subjIds.add(sid);
-          subjectsToRestore.push(currentById.get(sid));
-        }
-      };
-      (snap.decks || []).forEach(d => checkReferenced(d?.subjectId));
-      (snap.cards || []).forEach(c => checkReferenced(c?.subjectId));
-  
       return this.importAll({
-        subjects: subjectsToRestore,
-        decks: snap.decks || [],
-        cards: snap.cards || [],
-        media: Array.isArray(snap.media) ? snap.media : []
-      }, 'replace', { preserveSnapshotMedia: true });
+        ...snap,
+        subjects: snap.subjects ?? await this.getAllSubjects()
+      }, 'replace', { rollbackSnapshotId: snap.id });
     },
   
     async recoverOrphanedCards() {
@@ -533,104 +554,21 @@
         throw citeCleanErr;
       }
   
-      // 3. If decks exist but total cards is 0 (or default deck is empty), auto heal
-      if (decks.length > 0 && allCards.length === 0) {
-        console.warn('[DB] Phát hiện dữ liệu bị rỗng ruột (0 câu hỏi). Bắt đầu kích hoạt cơ chế tự phục hồi...');
-        try {
-          const sampleData = await this._loadSampleData();
-          if (sampleData) {
-            const parsed = AIParser._normalizeJsonData(sampleData);
-            const defaultDeck = decks[0];
-            const restoredCards = parsed.cards.map(c => ({
-              ...c,
-              id: this.generateUniqueCardId(),
-              deckId: defaultDeck.id,
-              subjectId: defaultDeck.subjectId || defaultSubject.id,
-              srs: { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' },
-              stats: { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null }
-            }));
-            await this.saveCardsBatch(restoredCards, { forceNew: true });
-          }
-        } catch (err) {
-          console.error('[DB] Lỗi khi tự phục hồi dữ liệu rỗng:', err);
-          throw err;
-        }
-      }
-  
-      // 3. Ensure sample question "Khái niệm ràng buộc tích cực" is available in the primary deck
-      const hasActiveConstraintCard = allCards.some(c => 
-        (c.topic && c.topic.includes('ràng buộc tích cực')) || 
-        (c.question && c.question.includes('ràng buộc tích cực'))
-      );
-      if (!hasActiveConstraintCard && decks.length > 0) {
-        const targetDeck = decks[0];
-        const newCard = {
-          id: 'card_active_constraint_' + Date.now(),
-          deckId: targetDeck.id,
-          subjectId: targetDeck.subjectId || defaultSubject.id,
-          topic: 'Khái niệm ràng buộc tích cực',
-          difficulty: 'medium',
-          question: 'Trong bài toán tối ưu hóa có điều kiện $\\min f(x)$ với các ràng buộc bất đẳng thức $g_i(x) \\le 0$ ($i = 1, \\dots, m$), một ràng buộc $g_i(x) \\le 0$ được gọi là **ràng buộc tích cực (active constraint)** tại điểm khả thi $x^*$ khi nào?',
-          options: [
-            { id: 'a', text: '$g_i(x^*) = 0$' },
-            { id: 'b', text: '$g_i(x^*) < 0$' },
-            { id: 'c', text: '$g_i(x^*) > 0$' },
-            { id: 'd', text: '$\\nabla g_i(x^*) = 0$' }
-          ],
-          correct_option_id: 'a',
-          answerIndex: 0,
-          explanation: 'Theo định nghĩa trong lý thuyết tối ưu hóa toán học, ràng buộc bất đẳng thức $g_i(x) \\le 0$ được coi là tích cực (active constraint / binding) tại $x^*$ nếu dấu đẳng thức xảy ra, tức là $g_i(x^*) = 0$.',
-          type: 'multiple_choice',
-          source: 'manual',
-          srs: { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' },
-          stats: { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null },
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        };
-        await this.saveCard(newCard);
-      }
-  
-      // 4. Ensure sample question "Hồi quy Ridge" is available in the primary deck
-      const hasRidgeCard = allCards.some(c => 
-        (c.topic && c.topic.includes('Hồi quy Ridge')) || 
-        (c.question && c.question.includes('hồi quy Ridge'))
-      );
-      if (!hasRidgeCard && decks.length > 0) {
-        const targetDeck = decks[0];
-        const ridgeCard = {
-          id: 'card_ridge_regression_' + Date.now(),
-          deckId: targetDeck.id,
-          subjectId: targetDeck.subjectId || defaultSubject.id,
-          topic: 'Hồi quy Ridge',
-          difficulty: 'hard',
-          question: 'Trong bài toán hồi quy Ridge (L2 regularization) với ma trận đặc trưng $X \\in \\mathbb{R}^{n \\times d}$ và vector nhãn $y$, nghiệm giải tích (closed-form solution) $w^*$ tìm được bằng cách giải phương trình đạo hàm bằng 0 có dạng nào sau đây?',
-          options: [
-            { id: 'a', text: '$w^* = (X^T X + \\lambda I)^{-1} X^T y$' },
-            { id: 'b', text: '$w^* = (X^T X - \\lambda I)^{-1} X^T y$' },
-            { id: 'c', text: '$w^* = (X^T X)^{-1} X^T y$' },
-            { id: 'd', text: '$w^* = (X X^T + \\lambda I)^{-1} X y$' }
-          ],
-          correct_option_id: 'a',
-          answerIndex: 0,
-          explanation: 'Hàm mất mát hồi quy Ridge là $L(w) = \\|Xw - y\\|_2^2 + \\lambda \\|w\\|_2^2$. Đạo hàm theo $w$ cho $2X^T(Xw - y) + 2\\lambda w = 0 \\iff (X^T X + \\lambda I)w = X^T y \\iff w^* = (X^T X + \\lambda I)^{-1} X^T y$.',
-          type: 'multiple_choice',
-          source: 'manual',
-          srs: { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' },
-          stats: { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null },
-          createdAt: Date.now(),
-          updatedAt: Date.now()
-        };
-        await this.saveCard(ridgeCard);
-      }
-  
       await this.setMeta('integrityCheckVersion', targetVersion);
     },
   
     async exportSelective(options = {}) {
       const scope = (options && (options.scope === 'subject' || options.scope === 'deck')) ? options.scope : 'all';
-      const subjects = await this.getAllSubjects();
-      const decks = await this.getAllDecks();
-      const cards = await this.getAllCards();
+      await this.init();
+      const hasMedia = this._hasMediaStore();
+      const stores = ['subjects', 'decks', 'cards'];
+      if (hasMedia) stores.push('media');
+      if (scope === 'all') stores.push('logs', 'meta');
+      const tx = this._tx(stores);
+      const subjects = await this._promisify(tx.objectStore('subjects').getAll());
+      const decks = await this._promisify(tx.objectStore('decks').getAll());
+      const cards = await this._promisify(tx.objectStore('cards').getAll());
+      subjects.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0));
   
       let targetSubjects = subjects;
       let targetDecks = decks;
@@ -646,7 +584,7 @@
         targetSubjects = [targetSubj];
         targetDecks = decks.filter((d) => (d.subjectId || 'subj_unassigned') === subjectId);
         const deckIdSet = new Set(targetDecks.map((d) => d.id));
-        targetCards = cards.filter((c) => (c.subjectId || 'subj_unassigned') === subjectId || deckIdSet.has(c.deckId));
+        targetCards = cards.filter((c) => deckIdSet.has(c.deckId));
         extraMeta = { exportScope: 'subject', exportSubjectId: targetSubj.id, exportSubjectName: targetSubj.name };
       } else if (scope === 'deck') {
         const deckId = options.deckId || '';
@@ -662,40 +600,43 @@
         extraMeta = { exportScope: 'deck', exportDeckId: targetDeck.id, exportDeckName: targetDeck.name, exportSubjectId: parentSubj.id };
       }
   
-      const hasMedia = this._hasMediaStore();
+      const fullData = {};
+      if (scope === 'all') {
+        fullData.review_logs = await this._promisify(tx.objectStore('logs').getAll());
+        const meta = tx.objectStore('meta');
+        fullData.settings = {};
+        for (const [target, defaults] of [[fullData, backupHistoryDefaults], [fullData.settings, backupSettingDefaults]]) {
+          for (const [key, value] of Object.entries(defaults)) {
+            target[key] = (await this._promisify(meta.get(key)))?.value ?? value;
+          }
+        }
+        fullData.study_history = this._mergeStudyHistoryLists(fullData.study_history);
+      }
+
       const resolvedDataUrlCache = new Map();
-  
-      const resolveRefToDataUrl = async (val) => {
-        const mediaId = globalThis.TinhMinhSecurity.extractMediaId(val);
-        if (!mediaId) return val;
-        if (resolvedDataUrlCache.has(mediaId)) {
-          return resolvedDataUrlCache.get(mediaId);
+      if (hasMedia) {
+        const media = tx.objectStore('media');
+        const neededIds = new Set();
+        for (const card of targetCards) this._collectCardMediaIds(card, neededIds);
+        const blobs = new Map();
+        for (const id of neededIds) {
+          const record = await this._promisify(media.get(id));
+          if (!record?.blob) throw new Error(`Không tìm thấy ảnh ${id} để sao lưu.`);
+          blobs.set(id, record.blob);
         }
-        const blob = await this.getMediaBlob(mediaId);
-        if (!blob) {
-          resolvedDataUrlCache.set(mediaId, val);
-          return val;
+        // Blob conversion can outlive the readonly transaction, so read each Blob first.
+        for (const [id, blob] of blobs) {
+          const dataUrl = await this._blobToDataUrl(blob, blob.type || 'image/webp');
+          if (!dataUrl) throw new Error(`Không thể đọc ảnh ${id} để sao lưu.`);
+          resolvedDataUrlCache.set(id, dataUrl);
         }
-        const dataUrl = await this._blobToDataUrl(blob, blob.type || 'image/webp');
-        const out = dataUrl || val;
-        resolvedDataUrlCache.set(mediaId, out);
-        return out;
-      };
+      }
   
       const normalizedCards = [];
       for (let i = 0; i < targetCards.length; i++) {
         const clone = this._cloneCardForMutation(targetCards[i]);
-        if (hasMedia) {
-          const neededIds = this._collectCardMediaIds(clone);
-          for (const mediaId of neededIds) {
-            if (!resolvedDataUrlCache.has(mediaId)) {
-              await resolveRefToDataUrl(`media:${mediaId}`);
-            }
-          }
-          this._transformCardImageSlots(clone, (val) => {
-            const mediaId = globalThis.TinhMinhSecurity.extractMediaId(val);
-            return mediaId ? (resolvedDataUrlCache.get(mediaId) || val) : undefined;
-          });
+        if (resolvedDataUrlCache.size > 0) {
+          this._transformCardImageSlots(clone, val => resolvedDataUrlCache.get(globalThis.TinhMinhSecurity.extractMediaId(val)));
         }
         const imgs = globalThis.TinhMinhSecurity.getCardImages(clone, { allowBlob: false });
         normalizedCards.push({ ...clone, images: imgs, image: imgs[0] || '' });
@@ -707,20 +648,13 @@
         exportedAt: new Date().toISOString(),
         appName: 'TinhMinhLaKey',
         ...extraMeta,
+        ...fullData,
         subjects: targetSubjects,
         decks: targetDecks,
         cards: normalizedCards
       };
   
       if (scope === 'all') {
-        payload.streak = await this.getMeta('streak', { count: 0, lastDate: null, history: [] });
-        payload.study_history = typeof this.getStudyHistory === 'function' ? await this.getStudyHistory(100) : await this.getMeta('study_history', []);
-        payload.exam_history = await this.getMeta('exam_history', []);
-        payload.settings = {
-          theme: await this.getMeta('theme', 'dark'),
-          soundEnabled: await this.getMeta('soundEnabled', true),
-          dailyGoal: await this.getMeta('dailyGoal', 20)
-        };
         try {
           if (typeof localStorage !== 'undefined' && localStorage) {
             localStorage.setItem('tinhminh_last_backup_ts', String(Date.now()));
@@ -734,347 +668,265 @@
     async exportAll() {
       return this.exportSelective({ scope: 'all' });
     },
-  
-    async importAll(data, mode = 'merge', options = {}) {
-      if (!data || !Array.isArray(data.decks) || !Array.isArray(data.cards)) {
+
+    validateBackup(data, mode = 'merge', { requireFullBackup = false } = {}) {
+      if (!isRecord(data) || !Array.isArray(data.decks) || !Array.isArray(data.cards)) {
         throw new Error('File JSON không đúng cấu trúc backup của TinhMinhLaKey.');
       }
-  
-      await this.init();
-  
-      const now = Date.now();
-      const subjectIdMap = new Map();
-      const deckIdMap = new Map();
-      const resolvedDeckSubjectMap = new Map();
-      const usedSubjIds = new Set(['subj_unassigned']);
-      const usedDeckIds = new Set();
-      const usedCardIds = new Set();
-  
-      const remapEntityId = (map, usedSet, prefix, rawId, fallbackSeed) => {
-        if (globalThis.TinhMinhSecurity.isValidEntityId(rawId)) {
-          usedSet.add(rawId);
-          return rawId;
+      if (requireFullBackup && data.exportScope !== undefined && data.exportScope !== 'all') {
+        throw new Error('Chỉ có thể ghi đè thư viện bằng bản sao lưu toàn bộ. Hãy dùng Gộp thẻ cho bản xuất theo môn hoặc bộ thẻ.');
+      }
+      const validateRows = (key, isValid, uniqueIds = false) => {
+        if (data[key] === undefined) return;
+        if (!Array.isArray(data[key])) throw new Error(`Bản sao lưu không hợp lệ: ${key}.`);
+        const ids = new Set();
+        for (const [index, row] of data[key].entries()) {
+          const id = row?.id == null ? null : String(row.id);
+          if (!isRecord(row) || !isValid(row) || (uniqueIds && id !== null && ids.has(id))) {
+            throw new Error(`Bản sao lưu không hợp lệ: ${key}[${index}].`);
+          }
+          if (uniqueIds && id !== null) ids.add(id);
         }
-        const hasRawKey = rawId !== null && rawId !== undefined && String(rawId) !== '';
-        if (hasRawKey) {
-          const key = String(rawId);
-          if (map.has(key)) return map.get(key);
-          const safe = globalThis.TinhMinhSecurity.deterministicSafeEntityId(prefix, key, usedSet);
-          map.set(key, safe);
-          return safe;
-        }
-        return globalThis.TinhMinhSecurity.deterministicSafeEntityId(prefix, fallbackSeed, usedSet);
       };
-  
-      // Prepare subjects (validating & deterministically remapping unsafe IDs)
-      const rawSubjects = Array.isArray(data.subjects) ? data.subjects : [];
-      const subjectsToWrite = [];
-      const validSubjectIds = new Set();
-  
-      if (mode !== 'replace') {
-        const existingSubjects = await this.getAllSubjects();
-        for (const s of existingSubjects) {
-          if (s && s.id) validSubjectIds.add(s.id);
+      const validEntity = row => isId(row.id) && typeof row.name === 'string' && row.name.trim().length > 0;
+      const validOptions = options => options === undefined || (Array.isArray(options) && options.every(option =>
+        typeof option === 'string' || (isRecord(option) && typeof option.text === 'string')));
+      validateRows('subjects', validEntity, true);
+      validateRows('decks', row => validEntity(row) && isOptionalId(row.subjectId), true);
+      validateRows('cards', row => isId(row.id) && isId(row.deckId) && isOptionalId(row.subjectId)
+        && typeof row.question === 'string' && validOptions(row.options) && validOptions(row.rawOptions)
+        && (row.srs == null || isRecord(row.srs)) && (row.stats == null || isRecord(row.stats)), true);
+      validateRows('media', row => Boolean(this._normalizeMediaId(row.id))
+        && (row.blob instanceof Blob || (typeof row.dataUrl === 'string' && /^data:image\/(?:webp|png|jpe?g|gif);base64,[A-Za-z0-9+/=_-]+$/i.test(row.dataUrl.trim()))), true);
+      validateRows('review_logs', row => (row.id == null || isId(row.id)) && isOptionalId(row.deckId) && isId(row.cardId)
+        && Number.isFinite(row.timestamp) && typeof row.isCorrect === 'boolean', true);
+      validateRows('study_history', row => Number.isFinite(row.ts) && Number.isFinite(row.total) && row.total > 0);
+      validateRows('exam_history', row => Number.isFinite(row.timestamp));
+      if ((data.settings !== undefined && !isRecord(data.settings)) || (data.streak != null && !isRecord(data.streak))) {
+        throw new Error('Bản sao lưu chứa thiết lập hoặc chuỗi ngày học không hợp lệ.');
+      }
+      if (mode === 'replace') {
+        const deckIds = new Set(data.decks.map(deck => String(deck.id)));
+        const subjectIds = new Set((data.subjects ?? []).map(subject => String(subject.id)));
+        if (data.cards.some(card => !deckIds.has(String(card.deckId)))) {
+          throw new Error('Bản sao lưu chứa câu hỏi tham chiếu đến bộ thẻ không tồn tại.');
+        }
+        if (data.subjects && [...data.decks, ...data.cards].some(row => row.subjectId != null && row.subjectId !== ''
+          && row.subjectId !== 'subj_unassigned' && !subjectIds.has(String(row.subjectId)))) {
+          throw new Error('Bản sao lưu chứa bộ thẻ hoặc câu hỏi tham chiếu đến môn học không tồn tại.');
         }
       }
+    },
   
-      for (let i = 0; i < rawSubjects.length; i++) {
-        const rawSubj = rawSubjects[i];
-        if (!rawSubj || typeof rawSubj !== 'object') continue;
-        const safeSubjId = remapEntityId(subjectIdMap, usedSubjIds, 'subj', rawSubj.id, `subj_idx_${i}`);
-        const subjRecord = { ...rawSubj, id: safeSubjId, createdAt: rawSubj.createdAt || now, order: rawSubj.order !== undefined ? rawSubj.order : 100, color: rawSubj.color || '#8b5cf6', icon: rawSubj.icon || '📚', updatedAt: now };
-        subjectsToWrite.push(subjRecord);
-        validSubjectIds.add(safeSubjId);
+    async importAll(data, mode = 'merge', { rollbackSnapshotId, requireFullBackup = false } = {}) {
+      this.validateBackup(data, mode, { requireFullBackup });
+      await this.init();
+
+      const replace = mode === 'replace';
+      const now = Date.now();
+      const mapIds = (records, prefix) => {
+        const security = globalThis.TinhMinhSecurity;
+        const ids = records.map(row => String(row.id));
+        const used = new Set(ids.filter(security.isValidEntityId));
+        return new Map(ids.map(id => [
+          id, security.isValidEntityId(id) ? id : security.deterministicSafeEntityId(prefix, id, used)
+        ]));
+      };
+      const subjectIdMap = mapIds(data.subjects ?? [], 'subj');
+      const deckIdMap = mapIds(data.decks, 'deck');
+      const cardIdMap = mapIds(data.cards, 'card');
+      const defaultSubject = { id: 'subj_unassigned', name: 'Chưa phân loại', color: '#8b5cf6', icon: '📁', order: 9999, createdAt: now };
+      const subjects = new Map((data.subjects ?? []).map(row => {
+        const id = subjectIdMap.get(String(row.id));
+        return [id, {
+          ...row, id, createdAt: row.createdAt || now, updatedAt: now, order: row.order ?? 100,
+          color: row.color || '#8b5cf6', icon: row.icon || '📚'
+        }];
+      }));
+      const decks = new Map(data.decks.map(row => {
+        const id = deckIdMap.get(String(row.id));
+        const subjectId = subjectIdMap.get(String(row.subjectId)) || row.subjectId || defaultSubject.id;
+        return [id, { ...row, id, subjectId, createdAt: row.createdAt || now, updatedAt: now }];
+      }));
+      let cards = data.cards.map(row => {
+        const card = this._cloneCardForMutation({
+          ...row,
+          id: cardIdMap.get(String(row.id)),
+          deckId: deckIdMap.get(String(row.deckId)) || row.deckId,
+          createdAt: row.createdAt || now,
+          updatedAt: now,
+          srs: row.srs ?? { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' },
+          stats: row.stats ?? { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null }
+        });
+        this._syncCardImages(card);
+        return card;
+      });
+      const reviewLogs = (data.review_logs ?? []).map(row => {
+        const log = { ...row, cardId: cardIdMap.get(String(row.cardId)) ?? row.cardId };
+        if (row.id === null) delete log.id;
+        const mappedDeckId = deckIdMap.get(String(row.deckId));
+        if (mappedDeckId) log.deckId = mappedDeckId;
+        return log;
+      });
+
+      const mediaRecords = new Map();
+      const hasMedia = this._hasMediaStore();
+      for (const item of data.media ?? []) {
+        const id = this._normalizeMediaId(item.id);
+        const blob = item.blob instanceof Blob ? item.blob : this._dataUrlToBlob(item.dataUrl);
+        if (!blob || mediaRecords.has(id)) throw new Error('Bản sao lưu chứa ảnh không hợp lệ hoặc trùng ID.');
+        mediaRecords.set(id, { id, blob, mimeType: blob.type || item.mimeType || 'image/webp', size: blob.size, createdAt: item.createdAt || now });
       }
-  
-      // Prepare decks (validating deck.id and rewriting deck.subjectId foreign keys)
-      const decksToImport = [];
-      let needsDefaultSubject = subjectsToWrite.length === 0 && mode === 'replace';
-      if (subjectsToWrite.length === 0 && mode !== 'replace' && validSubjectIds.size === 0) {
-        needsDefaultSubject = true;
+      if (hasMedia) {
+        const { mutatedCards } = this._extractInlineMediaFromCards(cards, mediaRecords);
+        const mutatedById = new Map(mutatedCards.map(card => [card.id, card]));
+        cards = cards.map(card => mutatedById.get(card.id) ?? card);
       }
-  
-      for (let i = 0; i < data.decks.length; i++) {
-        const rawDeck = data.decks[i];
-        if (!rawDeck || typeof rawDeck !== 'object') continue;
-        const safeDeckId = remapEntityId(deckIdMap, usedDeckIds, 'deck', rawDeck.id, `deck_idx_${i}`);
-        let safeSubjectId = 'subj_unassigned';
-        if (rawDeck.subjectId !== null && rawDeck.subjectId !== undefined && String(rawDeck.subjectId) !== '') {
-          const rawSubjKey = String(rawDeck.subjectId);
-          if (subjectIdMap.has(rawSubjKey)) {
-            safeSubjectId = subjectIdMap.get(rawSubjKey);
-          } else if (globalThis.TinhMinhSecurity.isValidEntityId(rawDeck.subjectId) && validSubjectIds.has(rawDeck.subjectId)) {
-            safeSubjectId = rawDeck.subjectId;
-          } else {
-            needsDefaultSubject = true;
+
+      const resolveLibraryReferences = (oldSubjects, oldDecks) => {
+        const validSubjects = new Set([...oldSubjects.map(row => row.id), ...subjects.keys()]);
+        const ensureDefault = () => {
+          if (!validSubjects.has(defaultSubject.id)) {
+            subjects.set(defaultSubject.id, defaultSubject);
+            validSubjects.add(defaultSubject.id);
           }
-        } else {
-          needsDefaultSubject = true;
-        }
-        resolvedDeckSubjectMap.set(safeDeckId, safeSubjectId);
-        const deckCopy = { ...rawDeck, id: safeDeckId, subjectId: safeSubjectId, createdAt: rawDeck.createdAt || now, updatedAt: now };
-        decksToImport.push(deckCopy);
-      }
-  
-      // Prepare cards (validating card.id, rewriting deckId/subjectId foreign keys, and sanitizing image URLs)
-      const cardsToImport = [];
-      for (let i = 0; i < data.cards.length; i++) {
-        const rawCard = data.cards[i];
-        if (!rawCard || typeof rawCard !== 'object') continue;
-        let safeCardId;
-        if (globalThis.TinhMinhSecurity.isValidEntityId(rawCard.id) && !usedCardIds.has(rawCard.id)) {
-          usedCardIds.add(rawCard.id);
-          safeCardId = rawCard.id;
-        } else {
-          const seed = (rawCard.id !== null && rawCard.id !== undefined && String(rawCard.id) !== '')
-            ? String(rawCard.id)
-            : `card_idx_${i}`;
-          safeCardId = globalThis.TinhMinhSecurity.deterministicSafeEntityId('card', seed, usedCardIds);
-        }
-  
-        let safeDeckId = '';
-        if (rawCard.deckId !== null && rawCard.deckId !== undefined && String(rawCard.deckId) !== '') {
-          const rawDeckKey = String(rawCard.deckId);
-          if (deckIdMap.has(rawDeckKey)) {
-            safeDeckId = deckIdMap.get(rawDeckKey);
-          } else if (globalThis.TinhMinhSecurity.isValidEntityId(rawCard.deckId)) {
-            safeDeckId = rawCard.deckId;
-          } else {
-            safeDeckId = remapEntityId(deckIdMap, usedDeckIds, 'deck', rawDeckKey, `card_deck_${i}`);
+        };
+        if (validSubjects.size === 0) ensureDefault();
+        for (const deck of decks.values()) {
+          if (validSubjects.has(deck.subjectId)) continue;
+          if (deck.subjectId !== defaultSubject.id && data.subjects) {
+            throw new Error('Bản sao lưu tham chiếu đến môn học không tồn tại.');
           }
+          deck.subjectId = defaultSubject.id;
+          ensureDefault();
         }
-  
-        let safeSubjectId = '';
-        if (rawCard.subjectId !== null && rawCard.subjectId !== undefined && String(rawCard.subjectId) !== '') {
-          const rawSubjKey = String(rawCard.subjectId);
-          if (subjectIdMap.has(rawSubjKey)) {
-            safeSubjectId = subjectIdMap.get(rawSubjKey);
-          } else if (globalThis.TinhMinhSecurity.isValidEntityId(rawCard.subjectId) && validSubjectIds.has(rawCard.subjectId)) {
-            safeSubjectId = rawCard.subjectId;
-          }
+        const decksById = new Map([...oldDecks.map(deck => [deck.id, deck]), ...decks]);
+        for (const card of cards) {
+          const deck = decksById.get(card.deckId);
+          if (!deck) throw new Error('Bản sao lưu chứa câu hỏi tham chiếu đến bộ thẻ không tồn tại.');
+          card.subjectId = deck.subjectId || defaultSubject.id;
+          if (card.subjectId === defaultSubject.id) ensureDefault();
         }
-        if (!safeSubjectId) {
-          safeSubjectId = (safeDeckId && resolvedDeckSubjectMap.get(safeDeckId)) || 'subj_unassigned';
-          if (safeSubjectId === 'subj_unassigned') needsDefaultSubject = true;
-        }
-  
-        const cardCopy = { ...rawCard, id: safeCardId, deckId: safeDeckId, subjectId: safeSubjectId, createdAt: rawCard.createdAt || now, updatedAt: now };
-        if (!cardCopy.srs) cardCopy.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' };
-        if (!cardCopy.stats) cardCopy.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
-        if (Array.isArray(rawCard.rawOptions)) cardCopy.rawOptions = rawCard.rawOptions.map(o => (o && typeof o === 'object' ? { ...o } : o));
-        if (Array.isArray(rawCard.options)) cardCopy.options = rawCard.options.map(o => (o && typeof o === 'object' ? { ...o } : o));
-        for (const k of ['correct_option_ids', 'correctOptionIds', 'cloze_answers']) {
-          if (Array.isArray(rawCard[k])) cardCopy[k] = rawCard[k].slice();
-        }
-        this._syncCardImages(cardCopy);
-        cardsToImport.push(cardCopy);
-      }
-  
-      if (needsDefaultSubject && !validSubjectIds.has('subj_unassigned')) {
-        subjectsToWrite.push({ id: 'subj_unassigned', name: 'Chưa phân loại', color: '#8b5cf6', icon: '📁', order: 9999, createdAt: now });
-        validSubjectIds.add('subj_unassigned');
-      }
-  
-      const mediaRecordsMap = new Map();
-      if (this._hasMediaStore()) {
-        if (Array.isArray(data.media)) {
-          for (const item of data.media) {
-            if (!item || typeof item !== 'object') continue;
-            const mid = this._normalizeMediaId(item.id);
-            if (!mid) continue;
-            let blob = item.blob;
-            if (!blob && typeof item.dataUrl === 'string') {
-              blob = this._dataUrlToBlob(item.dataUrl);
+      };
+      if (replace) resolveLibraryReferences([], []);
+
+      const hasStore = name => this.db?.objectStoreNames?.contains?.(name) ?? true;
+      const stores = ['decks', 'cards', 'subjects'];
+      if (hasMedia) stores.push('media');
+      if (replace && hasStore('logs')) stores.push('logs');
+      if (hasStore('meta')) stores.push('meta');
+      const tx = this._tx(stores, 'readwrite');
+      const counts = await commitBackupWrite(tx, async () => {
+        const deckStore = tx.objectStore('decks');
+        const cardStore = tx.objectStore('cards');
+        const subjectStore = tx.objectStore('subjects');
+        const meta = stores.includes('meta') ? tx.objectStore('meta') : null;
+        const media = hasMedia ? tx.objectStore('media') : null;
+        if (!replace) {
+          const oldSubjects = await this._promisify(subjectStore.getAll());
+          const oldDecks = await this._promisify(deckStore.getAll());
+          resolveLibraryReferences(oldSubjects, oldDecks);
+          const oldCards = await this._promisify(cardStore.getAll());
+          const oldCardsById = new Map(oldCards.map(card => [card.id, card]));
+          const reservedCardIds = new Set([...oldCardsById.keys(), ...cards.map(card => card.id)]);
+          for (const card of cards) {
+            const previous = oldCardsById.get(card.id);
+            if (this._isGenericCardId(card.id) || (previous && previous.deckId !== card.deckId)) {
+              card.id = globalThis.TinhMinhSecurity.deterministicSafeEntityId('card', card.id, reservedCardIds);
             }
-            if (blob && typeof blob === 'object' && typeof blob.size === 'number') {
-              mediaRecordsMap.set(mid, {
-                id: mid,
-                blob,
-                mimeType: item.mimeType || blob.type || 'image/webp',
-                size: item.size || blob.size || 0,
-                createdAt: item.createdAt || now
+          }
+        }
+
+        const snapshotRow = replace && meta && (media || rollbackSnapshotId)
+          ? await this._promisify(meta.get('db_snapshots'))
+          : null;
+        const snapshots = Array.isArray(snapshotRow?.value) ? snapshotRow.value : [];
+        if (rollbackSnapshotId && !snapshots.some(snapshot => snapshot?.id === rollbackSnapshotId)) {
+          throw new Error('Bản sao gần nhất đã thay đổi. Vui lòng chọn lại bản sao để tiếp tục.');
+        }
+        const retainedMediaIds = new Set();
+        for (const snapshot of snapshots) this._collectSnapshotMediaIds(snapshot, retainedMediaIds);
+
+        let existingMediaIds = [];
+        if (media) {
+          existingMediaIds = await this._promisify(media.getAllKeys());
+          const existingIds = new Set(existingMediaIds);
+          const reservedIds = new Set([...existingIds, ...mediaRecords.keys()]);
+          const remappedMediaIds = new Map();
+          for (const [id, row] of Array.from(mediaRecords)) {
+            if (existingIds.has(id) && (!replace || retainedMediaIds.has(id))) {
+              const newId = globalThis.TinhMinhSecurity.deterministicSafeEntityId('med', id, reservedIds);
+              remappedMediaIds.set(id, newId);
+              mediaRecords.set(newId, { ...row, id: newId });
+              mediaRecords.delete(id);
+            }
+          }
+          for (const card of cards) {
+            if (remappedMediaIds.size > 0) {
+              this._transformCardImageSlots(card, source => {
+                const id = remappedMediaIds.get(globalThis.TinhMinhSecurity.extractMediaId(source));
+                return id ? 'media:' + id : undefined;
               });
             }
-          }
-        }
-  
-        const dedupMap = new Map();
-        const { mutatedCards } = this._extractInlineMediaFromCards(cardsToImport, mediaRecordsMap, dedupMap);
-        if (mutatedCards.length > 0) {
-          const byId = new Map(mutatedCards.map(c => [c.id, c]));
-          for (let i = 0; i < cardsToImport.length; i++) {
-            const updated = byId.get(cardsToImport[i].id);
-            if (updated) {
-              cardsToImport[i] = updated;
-            }
-          }
-        }
-  
-        // Preserve any existing media records referenced by imported cards before replace clears the store
-        const neededIds = new Set();
-        for (let i = 0; i < cardsToImport.length; i++) {
-          this._collectCardMediaIds(cardsToImport[i], neededIds);
-        }
-        if (mode === 'replace' && options?.preserveSnapshotMedia) {
-          try {
-            const retainedSnaps = await this.getMeta('db_snapshots', []);
-            if (Array.isArray(retainedSnaps)) {
-              for (let i = 0; i < retainedSnaps.length; i++) {
-                this._collectSnapshotMediaIds(retainedSnaps[i], neededIds);
+            for (const id of this._collectCardMediaIds(card)) {
+              if (!existingIds.has(id) && !mediaRecords.has(id)) {
+                throw new Error('Bản sao lưu tham chiếu đến ảnh không tồn tại.');
               }
-            }
-          } catch (_) {}
-        }
-        for (const neededId of neededIds) {
-          if (!mediaRecordsMap.has(neededId)) {
-            const existingRec = await this.getMediaRecord(neededId);
-            if (existingRec) mediaRecordsMap.set(neededId, existingRec);
-          }
-        }
-        if (mode === 'replace') {
-          for (const existingKey of Array.from(mediaRecordsMap.keys())) {
-            if (!neededIds.has(existingKey)) {
-              mediaRecordsMap.delete(existingKey);
+              retainedMediaIds.add(id);
             }
           }
         }
-      }
-  
-      const nextStudyHistory = Array.isArray(data.study_history) && typeof this._prepareImportedHistory === 'function'
-        ? this._prepareImportedHistory(data.study_history, mode === 'replace' ? [] : await this.getStudyHistory(100), deckIdMap, subjectIdMap, 'study')
-        : null;
-      const nextExamHistory = Array.isArray(data.exam_history) && typeof this._prepareImportedHistory === 'function'
-        ? this._prepareImportedHistory(data.exam_history, mode === 'replace' ? [] : await this.getMeta('exam_history', []), deckIdMap, subjectIdMap, 'exam')
-        : null;
 
-      if (mode === 'replace') {
-        if (this._logStatsQueue) await this._logStatsQueue;
-        const hasStore = (name) => !this.db?.objectStoreNames || typeof this.db.objectStoreNames.contains !== 'function' || this.db.objectStoreNames.contains(name);
-        const stores = ['decks', 'cards'];
-        if (hasStore('logs')) stores.push('logs');
-        if (hasStore('subjects')) stores.push('subjects');
-        if (hasStore('media')) stores.push('media');
-        const hasMetaStore = hasStore('meta');
-        if (hasMetaStore) stores.push('meta');
-  
-        const tx = this._tx(stores, 'readwrite');
-        await new Promise((resolve, reject) => {
-          let settled = false;
-          const fail = (err) => {
-            if (settled) return;
-            settled = true;
-            reject(err || tx.error || new Error('IndexedDB replace import transaction failed'));
-          };
-  
-          tx.oncomplete = () => {
-            if (settled) return;
-            settled = true;
-            resolve();
-          };
-          tx.onerror = (e) => fail(tx.error || e?.target?.error);
-          tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('IndexedDB replace import transaction aborted'));
-  
-          try {
-            const deckStore = tx.objectStore('decks');
-            const cardStore = tx.objectStore('cards');
-            deckStore.clear();
-            cardStore.clear();
-            if (stores.includes('logs')) {
-              tx.objectStore('logs').clear();
-            }
-            if (stores.includes('media')) {
-              const mediaStore = tx.objectStore('media');
-              mediaStore.clear();
-              for (const rec of mediaRecordsMap.values()) {
-                const req = mediaStore.put(rec);
-                if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
-              }
-            }
-            if (stores.includes('subjects')) {
-              const subjStore = tx.objectStore('subjects');
-              subjStore.clear();
-              for (const subj of subjectsToWrite) {
-                const req = subjStore.put(subj);
-                if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
-              }
-            }
-            for (const deck of decksToImport) {
-              const req = deckStore.put(deck);
-              if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
-            }
-            for (const card of cardsToImport) {
-              const req = cardStore.put(card);
-              if (req && typeof req === 'object') req.onerror = (ev) => fail(req.error || ev?.target?.error);
-            }
-            if (hasMetaStore) {
-              const metaStore = tx.objectStore('meta');
-              metaStore.put({ key: 'lifetime_log_stats', value: null });
-              if (data.streak) metaStore.put({ key: 'streak', value: data.streak });
-              if (nextStudyHistory) metaStore.put({ key: 'study_history', value: nextStudyHistory });
-              if (nextExamHistory) metaStore.put({ key: 'exam_history', value: nextExamHistory });
-              if (data.settings) {
-                if (data.settings.theme) metaStore.put({ key: 'theme', value: data.settings.theme });
-                if (data.settings.soundEnabled !== undefined) metaStore.put({ key: 'soundEnabled', value: data.settings.soundEnabled });
-                if (data.settings.dailyGoal) metaStore.put({ key: 'dailyGoal', value: data.settings.dailyGoal });
-              }
-            }
-          } catch (syncErr) {
-            try { if (typeof tx.abort === 'function') tx.abort(); } catch (_) {}
-            fail(syncErr);
+        const importedMeta = new Map();
+        if (meta) {
+          for (const [key, kind] of [['study_history', 'study'], ['exam_history', 'exam']]) {
+            if (data[key] === undefined) continue;
+            const current = replace ? [] : (await this._promisify(meta.get(key)))?.value;
+            importedMeta.set(key, this._prepareImportedHistory(data[key], current, deckIdMap, subjectIdMap, kind));
           }
-        });
-  
-        this._notifyMediaRevoke({ clearAll: true });
-        this.invalidateSubjectCache();
-      } else {
-        if (this._hasMediaStore() && mediaRecordsMap.size > 0) {
-          const mediaTx = this._tx('media', 'readwrite');
-          await new Promise((resolve, reject) => {
-            let settled = false;
-            const fail = (err) => {
-              if (settled) return;
-              settled = true;
-              reject(err || mediaTx.error || new Error('Media merge write failed'));
-            };
-            if ('oncomplete' in mediaTx) {
-              mediaTx.oncomplete = () => { if (!settled) { settled = true; resolve(); } };
-              mediaTx.onerror = (e) => fail(mediaTx.error || e?.target?.error);
-              mediaTx.onabort = (e) => fail(mediaTx.error || e?.target?.error);
-            }
-            try {
-              const mediaStore = mediaTx.objectStore('media');
-              for (const rec of mediaRecordsMap.values()) {
-                mediaStore.put(rec);
-              }
-              if (!('oncomplete' in mediaTx)) resolve();
-            } catch (err) {
-              try { if (typeof mediaTx.abort === 'function') mediaTx.abort(); } catch (_) {}
-              fail(err);
-            }
-          });
+          if (data.streak) importedMeta.set('streak', data.streak);
+          for (const key of ['theme', 'soundEnabled', 'dailyGoal']) {
+            if (data.settings?.[key] !== undefined) importedMeta.set(key, data.settings[key]);
+          }
+          if (replace) importedMeta.set('lifetime_log_stats', null);
         }
-        for (const subj of subjectsToWrite) await this.saveSubject(subj);
-        for (const deck of decksToImport) await this.saveDeck(deck, { skipCardSync: true });
-        await this.saveCardsBatch(cardsToImport);
-        if (data.streak) await this.setMeta('streak', data.streak);
-        if (nextStudyHistory) await this.setMeta('study_history', nextStudyHistory);
-        if (nextExamHistory) await this.setMeta('exam_history', nextExamHistory);
-        if (data.settings) {
-          if (data.settings.theme) await this.setMeta('theme', data.settings.theme);
-          if (data.settings.soundEnabled !== undefined) await this.setMeta('soundEnabled', data.settings.soundEnabled);
-          if (data.settings.dailyGoal) await this.setMeta('dailyGoal', data.settings.dailyGoal);
+
+        if (replace) {
+          deckStore.clear();
+          cardStore.clear();
+          subjectStore.clear();
+          if (stores.includes('logs')) {
+            const logStore = tx.objectStore('logs');
+            logStore.clear();
+            // Legacy backups omitted review history, so Replace starts with an empty log.
+            for (const row of reviewLogs) {
+              if (row.id != null) logStore.put(row);
+            }
+            for (const row of reviewLogs) {
+              if (row.id == null) logStore.add(row);
+            }
+          }
+          if (media) {
+            for (const id of existingMediaIds) {
+              if (!retainedMediaIds.has(id)) media.delete(id);
+            }
+          }
         }
-        if (typeof this._invalidateLifetimeLogStats === 'function') await this._invalidateLifetimeLogStats();
-      }
-  
-      await this.ensureDataIntegrity({ force: true });
+        if (media) {
+          for (const row of mediaRecords.values()) {
+            if (!replace || retainedMediaIds.has(row.id)) media.put(row);
+          }
+        }
+        for (const row of subjects.values()) subjectStore.put(row);
+        for (const row of decks.values()) deckStore.put(row);
+        for (const row of cards) cardStore.put(row);
+        for (const [key, value] of importedMeta) meta.put({ key, value });
+        return { subjectsCount: subjects.size, decksCount: decks.size, cardsCount: cards.length };
+      });
+
+      if (replace) this._notifyMediaRevoke({ clearAll: true });
       this.invalidateSubjectCache();
-  
-      return {
-        subjectsCount: (data.subjects || []).length,
-        decksCount: data.decks.length,
-        cardsCount: data.cards.length
-      };
+      return counts;
     }
   };
 

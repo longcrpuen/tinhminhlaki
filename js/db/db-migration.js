@@ -4,172 +4,150 @@
 (function (root) {
   'use strict';
 
+  const QUIZ_MIGRATION_KEY = 'legacy_db_migrated_v1';
+  const LOFI_MIGRATION_KEY = 'tinhminh_lofi_db_migrated';
+  const QUIZ_STORES = ['subjects', 'decks', 'cards', 'logs', 'meta', 'media'];
+
+  function countRequest(store) {
+    return typeof store.count === 'function' ? store.count() : store.getAllKeys();
+  }
+
+  function recordCount(result) {
+    return typeof result === 'number' ? result : result.length;
+  }
+
+  function withStoreCounts(tx, names, callback) {
+    const counts = {};
+    let remaining = names.length;
+    if (!remaining) callback(counts);
+    for (const name of names) {
+      const request = countRequest(tx.objectStore(name));
+      request.onsuccess = () => {
+        counts[name] = recordCount(request.result);
+        if (--remaining === 0) callback(counts);
+      };
+    }
+  }
+
   const methods = {
     async _migrateLegacyQuizDBIfNeeded(newDb) {
-      const legacyDbName = this.constructor?.LEGACY_DB_NAME || globalThis.QuizDatabase?.LEGACY_DB_NAME;
-      if (!newDb || !newDb.objectStoreNames || typeof newDb.transaction !== 'function' || typeof indexedDB === 'undefined') {
+      if (!newDb?.objectStoreNames || typeof newDb.transaction !== 'function' || typeof indexedDB === 'undefined') {
         return { status: 'unsupported' };
       }
-      const SENTINEL_KEY = 'legacy_db_migrated_v1';
-      const DATA_STORES = ['subjects', 'decks', 'cards', 'logs', 'media'];
-      const ALL_STORES = ['subjects', 'decks', 'cards', 'logs', 'meta', 'media'];
-  
-      const countStore = (dbConn, storeName) => {
-        if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains(storeName)) {
-          return Promise.resolve(0);
+      const legacyDbName = this.constructor.LEGACY_DB_NAME;
+      const stores = QUIZ_STORES.filter(name => newDb.objectStoreNames.contains(name));
+      const dataStores = stores.filter(name => name !== 'meta');
+      const metaRead = newDb.transaction('meta', 'readonly').objectStore('meta');
+      const sentinel = await this._promisify(metaRead.get(QUIZ_MIGRATION_KEY));
+      if (sentinel?.value) return sentinel.value;
+
+      const readTx = newDb.transaction(dataStores, 'readonly');
+      const existingCounts = await Promise.all(
+        dataStores.map(name => this._promisify(countRequest(readTx.objectStore(name))).then(recordCount))
+      );
+      let records = new Map();
+      let initialStatus = 'skipped_non_empty';
+      if (existingCounts.every(count => count === 0)) {
+        records = await this._readLegacyQuizStores(legacyDbName);
+        if (!records) {
+          initialStatus = 'no_legacy_db';
+          records = new Map();
+        } else if ([...records].some(([name, rows]) => rows.length > 0 && !stores.includes(name))) {
+          initialStatus = 'skipped_unsupported_stores';
+        } else {
+          initialStatus = [...records.values()].some(rows => rows.length > 0) ? 'migrated' : 'verified_empty';
         }
-        const tx = dbConn.transaction(storeName, 'readonly');
-        const store = tx.objectStore(storeName);
-        if (typeof store.count === 'function') {
-          return this._promisify(store.count());
-        }
-        if (typeof store.getAllKeys === 'function') {
-          return this._promisify(store.getAllKeys()).then((keys) => (Array.isArray(keys) ? keys.length : 0));
-        }
-        return this._promisify(store.getAll()).then((rows) => (Array.isArray(rows) ? rows.length : 0));
-      };
-  
-      const readMetaKey = (dbConn, key) => {
-        if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains('meta')) {
-          return Promise.resolve(null);
-        }
-        const tx = dbConn.transaction('meta', 'readonly');
-        return this._promisify(tx.objectStore('meta').get(key)).then((row) => (row ? row.value : null));
-      };
-  
-      const writeMetaKey = (dbConn, key, value) => {
-        if (!dbConn.objectStoreNames || !dbConn.objectStoreNames.contains('meta')) {
-          return Promise.resolve();
-        }
-        return new Promise((resolve, reject) => {
-          const tx = dbConn.transaction('meta', 'readwrite');
-          tx.objectStore('meta').put({ key, value });
-          tx.oncomplete = () => resolve();
-          tx.onerror = (e) => reject(e?.target?.error || tx.error || new Error('Meta write failed'));
-          tx.onabort = (e) => reject(e?.target?.error || tx.error || new Error('Meta write aborted'));
-        });
-      };
-  
-      const openLegacyIfExists = () => new Promise((resolve, reject) => {
-        let upgraded = false;
-        const req = indexedDB.open(legacyDbName);
-        req.onupgradeneeded = (e) => {
-          upgraded = true;
-          try {
-            if (e?.target?.transaction && typeof e.target.transaction.abort === 'function') {
-              e.target.transaction.abort();
+      }
+
+      // Recheck the marker and destination under the same lock as the copy.
+      // A failed transaction leaves neither a partial copy nor a completion marker.
+      const tx = newDb.transaction(stores, 'readwrite');
+      return new Promise((resolve, reject) => {
+        let result;
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = (event) => reject(event.target.error || tx.error || new Error('Legacy migration write failed'));
+        tx.onabort = () => reject(tx.error || new Error('Legacy migration write aborted'));
+
+        const meta = tx.objectStore('meta');
+        const request = meta.get(QUIZ_MIGRATION_KEY);
+        request.onsuccess = () => {
+          if (request.result?.value) {
+            result = request.result.value;
+            return;
+          }
+          withStoreCounts(tx, dataStores, (counts) => {
+            const status = Object.values(counts).some(count => count > 0) ? 'skipped_non_empty' : initialStatus;
+            result = { status, migratedAt: Date.now() };
+            if (status !== 'migrated') {
+              meta.put({ key: QUIZ_MIGRATION_KEY, value: result });
+              return;
             }
-          } catch (_) {}
-        };
-        req.onsuccess = (e) => {
-          const db = e?.target?.result || req.result || null;
-          if (upgraded) {
-            try { if (db && typeof db.close === 'function') db.close(); } catch (_) {}
-            resolve(null);
-            return;
-          }
-          resolve(db);
-        };
-        req.onerror = (e) => {
-          if (upgraded) {
-            resolve(null);
-            return;
-          }
-          reject(e?.target?.error || req.error || new Error('Legacy DB open failed'));
+
+            const copiedStores = stores.filter(name => records.has(name));
+            result.counts = Object.fromEntries(copiedStores.map(name => [name, records.get(name).length]));
+            try {
+              for (const name of copiedStores) {
+                const store = tx.objectStore(name);
+                for (const record of records.get(name)) store.put(record);
+              }
+            } catch (err) {
+              tx.abort();
+              reject(err);
+              return;
+            }
+            withStoreCounts(tx, copiedStores, (written) => {
+              const mismatch = copiedStores.find(name =>
+                name === 'meta' ? written[name] < result.counts[name] : written[name] !== result.counts[name]
+              );
+              if (mismatch) {
+                tx.abort();
+                reject(new Error(`Legacy migration count mismatch for store "${mismatch}"`));
+                return;
+              }
+              meta.put({ key: 'lifetime_log_stats', value: null });
+              meta.put({ key: QUIZ_MIGRATION_KEY, value: result });
+            });
+          });
         };
       });
-  
-      let legacyDb = null;
+    },
+
+    async _readLegacyQuizStores(legacyDbName) {
+      if (typeof indexedDB.databases === 'function') {
+        let databases;
+        try { databases = await indexedDB.databases(); } catch (_) {}
+        if (Array.isArray(databases) && !databases.some(info => info?.name === legacyDbName)) return null;
+      }
+
+      const legacyDb = await new Promise((resolve, reject) => {
+        let created = false;
+        const request = indexedDB.open(legacyDbName);
+        request.onupgradeneeded = (event) => {
+          created = true;
+          event.target.transaction?.abort?.();
+        };
+        request.onsuccess = (event) => {
+          const connection = event.target.result;
+          if (created) connection.close?.();
+          resolve(created ? null : connection);
+        };
+        request.onerror = (event) => {
+          if (created) resolve(null);
+          else reject(event.target.error || request.error || new Error('Legacy DB open failed'));
+        };
+      });
+      if (!legacyDb) return null;
+
       try {
-        const sentinel = await readMetaKey(newDb, SENTINEL_KEY);
-        if (sentinel) return sentinel;
-  
-        let existingTotal = 0;
-        for (const s of DATA_STORES) {
-          existingTotal += await countStore(newDb, s);
-        }
-        if (existingTotal > 0) {
-          const result = { status: 'skipped_non_empty', migratedAt: Date.now() };
-          await writeMetaKey(newDb, SENTINEL_KEY, result);
-          return result;
-        }
-  
-        let legacyKnownPresent = false;
-        if (typeof indexedDB.databases === 'function') {
-          try {
-            const dbs = await indexedDB.databases();
-            if (Array.isArray(dbs)) {
-              const exists = dbs.some((info) => info && info.name === legacyDbName);
-              if (!exists) {
-                const result = { status: 'no_legacy_db', migratedAt: Date.now() };
-                await writeMetaKey(newDb, SENTINEL_KEY, result);
-                return result;
-              }
-              legacyKnownPresent = true;
-            }
-          } catch (_) {}
-        }
-  
-        legacyDb = await openLegacyIfExists();
-        if (!legacyDb) {
-          const result = { status: 'no_legacy_db', migratedAt: Date.now() };
-          if (!legacyKnownPresent) {
-            await writeMetaKey(newDb, SENTINEL_KEY, result);
-          }
-          return result;
-        }
-  
-        const storesToCopy = ALL_STORES.filter(
-          (s) => legacyDb.objectStoreNames && legacyDb.objectStoreNames.contains(s)
-            && newDb.objectStoreNames && newDb.objectStoreNames.contains(s)
-        );
-        const recordsByStore = {};
-        const counts = {};
-        for (const s of storesToCopy) {
-          const tx = legacyDb.transaction(s, 'readonly');
-          const rows = await this._promisify(tx.objectStore(s).getAll());
-          const list = Array.isArray(rows) ? rows : [];
-          recordsByStore[s] = list;
-          counts[s] = list.length;
-        }
-  
-        const nonEmptyStores = storesToCopy.filter((s) => recordsByStore[s].length > 0);
-        if (nonEmptyStores.length > 0) {
-          await new Promise((resolve, reject) => {
-            const tx = newDb.transaction(nonEmptyStores, 'readwrite');
-            tx.oncomplete = () => resolve();
-            tx.onerror = (e) => reject(e?.target?.error || tx.error || new Error('Legacy migration write failed'));
-            tx.onabort = (e) => reject(e?.target?.error || tx.error || new Error('Legacy migration write aborted'));
-            for (const s of nonEmptyStores) {
-              const store = tx.objectStore(s);
-              for (const rec of recordsByStore[s]) {
-                store.put(rec);
-              }
-            }
-          });
-        }
-  
-        for (const s of storesToCopy) {
-          const writtenCount = await countStore(newDb, s);
-          const mismatch = s === 'meta' ? writtenCount < counts[s] : writtenCount !== counts[s];
-          if (mismatch) {
-            throw new Error(`Legacy migration count mismatch for store "${s}": expected ${counts[s]}, got ${writtenCount}`);
-          }
-        }
-  
-        const result = { status: 'migrated', counts, migratedAt: Date.now() };
-        await writeMetaKey(newDb, 'lifetime_log_stats', null);
-        await writeMetaKey(newDb, SENTINEL_KEY, result);
-        return result;
-      } catch (err) {
-        console.warn(`[DB] Legacy ${legacyDbName} migration failed:`, err);
-        return { status: 'error', error: err?.message || String(err) };
+        const names = 'length' in legacyDb.objectStoreNames
+          ? Array.from(legacyDb.objectStoreNames)
+          : QUIZ_STORES.filter(name => legacyDb.objectStoreNames.contains(name));
+        if (!names.length) return new Map();
+        const tx = legacyDb.transaction(names, 'readonly');
+        const rows = await Promise.all(names.map(name => this._promisify(tx.objectStore(name).getAll())));
+        return new Map(names.map((name, index) => [name, rows[index]]));
       } finally {
-        try {
-          if (legacyDb && typeof legacyDb.close === 'function') {
-            legacyDb.close();
-          }
-        } catch (_) {}
+        legacyDb.close?.();
       }
     },
   
@@ -242,22 +220,37 @@
       return Boolean(hasQuizLegacy || hasLofiLegacy);
     },
   
-    async deleteLegacyDatabases() {
-      const legacyDbName = this.constructor?.LEGACY_DB_NAME || globalThis.QuizDatabase?.LEGACY_DB_NAME;
-      const legacyLofiDbName = this.constructor?.LEGACY_QUIZ_LOFI_DB_NAME || globalThis.QuizDatabase?.LEGACY_QUIZ_LOFI_DB_NAME;
-      const sentinel = await this.getMeta('legacy_db_migrated_v1', null);
-      if (!sentinel) {
-        return {
-          deleted: false,
-          status: 'refused_missing_sentinel',
-          error: 'Chưa xác minh hoàn tất chuyển đổi dữ liệu (thiếu legacy_db_migrated_v1).'
-        };
+    async getDeletableLegacyDatabases() {
+      if (typeof indexedDB === 'undefined' || typeof indexedDB.deleteDatabase !== 'function') return [];
+      const quizMarker = await this.getMeta(QUIZ_MIGRATION_KEY, null);
+      let audioMarker = null;
+      // The audio player sets this only after committing and checking its own track copy.
+      try { audioMarker = localStorage.getItem(LOFI_MIGRATION_KEY); } catch (_) {}
+      const verified = [];
+      if (quizMarker?.status === 'migrated' || quizMarker?.status === 'verified_empty') {
+        verified.push(this.constructor.LEGACY_DB_NAME);
       }
+      if (audioMarker === 'migrated') verified.push(this.constructor.LEGACY_QUIZ_LOFI_DB_NAME);
+      const exists = await Promise.all(verified.map(name => this._probeDbExistsWithoutCreating(name)));
+      return verified.filter((_, index) => exists[index]);
+    },
+
+    async deleteLegacyDatabases(confirmedNames = null) {
       if (typeof indexedDB === 'undefined' || typeof indexedDB.deleteDatabase !== 'function') {
         return {
           deleted: false,
           status: 'unsupported',
           error: 'Trình duyệt không hỗ trợ xóa IndexedDB.'
+        };
+      }
+      const eligible = await this.getDeletableLegacyDatabases();
+      const targets = confirmedNames ? eligible.filter(name => confirmedNames.includes(name)) : eligible;
+      if (targets.length === 0) {
+        const quizMarker = await this.getMeta(QUIZ_MIGRATION_KEY, null);
+        return {
+          deleted: false,
+          status: quizMarker ? 'refused_unverified_migration' : 'refused_missing_sentinel',
+          error: 'Chưa có cơ sở dữ liệu cũ nào đủ điều kiện dọn dẹp.'
         };
       }
   
@@ -289,7 +282,6 @@
         };
       });
   
-      const targets = [legacyDbName, legacyLofiDbName];
       const results = [];
       for (const dbName of targets) {
         results.push({ name: dbName, ...(await deleteSingleDb(dbName)) });
@@ -365,23 +357,74 @@
     },
   
     async _checkAndSeedDefaultData() {
-      const decks = await this.getAllDecks();
-      if (decks.length === 0) {
-        try {
-          const sampleData = await this._loadSampleData();
-          if (sampleData) {
-            await this.importDeckWithCards(sampleData);
-          }
-        } catch (err) {
-          console.warn('Could not load sample deck automatically:', err);
-          throw err;
-        }
-      } else {
-        // Ensure data integrity on existing decks (self-healing, version-gated)
-        await this.ensureDataIntegrity();
+      const pendingKey = this.constructor.SAMPLE_DECK_PENDING_KEY;
+      const [decks, pending] = await Promise.all([
+        this.getAllDecks(),
+        this.getMeta(pendingKey, false)
+      ]);
+      if (!pending) {
+        if (decks.length > 0) await this.ensureDataIntegrity();
+        return;
       }
+
+      let sample;
+      if (decks.length === 0) {
+        const data = await this._loadSampleData();
+        const parsed = AIParser._normalizeJsonData(data);
+        if (parsed.cards.length === 0) throw new Error('Sample deck contains no cards');
+        const now = Date.now();
+        const deck = {
+          id: this.generateUniqueCardId('deck'),
+          subjectId: 'subj_unassigned',
+          name: parsed.deckName,
+          description: parsed.description,
+          createdAt: now,
+          updatedAt: now
+        };
+        const cards = parsed.cards.map(card => this._syncCardImages({
+          ...card,
+          id: this.generateUniqueCardId(),
+          deckId: deck.id,
+          subjectId: deck.subjectId,
+          createdAt: now,
+          updatedAt: now,
+          srs: { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' },
+          stats: { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null }
+        }));
+        sample = { deck, cards };
+      }
+
+      const tx = this._tx(['meta', 'decks', 'cards'], 'readwrite');
+      const existingLibrary = await new Promise((resolve, reject) => {
+        let hasData = false;
+        tx.oncomplete = () => resolve(hasData);
+        tx.onerror = (event) => reject(event.target.error || tx.error || new Error('Sample deck write failed'));
+        tx.onabort = () => reject(tx.error || new Error('Sample deck write aborted'));
+        const meta = tx.objectStore('meta');
+        const marker = meta.get(pendingKey);
+        marker.onsuccess = () => {
+          withStoreCounts(tx, ['decks', 'cards'], (counts) => {
+            hasData = counts.decks > 0 || counts.cards > 0;
+            if (!marker.result?.value) return;
+            if (!hasData && sample) {
+              try {
+                tx.objectStore('decks').put(sample.deck);
+                const cards = tx.objectStore('cards');
+                for (const card of sample.cards) cards.put(card);
+              } catch (err) {
+                tx.abort();
+                reject(err);
+                return;
+              }
+            }
+            meta.delete(pendingKey);
+          });
+        };
+      });
+      this.invalidateSubjectCache();
+      if (existingLibrary) await this.ensureDataIntegrity();
     },
-  
+
     // --- MIGRATION & BACKUP (SECTION A) ---
     async createPreMigrationBackup() {
       try {

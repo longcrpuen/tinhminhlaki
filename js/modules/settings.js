@@ -221,6 +221,7 @@ export const settingsModule = {
     if (typeof this.syncLegacyDbCleanupUI === 'function') {
       Promise.resolve(this.syncLegacyDbCleanupUI()).catch(() => {});
     }
+    this.syncRollbackSnapshotsUI?.();
   },
 
   shouldShowBackupReminder(params) {
@@ -891,18 +892,15 @@ export const settingsModule = {
     if (typeof document === 'undefined') return false;
     const btn = document.getElementById('btn-cleanup-legacy-db');
     if (!btn) return false;
-    if (typeof db === 'undefined' || !db || typeof db.checkLegacyDbExists !== 'function') {
+    if (typeof db === 'undefined' || !db || typeof db.getDeletableLegacyDatabases !== 'function') {
       btn.hidden = true;
       return false;
     }
     try {
-      const [sentinel, exists] = await Promise.all([
-        typeof db.getMeta === 'function' ? db.getMeta('legacy_db_migrated_v1', null) : null,
-        db.checkLegacyDbExists()
-      ]);
-      const shouldShow = Boolean(sentinel && exists);
-      btn.hidden = !shouldShow;
-      return shouldShow;
+      const eligible = await db.getDeletableLegacyDatabases();
+      btn.hidden = eligible.length === 0;
+      if (!btn.hidden) btn.textContent = `Xóa dữ liệu bản cũ đã xác minh (${eligible.length})`;
+      return !btn.hidden;
     } catch (_) {
       btn.hidden = true;
       return false;
@@ -914,26 +912,82 @@ export const settingsModule = {
       this.showToast?.('Không thể truy cập trình quản lý cơ sở dữ liệu.', 'error');
       return false;
     }
-    const confirmed = typeof this.openConfirmDialog === 'function'
-      ? await this.openConfirmDialog({
-          title: 'Xóa dữ liệu bản cũ',
-          message: 'Dữ liệu từ phiên bản cũ đã được sao chép an toàn sang TinhMinhLaKeyDB. Bạn có muốn xóa cơ sở dữ liệu bản cũ để giải phóng bộ nhớ không?',
-          confirmText: 'Xóa dữ liệu cũ',
-          cancelText: 'Hủy',
-          danger: true
-        })
-      : false;
-    if (!confirmed) return false;
-
-    const res = await db.deleteLegacyDatabases();
-    if (res && res.deleted) {
-      const btn = typeof document !== 'undefined' ? document.getElementById('btn-cleanup-legacy-db') : null;
-      if (btn) btn.hidden = true;
-      this.showToast?.('Đã xóa dữ liệu bản cũ thành công.', 'success');
-      return true;
+    try {
+      const eligible = await db.getDeletableLegacyDatabases();
+      if (eligible.length === 0) {
+        await this.syncLegacyDbCleanupUI();
+        this.showToast?.('Chưa có cơ sở dữ liệu bản cũ đủ điều kiện xóa.', 'warning');
+        return false;
+      }
+      const confirmed = await this.openConfirmDialog?.({
+        title: 'Xóa dữ liệu bản cũ đã xác minh?',
+        message: `Đã xác minh các cơ sở dữ liệu sau đã được chuyển dữ liệu hoặc không chứa dữ liệu: ${eligible.join(', ')}. Bạn có muốn xóa chúng để giải phóng bộ nhớ không?`,
+        confirmText: 'Xóa dữ liệu cũ',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!confirmed) return false;
+      const res = await db.deleteLegacyDatabases(eligible);
+      await this.syncLegacyDbCleanupUI();
+      if (res?.deleted) {
+        this.showToast?.('Đã xóa dữ liệu bản cũ đã xác minh.', 'success');
+        return true;
+      }
+      this.showToast?.(res?.error || 'Không thể xóa dữ liệu bản cũ.', 'warning');
+    } catch (err) {
+      this.showToast?.(`Không thể xóa dữ liệu bản cũ. ${err.message}`, 'warning');
     }
-    this.showToast?.(res?.error || 'Không thể xóa dữ liệu bản cũ.', 'warning');
     return false;
+  },
+
+  async syncRollbackSnapshotsUI() {
+    if (typeof document === 'undefined' || typeof db === 'undefined') return;
+    const section = document.getElementById('rollback-snapshots');
+    const actions = document.getElementById('rollback-snapshot-actions');
+    if (!section || !actions) return;
+    try {
+      const snapshots = await db.getSnapshots();
+      const buttons = (Array.isArray(snapshots) ? snapshots : []).filter(snapshot =>
+        typeof snapshot?.id === 'string' && Number.isFinite(snapshot.timestamp)).map(snapshot => {
+        const timestamp = new Date(snapshot.timestamp).toLocaleString('vi-VN');
+        const count = snapshot.cardsCount ?? snapshot.cards?.length ?? 0;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-secondary';
+        button.textContent = `Khôi phục ${timestamp} (${count} câu)`;
+        button.addEventListener('click', () => this.handleRestoreRollbackSnapshot(snapshot, timestamp, count));
+        return button;
+      });
+      actions.replaceChildren(...buttons);
+      section.hidden = buttons.length === 0;
+    } catch (_) {
+      section.hidden = true;
+    }
+  },
+
+  async handleRestoreRollbackSnapshot(snapshot, timestamp, count) {
+    const legacyNote = snapshot.review_logs === undefined ? ' Điểm khôi phục này không chứa lịch sử ôn tập.' : '';
+    const confirmed = await this.openConfirmDialog?.({
+      title: 'Khôi phục thư viện từ điểm đã lưu?',
+      message: `Thư viện hiện tại sẽ được thay bằng điểm khôi phục lúc ${timestamp}, gồm ${count} câu hỏi.${legacyNote}`,
+      confirmText: 'Khôi phục',
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!confirmed) return false;
+    try {
+      const result = await db.restoreSnapshot(snapshot.id);
+      this.markDbDirty?.();
+      this.showToast?.(`Đã khôi phục ${result.decksCount} bộ thẻ và ${result.cardsCount} câu hỏi.`, 'success');
+      this.updateGlobalStats?.();
+      this.refreshSelectiveExportControls?.();
+      await this.syncRollbackSnapshotsUI();
+      return true;
+    } catch (err) {
+      this.showToast?.(`Không thể khôi phục thư viện. ${err.message}`, 'error');
+      await this.syncRollbackSnapshotsUI();
+      return false;
+    }
   },
 
   resolveThemeTransitionOrigin(originOrEvent) {

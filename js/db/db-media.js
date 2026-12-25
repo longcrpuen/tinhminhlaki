@@ -364,36 +364,52 @@
       return targetSet;
     },
   
-    async _collectRetainedMediaIds(liveCards = null) {
+    _collectRetainedMediaIds(cards, snapshots) {
       const retainedIds = new Set();
-      const cards = Array.isArray(liveCards) ? liveCards : await this.getAllCards();
-      for (let i = 0; i < cards.length; i++) {
-        this._collectCardMediaIds(cards[i], retainedIds);
+      for (const card of cards) {
+        this._collectCardMediaIds(card, retainedIds);
       }
-      try {
-        const snapshots = await this.getMeta('db_snapshots', []);
-        if (Array.isArray(snapshots)) {
-          for (let i = 0; i < snapshots.length; i++) {
-            this._collectSnapshotMediaIds(snapshots[i], retainedIds);
-          }
+      if (Array.isArray(snapshots)) {
+        for (const snapshot of snapshots) {
+          this._collectSnapshotMediaIds(snapshot, retainedIds);
         }
-      } catch (_) {}
+      }
       return retainedIds;
     },
   
-    async gcOrphanedMedia() {
+    async gcOrphanedMedia(candidateIds = null) {
       await this.init();
       if (!this._hasMediaStore()) return { deletedCount: 0, deletedIds: [] };
-      const allKeys = await this.getAllMediaKeys();
-      if (allKeys.length === 0) return { deletedCount: 0, deletedIds: [] };
-  
-      const liveIds = await this._collectRetainedMediaIds();
-  
-      const orphaned = allKeys.filter(k => !liveIds.has(k));
-      if (orphaned.length === 0) return { deletedCount: 0, deletedIds: [] };
-  
-      await this.deleteMediaBlobs(orphaned);
-      return { deletedCount: orphaned.length, deletedIds: orphaned };
+
+      const tx = this._tx(['cards', 'meta', 'media'], 'readwrite');
+      const media = tx.objectStore('media');
+      const cards = tx.objectStore('cards').getAll();
+      const snapshots = tx.objectStore('meta').get('db_snapshots');
+      const useKeys = typeof media.getAllKeys === 'function';
+      const keys = useKeys ? media.getAllKeys() : media.getAll();
+      const deletedIds = await new Promise((resolve, reject) => {
+        let orphaned = [];
+        let error;
+        tx.oncomplete = () => resolve(orphaned);
+        tx.onerror = (event) => { error = event.target.error; };
+        tx.onabort = () => reject(error || tx.error || new Error('Media cleanup aborted.'));
+
+        // Requests in one transaction complete in order. Keep the reference scan and deletes together.
+        keys.onsuccess = () => {
+          try {
+            const retained = this._collectRetainedMediaIds(cards.result, snapshots.result?.value);
+            const allIds = useKeys ? keys.result : keys.result.map(record => record.id);
+            orphaned = allIds.filter(id => (!candidateIds || candidateIds.has(id)) && !retained.has(id));
+            for (const id of orphaned) media.delete(id);
+          } catch (err) {
+            error = err;
+            tx.abort();
+          }
+        };
+      });
+
+      if (deletedIds.length > 0) this._notifyMediaRevoke({ ids: deletedIds });
+      return { deletedCount: deletedIds.length, deletedIds };
     },
   
     async migrateInlineCardImagesToMedia() {

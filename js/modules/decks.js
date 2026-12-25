@@ -552,6 +552,7 @@ export const decksModule = {
     await db.deleteDeck(deckId);
     db.revision = (db.revision || 1) + 1;
     db.invalidateSubjectCache();
+    this.markDbDirty?.();
     if (this._renderedViewRevision) {
       this._renderedViewRevision = { dashboard: 0, decks: 0, bank: 0, stats: 0 };
     }

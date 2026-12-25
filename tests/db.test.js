@@ -311,20 +311,24 @@ test("[L6099] Multi-Image Question Support", async () => {
       const decksMap = new Map([['d1', { id: 'd1', name: 'Deck 1', subjectId: 'subj_unassigned' }]]);
       const subjectsMap = new Map([['subj_unassigned', { id: 'subj_unassigned', name: 'Chưa phân loại' }]]);
       const metaMap = new Map();
-      inst._tx = (stores) => ({
-        oncomplete: null,
-        onerror: null,
-        objectStore: (name) => {
-          const map = name === 'cards' ? cardsMap : (name === 'decks' ? decksMap : (name === 'subjects' ? subjectsMap : metaMap));
-          return {
-            get: (k) => map.get(k),
-            getAll: () => Array.from(map.values()),
-            put: (v) => { map.set(v.id || v.key, v); return v; },
-            delete: (k) => { map.delete(k); return true; },
-            clear: () => map.clear()
-          };
-        }
-      });
+      inst._tx = (stores) => {
+        const tx = {
+          oncomplete: null,
+          onerror: null,
+          objectStore: (name) => {
+            const map = name === 'cards' ? cardsMap : (name === 'decks' ? decksMap : (name === 'subjects' ? subjectsMap : metaMap));
+            return {
+              get: (k) => map.get(k),
+              getAll: () => Array.from(map.values()),
+              put: (v) => { map.set(v.id || v.key, v); return v; },
+              delete: (k) => { map.delete(k); return true; },
+              clear: () => map.clear()
+            };
+          }
+        };
+        setImmediate(() => tx.oncomplete?.());
+        return tx;
+      };
       inst._promisify = async (x) => x;
 
       // Override saveCardsBatch tx completion for synchronous mock
