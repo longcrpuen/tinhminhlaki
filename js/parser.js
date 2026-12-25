@@ -872,9 +872,47 @@ const AIParser = {
     return stripCitationArtifacts(text)
       .toLowerCase()
       .replace(/^câu\s*\d+[\s.:-]*/i, '')
-      .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'’“”]/g, '')
+      .replace(/\u2212/g, '-')
+      .replace(/[.,…#&;:`~()?"'’“”]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
+  },
+
+  _getOptionsSignatureForDedup(qObj) {
+    if (!qObj || typeof qObj !== 'object' || !qObj.options) return '';
+    const list = Array.isArray(qObj.options)
+      ? qObj.options
+      : (typeof qObj.options === 'object' ? Object.values(qObj.options) : []);
+    if (list.length === 0) return '';
+    return list
+      .map((o) => {
+        const txt = (typeof o === 'object' && o !== null) ? (o.text ?? '') : String(o ?? '');
+        return this._normalizeQuestionForComparison(txt);
+      })
+      .filter(Boolean)
+      .join('|');
+  },
+
+  _isTruncatedStemMatch(metaA, metaB) {
+    if (!metaA?.norm || !metaB?.norm || metaA.norm === metaB.norm) return false;
+    const shorter = metaA.norm.length <= metaB.norm.length ? metaA : metaB;
+    const longer = shorter === metaA ? metaB : metaA;
+    if (shorter.norm.length < 20) return false;
+    if (!longer.norm.startsWith(shorter.norm)) return false;
+
+    const shortRaw = String(shorter.rawText || '').trim();
+    if (/\.\.\.$|…$/.test(shortRaw) || shorter.incomplete) {
+      return true;
+    }
+
+    // Without explicit truncation markers, require an unterminated stem, word-boundary prefix,
+    // and compatible options so two distinct complete questions are never merged.
+    if (/[?!.:]$/.test(shortRaw)) return false;
+    if (!longer.norm.startsWith(shorter.norm + ' ')) return false;
+    if (shorter.optionsSig && longer.optionsSig && shorter.optionsSig !== longer.optionsSig) {
+      return false;
+    }
+    return true;
   },
 
   _isQuestionIncompleteForDedup(qObj) {
@@ -904,10 +942,20 @@ const AIParser = {
 
     if (normA === normB) return true;
 
-    if (normA.length >= 20 && normB.length >= 20) {
-      if (normA.startsWith(normB) || normB.startsWith(normA)) {
-        return true;
-      }
+    const metaA = {
+      norm: normA,
+      rawText: textA,
+      incomplete: this._isQuestionIncompleteForDedup(qA),
+      optionsSig: this._getOptionsSignatureForDedup(qA)
+    };
+    const metaB = {
+      norm: normB,
+      rawText: textB,
+      incomplete: this._isQuestionIncompleteForDedup(qB),
+      optionsSig: this._getOptionsSignatureForDedup(qB)
+    };
+    if (this._isTruncatedStemMatch(metaA, metaB)) {
+      return true;
     }
 
     const idA = qA.id ? String(qA.id).trim().toLowerCase() : '';
@@ -925,6 +973,10 @@ const AIParser = {
   _isQuestionMoreComplete(newQ, oldQ) {
     if (!oldQ) return true;
     if (!newQ) return false;
+
+    const newInc = this._isQuestionIncompleteForDedup(newQ);
+    const oldInc = this._isQuestionIncompleteForDedup(oldQ);
+    if (newInc !== oldInc) return !newInc;
 
     const optsNew = Array.isArray(newQ.options) ? newQ.options.length : 0;
     const optsOld = Array.isArray(oldQ.options) ? oldQ.options.length : 0;
@@ -970,13 +1022,14 @@ const AIParser = {
     const byId = new Map();
 
     const extractMeta = (qItem) => {
-      if (!qItem) return { norm: '', id: '', incomplete: false };
-      const text = (typeof qItem === 'object' ? (qItem.question || qItem.q || qItem.title || '') : String(qItem)).trim();
-      if (!text) return { norm: '', id: '', incomplete: false };
-      const norm = this._normalizeQuestionForComparison(text);
+      if (!qItem) return { norm: '', rawText: '', id: '', incomplete: false, optionsSig: '' };
+      const rawText = (typeof qItem === 'object' ? (qItem.question || qItem.q || qItem.title || '') : String(qItem)).trim();
+      if (!rawText) return { norm: '', rawText: '', id: '', incomplete: false, optionsSig: '' };
+      const norm = this._normalizeQuestionForComparison(rawText);
       const id = (typeof qItem === 'object' && qItem.id) ? String(qItem.id).trim().toLowerCase() : '';
       const incomplete = this._isQuestionIncompleteForDedup(qItem);
-      return { norm, id, incomplete };
+      const optionsSig = this._getOptionsSignatureForDedup(qItem);
+      return { norm, rawText, id, incomplete, optionsSig };
     };
 
     const indexQuestion = (idx, meta) => {
@@ -1036,8 +1089,7 @@ const AIParser = {
               if (bucket) {
                 for (let b = 0; b < bucket.length; b++) {
                   const candIdx = bucket[b];
-                  const mNorm = mergedMeta[candIdx].norm;
-                  if (mNorm.length >= 20 && (mNorm.startsWith(meta.norm) || meta.norm.startsWith(mNorm))) {
+                  if (this._isTruncatedStemMatch(mergedMeta[candIdx], meta)) {
                     existingIdx = candIdx;
                     break;
                   }
@@ -1219,11 +1271,12 @@ const AIParser = {
     if (Array.isArray(data)) {
       rawQuestions = data;
     } else if (this._isSingleQuestionObject(data)) {
-      deckName = data.topic || 'Bộ thẻ mới';
+      deckName = (typeof data.topic === 'string' && data.topic.trim()) ? data.topic.trim() : 'Bộ thẻ mới';
       rawQuestions = [data];
     } else if (typeof data === 'object' && data !== null) {
-      deckName = data.quiz_title || data.deckName || data.name || data.title || 'Bộ thẻ mới';
-      description = data.description || '';
+      const rawTitle = data.quiz_title ?? data.deckName ?? data.name ?? data.title;
+      deckName = (typeof rawTitle === 'string' && rawTitle.trim()) ? rawTitle.trim() : 'Bộ thẻ mới';
+      description = typeof data.description === 'string' ? data.description.trim() : '';
       subject = (typeof data.subject === 'string' ? data.subject : (typeof data.subjectName === 'string' ? data.subjectName : (typeof data.subject_name === 'string' ? data.subject_name : ''))).trim();
       expectedCount = this._extractExpectedCount(data);
       rawQuestions = data.questions || data.cards || [];
@@ -1235,10 +1288,13 @@ const AIParser = {
 
     const validCards = [];
     const errors = [];
+    const warnings = [];
 
     rawQuestions.forEach((q, index) => {
       const qIndex = index + 1;
-      const qId = (q && q.id) ? q.id : `q${qIndex}`;
+      const qId = (q && (typeof q.id === 'string' || typeof q.id === 'number') && String(q.id).trim())
+        ? String(q.id).trim()
+        : `q${qIndex}`;
 
       // 1. Validate 'question' field
       if (!q || !q.question || typeof q.question !== 'string' || !q.question.trim()) {
@@ -1268,14 +1324,44 @@ const AIParser = {
       }
       const questionImage = questionImages[0] || null;
 
-      // Common metadata fields
-      const topic = this.stripCitationArtifacts((q.topic || q.category || q.tag || 'Chung').trim());
-      let difficulty = (q.difficulty || 'medium').trim().toLowerCase();
+      // Common metadata fields (validated per row so non-string metadata never aborts the batch)
+      const readMetaString = (candidates, fallback, fieldLabel) => {
+        for (const val of candidates) {
+          if (val === undefined || val === null) continue;
+          if (typeof val === 'string') {
+            const trimmed = val.trim();
+            if (trimmed) return trimmed;
+            continue;
+          }
+          if (typeof val === 'number' || typeof val === 'boolean') {
+            return String(val).trim();
+          }
+          warnings.push({
+            index: qIndex,
+            id: qId,
+            field: fieldLabel,
+            message: `Câu hỏi số ${qIndex} (id: "${qId}") có trường '${fieldLabel}' không hợp lệ (không phải chuỗi), đã dùng giá trị mặc định.`
+          });
+        }
+        return fallback;
+      };
+
+      const topic = this.stripCitationArtifacts(readMetaString([q.topic, q.category, q.tag], 'Chung', 'topic'));
+      let difficulty = readMetaString([q.difficulty], 'medium', 'difficulty').toLowerCase();
       if (!['easy', 'medium', 'hard'].includes(difficulty)) {
+        if (q.difficulty !== undefined && q.difficulty !== null && typeof q.difficulty !== 'string') {
+          warnings.push({
+            index: qIndex,
+            id: qId,
+            field: 'difficulty',
+            message: `Câu hỏi số ${qIndex} (id: "${qId}") có trường 'difficulty' không hợp lệ, đã dùng 'medium'.`
+          });
+        }
         difficulty = 'medium';
       }
-      const explanation = this.stripCitationArtifacts((q.explanation || q.explain || q.note || '').trim());
-      const source = (q.source && ['ai', 'lms', 'manual'].includes(q.source)) ? q.source : 'ai';
+      const explanation = this.stripCitationArtifacts(readMetaString([q.explanation, q.explain, q.note], '', 'explanation'));
+      const rawSource = readMetaString([q.source], 'ai', 'source').toLowerCase();
+      const source = ['ai', 'lms', 'manual'].includes(rawSource) ? rawSource : 'ai';
       let cleanQuestion = this.stripCitationArtifacts(q.question.trim());
 
       // Detect card type (multiple_choice, multi_select, numeric, short_text, cloze)
@@ -1642,6 +1728,7 @@ const AIParser = {
       subject,
       cards: validCards,
       errors: errors,
+      warnings: warnings,
       rawCardsCount: rawQuestions.length,
       expectedCount: expectedCount,
       missingCount: missingCount,
@@ -2159,6 +2246,11 @@ function parseQuestions(cleanedText) {
     // Tách các phương án lựa chọn (từ firstOptIdx đến hết)
     const options = [];
     let currentOpt = null;
+    let feedbackCorrectAnswer = '';
+    let inFeedbackSection = false;
+    let expectingFeedbackAnswer = false;
+    const isFeedbackHeaderLine = (s) => /^(?:Phản hồi|Feedback|Your answer is (?:correct|incorrect|partially correct)\.?|Câu trả lời của bạn (?:đúng|sai|chính xác|chưa chính xác)\.?)$/i.test(s);
+    const feedbackAnswerRe = /^(?:The correct answers? (?:is|are)|Đáp án đúng là|Câu trả lời đúng là):?\s*(.*)$/i;
 
     if (firstOptIdx !== -1) {
       for (let i = firstOptIdx; i < blockLines.length; i++) {
@@ -2167,6 +2259,31 @@ function parseQuestions(cleanedText) {
 
         // Bỏ qua dòng trống trong lúc gộp đáp án
         if (!trimmed) continue;
+
+        // Tách riêng dòng phản hồi Moodle khỏi lựa chọn cuối cùng
+        const feedbackAnsMatch = trimmed.match(feedbackAnswerRe);
+        if (feedbackAnsMatch) {
+          inFeedbackSection = true;
+          const captured = feedbackAnsMatch[1].trim();
+          if (captured) {
+            feedbackCorrectAnswer = captured;
+            expectingFeedbackAnswer = false;
+          } else {
+            expectingFeedbackAnswer = true;
+          }
+          continue;
+        }
+        if (isFeedbackHeaderLine(trimmed)) {
+          inFeedbackSection = true;
+          continue;
+        }
+        if (inFeedbackSection) {
+          if (expectingFeedbackAnswer && !/^(?:Hoàn thành|Chưa hoàn thành|Đạt điểm|Đoạn văn câu hỏi)/i.test(trimmed)) {
+            feedbackCorrectAnswer = trimmed;
+            expectingFeedbackAnswer = false;
+          }
+          continue;
+        }
 
         // Bỏ qua nếu có Select one or more / Select one lạc vào
         if (/^Select one or more:?$/i.test(trimmed)) {
@@ -2277,10 +2394,89 @@ function parseQuestions(cleanedText) {
       console.warn(`[LMSParser] Khối câu hỏi số ${blockNumber}: Chỉ có ${options.length} phương án lựa chọn.`);
     }
 
+    let resolvedCorrectOptionId = null;
+    let resolvedAnswerIndex = -1;
+    let resolvedMultiIds = [];
+
+    if (feedbackCorrectAnswer) {
+      const cleanFeedback = stripCitationArtifacts(feedbackCorrectAnswer).trim();
+      const normOptText = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const resolveUniqueOption = (rawPiece) => {
+        const piece = String(rawPiece || '').trim();
+        if (!piece) return -1;
+        const normPiece = normOptText(piece);
+        const exactMatches = options
+          .map((o, idx) => (normOptText(o.text) === normPiece ? idx : -1))
+          .filter((idx) => idx !== -1);
+        if (exactMatches.length === 1) return exactMatches[0];
+        if (exactMatches.length > 1) return -2; // ambiguous
+
+        const letterOnly = piece.match(/^([a-zA-Z])[\.\)\:]?$/);
+        if (letterOnly) {
+          const idMatches = options
+            .map((o, idx) => (String(o.id || '').toLowerCase() === letterOnly[1].toLowerCase() ? idx : -1))
+            .filter((idx) => idx !== -1);
+          return idMatches.length === 1 ? idMatches[0] : (idMatches.length > 1 ? -2 : -1);
+        }
+
+        const prefixed = piece.match(/^([a-zA-Z])[\.\)\:]\s+(.+)$/);
+        if (prefixed) {
+          const prefLetter = prefixed[1].toLowerCase();
+          const prefText = normOptText(prefixed[2]);
+          const exactPair = options
+            .map((o, idx) => (String(o.id || '').toLowerCase() === prefLetter && normOptText(o.text) === prefText ? idx : -1))
+            .filter((idx) => idx !== -1);
+          if (exactPair.length === 1) return exactPair[0];
+          const textOnly = options
+            .map((o, idx) => (normOptText(o.text) === prefText ? idx : -1))
+            .filter((idx) => idx !== -1);
+          if (textOnly.length === 1) return textOnly[0];
+          if (textOnly.length > 1) return -2;
+        }
+        return -1;
+      };
+
+      if (hasMultipleCorrect) {
+        const parts = cleanFeedback.split(/\s*[,;]\s*/).map((p) => p.trim()).filter(Boolean);
+        const matchedIdxSet = new Set();
+        let allResolved = parts.length > 0;
+        for (const p of parts) {
+          const idx = resolveUniqueOption(p);
+          if (idx >= 0) {
+            matchedIdxSet.add(idx);
+          } else {
+            allResolved = false;
+            break;
+          }
+        }
+        if (allResolved && matchedIdxSet.size > 0) {
+          const sorted = Array.from(matchedIdxSet).sort((a, b) => a - b);
+          resolvedMultiIds = sorted.map((idx) => String(options[idx].id || '').toUpperCase());
+          resolvedAnswerIndex = sorted[0];
+          resolvedCorrectOptionId = String(options[sorted[0]].id || '').toLowerCase();
+          options.forEach((o, idx) => { o.isCorrect = matchedIdxSet.has(idx); });
+        } else {
+          needsReview = true;
+          if (!reviewWarning) reviewWarning = '⚠️ Không thể khớp duy nhất đáp án đúng từ phản hồi LMS';
+        }
+      } else {
+        const idx = resolveUniqueOption(cleanFeedback);
+        if (idx >= 0) {
+          resolvedAnswerIndex = idx;
+          resolvedCorrectOptionId = String(options[idx].id || '').toLowerCase();
+        } else {
+          needsReview = true;
+          reviewWarning = idx === -2
+            ? '⚠️ Phản hồi LMS khớp nhiều đáp án, cần chọn thủ công'
+            : '⚠️ Không thể khớp duy nhất đáp án đúng từ phản hồi LMS';
+        }
+      }
+    }
+
     const questionCard = {
       question: questionText,
       options: options,
-      correct_option_id: null,
+      correct_option_id: resolvedCorrectOptionId,
       explanation: '',
       difficulty: null,
       needs_review: needsReview,
@@ -2290,9 +2486,9 @@ function parseQuestions(cleanedText) {
       index: blockNumber,
       type: hasMultipleCorrect ? 'multi_select' : 'multiple_choice',
       rawOptions: options,
-      correctOptionId: null,
-      ...(hasMultipleCorrect ? { correct_option_ids: [], correctOptionIds: [] } : {}),
-      answerIndex: -1,
+      correctOptionId: resolvedCorrectOptionId,
+      ...(hasMultipleCorrect ? { correct_option_ids: resolvedMultiIds, correctOptionIds: [...resolvedMultiIds] } : {}),
+      answerIndex: resolvedAnswerIndex,
       correct_answer: '',
       source: 'lms',
       topic: '',
@@ -2353,43 +2549,69 @@ const LMSParser = {
       return 0;
     }
 
-    let tokens = [];
+    const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const isAssignableMcq = (card) => (
+      card &&
+      card.type !== 'numeric' &&
+      card.type !== 'short_text' &&
+      card.type !== 'cloze' &&
+      card.type !== 'multi_select'
+    );
+    const assignLetterToCard = (card, targetLetter) => {
+      if (!isAssignableMcq(card)) return false;
+      const opts = card.options || card.rawOptions || [];
+      const foundIdx = opts.findIndex((o, idx) => {
+        const id = (typeof o === 'object' && o !== null && o.id) ? o.id.toLowerCase() : defaultLetters[idx];
+        return id === targetLetter;
+      });
+      if (foundIdx === -1) return false;
+      const chosenId = (typeof opts[foundIdx] === 'object' && opts[foundIdx].id)
+        ? opts[foundIdx].id.toLowerCase()
+        : defaultLetters[foundIdx];
+      card.correct_option_id = chosenId;
+      card.correctOptionId = chosenId;
+      card.answerIndex = foundIdx;
+      return true;
+    };
 
-    // Hỗ trợ dạng đánh số: "1.b", "1: a", "1-c"
-    const numberedMatches = [...answerSequenceStr.matchAll(/\b\d+[\s.:\)-]+([a-zA-Z])\b/g)];
+    // Hỗ trợ dạng đánh số: "1.b", "1: a", "3-c" — ánh xạ đúng số thứ tự câu hỏi gốc
+    const numberedMatches = [...answerSequenceStr.matchAll(/\b(\d+)[\s.:\)-]+([a-zA-Z])\b/g)];
     if (numberedMatches.length > 0) {
-      tokens = numberedMatches.map(m => m[1].toLowerCase());
-    } else {
-      // Tách chuỗi chữ cái
-      const clean = answerSequenceStr.replace(/[^a-zA-Z]/g, '');
-      tokens = clean.split('').map(c => c.toLowerCase());
+      const cardByNumber = new Map();
+      cards.forEach((card, idx) => {
+        if (!card) return;
+        const entryNum = (Number.isInteger(card.index) && card.index >= 1) ? card.index : (idx + 1);
+        if (!cardByNumber.has(entryNum)) {
+          cardByNumber.set(entryNum, card);
+        }
+      });
+
+      const assignedCards = new Set();
+      numberedMatches.forEach((m) => {
+        const qNum = parseInt(m[1], 10);
+        const targetLetter = m[2].toLowerCase();
+        const card = cardByNumber.get(qNum);
+        if (card && assignLetterToCard(card, targetLetter)) {
+          assignedCards.add(card);
+        }
+      });
+      return assignedCards.size;
     }
 
+    // Dạng chuỗi chữ cái không đánh số: gán tuần tự cho các câu trắc nghiệm
+    const clean = answerSequenceStr.replace(/[^a-zA-Z]/g, '');
+    const tokens = clean.split('').map(c => c.toLowerCase());
     if (tokens.length === 0) return 0;
 
     let assignedCount = 0;
     let tokenIdx = 0;
 
     cards.forEach(card => {
-      if (card.type === 'numeric' || card.type === 'short_text' || card.type === 'cloze' || card.type === 'multi_select') return;
+      if (!isAssignableMcq(card)) return;
       if (tokenIdx >= tokens.length) return;
 
       const targetLetter = tokens[tokenIdx++];
-      const opts = card.options || card.rawOptions || [];
-      const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-
-      const foundIdx = opts.findIndex((o, idx) => {
-        const id = (typeof o === 'object' && o !== null && o.id) ? o.id.toLowerCase() : defaultLetters[idx];
-        return id === targetLetter;
-      });
-
-      if (foundIdx !== -1) {
-        const chosenId = (typeof opts[foundIdx] === 'object' && opts[foundIdx].id)
-          ? opts[foundIdx].id.toLowerCase()
-          : defaultLetters[foundIdx];
-        card.correct_option_id = chosenId;
-        card.correctOptionId = chosenId;
-        card.answerIndex = foundIdx;
+      if (assignLetterToCard(card, targetLetter)) {
         assignedCount++;
       }
     });

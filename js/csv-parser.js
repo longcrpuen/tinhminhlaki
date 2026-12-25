@@ -215,10 +215,15 @@ export function parseDelimitedRows(text, options = {}) {
 
   /** @type {string[][]} */
   const rows = [];
+  /** @type {Array<{ row: number, line: number, code: string, message: string }>} */
+  const errors = [];
   /** @type {string[]} */
   let currentRow = [];
   let currentCell = '';
   let inQuotes = false;
+  let currentLine = dataStartLine;
+  let rowStartLine = dataStartLine;
+  let quoteStartLine = -1;
 
   for (let i = 0; i < bodyText.length; i++) {
     const ch = bodyText[i];
@@ -232,13 +237,19 @@ export function parseDelimitedRows(text, options = {}) {
           inQuotes = false;
         }
       } else {
+        if (ch === '\n') currentLine++;
         currentCell += ch;
       }
       continue;
     }
 
+    if (currentRow.length === 0 && currentCell.length === 0 && ch !== '\n') {
+      rowStartLine = currentLine;
+    }
+
     if (ch === '"' && currentCell.length === 0) {
       inQuotes = true;
+      quoteStartLine = currentLine;
     } else if (ch === delimiter) {
       currentRow.push(currentCell);
       currentCell = '';
@@ -249,19 +260,29 @@ export function parseDelimitedRows(text, options = {}) {
       }
       currentRow = [];
       currentCell = '';
+      currentLine++;
+      rowStartLine = currentLine;
     } else {
       currentCell += ch;
     }
   }
 
-  if (currentCell.length > 0 || currentRow.length > 0) {
+  if (inQuotes) {
+    const badLine = rowStartLine > 0 ? rowStartLine : (quoteStartLine > 0 ? quoteStartLine : currentLine);
+    errors.push({
+      row: badLine,
+      line: badLine,
+      code: 'UNTERMINATED_QUOTE',
+      message: `Dòng ${badLine}: Dấu ngoặc kép (") chưa được đóng trước khi kết thúc dữ liệu.`
+    });
+  } else if (currentCell.length > 0 || currentRow.length > 0) {
     currentRow.push(currentCell);
     if (currentRow.some(cell => cell.trim() !== '')) {
       rows.push(currentRow);
     }
   }
 
-  return { rows, delimiter, meta, dataStartLine };
+  return { rows, delimiter, meta, dataStartLine, errors, hasUnterminatedQuote: errors.length > 0 };
 }
 
 const ROLE_ALIASES = {
@@ -501,11 +522,12 @@ function resolveOptionIndices(rawAnswer, rawOptions) {
 export function parseToCards(text, options = {}) {
   const parsed = parseDelimitedRows(text, { delimiter: options.delimiter });
   const { rows, delimiter, meta } = parsed;
+  const parseErrors = Array.isArray(parsed.errors) ? parsed.errors : [];
 
   if (rows.length === 0) {
     return {
       cards: [],
-      errors: [],
+      errors: parseErrors.slice(),
       warnings: [],
       delimiter,
       headers: [],
@@ -700,6 +722,10 @@ export function parseToCards(text, options = {}) {
       hasDuplicateOptions: false
     });
   });
+
+  if (parseErrors.length > 0) {
+    errors.push(...parseErrors);
+  }
 
   if (cards.length === 0 && errors.length === 0 && dataRows.length > 0) {
     warnings.push('Không trích xuất được thẻ hợp lệ nào. Hãy kiểm tra dấu phân cách hoặc ánh xạ cột.');
