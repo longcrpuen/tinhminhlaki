@@ -719,12 +719,138 @@ export function parseToCards(text, options = {}) {
   };
 }
 
+/**
+ * Resolve a single stored option identifier (letter/id/index) to its canonical
+ * position in the card's options list, checking card.rawOptions[].id FIRST
+ * before falling back to object .id or display letter indices.
+ * @param {Object} card
+ * @param {string | number | null | undefined} rawId
+ * @returns {number}
+ */
+export function resolveCanonicalOptionIndex(card, rawId) {
+  if (!card || typeof card !== 'object') return -1;
+  const opts = Array.isArray(card.options) && card.options.length > 0
+    ? card.options
+    : (Array.isArray(card.rawOptions) ? card.rawOptions : []);
+  const count = opts.length;
+  if (count === 0) return -1;
+
+  if (typeof rawId === 'number' && Number.isInteger(rawId) && rawId >= 0 && rawId < count) {
+    return rawId;
+  }
+  const targetId = String(rawId ?? '').trim().toLowerCase();
+  if (!targetId) return -1;
+
+  if (Array.isArray(card.rawOptions)) {
+    const rawIdx = card.rawOptions.findIndex(
+      (ro, idx) => idx < count && ro && typeof ro === 'object' && ro.id !== undefined && ro.id !== null && String(ro.id).trim().toLowerCase() === targetId
+    );
+    if (rawIdx !== -1) return rawIdx;
+  }
+
+  const objIdx = opts.findIndex(
+    (o) => o && typeof o === 'object' && o.id !== undefined && o.id !== null && String(o.id).trim().toLowerCase() === targetId
+  );
+  if (objIdx !== -1) return objIdx;
+
+  if (/^[a-z]$/.test(targetId)) {
+    const letterIdx = targetId.charCodeAt(0) - 97;
+    if (letterIdx >= 0 && letterIdx < count) return letterIdx;
+  }
+  return -1;
+}
+
+/**
+ * Resolve the canonical single correct option index for a card.
+ * @param {Object} card
+ * @returns {number}
+ */
+export function resolveCanonicalCorrectIndex(card) {
+  const cType = String(card?.type || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!card || cType === 'numeric' || cType === 'number' || cType === 'short_text' || cType === 'shorttext' || cType === 'cloze' || cType === 'cloze_deletion' || cType === 'fill_in_blank') {
+    return -1;
+  }
+  const opts = Array.isArray(card.options) && card.options.length > 0
+    ? card.options
+    : (Array.isArray(card.rawOptions) ? card.rawOptions : []);
+  if (opts.length === 0) return -1;
+
+  const rawId = card.correct_option_id ?? card.correctOptionId ?? null;
+  if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
+    const resolved = resolveCanonicalOptionIndex(card, rawId);
+    if (resolved !== -1) return resolved;
+  }
+
+  if (typeof card.answerIndex === 'number' && Number.isInteger(card.answerIndex) && card.answerIndex >= 0 && card.answerIndex < opts.length) {
+    return card.answerIndex;
+  }
+
+  if (Array.isArray(card.rawOptions)) {
+    const rawCorrect = card.rawOptions.findIndex((ro, idx) => idx < opts.length && ro && ro.isCorrect === true);
+    if (rawCorrect !== -1) return rawCorrect;
+  }
+
+  return 0;
+}
+
+/**
+ * Resolve all canonical correct option indices for a card (single or multi-select).
+ * @param {Object} card
+ * @returns {number[]}
+ */
+export function resolveCanonicalCorrectIndices(card) {
+  const cType = String(card?.type || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!card || cType === 'numeric' || cType === 'number' || cType === 'short_text' || cType === 'shorttext' || cType === 'cloze' || cType === 'cloze_deletion' || cType === 'fill_in_blank') {
+    return [];
+  }
+  const opts = Array.isArray(card.options) && card.options.length > 0
+    ? card.options
+    : (Array.isArray(card.rawOptions) ? card.rawOptions : []);
+  if (opts.length === 0) return [];
+
+  const isMulti = cType === 'multi_select' || cType === 'multiselect' || cType === 'multiple_select';
+  if (!isMulti) {
+    const singleIdx = resolveCanonicalCorrectIndex(card);
+    return singleIdx >= 0 ? [singleIdx] : [];
+  }
+
+  const rawIds = Array.isArray(card.correct_option_ids)
+    ? card.correct_option_ids
+    : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
+  const matched = new Set();
+  for (let i = 0; i < rawIds.length; i++) {
+    const resolved = resolveCanonicalOptionIndex(card, rawIds[i]);
+    if (resolved !== -1) matched.add(resolved);
+  }
+  if (matched.size === 0 && Array.isArray(card.rawOptions)) {
+    card.rawOptions.forEach((ro, idx) => {
+      if (ro && ro.isCorrect === true && idx < opts.length) matched.add(idx);
+    });
+  }
+  if (matched.size === 0) {
+    const fallbackIdx = resolveCanonicalCorrectIndex(card);
+    if (fallbackIdx >= 0 && fallbackIdx < opts.length) matched.add(fallbackIdx);
+  }
+  return Array.from(matched).sort((a, b) => a - b);
+}
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.TinhMinhOptionResolver = {
+    resolveCanonicalOptionIndex,
+    resolveCanonicalCorrectIndex,
+    resolveCanonicalCorrectIndices
+  };
+}
+
 export const CSVAnkiParser = {
   detectDelimiter,
   parseDelimitedRows,
   detectColumnMapping,
   parseToCards,
-  stripSafeHtml
+  stripSafeHtml,
+  resolveCanonicalOptionIndex,
+  resolveCanonicalCorrectIndex,
+  resolveCanonicalCorrectIndices
 };
 
 export default CSVAnkiParser;

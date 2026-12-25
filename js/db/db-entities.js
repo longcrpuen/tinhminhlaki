@@ -589,6 +589,51 @@
       return this.saveCard(card, { forceNew: true, ...options });
     },
   
+    async recordCardStatsDelta(cardId, { isCorrect, reviewedAt = Date.now(), srs = undefined } = {}) {
+      if (!cardId) return { updated: false, skippedDeleted: true, card: null };
+      await this.init();
+      const tx = this._tx('cards', 'readwrite');
+      return new Promise((resolve, reject) => {
+        let done = false, res = { updated: false, skippedDeleted: true, card: null };
+        const fail = (err) => { if (!done) { done = true; reject(err || tx.error || new Error('recordCardStatsDelta failed')); } };
+        tx.oncomplete = () => {
+          if (done) return;
+          done = true;
+          if (res.updated && res.card) {
+            const prevRev = this.revision || 1;
+            this.revision = prevRev + 1;
+            this._subjectCache = null;
+            if (this._memCache?.revision === prevRev && Array.isArray(this._memCache.cards)) {
+              const i = this._memCache.cards.findIndex(c => c.id === res.card.id);
+              if (i !== -1) this._memCache.cards[i] = this._attachCardImageGetter({ ...res.card });
+              this._memCache.revision = this.revision;
+            } else this._memCache = { revision: this.revision, cards: null, decks: null, subjects: null };
+          }
+          resolve(res);
+        };
+        tx.onerror = (e) => fail(tx.error || e?.target?.error);
+        tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('recordCardStatsDelta aborted'));
+        try {
+          const store = tx.objectStore('cards'), req = store.get(cardId);
+          req.onsuccess = () => {
+            const latest = req.result;
+            if (!latest) return;
+            const st = latest.stats && typeof latest.stats === 'object' ? { ...latest.stats } : {};
+            const k = isCorrect ? 'correctCount' : 'incorrectCount';
+            st.reviewsCount = (Number(st.reviewsCount) || 0) + 1;
+            st[k] = (Number(st[k]) || 0) + 1;
+            st.lastReviewed = Number.isFinite(reviewedAt) ? reviewedAt : Date.now();
+            latest.stats = st;
+            if (srs !== undefined) latest.srs = srs;
+            latest.updatedAt = Date.now();
+            store.put(latest);
+            res = { updated: true, skippedDeleted: false, card: latest };
+          };
+          req.onerror = (e) => fail(req.error || e?.target?.error);
+        } catch (err) { fail(err); }
+      });
+    },
+
     async saveCard(card, options = {}) {
       await this.init();
       
@@ -619,26 +664,9 @@
       if (!card.createdAt) card.createdAt = Date.now();
       card.updatedAt = Date.now();
   
-      // Default SRS values
-      if (!card.srs) {
-        card.srs = {
-          repetition: 0,
-          interval: 0,
-          easeFactor: 2.5,
-          dueDate: Date.now(), // Due immediately for new cards
-          state: 'new' // 'new', 'learning', 'review', 'mastered'
-        };
-      }
-  
-      // Default stats
-      if (!card.stats) {
-        card.stats = {
-          reviewsCount: 0,
-          correctCount: 0,
-          incorrectCount: 0,
-          lastReviewed: null
-        };
-      }
+      // Default SRS & stats values
+      if (!card.srs) card.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+      if (!card.stats) card.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
   
       this._syncCardImages(card);
   
@@ -725,23 +753,8 @@
         if (!card.createdAt) card.createdAt = Date.now();
         card.updatedAt = Date.now();
   
-        if (!card.srs) {
-          card.srs = {
-            repetition: 0,
-            interval: 0,
-            easeFactor: 2.5,
-            dueDate: Date.now(),
-            state: 'new'
-          };
-        }
-        if (!card.stats) {
-          card.stats = {
-            reviewsCount: 0,
-            correctCount: 0,
-            incorrectCount: 0,
-            lastReviewed: null
-          };
-        }
+        if (!card.srs) card.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+        if (!card.stats) card.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
         this._syncCardImages(card);
       }
   
@@ -1049,19 +1062,8 @@
     async resetDeckProgress(deckId) {
       const cards = await this.getCardsByDeck(deckId);
       for (const c of cards) {
-        c.srs = {
-          repetition: 0,
-          interval: 0,
-          easeFactor: 2.5,
-          dueDate: Date.now(),
-          state: 'new'
-        };
-        c.stats = {
-          reviewsCount: 0,
-          correctCount: 0,
-          incorrectCount: 0,
-          lastReviewed: null
-        };
+        c.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+        c.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
       }
       await this.saveCardsBatch(cards);
       this.invalidateSubjectCache();

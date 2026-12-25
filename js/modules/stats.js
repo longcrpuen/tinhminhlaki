@@ -521,7 +521,7 @@ export const statsModule = {
     for (let i = 0; i < logList.length; i++) {
       const l = logList[i];
       if (!l) continue;
-      if (l.cramMode === true || l.mode === 'cram') continue;
+      if (l.cramMode === true || l.mode === 'cram' || l.mode === 'exam') continue;
       const hasPrevState = typeof l.prevState === 'string' && l.prevState.length > 0;
       const isGraduated = hasPrevState
         ? (l.prevState === 'review' || l.prevState === 'mastered')

@@ -71,40 +71,11 @@ export const studyFlashcardModule = {
   },
 
   getCorrectOptionIndices(card) {
-    const cardType = this.getCardType(card);
-    if (!card || cardType === 'numeric' || cardType === 'short_text' || cardType === 'cloze') return [];
-    const opts = card.options || card.rawOptions || [];
-    if (cardType !== 'multi_select') {
-      const singleIdx = this.getCorrectOptionIndex(card);
-      return singleIdx >= 0 ? [singleIdx] : [];
+    if (typeof globalThis !== 'undefined' && globalThis.TinhMinhOptionResolver?.resolveCanonicalCorrectIndices) {
+      return globalThis.TinhMinhOptionResolver.resolveCanonicalCorrectIndices(card);
     }
-    const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-    const rawIds = Array.isArray(card.correct_option_ids)
-      ? card.correct_option_ids
-      : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
-    const matched = new Set();
-    rawIds.forEach((rawId) => {
-      if (typeof rawId === 'number' && Number.isInteger(rawId) && rawId >= 0 && rawId < opts.length) {
-        matched.add(rawId);
-        return;
-      }
-      const targetId = String(rawId ?? '').trim().toLowerCase();
-      if (!targetId) return;
-      const byObjId = opts.findIndex((o, idx) => (typeof o === 'object' && o !== null && o.id !== undefined) ? String(o.id).trim().toLowerCase() === targetId : letters[idx] === targetId);
-      if (byObjId !== -1) { matched.add(byObjId); return; }
-      const letterIdx = letters.indexOf(targetId);
-      if (letterIdx !== -1 && letterIdx < opts.length) matched.add(letterIdx);
-    });
-    if (matched.size === 0 && Array.isArray(card.rawOptions)) {
-      card.rawOptions.forEach((ro, idx) => {
-        if (ro && ro.isCorrect === true && idx < opts.length) matched.add(idx);
-      });
-    }
-    if (matched.size === 0) {
-      const fallbackIdx = this.getCorrectOptionIndex(card);
-      if (fallbackIdx >= 0 && fallbackIdx < opts.length) matched.add(fallbackIdx);
-    }
-    return Array.from(matched).sort((a, b) => a - b);
+    const idx = this.getCorrectOptionIndex(card);
+    return idx >= 0 ? [idx] : [];
   },
 
   nextFlashcardReview(event) {

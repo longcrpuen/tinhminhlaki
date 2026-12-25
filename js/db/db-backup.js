@@ -255,14 +255,45 @@
   
       const defaultLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
       const lowerLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+      const resolveOptionIdIdx = (rawId) => {
+        if (typeof globalThis !== 'undefined' && globalThis.TinhMinhOptionResolver?.resolveCanonicalOptionIndex) {
+          return globalThis.TinhMinhOptionResolver.resolveCanonicalOptionIndex(card, rawId);
+        }
+        if (typeof rawId === 'number' && Number.isInteger(rawId) && rawId >= 0 && rawId < card.options.length) return rawId;
+        const cid = String(rawId ?? '').trim().toLowerCase();
+        if (!cid) return -1;
+        if (Array.isArray(card.rawOptions)) {
+          const rIdx = card.rawOptions.findIndex(
+            (ro, i) => i < card.options.length && ro && typeof ro === 'object' && ro.id !== undefined && String(ro.id).trim().toLowerCase() === cid
+          );
+          if (rIdx !== -1) return rIdx;
+        }
+        if (/^[a-z]$/.test(cid)) {
+          const lIdx = cid.charCodeAt(0) - 97;
+          if (lIdx >= 0 && lIdx < card.options.length) return lIdx;
+        }
+        return -1;
+      };
       let mutated = false;
   
       if (card.type === 'multi_select') {
-        const rawIds = Array.isArray(card.correct_option_ids) ? card.correct_option_ids : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
-        const validSet = new Set(rawIds.map(id => lowerLetters.indexOf(String(id || '').trim().toLowerCase())).filter(i => i !== -1 && i < card.options.length));
-        if (validSet.size === 0 && Array.isArray(card.rawOptions)) card.rawOptions.forEach((ro, i) => { if (ro?.isCorrect === true && i < card.options.length) validSet.add(i); });
-        const sorted = Array.from(validSet).sort((a, b) => a - b);
-        const expectedIds = sorted.map(i => defaultLetters[i] || `${i + 1}`);
+        const sorted = (typeof globalThis !== 'undefined' && globalThis.TinhMinhOptionResolver?.resolveCanonicalCorrectIndices)
+          ? globalThis.TinhMinhOptionResolver.resolveCanonicalCorrectIndices(card)
+          : (() => {
+              const rawIds = Array.isArray(card.correct_option_ids) ? card.correct_option_ids : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
+              const set = new Set(rawIds.map(resolveOptionIdIdx).filter(i => i !== -1 && i < card.options.length));
+              if (set.size === 0 && Array.isArray(card.rawOptions)) {
+                card.rawOptions.forEach((ro, i) => { if (ro?.isCorrect === true && i < card.options.length) set.add(i); });
+              }
+              return Array.from(set).sort((a, b) => a - b);
+            })();
+        const validSet = new Set(sorted);
+        const expectedIds = sorted.map((i) => {
+          const rawOptId = Array.isArray(card.rawOptions) && card.rawOptions[i] && typeof card.rawOptions[i] === 'object'
+            ? String(card.rawOptions[i].id ?? '').trim()
+            : '';
+          return rawOptId ? rawOptId.toUpperCase() : (defaultLetters[i] || String.fromCharCode(65 + i));
+        });
         const prev = Array.isArray(card.correct_option_ids) ? card.correct_option_ids : [];
         if (prev.length !== expectedIds.length || prev.some((v, i) => v !== expectedIds[i])) { card.correct_option_ids = expectedIds; mutated = true; }
         const prevC = Array.isArray(card.correctOptionIds) ? card.correctOptionIds : [];
@@ -277,17 +308,9 @@
       let resolvedAnswerIdx = typeof card.answerIndex === 'number' && card.answerIndex >= 0 ? card.answerIndex : 0;
       const rawCid = card.correct_option_id ?? card.correctOptionId ?? null;
       if (rawCid !== null && rawCid !== undefined && String(rawCid).trim() !== '') {
-        const cid = String(rawCid).trim().toLowerCase();
-        const rawOptIdx = Array.isArray(card.rawOptions)
-          ? card.rawOptions.findIndex(ro => ro && typeof ro === 'object' && String(ro.id ?? '').trim().toLowerCase() === cid)
-          : -1;
-        if (rawOptIdx !== -1 && rawOptIdx < card.options.length) {
-          resolvedAnswerIdx = rawOptIdx;
-        } else {
-          const letterIdx = lowerLetters.indexOf(cid);
-          if (letterIdx !== -1 && letterIdx < card.options.length) {
-            resolvedAnswerIdx = letterIdx;
-          }
+        const resolved = resolveOptionIdIdx(rawCid);
+        if (resolved !== -1) {
+          resolvedAnswerIdx = resolved;
         }
       }
       if (card.answerIndex !== resolvedAnswerIdx) {
@@ -297,7 +320,7 @@
       const preservedRawId = Array.isArray(card.rawOptions) && card.rawOptions[resolvedAnswerIdx] && typeof card.rawOptions[resolvedAnswerIdx] === 'object'
         ? String(card.rawOptions[resolvedAnswerIdx].id ?? '').trim().toLowerCase()
         : '';
-      const expectedCid = preservedRawId || lowerLetters[resolvedAnswerIdx] || 'a';
+      const expectedCid = preservedRawId || lowerLetters[resolvedAnswerIdx] || String.fromCharCode(97 + resolvedAnswerIdx) || 'a';
       if (card.correct_option_id !== expectedCid) {
         card.correct_option_id = expectedCid;
         mutated = true;

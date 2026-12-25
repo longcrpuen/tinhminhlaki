@@ -1,6 +1,7 @@
 export const studySessionModule = {
   cramModeEnabled: false,
   _isCompletingSession: false,
+  _nothingDueState: null,
   _batteryCountTimer: null,
   _batterySegTimer: null,
   _batteryAnimToken: 0,
@@ -24,65 +25,46 @@ export const studySessionModule = {
       if (focusBtn) focusBtn.style.display = 'none';
     }
     this.closeAllModals();
+    this._hideNothingDueState?.();
     this._syncStudyUndoButtonUI(null);
     this.navigateTo(targetView || 'decks');
   },
 
-  async startSubjectSession(subjectId = null, mode = 'srs') {
+  async startSubjectSession(subjectId = null, mode = 'srs', options = {}) {
     const targetSubjId = subjectId || this.activeDeckSubjectFilter || 'all';
     let subjectName = 'Tất cả môn học';
-    if (targetSubjId === 'subj_unassigned') {
-      subjectName = 'Chưa phân loại';
-    } else if (targetSubjId !== 'all') {
-      const subjObj = await db.getSubject(targetSubjId);
-      if (subjObj) subjectName = subjObj.name;
-    }
-
+    if (targetSubjId === 'subj_unassigned') subjectName = 'Chưa phân loại';
+    else if (targetSubjId !== 'all') { const s = await db.getSubject(targetSubjId); if (s) subjectName = s.name; }
     const pickerModal = document.getElementById('modal-topic-picker');
     if (pickerModal) this._closeModal(pickerModal);
-
     const scopedSubjId = targetSubjId === 'all' ? null : targetSubjId;
-    const capOpts = typeof this.getDueCardsCapOptions === 'function'
-      ? this.getDueCardsCapOptions(new Date(), scopedSubjId)
-      : {};
-    let sessionCards = await db.getDueCards(null, scopedSubjId, 15 * 60 * 1000, capOpts);
+    const capOpts = typeof this.getDueCardsCapOptions === 'function' ? this.getDueCardsCapOptions(new Date(), scopedSubjId) : {};
+    let sessionCards;
     let title = `Ôn Tập Môn: ${subjectName}`;
-    if (!sessionCards || sessionCards.length === 0) {
-      sessionCards = await db.getCardsBySubject(targetSubjId);
+    if (mode === 'srs') {
+      sessionCards = await db.getDueCards(null, scopedSubjId, 15 * 60 * 1000, capOpts);
+      if (!sessionCards || sessionCards.length === 0) {
+        const scopeCards = targetSubjId === 'all' ? (typeof db.getAllCards === 'function' ? await db.getAllCards() : []) : await db.getCardsBySubject(targetSubjId);
+        if (!scopeCards || scopeCards.length === 0) { this.showToast(`Môn "${subjectName}" hiện chưa có câu hỏi nào để ôn tập.`, 'warning'); return null; }
+        return this._showNothingDueState({ deckId: null, subjectId: targetSubjId, scopeTitle: title, scopeCards, capOpts });
+      }
+    } else {
+      sessionCards = targetSubjId === 'all' ? (typeof db.getAllCards === 'function' ? await db.getAllCards() : []) : await db.getCardsBySubject(targetSubjId);
       title = `Luyện Tập Môn: ${subjectName}`;
+      if (!sessionCards || sessionCards.length === 0) { this.showToast(`Môn "${subjectName}" hiện chưa có câu hỏi nào để ôn tập.`, 'warning'); return null; }
     }
-    if (!sessionCards || sessionCards.length === 0) {
-      this.showToast(`Môn "${subjectName}" hiện chưa có câu hỏi nào để ôn tập.`, 'warning');
-      return;
-    }
-
     const blindMode = mode === 'blind';
-    const isCram = Boolean(this.cramModeEnabled);
-    if (mode !== 'mistakes' && mode !== 'sprint') {
-      this._shuffleArray(sessionCards);
-    }
+    const isCram = options.cramMode !== undefined ? Boolean(options.cramMode) : Boolean(this.cramModeEnabled);
+    if (mode !== 'mistakes' && mode !== 'sprint') this._shuffleArray(sessionCards);
+    this._hideNothingDueState();
     this.activeSession = {
-      mode: mode,
-      subjectId: targetSubjId,
-      deckId: null,
-      title: title,
-      cards: sessionCards,
-      currentIndex: 0,
-      score: 0,
-      correctCount: 0,
-      incorrectCount: 0,
-      blindMode: blindMode,
-      blindRevealed: false,
-      userAnswers: {},
-      answeredList: [],
-      _undoStack: [],
-      lastActionSnapshot: null,
-      startTime: Date.now(),
-      timerRemaining: null
+      sessionId: this._createSessionId?.('sess') || `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`, mode, subjectId: targetSubjId, deckId: null, title, cards: sessionCards,
+      currentIndex: 0, score: 0, correctCount: 0, incorrectCount: 0, blindMode, blindRevealed: false,
+      srsIsolated: Boolean(options.srsIsolated || isCram), userAnswers: {}, answeredList: [], _undoStack: [],
+      lastActionSnapshot: null, startTime: Date.now(), timerRemaining: null
     };
     this._initCramSessionMeta(this.activeSession, isCram);
     this._syncStudyUndoButtonUI(this.activeSession);
-
     this.saveActiveSessionState();
     this.navigateTo('study');
     return this.activeSession;
@@ -142,12 +124,25 @@ export const studySessionModule = {
         ? this.getDueCardsCapOptions(new Date(), resolvedSubjectId)
         : {};
       cards = await db.getDueCards(deckId, options.subjectId, 15 * 60 * 1000, capOpts);
-      if (cards.length === 0) {
-        cards = deckId ? await db.getCardsByDeck(deckId) : (options.subjectId ? await db.getCardsBySubject(options.subjectId) : await db.getAllCards());
-        title = '3. Luyện Tập Tự Do (Không có câu đến hạn hôm nay)';
-      } else {
-        title = '3. Lặp Lại Ngắt Quãng (SM-2)';
+      if (!cards || cards.length === 0) {
+        const scopeCards = deckId
+          ? await db.getCardsByDeck(deckId)
+          : (options.subjectId && options.subjectId !== 'all'
+              ? await db.getCardsBySubject(options.subjectId)
+              : await db.getAllCards());
+        if (!scopeCards || scopeCards.length === 0) {
+          this.showToast('Không tìm thấy câu hỏi phù hợp để bắt đầu!', 'warning');
+          return null;
+        }
+        return this._showNothingDueState({
+          deckId: deckId || null,
+          subjectId: options.subjectId || resolvedSubjectId || 'all',
+          scopeTitle: '3. Lặp Lại Ngắt Quãng (SM-2)',
+          scopeCards,
+          capOpts
+        });
       }
+      title = '3. Lặp Lại Ngắt Quãng (SM-2)';
     } else if (mode === 'topic') {
       const topics = options.topics || [];
       cards = await db.getCardsByTopics(topics, deckId, options.subjectId);
@@ -285,8 +280,10 @@ export const studySessionModule = {
     }
 
     const isCram = options.cramMode !== undefined ? Boolean(options.cramMode) : Boolean(this.cramModeEnabled);
+    this._hideNothingDueState();
 
     this.activeSession = {
+      sessionId: this._createSessionId?.('sess') || `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       mode: mode,
       deckId: deckId,
       subjectId: options.subjectId || 'all',
@@ -298,6 +295,7 @@ export const studySessionModule = {
       incorrectCount: 0,
       blindMode: blindMode,
       blindRevealed: false,
+      srsIsolated: Boolean(options.srsIsolated || isCram),
       userAnswers: {},
       answeredList: [],
       _undoStack: [],
@@ -312,6 +310,7 @@ export const studySessionModule = {
   },
 
   renderActiveStudyCard() {
+    this._hideNothingDueState();
     const session = this.activeSession;
     if (!session || session.currentIndex >= session.cards.length) {
       this.completeSession();
@@ -434,9 +433,9 @@ export const studySessionModule = {
 
     this.clearPerQuestionTimer();
     if (typeof this.stopSpeech === 'function') this.stopSpeech();
-    this.clearActiveSessionState();
-    document.body.classList.remove('flashcard-active');
     const session = this.activeSession;
+    this.clearActiveSessionState(session?.sessionId || null);
+    document.body.classList.remove('flashcard-active');
     if (!session) {
       this._isCompletingSession = false;
       return;
@@ -509,7 +508,7 @@ export const studySessionModule = {
     document.body.classList.add('modal-open');
     if (modal) modal.classList.add('show');
 
-    if (!session._historyRecorded && typeof db !== 'undefined' && typeof db?.recordStudySession === 'function') {
+    if ((!session._historyRecorded || session._historyNeedsUpsert) && typeof db !== 'undefined' && typeof db?.recordStudySession === 'function') {
       try {
         const isFc = session.mode === 'flashcard';
         const fcRatings = isFc ? Object.values(session.flashcardHistory || {}) : [];
@@ -523,7 +522,12 @@ export const studySessionModule = {
         );
         const recTotal = isFc ? fcTotal : (hasQuiz ? total : 0);
         if (recTotal >= 1) {
+          const sid = this._ensureSessionId?.(session) || session.sessionId || null;
+          const historyId = session._historyEntryId || sid || `sess_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          session._historyEntryId = historyId;
+          if (!session._historyEntryTs) session._historyEntryTs = Date.now();
           session._historyRecorded = true;
+          session._historyNeedsUpsert = false;
           const recCorrect = isFc
             ? (fcRatings.length ? fcRatings.filter(r => Number(r) >= 3).length : Math.min(fcTotal, session.correctCount || 0))
             : Math.min(recTotal, Math.max(0, correct));
@@ -531,7 +535,8 @@ export const studySessionModule = {
           const recMode = isCram ? 'cram' : (session.source === 'bank' ? 'bank' : (validModes.has(session.mode) ? session.mode : 'srs'));
           const durSec = Number.isFinite(session.startTime) ? Math.max(0, Math.round((Date.now() - session.startTime) / 1000)) : 0;
           Promise.resolve(db.recordStudySession({
-            ts: Date.now(), mode: recMode, deckId: session.deckId || null,
+            id: historyId,
+            ts: session._historyEntryTs, mode: recMode, deckId: session.deckId || null,
             deckName: session.deckId ? (session.deckName || '') : (session.title || ''),
             subjectId: (session.subjectId && session.subjectId !== 'all') ? session.subjectId : null,
             correct: recCorrect, total: recTotal, durationSec: durSec
@@ -736,10 +741,15 @@ export const studySessionModule = {
     this.showToast(nextState ? 'Đã gắn cờ "Diễn đạt chưa rõ"' : 'Đã bỏ gắn cờ', 'info');
   },
 
-  _removeCurrentCardFromSession(cardId, { keepSnapshot = null } = {}) {
+  _removeCurrentCardFromSession(cardId, { keepSnapshot = null, sessionId = null, cardIndex = null } = {}) {
     const session = this.activeSession;
-    if (!session || !Array.isArray(session.cards)) return;
-    const curIdx = session.currentIndex || 0;
+    if (!session || !Array.isArray(session.cards)) return false;
+    if (sessionId && session.sessionId && session.sessionId !== sessionId) return false;
+    if (Number.isInteger(cardIndex) && session.cards[cardIndex]?.id !== cardId) {
+      return false;
+    }
+    const curIdx = Number.isInteger(cardIndex) ? cardIndex : (session.currentIndex || 0);
+    if (!session.cards[curIdx] || session.cards[curIdx].id !== cardId) return false;
     const shiftDown = (obj, at) => {
       if (!obj || typeof obj !== 'object') return obj;
       const next = {};
@@ -770,28 +780,31 @@ export const studySessionModule = {
     this.markDbDirty?.();
     if (!session.cards.length || session.currentIndex >= session.cards.length) this.completeSession?.();
     else this.renderActiveStudyCard?.();
+    return true;
   },
 
   async buryCurrentCard() {
-    const session = this.activeSession;
-    const card = session?.cards?.[session.currentIndex];
+    const session = this.activeSession, capturedIdx = session?.currentIndex, card = session?.cards?.[capturedIdx];
     if (!card) return false;
+    const capturedSessionId = this._ensureSessionId?.(session) || session.sessionId || null;
     const persistPromise = Promise.resolve(db.buryCard(card.id)).then((buriedUntil) => { card.srs = { ...(card.srs || {}), buriedUntil }; });
     const snapshot = this._createCardRemovalUndoSnapshot?.(session, card, 'bury', persistPromise) || null;
     await persistPromise;
-    this._removeCurrentCardFromSession(card.id, { keepSnapshot: snapshot });
+    if (this.activeSession !== session || (capturedSessionId && session.sessionId !== capturedSessionId)) return false;
+    if (!this._removeCurrentCardFromSession(card.id, { keepSnapshot: snapshot, sessionId: capturedSessionId, cardIndex: capturedIdx })) return false;
     this.showToast?.('Đã gác thẻ sang ngày mai', 'info');
     return true;
   },
 
   async suspendCurrentCard() {
-    const session = this.activeSession;
-    const card = session?.cards?.[session.currentIndex];
+    const session = this.activeSession, capturedIdx = session?.currentIndex, card = session?.cards?.[capturedIdx];
     if (!card) return false;
+    const capturedSessionId = this._ensureSessionId?.(session) || session.sessionId || null;
     const persistPromise = (card.srs?.suspended ? Promise.resolve(true) : Promise.resolve(db.toggleSuspend(card.id))).then(() => { card.srs = { ...(card.srs || {}), suspended: true }; });
     const snapshot = this._createCardRemovalUndoSnapshot?.(session, card, 'suspend', persistPromise) || null;
     await persistPromise;
-    this._removeCurrentCardFromSession(card.id, { keepSnapshot: snapshot });
+    if (this.activeSession !== session || (capturedSessionId && session.sessionId !== capturedSessionId)) return false;
+    if (!this._removeCurrentCardFromSession(card.id, { keepSnapshot: snapshot, sessionId: capturedSessionId, cardIndex: capturedIdx })) return false;
     this.showToast?.('Đã tạm ẩn thẻ khỏi lịch ôn', 'info');
     return true;
   },
@@ -890,11 +903,13 @@ export const studySessionModule = {
     const doSave = () => {
       if (!this.activeSession) return;
       const s = this.activeSession;
+      const sessionId = this._ensureSessionId?.(s) || s.sessionId || null;
       const state = {
+        sessionId,
         mode: s.mode, deckId: s.deckId, subjectId: s.subjectId || null, title: s.title,
         cardIds: s.cards.map(c => c.id), currentIndex: s.currentIndex,
         score: s.score || 0, correctCount: s.correctCount || 0, incorrectCount: s.incorrectCount || 0,
-        blindMode: s.blindMode, cramMode: Boolean(s.cramMode),
+        blindMode: s.blindMode, cramMode: Boolean(s.cramMode), srsIsolated: Boolean(s.srsIsolated),
         cramUniqueIds: Array.isArray(s.cramUniqueIds) ? s.cramUniqueIds : null,
         cramMasteredIds: Array.isArray(s.cramMasteredIds) ? s.cramMasteredIds : null,
         cramRetryCounts: s.cramRetryCounts || null,
@@ -902,11 +917,13 @@ export const studySessionModule = {
         srsMasteredIds: Array.isArray(s.srsMasteredIds) ? s.srsMasteredIds : null,
         srsRetryCounts: s.srsRetryCounts || null,
         firstTryResults: (s.firstTryResults && typeof s.firstTryResults === 'object') ? { ...s.firstTryResults } : null,
+        flashcardHistory: (s.flashcardHistory && typeof s.flashcardHistory === 'object') ? { ...s.flashcardHistory } : null,
         cardShuffledOptions: s.cardShuffledOptions || null,
         userAnswers: s.userAnswers || {}, startTime: s.startTime || Date.now(), savedAt: Date.now()
       };
       if (s.mode === 'exam') {
         state.startTime = s.startTime ?? Date.now();
+        state.deadlineAt = Number.isFinite(s.deadlineAt) ? s.deadlineAt : null;
         state.displayMode = s.displayMode || 'single';
         state.examLayout = s.examLayout || s.displayMode || 'single';
         state.timerEnabled = Boolean(s.timerEnabled);
@@ -915,107 +932,84 @@ export const studySessionModule = {
         state.flaggedIndices = s.flaggedIndices ? Array.from(s.flaggedIndices) : [];
       }
       if (typeof db !== 'undefined' && db && typeof db.setMeta === 'function') {
-        db.setMeta('activeSessionBackup', state);
+        return db.setMeta('activeSessionBackup', state);
       }
     };
 
-    if (immediate) {
-      doSave();
-    } else {
-      this._saveSessionTimer = setTimeout(doSave, 150);
-    }
+    if (immediate) return doSave();
+    this._saveSessionTimer = setTimeout(doSave, 150);
   },
 
-  clearActiveSessionState() {
-    if (this._saveSessionTimer) {
-      clearTimeout(this._saveSessionTimer);
-      this._saveSessionTimer = null;
+  clearActiveSessionState(expectedSessionId = null) {
+    if (this._saveSessionTimer) { clearTimeout(this._saveSessionTimer); this._saveSessionTimer = null; }
+    const hide = () => { if (typeof document !== 'undefined') { const b = document.getElementById('session-restore-banner'); if (b) b.style.display = 'none'; } };
+    if (typeof db === 'undefined' || !db || typeof db.setMeta !== 'function') { hide(); return; }
+    if (expectedSessionId && typeof db.updateMeta === 'function') {
+      return Promise.resolve(db.updateMeta('activeSessionBackup', (cur) => (cur?.sessionId && cur.sessionId !== expectedSessionId) ? cur : null)).then(hide);
     }
-    if (typeof db !== 'undefined' && db && typeof db.setMeta === 'function') {
-      db.setMeta('activeSessionBackup', null);
+    if (expectedSessionId && typeof db.getMeta === 'function') {
+      return Promise.resolve(db.getMeta('activeSessionBackup', null)).then((cur) => {
+        if (cur?.sessionId && cur.sessionId !== expectedSessionId) return false;
+        return Promise.resolve(db.setMeta('activeSessionBackup', null)).then(() => { hide(); return true; });
+      });
     }
-    const banner = document.getElementById('session-restore-banner');
-    if (banner) banner.style.display = 'none';
+    hide();
+    return db.setMeta('activeSessionBackup', null);
   },
 
   async resumeSavedSession() {
     let backup = await db.getMeta('activeSessionBackup', null);
-    if (!backup || !backup.cardIds || backup.cardIds.length === 0) {
-      this.clearActiveSessionState();
-      return;
-    }
-
-    const cards = [];
-    const indexMap = new Map();
-    for (let i = 0; i < backup.cardIds.length; i++) {
-      const c = await db.getCard(backup.cardIds[i]);
-      if (c) { indexMap.set(i, cards.length); cards.push(c); }
-    }
+    if (!backup || !backup.cardIds || backup.cardIds.length === 0) { this.clearActiveSessionState(); return; }
+    const resolved = typeof this._remapBackupForSurvivingCards === 'function'
+      ? await this._remapBackupForSurvivingCards(backup)
+      : { cards: (await Promise.all(backup.cardIds.map(id => db.getCard(id)))).filter(Boolean), remappedBackup: backup };
+    const { cards, remappedBackup } = resolved;
     if (cards.length === 0) {
-      this.clearActiveSessionState();
+      this.clearActiveSessionState(backup.sessionId || null);
       this.showToast('Không tìm thấy dữ liệu câu hỏi của phiên học cũ.', 'warning');
       return;
     }
-    if (cards.length < backup.cardIds.length) {
-      const remap = (src) => Object.fromEntries(Object.entries(src || {}).filter(([k]) => indexMap.has(Number(k))).map(([k, v]) => [indexMap.get(Number(k)), v]));
-      backup = {
-        ...backup,
-        currentIndex: indexMap.has(backup.currentIndex) ? indexMap.get(backup.currentIndex) : Math.min(backup.currentIndex || 0, cards.length - 1),
-        userAnswers: remap(backup.userAnswers),
-        cardShuffledOptions: remap(backup.cardShuffledOptions),
-        flaggedIndices: (Array.isArray(backup.flaggedIndices) ? backup.flaggedIndices : []).map(i => indexMap.get(Number(i))).filter(i => i !== undefined)
-      };
-    }
+    backup = remappedBackup;
+    const sessionPrefix = backup.mode === 'exam' ? 'exam' : 'sess';
+    const restoredSessionId = backup.sessionId || this._createSessionId?.(sessionPrefix) || `${sessionPrefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
     if (backup.mode === 'exam') {
       const layout = backup.examLayout || backup.displayMode || 'single';
       const timerEnabled = Boolean(backup.timerEnabled);
       const timeLimitMinutes = backup.timeLimitMinutes || 10;
-      const restoredTimer = timerEnabled
-        ? (Number.isFinite(backup.timerRemaining) ? Math.max(1, Math.floor(backup.timerRemaining)) : timeLimitMinutes * 60)
+      const nowMs = Date.now();
+      const restoredDeadlineAt = timerEnabled
+        ? (Number.isFinite(backup.deadlineAt) ? backup.deadlineAt : nowMs + (Number.isFinite(backup.timerRemaining) ? Math.max(0, Math.floor(backup.timerRemaining)) : timeLimitMinutes * 60) * 1000)
         : null;
+      const restoredTimer = timerEnabled ? Math.max(0, Math.ceil((restoredDeadlineAt - nowMs) / 1000)) : null;
 
       this.activeSession = {
-        mode: 'exam',
-        title: backup.title || `Bài thi thử (${cards.length} câu)`,
-        subjectId: backup.subjectId || 'all',
-        deckId: backup.deckId || null,
-        startTime: backup.startTime || Date.now(),
-        displayMode: layout,
-        examLayout: layout,
-        cards: cards,
+        sessionId: restoredSessionId, mode: 'exam', title: backup.title || `Bài thi thử (${cards.length} câu)`,
+        subjectId: backup.subjectId || 'all', deckId: backup.deckId || null, startTime: backup.startTime || nowMs,
+        deadlineAt: restoredDeadlineAt, displayMode: layout, examLayout: layout, cards,
         currentIndex: Math.min(backup.currentIndex || 0, cards.length - 1),
-        correctCount: backup.correctCount || 0,
-        incorrectCount: backup.incorrectCount || 0,
-        timeLimitMinutes: timeLimitMinutes,
-        timerEnabled: timerEnabled,
-        timeRemainingSec: restoredTimer,
-        userAnswers: backup.userAnswers || {},
-        cardShuffledOptions: backup.cardShuffledOptions || {},
+        correctCount: backup.correctCount || 0, incorrectCount: backup.incorrectCount || 0,
+        timeLimitMinutes, timerEnabled, timeRemainingSec: restoredTimer,
+        userAnswers: backup.userAnswers || {}, cardShuffledOptions: backup.cardShuffledOptions || {},
         flaggedIndices: new Set(Array.isArray(backup.flaggedIndices) ? backup.flaggedIndices : []),
-        answeredList: [],
-        submitted: false
+        answeredList: [], submitted: false, _isSubmitting: false, _submitRetryState: null
       };
 
       const examListEl = document.getElementById('exam-all-questions-list');
       if (examListEl) examListEl.innerHTML = '';
       const banner = document.getElementById('session-restore-banner');
       if (banner) banner.style.display = 'none';
-
       this.navigateTo('exam');
-      if (typeof this.initExamSession === 'function') {
-        this.initExamSession();
-      }
+      if (typeof this.initExamSession === 'function') this.initExamSession();
       this.showToast('Đã khôi phục bài thi trước đó!', 'success');
       return;
     }
 
     this.activeSession = {
-      mode: backup.mode || 'srs', deckId: backup.deckId, subjectId: backup.subjectId || 'all',
-      title: backup.title || 'Phiên học khôi phục', cards: cards,
-      currentIndex: Math.min(backup.currentIndex || 0, cards.length - 1),
+      sessionId: restoredSessionId, mode: backup.mode || 'srs', deckId: backup.deckId, subjectId: backup.subjectId || 'all',
+      title: backup.title || 'Phiên học khôi phục', cards, currentIndex: Math.min(backup.currentIndex || 0, cards.length - 1),
       score: backup.score || 0, correctCount: backup.correctCount || 0, incorrectCount: backup.incorrectCount || 0,
-      blindMode: !!backup.blindMode, cramMode: !!backup.cramMode,
+      blindMode: !!backup.blindMode, cramMode: !!backup.cramMode, srsIsolated: Boolean(backup.srsIsolated || backup.cramMode),
       cramUniqueIds: Array.isArray(backup.cramUniqueIds) ? backup.cramUniqueIds : cards.map(c => c.id),
       cramMasteredIds: Array.isArray(backup.cramMasteredIds) ? backup.cramMasteredIds : [],
       cramRetryCounts: backup.cramRetryCounts || {}, maxCramRetries: 5,
@@ -1023,13 +1017,13 @@ export const studySessionModule = {
       srsMasteredIds: Array.isArray(backup.srsMasteredIds) ? backup.srsMasteredIds : null,
       srsRetryCounts: backup.srsRetryCounts || null,
       firstTryResults: (backup.firstTryResults && typeof backup.firstTryResults === 'object') ? { ...backup.firstTryResults } : null,
+      flashcardHistory: (backup.flashcardHistory && typeof backup.flashcardHistory === 'object') ? { ...backup.flashcardHistory } : {},
       cardShuffledOptions: backup.cardShuffledOptions || {}, userAnswers: backup.userAnswers || {},
       answeredList: [], _undoStack: [], lastActionSnapshot: null, startTime: backup.startTime || Date.now()
     };
 
     const banner = document.getElementById('session-restore-banner');
     if (banner) banner.style.display = 'none';
-
     this.navigateTo('study');
     this.showToast('Đã khôi phục phiên học trước đó!', 'success');
   },

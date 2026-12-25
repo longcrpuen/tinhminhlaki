@@ -451,8 +451,42 @@ export function analyzeClusterAnswers(cards = []) {
   };
 }
 
+function _normalizeQuestionMediaList(card) {
+  if (!card || typeof card !== 'object') return [];
+  const seen = new Set();
+  const out = [];
+  const pushRef = (raw) => {
+    if (typeof raw !== 'string') return;
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    out.push(trimmed);
+  };
+  if (Array.isArray(card.images)) {
+    for (let i = 0; i < card.images.length; i++) pushRef(card.images[i]);
+  }
+  if (typeof card.image === 'string') {
+    pushRef(card.image);
+  }
+  const q = typeof card.question === 'string' ? card.question : '';
+  if (q) {
+    const mdImgRe = /!\[[^\]]*\]\(\s*([^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
+    let m;
+    while ((m = mdImgRe.exec(q)) !== null) pushRef(m[1]);
+    const htmlImgRe = /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/gi;
+    while ((m = htmlImgRe.exec(q)) !== null) pushRef(m[1] || m[2]);
+  }
+  return out;
+}
+
+function _normalizeQuestionMediaSig(card) {
+  const list = _normalizeQuestionMediaList(card);
+  return list.length > 0 ? list.join('\u001f') : '';
+}
+
 function _getClusterType(cluster) {
   if (!cluster) return 'exact';
+  if (cluster.questionMediaMatch === false) return 'diff_options';
   if (cluster.clusterType === 'exact' || cluster.clusterType === 'diff_answers' || cluster.clusterType === 'diff_options') {
     return cluster.clusterType;
   }
@@ -517,9 +551,11 @@ export function findDuplicateClusters(cards = [], decks = [], subjects = [], { s
     const recommendedKeepId = items[0].card.id;
     const deckIds = new Set(items.map(it => it.meta.deckId));
     const answerAnalysis = analyzeClusterAnswers(items.map(it => it.card));
-    const clusterType = answerAnalysis.optionsMatch
-      ? (answerAnalysis.correctAnswerMatch ? 'exact' : 'diff_answers')
-      : 'diff_options';
+    const nonEmptyMediaSigs = new Set(items.map(it => _normalizeQuestionMediaSig(it.card)).filter(Boolean));
+    const questionMediaMatch = nonEmptyMediaSigs.size <= 1;
+    const clusterType = (!questionMediaMatch || !answerAnalysis.optionsMatch)
+      ? 'diff_options'
+      : (answerAnalysis.correctAnswerMatch ? 'exact' : 'diff_answers');
     const previewText = formatDedupPlainText(items[0].card.question, 180) || stem;
 
     const searchParts = [previewText, stem];
@@ -537,8 +573,9 @@ export function findDuplicateClusters(cards = [], decks = [], subjects = [], { s
       clusterType,
       isCrossDeck: deckIds.size > 1,
       deckCount: deckIds.size,
-      answersMatch: answerAnalysis.answersMatch,
-      optionsMatch: answerAnalysis.optionsMatch,
+      questionMediaMatch,
+      answersMatch: questionMediaMatch && answerAnalysis.answersMatch,
+      optionsMatch: questionMediaMatch && answerAnalysis.optionsMatch,
       correctAnswerMatch: answerAnalysis.correctAnswerMatch,
       recommendedKeepId,
       previewText,
@@ -770,7 +807,7 @@ export const dedupModule = {
     this._dedupSelectedDeleteIds = new Set();
 
     clusters.forEach((cluster) => {
-      const isExact = _getClusterType(cluster) === 'exact';
+      const isExact = _getClusterType(cluster) === 'exact' && cluster.questionMediaMatch !== false;
       cluster.cards.forEach((entry) => {
         this._dedupCardToClusterId.set(String(entry.card.id), cluster.id);
         if (isExact && !entry.isRecommendedKeep) {
@@ -1281,7 +1318,7 @@ export const dedupModule = {
   dedupSelectRecommended() {
     this._dedupSelectedDeleteIds = new Set();
     (this._dedupClusters || []).forEach((cluster) => {
-      if (_getClusterType(cluster) !== 'exact') return;
+      if (_getClusterType(cluster) !== 'exact' || cluster.questionMediaMatch === false) return;
       cluster.cards.forEach((entry) => {
         if (!entry.isRecommendedKeep) {
           this._dedupSelectedDeleteIds.add(String(entry.card.id));

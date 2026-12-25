@@ -238,31 +238,22 @@ export const studyQuizModule = {
   },
 
   getCorrectOptionIndex(card) {
+    if (typeof globalThis !== 'undefined' && globalThis.TinhMinhOptionResolver?.resolveCanonicalCorrectIndex) {
+      return globalThis.TinhMinhOptionResolver.resolveCanonicalCorrectIndex(card);
+    }
     const cardType = String(card?.type || '').trim().toLowerCase();
     if (!card || cardType === 'numeric' || cardType === 'short_text' || cardType === 'cloze') return -1;
     const opts = card.options || card.rawOptions || [];
-    const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-
     const rawId = card.correct_option_id ?? card.correctOptionId ?? null;
     if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
       const targetId = String(rawId).trim().toLowerCase();
-      const byObjId = opts.findIndex((o, idx) => {
-        if (typeof o === 'object' && o !== null && o.id !== undefined) {
-          return String(o.id).trim().toLowerCase() === targetId;
-        }
-        return letters[idx] === targetId;
-      });
+      const byRawId = Array.isArray(card.rawOptions) ? card.rawOptions.findIndex((ro, idx) => idx < opts.length && ro && typeof ro === 'object' && ro.id !== undefined && String(ro.id).trim().toLowerCase() === targetId) : -1;
+      if (byRawId !== -1) return byRawId;
+      const byObjId = opts.findIndex((o) => typeof o === 'object' && o !== null && o.id !== undefined && String(o.id).trim().toLowerCase() === targetId);
       if (byObjId !== -1) return byObjId;
-
-      const letterIdx = letters.indexOf(targetId);
-      if (letterIdx !== -1 && letterIdx < opts.length) return letterIdx;
+      if (/^[a-z]$/.test(targetId) && targetId.charCodeAt(0) - 97 < opts.length) return targetId.charCodeAt(0) - 97;
     }
-
-    if (typeof card.answerIndex === 'number' && card.answerIndex >= 0 && card.answerIndex < opts.length) {
-      return card.answerIndex;
-    }
-
-    return 0;
+    return (typeof card.answerIndex === 'number' && card.answerIndex >= 0 && card.answerIndex < opts.length) ? card.answerIndex : 0;
   },
 
   cleanOptionText(rawOpt, index = 0) {
@@ -280,7 +271,7 @@ export const studyQuizModule = {
       text = String(rawOpt).trim();
     }
 
-    const prefixMatch = text.match(/^(?:[A-Da-d])[\.\)\:]\s+(.*)$/s);
+    const prefixMatch = text.match(/^(?:[A-Ga-g])[\.\)\:]\s+(.*)$/s);
     if (prefixMatch && prefixMatch[1].trim().length > 0) {
       text = prefixMatch[1].trim();
     }
@@ -531,7 +522,8 @@ export const studyQuizModule = {
     const snapshot = this._createStudyActionSnapshot(session, card);
     session.lastActionSnapshot = snapshot;
 
-    const shuffledList = session.cardShuffledOptions?.[session.currentIndex];
+    const answerIndexAtSubmit = session.currentIndex;
+    const shuffledList = session.cardShuffledOptions?.[answerIndexAtSubmit];
     let correctIndices;
     if (Array.isArray(shuffledList) && shuffledList.length > 0) {
       correctIndices = shuffledList
@@ -542,14 +534,14 @@ export const studyQuizModule = {
     }
 
     const isCorrect = this.compareMultiSelectAnswer(selectedIndices, correctIndices);
-    session.userAnswers[session.currentIndex] = {
+    session.userAnswers[answerIndexAtSubmit] = {
       type: 'multi_select',
       selectedIndices,
       correctIndices,
       isCorrect
     };
     if (session.pendingMultiSelect) {
-      delete session.pendingMultiSelect[session.currentIndex];
+      delete session.pendingMultiSelect[answerIndexAtSubmit];
     }
 
     this.clearPerQuestionTimer();
@@ -584,18 +576,17 @@ export const studyQuizModule = {
     const multiSubmitWrap = typeof document !== 'undefined' ? document.getElementById('quiz-multi-submit-wrap') : null;
     if (multiSubmitWrap) multiSubmitWrap.classList.add('is-hidden');
 
-    await this._finalizeQuizAnswerUI(session, card, { isCorrect, snapshot, scrollNext: false });
-
     if (!Array.isArray(session.answeredList)) session.answeredList = [];
     session.answeredList.push({
-      index: session.currentIndex,
+      index: answerIndexAtSubmit,
       card,
       selectedIndices,
       isCorrect,
       shuffledOptions: Array.isArray(shuffledList) ? shuffledList : null
     });
 
-    this.saveActiveSessionState();
+    await this._finalizeQuizAnswerUI(session, card, { isCorrect, snapshot, scrollNext: false });
+    if (this.activeSession === session && !snapshot._cancelled) this.saveActiveSessionState();
     return true;
   },
 
@@ -806,7 +797,8 @@ export const studyQuizModule = {
       ? expectedBlanks.map(b => this._formatAcceptedAnswerDisplay(b)).join(' | ')
       : this._formatAcceptedAnswerDisplay(card.correct_answer);
 
-    session.userAnswers[session.currentIndex] = {
+    const answerIndexAtSubmit = session.currentIndex;
+    session.userAnswers[answerIndexAtSubmit] = {
       type: cardType,
       userVal: userVal,
       ...(userVals ? { userVals } : {}),
@@ -848,18 +840,17 @@ export const studyQuizModule = {
 
     this._renderNumericFeedback(document.getElementById('quiz-numeric-feedback'), isCorrect, userVal, expectedDisplay);
 
-    await this._finalizeQuizAnswerUI(session, card, { isCorrect, snapshot, scrollNext: true });
-
     if (!Array.isArray(session.answeredList)) session.answeredList = [];
     session.answeredList.push({
-      index: session.currentIndex,
+      index: answerIndexAtSubmit,
       card: card,
       userVal: userVal,
       ...(userVals ? { userVals } : {}),
       isCorrect: isCorrect
     });
 
-    this.saveActiveSessionState();
+    await this._finalizeQuizAnswerUI(session, card, { isCorrect, snapshot, scrollNext: true });
+    if (this.activeSession === session && !snapshot._cancelled) this.saveActiveSessionState();
   },
 
   async handleQuizAnswer(selectedIdx, correctIdx, card, optList) {
@@ -887,7 +878,9 @@ export const studyQuizModule = {
       actualCorrectDisplayIdx = targetNum;
     }
 
-    session.userAnswers[session.currentIndex] = {
+    const answerIndexAtSubmit = session.currentIndex;
+    const shuffledOptsAtSubmit = Array.isArray(optList) ? optList : (session.cardShuffledOptions?.[answerIndexAtSubmit] || null);
+    session.userAnswers[answerIndexAtSubmit] = {
       selectedIdx: selectedIdx,
       correctIdx: actualCorrectDisplayIdx,
       isCorrect: isCorrect
@@ -915,18 +908,17 @@ export const studyQuizModule = {
       this._setOptionStatusIcon(btn);
     });
 
-    await this._finalizeQuizAnswerUI(session, card, { isCorrect, snapshot, scrollNext: true });
-
     if (!Array.isArray(session.answeredList)) session.answeredList = [];
     session.answeredList.push({
-      index: session.currentIndex,
+      index: answerIndexAtSubmit,
       card: card,
       selectedIdx: selectedIdx,
       isCorrect: isCorrect,
-      shuffledOptions: Array.isArray(optList) ? optList : (session.cardShuffledOptions?.[session.currentIndex] || null)
+      shuffledOptions: shuffledOptsAtSubmit
     });
 
-    this.saveActiveSessionState();
+    await this._finalizeQuizAnswerUI(session, card, { isCorrect, snapshot, scrollNext: true });
+    if (this.activeSession === session && !snapshot._cancelled) this.saveActiveSessionState();
   },
 
   nextStudyQuestion() {
