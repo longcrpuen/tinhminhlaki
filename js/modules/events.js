@@ -1050,6 +1050,9 @@ export const eventsModule = {
         case 'csv-raw-input':
           if (typeof this.onCsvRawInput === 'function') this.onCsvRawInput();
           break;
+        case 'lms-raw-input':
+          if (typeof this.onLmsRawInput === 'function') this.onLmsRawInput();
+          break;
         case 'lofi-volume-input':
           if (window.LofiPlayer) {
             window.LofiPlayer.setVolume(el.value / 100);

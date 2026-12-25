@@ -277,26 +277,36 @@ export function filterAndSortTtsVoices(voices) {
  * @param {string} lang
  * @param {string} [preferredVoiceURI='auto']
  */
-export function selectBestVoice(voices, lang, preferredVoiceURI = 'auto') {
+export function selectBestVoice(voices, lang, preferredVoiceURI = 'auto', options = {}) {
   if (!Array.isArray(voices) || voices.length === 0) return null;
-  const targetLang = String(lang || 'vi-VN').toLowerCase();
+  const normLang = (v) => String(v?.lang || '').trim().replace(/_/g, '-').toLowerCase();
+  const targetLang = String(lang || 'vi-VN').trim().replace(/_/g, '-').toLowerCase();
   const targetPrefix = targetLang.split('-')[0];
+  const isOffline = typeof options?.offline === 'boolean'
+    ? options.offline
+    : (typeof navigator !== 'undefined' && navigator.onLine === false);
 
   if (preferredVoiceURI && preferredVoiceURI !== 'auto') {
     const preferred = voices.find(v => v && v.voiceURI === preferredVoiceURI);
     if (preferred) {
-      const pLang = String(preferred.lang || '').toLowerCase();
+      const pLang = normLang(preferred);
       if (!pLang || pLang.startsWith(targetPrefix)) {
+        if (!isOffline || preferred.localService === true) {
+          return preferred;
+        }
+        const localFallback =
+          voices.find(v => normLang(v) === targetLang && v.localService === true) ||
+          voices.find(v => normLang(v).startsWith(targetPrefix) && v.localService === true);
+        if (localFallback) return localFallback;
         return preferred;
       }
     }
   }
 
-  const normLang = (v) => String(v?.lang || '').replace('_', '-').toLowerCase();
   return (
     voices.find(v => normLang(v) === targetLang && v.localService === true) ||
-    voices.find(v => normLang(v) === targetLang) ||
     voices.find(v => normLang(v).startsWith(targetPrefix) && v.localService === true) ||
+    voices.find(v => normLang(v) === targetLang) ||
     voices.find(v => normLang(v).startsWith(targetPrefix)) ||
     null
   );
@@ -559,10 +569,24 @@ export const ttsModule = {
     const token = ++this._ttsToken;
     const rate = this.getTtsRate();
     const preferredVoice = this.getTtsVoiceURI();
+    const isOffline = typeof options?.offline === 'boolean'
+      ? options.offline
+      : (typeof navigator !== 'undefined' && navigator.onLine === false);
     const voices = typeof window.speechSynthesis.getVoices === 'function'
       ? (window.speechSynthesis.getVoices() || [])
       : [];
-    const voice = selectBestVoice(voices, lang, preferredVoice);
+    const voice = selectBestVoice(voices, lang, preferredVoice, { offline: isOffline });
+
+    if (isOffline && (!voice || voice.localService === false)) {
+      if (typeof this.showToast === 'function') {
+        const langLabel = lang.toLowerCase().startsWith('en') ? 'tiếng Anh' : 'tiếng Việt';
+        this.showToast(
+          `Chưa có giọng đọc offline (${langLabel}) trên thiết bị. Hãy cài giọng cục bộ hoặc kết nối mạng để nghe.`,
+          'info'
+        );
+      }
+      return false;
+    }
 
     this._ttsSpeaking = true;
     this._ttsActiveButtonId = options.buttonId || null;
@@ -584,18 +608,31 @@ export const ttsModule = {
       utt.rate = rate;
       if (voice) utt.voice = voice;
       utt.onend = () => speakChunkAt(idx + 1);
-      utt.onerror = () => {
-        if (token === this._ttsToken) {
-          this._ttsSpeaking = false;
-          this._ttsActiveButtonId = null;
-          this._ttsActiveUtterance = null;
-          this._syncTtsButtonStates(null);
+      utt.onerror = (ev) => {
+        if (token !== this._ttsToken) return;
+        this._ttsSpeaking = false;
+        this._ttsActiveButtonId = null;
+        this._ttsActiveUtterance = null;
+        this._syncTtsButtonStates(null);
+        const errCode = String(ev?.error || '').toLowerCase();
+        if (errCode === 'canceled' || errCode === 'interrupted') return;
+        if (typeof this.showToast === 'function') {
+          const offlineNow = isOffline || (typeof navigator !== 'undefined' && navigator.onLine === false);
+          this.showToast(
+            offlineNow
+              ? 'Không thể đọc giọng nói khi ngoại tuyến. Thiết bị chưa có giọng đọc cục bộ phù hợp.'
+              : 'Không thể phát giọng đọc lúc này. Vui lòng thử chọn giọng khác trong Cài đặt.',
+            'warning'
+          );
         }
       };
       try {
         window.speechSynthesis.speak(utt);
       } catch (_) {
         this.stopSpeech();
+        if (typeof this.showToast === 'function') {
+          this.showToast('Không thể khởi tạo giọng đọc lúc này. Vui lòng thử lại sau.', 'warning');
+        }
       }
     };
 

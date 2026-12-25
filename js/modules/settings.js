@@ -854,11 +854,21 @@ export const settingsModule = {
         else if (typeof scriptEl.setAttribute === 'function') scriptEl.setAttribute('data-ascii-bg-loader', 'true');
       }
 
+      const cleanupFailedScript = () => {
+        if (typeof scriptEl.remove === 'function') {
+          scriptEl.remove();
+        } else if (scriptEl.parentNode && typeof scriptEl.parentNode.removeChild === 'function') {
+          scriptEl.parentNode.removeChild(scriptEl);
+        }
+      };
+
       const onLoad = () => {
         const api = typeof window !== 'undefined' ? (window.AsciiBg || null) : null;
+        if (!api) cleanupFailedScript();
         finish(api, !api);
       };
       const onError = () => {
+        cleanupFailedScript();
         finish(null, true);
       };
 

@@ -1,5 +1,8 @@
-const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.30.5';
+const APP_CACHE_PREFIX = 'tinhminhlakey-';
+const CACHE_VERSION_PREFIX = 'tinhminhlakey-v4.30.6';
 const CACHE_NAME = CACHE_VERSION_PREFIX;
+const RUNTIME_CACHE_NAME = `${CACHE_NAME}-runtime`;
+const MAX_RUNTIME_CACHE_ENTRIES = 60;
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -65,31 +68,86 @@ const STATIC_ASSETS = [
   './data/sample-deck.json',
   './backgrounds/bg-2.webp'
 ];
+const EXTRA_BOOT_ASSETS = [
+  './js/csv-parser.js',
+  './js/db/db-migration.js',
+  './js/db/db-media.js',
+  './js/db/db-entities.js',
+  './js/db/db-queries.js',
+  './js/db/db-backup.js',
+  './js/modules/study/study-undo.js',
+  './js/modules/study/study-session.js',
+  './js/modules/study/study-quiz.js',
+  './js/modules/study/study-flashcard.js',
+  './js/modules/study/study-topic-picker.js',
+  './js/modules/study/study-modals.js'
+];
+
+function getPrecacheAssets() {
+  return Array.from(new Set([...STATIC_ASSETS, ...EXTRA_BOOT_ASSETS]));
+}
+
+function buildPrecachePathnameSet() {
+  const set = new Set();
+  const baseHref = (typeof self !== 'undefined' && self.location)
+    ? (self.location.href || (self.location.origin ? self.location.origin + '/' : ''))
+    : '';
+  for (const asset of getPrecacheAssets()) {
+    try {
+      if (baseHref) {
+        set.add(new URL(asset, baseHref).pathname);
+      } else {
+        set.add(asset === './' ? '/' : '/' + asset.replace(/^\.\//, '').replace(/^\//, ''));
+      }
+    } catch (_) {
+      set.add(asset === './' ? '/' : '/' + asset.replace(/^\.\//, '').replace(/^\//, ''));
+    }
+  }
+  return set;
+}
+
+function trimRuntimeCache(cache) {
+  if (!cache || typeof cache.keys !== 'function' || typeof cache.delete !== 'function') {
+    return Promise.resolve();
+  }
+  return cache.keys().then((keys) => {
+    if (!Array.isArray(keys) || keys.length <= MAX_RUNTIME_CACHE_ENTRIES) return;
+    const excess = keys.length - MAX_RUNTIME_CACHE_ENTRIES;
+    return Promise.all(keys.slice(0, excess).map((oldKey) => cache.delete(oldKey)));
+  });
+}
 
 if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
-  // Install: Cache all static assets
+  const PRECACHE_PATHNAMES = buildPrecachePathnameSet();
+
+  // Install: Cache all static + source boot assets
   self.addEventListener('install', (event) => {
     event.waitUntil(
       caches.open(CACHE_NAME).then((cache) => {
-        return cache.addAll(STATIC_ASSETS);
+        return cache.addAll(getPrecacheAssets());
       })
     );
   });
 
-  // Activate: Delete old caches & take immediate control
+  // Activate: Delete only obsolete TinhMinhLaKey caches & take immediate control
   self.addEventListener('activate', (event) => {
     event.waitUntil(
       caches.keys().then((cacheNames) => {
         return Promise.all(
           cacheNames
-            .filter((name) => name !== CACHE_NAME)
+            .filter((name) =>
+              typeof name === 'string' &&
+              name.startsWith(APP_CACHE_PREFIX) &&
+              name !== CACHE_NAME &&
+              name !== RUNTIME_CACHE_NAME
+            )
             .map((name) => caches.delete(name))
         );
       }).then(() => self.clients.claim())
     );
   });
 
-  // Fetch: Network-First for core app shell/code (HTML/JS/CSS/JSON), Cache-First + waitUntil SWR for static media/fonts
+  // Fetch: Network-First for core app shell/code (HTML/JS/CSS/JSON), Cache-First + bounded runtime cache for non-precached assets
   self.addEventListener('fetch', (event) => {
     // Only handle GET requests and http/https schemes
     if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) {
@@ -98,15 +156,19 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
 
     let isSameOrigin = false;
     let pathname = '';
+    let search = '';
     try {
       const reqUrl = new URL(event.request.url);
       isSameOrigin = reqUrl.origin === self.location.origin;
       pathname = reqUrl.pathname;
+      search = reqUrl.search || '';
     } catch (_) {}
 
     if (!isSameOrigin) {
       return;
     }
+
+    const isPrecachedExact = !search && PRECACHE_PATHNAMES.has(pathname);
 
     const isCoreCodeAsset = isSameOrigin && (
       event.request.mode === 'navigate' ||
@@ -150,9 +212,17 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
               if (networkResponse.status === 200 && networkResponse.type === 'basic') {
                 const cacheKey = isNavigate ? './index.html' : event.request;
                 const responseToCache = responseToReturn.clone();
-                event.waitUntil(
-                  caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, responseToCache))
-                );
+                if (isNavigate || isPrecachedExact) {
+                  event.waitUntil(
+                    caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, responseToCache))
+                  );
+                } else {
+                  event.waitUntil(
+                    caches.open(RUNTIME_CACHE_NAME).then((cache) =>
+                      Promise.resolve(cache.put(cacheKey, responseToCache)).then(() => trimRuntimeCache(cache))
+                    )
+                  );
+                }
               }
               return responseToReturn;
             }
@@ -176,7 +246,12 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
             event.waitUntil(
               fetch(event.request).then((networkResponse) => {
                 if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-                  return caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+                  const targetCacheName = isPrecachedExact ? CACHE_NAME : RUNTIME_CACHE_NAME;
+                  return caches.open(targetCacheName).then((cache) =>
+                    Promise.resolve(cache.put(event.request, networkResponse.clone())).then(() =>
+                      targetCacheName === RUNTIME_CACHE_NAME ? trimRuntimeCache(cache) : undefined
+                    )
+                  );
                 }
               }).catch(() => {
                 // Offline, ignore background fetch error
@@ -186,14 +261,19 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
           return cachedResponse;
         }
 
-        // Not in cache, fetch from network and cache
+        // Not in cache, fetch from network and store in bounded runtime cache (keeping precache protected)
         return fetch(event.request).then((networkResponse) => {
           if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
             return networkResponse;
           }
           const responseToCache = networkResponse.clone();
+          const targetCacheName = isPrecachedExact ? CACHE_NAME : RUNTIME_CACHE_NAME;
           event.waitUntil(
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache))
+            caches.open(targetCacheName).then((cache) =>
+              Promise.resolve(cache.put(event.request, responseToCache)).then(() =>
+                targetCacheName === RUNTIME_CACHE_NAME ? trimRuntimeCache(cache) : undefined
+              )
+            )
           );
           return networkResponse;
         }).catch(() => {
@@ -215,5 +295,13 @@ if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') 
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CACHE_VERSION_PREFIX, CACHE_NAME, STATIC_ASSETS };
+  module.exports = {
+    APP_CACHE_PREFIX,
+    CACHE_VERSION_PREFIX,
+    CACHE_NAME,
+    RUNTIME_CACHE_NAME,
+    MAX_RUNTIME_CACHE_ENTRIES,
+    STATIC_ASSETS,
+    EXTRA_BOOT_ASSETS
+  };
 }

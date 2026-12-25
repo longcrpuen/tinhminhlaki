@@ -272,7 +272,11 @@ console.log(`   ✅ Minified & syntax-checked ${jsTargets.length} classic JS fil
 // 3b. Rewrite dist/sw.js STATIC_ASSETS for bundled app, stamp dynamic build hash, and minify dist/sw.js
 const swModulePath = path.join(ROOT, 'sw.js');
 delete require.cache[require.resolve(swModulePath)];
-const { CACHE_VERSION_PREFIX, STATIC_ASSETS: SOURCE_STATIC_ASSETS } = require(swModulePath);
+const {
+  CACHE_VERSION_PREFIX,
+  STATIC_ASSETS: SOURCE_STATIC_ASSETS,
+  EXTRA_BOOT_ASSETS: SOURCE_EXTRA_BOOT_ASSETS = []
+} = require(swModulePath);
 if (!CACHE_VERSION_PREFIX || typeof CACHE_VERSION_PREFIX !== 'string') {
   console.error('❌ Build failed: CACHE_VERSION_PREFIX missing in sw.js');
   process.exit(1);
@@ -280,6 +284,41 @@ if (!CACHE_VERSION_PREFIX || typeof CACHE_VERSION_PREFIX !== 'string') {
 if (!Array.isArray(SOURCE_STATIC_ASSETS) || SOURCE_STATIC_ASSETS.length === 0) {
   console.error('❌ Build failed: STATIC_ASSETS missing in sw.js');
   process.exit(1);
+}
+
+const extractLocalBootAssetsFromHtml = (html) => {
+  const assets = new Set();
+  const re = /<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)=["'](\.[^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const clean = m[1].split('?')[0].split('#')[0];
+    if (clean.startsWith('./')) assets.add(clean);
+  }
+  return Array.from(assets).sort();
+};
+
+const sourcePrecacheSet = new Set([...SOURCE_STATIC_ASSETS, ...SOURCE_EXTRA_BOOT_ASSETS]);
+const requiredSourceBootAssets = Array.from(new Set([
+  ...extractLocalBootAssetsFromHtml(distIndexRaw),
+  './js/worker.js',
+  './js/csv-parser.js',
+  ...DB_SUBMODULE_FILES.map((f) => `./${f}`),
+  ...collectJsFiles(path.join(ROOT, 'js', 'modules'), 'js/modules').map((f) => `./${f}`)
+]));
+const missingSourcePrecache = requiredSourceBootAssets.filter((a) => !sourcePrecacheSet.has(a));
+if (missingSourcePrecache.length > 0) {
+  console.error(`❌ Build verification failed: Source sw.js precache is missing required offline boot assets: ${missingSourcePrecache.join(', ')}`);
+  process.exit(1);
+}
+for (const assetUrl of sourcePrecacheSet) {
+  const cleanRel = assetUrl === './' || assetUrl === '/'
+    ? 'index.html'
+    : assetUrl.replace(/^\.\//, '').replace(/^\//, '').split('?')[0];
+  const fullPath = path.resolve(ROOT, cleanRel);
+  if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+    console.error(`❌ Build verification failed: Source sw.js precache entry "${assetUrl}" does not exist on disk`);
+    process.exit(1);
+  }
 }
 
 const prodStaticAssets = [];
@@ -292,7 +331,7 @@ for (const entry of SOURCE_STATIC_ASSETS) {
     }
     continue;
   }
-  if (entry === './quotes.js' || entry.startsWith('./js/modules/')) {
+  if (entry === './quotes.js' || entry.startsWith('./js/modules/') || entry.startsWith('./js/db/')) {
     continue;
   }
   if (!prodStaticAssets.includes(entry)) {
@@ -305,13 +344,19 @@ if (!insertedBundle) {
 
 const distSwPath = path.join(DIST, 'sw.js');
 const rawSw = fs.readFileSync(distSwPath, 'utf8');
-const swAssetsRewritten = rawSw.replace(
+let swAssetsRewritten = rawSw.replace(
   /const\s+STATIC_ASSETS\s*=\s*\[[\s\S]*?\];/,
   `const STATIC_ASSETS = ${JSON.stringify(prodStaticAssets, null, 2)};`
 );
 if (swAssetsRewritten === rawSw) {
   console.error('❌ Build failed: Failed to rewrite STATIC_ASSETS in dist/sw.js');
   process.exit(1);
+}
+if (/const\s+EXTRA_BOOT_ASSETS\s*=\s*\[[\s\S]*?\];/.test(swAssetsRewritten)) {
+  swAssetsRewritten = swAssetsRewritten.replace(
+    /const\s+EXTRA_BOOT_ASSETS\s*=\s*\[[\s\S]*?\];/,
+    'const EXTRA_BOOT_ASSETS = [];'
+  );
 }
 fs.writeFileSync(distSwPath, swAssetsRewritten, 'utf8');
 
@@ -397,6 +442,9 @@ const swSandbox = { module: { exports: {} } };
 swSandbox.exports = swSandbox.module.exports;
 vm.runInNewContext(builtSwCode, swSandbox, { filename: distSwPath });
 const builtStaticAssets = swSandbox.module.exports.STATIC_ASSETS;
+const builtExtraBootAssets = Array.isArray(swSandbox.module.exports.EXTRA_BOOT_ASSETS)
+  ? swSandbox.module.exports.EXTRA_BOOT_ASSETS
+  : [];
 if (!Array.isArray(builtStaticAssets) || builtStaticAssets.length === 0) {
   console.error('❌ Build verification failed: Could not parse STATIC_ASSETS from dist/sw.js');
   process.exit(1);
@@ -405,9 +453,19 @@ if (
   !builtStaticAssets.includes('./js/app.bundle.js') ||
   builtStaticAssets.includes('./js/app.js') ||
   builtStaticAssets.includes('./quotes.js') ||
-  builtStaticAssets.some((u) => u.startsWith('./js/modules/') || u.startsWith('./js/db/'))
+  builtStaticAssets.some((u) => u.startsWith('./js/modules/') || u.startsWith('./js/db/')) ||
+  builtExtraBootAssets.length > 0
 ) {
   console.error('❌ Build verification failed: dist/sw.js STATIC_ASSETS must include ./js/app.bundle.js and exclude unbundled ESM/DB submodule files');
+  process.exit(1);
+}
+const requiredDistBootAssets = Array.from(new Set([
+  ...extractLocalBootAssetsFromHtml(distIndexRewritten),
+  './js/worker.js'
+]));
+const missingDistPrecache = requiredDistBootAssets.filter((a) => !builtStaticAssets.includes(a));
+if (missingDistPrecache.length > 0) {
+  console.error(`❌ Build verification failed: dist/sw.js STATIC_ASSETS is missing required dist/ boot assets: ${missingDistPrecache.join(', ')}`);
   process.exit(1);
 }
 if (fs.existsSync(path.join(DIST, 'js', 'db'))) {

@@ -7,6 +7,7 @@ export const importModule = {
   _csvCustomMapping: null,
   _csvHasHeaderOverridden: false,
   _csvFileName: '',
+  _csvReadSeq: 0,
 
   async setupImportView(params = {}) {
     const subjects = await db.getAllSubjects();
@@ -183,10 +184,26 @@ export const importModule = {
     fallbackDesc = '',
     cardCount = 0,
     deckSelectId = '',
-    nameInputId = ''
+    nameInputId = '',
+    deferCreate = false
   } = {}) {
     if (targetDeckId && targetDeckId !== '__new__') {
-      return { deckId: targetDeckId, cancelled: false, merged: false, created: false };
+      let resolvedSubjectId = targetSubjectId;
+      if (typeof db.getDeck === 'function') {
+        const existing = await db.getDeck(targetDeckId);
+        if (!existing) {
+          throw new Error('Không tìm thấy bộ thẻ đích đã chọn. Vui lòng chọn lại bộ thẻ.');
+        }
+        resolvedSubjectId = existing.subjectId || 'subj_unassigned';
+      }
+      return {
+        deckId: targetDeckId,
+        subjectId: resolvedSubjectId,
+        cancelled: false,
+        merged: false,
+        created: false,
+        pendingDeck: null
+      };
     }
 
     const deckName = String(inputName ?? '').trim() || String(fallbackName ?? '').trim() || 'Bộ thẻ mới';
@@ -224,7 +241,14 @@ export const importModule = {
         : false;
 
       if (shouldMerge) {
-        return { deckId: existingDeck.id, cancelled: false, merged: true, created: false };
+        return {
+          deckId: existingDeck.id,
+          subjectId: existingDeck.subjectId || targetSubjectId || 'subj_unassigned',
+          cancelled: false,
+          merged: true,
+          created: false,
+          pendingDeck: null
+        };
       }
 
       const nameInput = nameInputId && typeof document !== 'undefined' ? document.getElementById(nameInputId) : null;
@@ -235,11 +259,71 @@ export const importModule = {
       if (typeof this.showToast === 'function') {
         this.showToast('Vui lòng đổi tên bộ thẻ khác trước khi nhập.', 'warning');
       }
-      return { deckId: null, cancelled: true, merged: false, created: false };
+      return { deckId: null, subjectId: targetSubjectId, cancelled: true, merged: false, created: false, pendingDeck: null };
+    }
+
+    if (deferCreate) {
+      const now = Date.now();
+      const pendingDeck = {
+        id: 'deck_' + now + '_' + Math.random().toString(36).substring(2, 7),
+        name: deckName,
+        description: deckDesc,
+        subjectId: targetSubjectId || 'subj_unassigned',
+        createdAt: now,
+        updatedAt: now
+      };
+      return {
+        deckId: pendingDeck.id,
+        subjectId: pendingDeck.subjectId,
+        cancelled: false,
+        merged: false,
+        created: true,
+        pendingDeck
+      };
     }
 
     const newDeck = await db.saveDeck({ name: deckName, description: deckDesc, subjectId: targetSubjectId });
-    return { deckId: newDeck.id, cancelled: false, merged: false, created: true };
+    return {
+      deckId: newDeck.id,
+      subjectId: newDeck.subjectId || targetSubjectId || 'subj_unassigned',
+      cancelled: false,
+      merged: false,
+      created: true,
+      pendingDeck: null
+    };
+  },
+
+  async _commitImportRecords({ pendingSubject = null, pendingDeck = null, cardsToSave = [] } = {}) {
+    if (typeof db.commitImportBatch === 'function') {
+      return db.commitImportBatch({
+        subject: pendingSubject,
+        deck: pendingDeck,
+        cards: cardsToSave,
+        forceNew: true
+      });
+    }
+
+    // Compensating rollback fallback for lightweight DB mocks without commitImportBatch
+    let createdSubject = null;
+    let createdDeck = null;
+    try {
+      if (pendingSubject && typeof db.saveSubject === 'function') {
+        createdSubject = await db.saveSubject({ ...pendingSubject });
+      }
+      if (pendingDeck && typeof db.saveDeck === 'function') {
+        createdDeck = await db.saveDeck({ ...pendingDeck }, { skipCardSync: true });
+      }
+      await db.saveCardsBatch(cardsToSave, { forceNew: true });
+      return { subject: createdSubject, deck: createdDeck, cards: cardsToSave };
+    } catch (err) {
+      if (createdDeck && typeof db.deleteDeck === 'function') {
+        try { await db.deleteDeck(createdDeck.id); } catch (_) {}
+      }
+      if (createdSubject && typeof db.deleteSubject === 'function') {
+        try { await db.deleteSubject(createdSubject.id); } catch (_) {}
+      }
+      throw err;
+    }
   },
 
   pasteSampleData() {
@@ -498,22 +582,36 @@ export const importModule = {
 
         const select = document.getElementById('import-deck-select');
         let targetDeckId = select ? select.value : '__new__';
+        const isExistingDeckSelection = Boolean(targetDeckId && targetDeckId !== '__new__');
 
         let targetSubjectId = document.getElementById('import-subject-select')?.value || this.lastUsedSubjectId;
-        if (parsed.subject && typeof parsed.subject === 'string' && parsed.subject.trim()) {
-          const found = await db.findSubjectByName(parsed.subject.trim());
-          if (found) {
-            targetSubjectId = found.id;
-          } else {
-            const created = await db.saveSubject({ name: parsed.subject.trim(), order: 100 });
-            targetSubjectId = created.id;
+        let pendingSubject = null;
+
+        if (!isExistingDeckSelection) {
+          if (parsed.subject && typeof parsed.subject === 'string' && parsed.subject.trim()) {
+            const subjectName = parsed.subject.trim();
+            const found = typeof db.findSubjectByName === 'function' ? await db.findSubjectByName(subjectName) : null;
+            if (found) {
+              targetSubjectId = found.id;
+            } else {
+              const now = Date.now();
+              pendingSubject = {
+                id: 'subj_' + now + '_' + Math.random().toString(36).substring(2, 7),
+                name: subjectName,
+                color: '#8b5cf6',
+                icon: '📚',
+                order: 100,
+                createdAt: now,
+                updatedAt: now
+              };
+              targetSubjectId = pendingSubject.id;
+            }
+          }
+          if (!targetSubjectId) {
+            const def = await db.ensureDefaultSubject();
+            targetSubjectId = def.id;
           }
         }
-        if (!targetSubjectId) {
-          const def = await db.ensureDefaultSubject();
-          targetSubjectId = def.id;
-        }
-        this.setLastUsedSubject(targetSubjectId);
 
         const resolvedDeck = await this._resolveImportTargetDeck({
           targetDeckId,
@@ -524,10 +622,12 @@ export const importModule = {
           fallbackDesc: parsed.description || '',
           cardCount: parsed.cards.length,
           deckSelectId: 'import-deck-select',
-          nameInputId: 'import-new-deck-name'
+          nameInputId: 'import-new-deck-name',
+          deferCreate: true
         });
         if (resolvedDeck.cancelled) return;
         targetDeckId = resolvedDeck.deckId;
+        targetSubjectId = resolvedDeck.subjectId || targetSubjectId || 'subj_unassigned';
 
         const cardsToSave = parsed.cards.map(c => ({
           ...c,
@@ -537,8 +637,15 @@ export const importModule = {
           source: c.source || 'ai'
         }));
 
-        await db.createSnapshot('before_import_' + targetDeckId);
-        await db.saveCardsBatch(cardsToSave, { forceNew: true });
+        if (typeof db.createSnapshot === 'function') {
+          await db.createSnapshot('before_import_' + targetDeckId);
+        }
+        await this._commitImportRecords({
+          pendingSubject,
+          pendingDeck: resolvedDeck.pendingDeck,
+          cardsToSave
+        });
+        this.setLastUsedSubject?.(targetSubjectId);
         this.markDbDirty?.();
         await this._syncImportDeckSelector('import-deck-select', targetSubjectId, targetDeckId);
 
@@ -659,6 +766,7 @@ export const importModule = {
     ].join('\n');
 
     const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
+    this._csvReadSeq = (this._csvReadSeq || 0) + 1;
     if (rawEl) rawEl.value = sample;
     this._csvCustomMapping = null;
     this._csvHasHeaderOverridden = false;
@@ -677,6 +785,7 @@ export const importModule = {
 
   async _loadCsvFile(file) {
     if (!file) return;
+    const reqSeq = (this._csvReadSeq = (this._csvReadSeq || 0) + 1);
     try {
       const text = typeof file.text === 'function'
         ? await file.text()
@@ -686,6 +795,7 @@ export const importModule = {
             reader.onerror = () => reject(reader.error || new Error('Không đọc được tệp'));
             reader.readAsText(file);
           });
+      if (reqSeq !== this._csvReadSeq) return null;
       this._csvFileName = file.name || 'imported.csv';
       const badge = document.getElementById('import-csv-filename');
       if (badge) {
@@ -696,15 +806,18 @@ export const importModule = {
       if (rawEl) rawEl.value = text;
       this._csvCustomMapping = null;
       this._csvHasHeaderOverridden = false;
-      this.parseCsvPreview();
+      return this.parseCsvPreview();
     } catch (err) {
+      if (reqSeq !== this._csvReadSeq) return null;
       if (typeof this.showToast === 'function') {
         this.showToast(`Lỗi đọc tệp CSV/Anki: ${err?.message || err}`, 'danger');
       }
+      return null;
     }
   },
 
   onCsvRawInput() {
+    this._csvReadSeq = (this._csvReadSeq || 0) + 1;
     const rawEl = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('import-csv-raw'));
     if (!rawEl || !rawEl.value.trim()) {
       this._csvCustomMapping = null;
@@ -881,13 +994,13 @@ export const importModule = {
       try {
         const select = /** @type {HTMLSelectElement | null} */ (document.getElementById('import-deck-select'));
         let targetDeckId = select ? select.value : '__new__';
+        const isExistingDeckSelection = Boolean(targetDeckId && targetDeckId !== '__new__');
         let targetSubjectId = /** @type {HTMLSelectElement | null} */ (document.getElementById('import-subject-select'))?.value || this.lastUsedSubjectId;
 
-        if (!targetSubjectId) {
+        if (!isExistingDeckSelection && !targetSubjectId) {
           const def = await db.ensureDefaultSubject();
           targetSubjectId = def.id;
         }
-        this.setLastUsedSubject(targetSubjectId);
 
         const fallbackName = result.meta?.deck || (this._csvFileName ? this._csvFileName.replace(/\.(csv|tsv|txt)$/i, '') : 'Bộ thẻ CSV mới');
         const resolvedDeck = await this._resolveImportTargetDeck({
@@ -899,10 +1012,12 @@ export const importModule = {
           fallbackDesc: '',
           cardCount: result.cards.length,
           deckSelectId: 'import-deck-select',
-          nameInputId: 'import-new-deck-name'
+          nameInputId: 'import-new-deck-name',
+          deferCreate: true
         });
         if (resolvedDeck.cancelled) return;
         targetDeckId = resolvedDeck.deckId;
+        targetSubjectId = resolvedDeck.subjectId || targetSubjectId || 'subj_unassigned';
 
         const cardsToSave = result.cards.map(c => ({
           ...c,
@@ -912,10 +1027,17 @@ export const importModule = {
           source: c.source || 'csv'
         }));
 
-        await db.createSnapshot('before_csv_import_' + targetDeckId);
-        await db.saveCardsBatch(cardsToSave, { forceNew: true });
+        if (typeof db.createSnapshot === 'function') {
+          await db.createSnapshot('before_csv_import_' + targetDeckId);
+        }
+        await this._commitImportRecords({
+          pendingDeck: resolvedDeck.pendingDeck,
+          cardsToSave
+        });
+        this.setLastUsedSubject?.(targetSubjectId);
         await this._syncImportDeckSelector('import-deck-select', targetSubjectId, targetDeckId);
         if (typeof this.markDbDirty === 'function') this.markDbDirty();
+        this._csvReadSeq = (this._csvReadSeq || 0) + 1;
 
         if (this.activeSession && this.activeSession.deckId === targetDeckId) {
           this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
@@ -1150,12 +1272,20 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     const textarea = document.getElementById('lms-raw-input');
     if (textarea) {
       textarea.value = sample;
+      this.clearLmsPreview({ silent: true });
       this.showToast('Đã dán dữ liệu mẫu LMS (Moodle)! Bấm "Phân tích & Tách câu hỏi" để thử.', 'info');
+    }
+  },
+
+  onLmsRawInput() {
+    if ((this._lmsParsedQuestions && this._lmsParsedQuestions.length > 0) || typeof document !== 'undefined') {
+      this.clearLmsPreview({ silent: true });
     }
   },
 
   async parseLmsInput() {
     const rawInput = document.getElementById('lms-raw-input')?.value;
+    this.clearLmsPreview({ silent: true });
     if (!rawInput || !rawInput.trim()) {
       this.showToast('Vui lòng dán nội dung copy từ LMS vào ô trước khi phân tích!', 'warning');
       return;
@@ -1176,16 +1306,24 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       }
 
       if (!questions) {
-        const parser = typeof LMSParser !== 'undefined' ? LMSParser : (window.LMSParser || null);
+        const parser = typeof LMSParser !== 'undefined' ? LMSParser : (typeof window !== 'undefined' ? (window.LMSParser || null) : null);
         if (!parser) {
+          this.clearLmsPreview({ silent: true });
           this.showToast('Module LMSParser chưa sẵn sàng!', 'danger');
           return;
         }
-        const parsed = parser.parse(rawInput);
-        questions = Array.isArray(parsed) ? parsed : (parsed?.questions || []);
+        try {
+          const parsed = parser.parse(rawInput);
+          questions = Array.isArray(parsed) ? parsed : (parsed?.questions || []);
+        } catch (err) {
+          this.clearLmsPreview({ silent: true });
+          this.showToast(`Lỗi phân tích dữ liệu LMS: ${err?.message || err}`, 'danger');
+          return;
+        }
       }
 
       if (!questions || questions.length === 0) {
+        this.clearLmsPreview({ silent: true });
         this.showToast('Không tìm thấy câu hỏi nào trong dữ liệu dán vào. Vui lòng kiểm tra lại định dạng.', 'warning');
         return;
       }
@@ -1193,13 +1331,22 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
       this._lmsParsedQuestions = questions;
 
       const countEl = document.getElementById('lms-preview-count');
-      if (countEl) countEl.textContent = questions.length;
+      if (countEl) countEl.textContent = String(questions.length);
 
       const batchPanel = document.getElementById('lms-batch-panel');
-      if (batchPanel) batchPanel.style.display = 'block';
+      if (batchPanel) {
+        batchPanel.classList?.remove('is-hidden');
+        if (batchPanel.style) batchPanel.style.display = 'block';
+      }
 
       const previewContainer = document.getElementById('lms-preview-container');
-      if (previewContainer) previewContainer.style.display = 'block';
+      if (previewContainer) {
+        previewContainer.classList?.remove('is-hidden');
+        if (previewContainer.style) previewContainer.style.display = 'block';
+      }
+
+      const saveBtn = document.getElementById('btn-lms-save');
+      if (saveBtn) saveBtn.disabled = false;
 
       this.renderLmsPreview();
       this.showToast(`Đã bóc tách thành công ${questions.length} câu hỏi từ LMS!`, 'success');
@@ -1554,17 +1701,29 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
     this.showToast(`Đã tự động gán đáp án cho ${count} câu hỏi trắc nghiệm!`, 'success');
   },
 
-  clearLmsPreview() {
+  clearLmsPreview(options = {}) {
     this._lmsParsedQuestions = [];
-    const listEl = document.getElementById('lms-preview-list');
-    if (listEl) listEl.innerHTML = '';
-    const previewContainer = document.getElementById('lms-preview-container');
-    if (previewContainer) previewContainer.style.display = 'none';
-    const batchPanel = document.getElementById('lms-batch-panel');
-    if (batchPanel) batchPanel.style.display = 'none';
-    const countEl = document.getElementById('lms-preview-count');
-    if (countEl) countEl.textContent = '0';
-    this.showToast('Đã xóa dữ liệu xem trước.', 'info');
+    if (typeof document !== 'undefined') {
+      const listEl = document.getElementById('lms-preview-list');
+      if (listEl) listEl.innerHTML = '';
+      const previewContainer = document.getElementById('lms-preview-container');
+      if (previewContainer) {
+        previewContainer.classList?.add('is-hidden');
+        if (previewContainer.style) previewContainer.style.display = 'none';
+      }
+      const batchPanel = document.getElementById('lms-batch-panel');
+      if (batchPanel) {
+        batchPanel.classList?.add('is-hidden');
+        if (batchPanel.style) batchPanel.style.display = 'none';
+      }
+      const countEl = document.getElementById('lms-preview-count');
+      if (countEl) countEl.textContent = '0';
+      const saveBtn = document.getElementById('btn-lms-save');
+      if (saveBtn) saveBtn.disabled = true;
+    }
+    if (!options?.silent && typeof this.showToast === 'function') {
+      this.showToast('Đã xóa dữ liệu xem trước.', 'info');
+    }
   },
 
   async saveLmsImport() {
@@ -1576,145 +1735,193 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
     const saveBtn = document.getElementById('btn-lms-save');
     return this.withButtonLoading(saveBtn, async () => {
-      let targetDeckId = document.getElementById('lms-deck-select')?.value;
-      const targetSubjectId = document.getElementById('lms-subject-select')?.value || this.lastUsedSubjectId || (await db.ensureDefaultSubject()).id;
-      this.setLastUsedSubject(targetSubjectId);
-      const batchTopic = document.getElementById('lms-batch-topic')?.value?.trim() || '';
-
-      const resolvedDeck = await this._resolveImportTargetDeck({
-        targetDeckId,
-        targetSubjectId,
-        inputName: document.getElementById('lms-new-deck-name')?.value,
-        inputDesc: document.getElementById('lms-new-deck-desc')?.value,
-        fallbackName: batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS',
-        fallbackDesc: 'Nhập từ LMS Moodle',
-        cardCount: questions.length,
-        deckSelectId: 'lms-deck-select',
-        nameInputId: 'lms-new-deck-name'
-      });
-      if (resolvedDeck.cancelled) return;
-      targetDeckId = resolvedDeck.deckId;
-
-      const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-      const cardsToSave = questions.map((q) => {
-        const qType = q.type || 'multiple_choice';
-        const isInputType = qType === 'numeric' || qType === 'short_text' || qType === 'cloze';
-        const isMulti = qType === 'multi_select';
-        const multiUpperSet = new Set(
-          (Array.isArray(q.correct_option_ids) ? q.correct_option_ids : (Array.isArray(q.correctOptionIds) ? q.correctOptionIds : []))
-            .map(id => String(id).trim().toUpperCase())
-        );
-
-        const rawOptions = (!isInputType && q.options) ? q.options.map((o, optIdx) => {
-          const optId = String(o.id || defaultLetters[optIdx] || `${optIdx + 1}`).toLowerCase();
-          const entry = {
-            id: optId,
-            text: o.text || (typeof o === 'string' ? o : '')
-          };
-          if (isMulti) {
-            entry.isCorrect = multiUpperSet.has(optId.toUpperCase());
-          }
-          return entry;
-        }) : [];
-
-        const optStrings = rawOptions.map(o => o.text);
-        let chosenId = q.correct_option_id || 'a';
-        let ansIdx = rawOptions.findIndex(o => o.id === chosenId);
-        let correctIdsUpper = null;
-        if (isMulti) {
-          correctIdsUpper = rawOptions
-            .filter(o => o.isCorrect)
-            .map(o => o.id.toUpperCase());
-          if (correctIdsUpper.length === 0 && rawOptions.length > 0) {
-            correctIdsUpper = [rawOptions[0].id.toUpperCase()];
-            rawOptions[0].isCorrect = true;
-          }
-          chosenId = correctIdsUpper[0] ? correctIdsUpper[0].toLowerCase() : null;
-          ansIdx = chosenId ? rawOptions.findIndex(o => o.id === chosenId) : -1;
+      try {
+        let targetDeckId = document.getElementById('lms-deck-select')?.value;
+        const isExistingDeckSelection = Boolean(targetDeckId && targetDeckId !== '__new__');
+        let targetSubjectId = document.getElementById('lms-subject-select')?.value || this.lastUsedSubjectId;
+        if (!isExistingDeckSelection && !targetSubjectId) {
+          targetSubjectId = (await db.ensureDefaultSubject()).id;
         }
+        const batchTopic = document.getElementById('lms-batch-topic')?.value?.trim() || '';
 
-        let clozeAnswers = null;
-        let correctAnswer = null;
-        if (qType === 'cloze') {
-          const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(q.question || '') : [];
-          clozeAnswers = blanks.length > 0
-            ? blanks.map(b => b.answer)
-            : (Array.isArray(q.cloze_answers) ? q.cloze_answers.slice() : []);
-          correctAnswer = clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; ');
-        } else if (qType === 'numeric' || qType === 'short_text') {
-          correctAnswer = (q.correct_answer !== undefined && q.correct_answer !== null) ? String(q.correct_answer).trim() : '';
-        }
-
-        return {
-          id: db.generateUniqueCardId(),
-          deckId: targetDeckId,
-          subjectId: targetSubjectId,
-          type: qType,
-          question: q.question,
-          options: isInputType ? [] : optStrings,
-          rawOptions: isInputType ? [] : rawOptions,
-          correct_option_id: isInputType ? null : chosenId,
-          correctOptionId: isInputType ? null : chosenId,
-          ...(isMulti ? { correct_option_ids: correctIdsUpper, correctOptionIds: [...correctIdsUpper] } : {}),
-          correct_answer: correctAnswer,
-          ...(clozeAnswers ? { cloze_answers: clozeAnswers } : {}),
-          answerIndex: isInputType ? -1 : (ansIdx !== -1 ? ansIdx : 0),
-          explanation: q.explanation || '',
-          topic: q.topic || batchTopic || 'LMS',
-          tag: q.topic || batchTopic || 'LMS',
-          tags: ['Nguồn: LMS', ...(q.topic ? [q.topic] : []), ...(batchTopic ? [batchTopic] : [])],
-          difficulty: q.difficulty || 'medium',
-          source: 'lms',
-          needsReview: Boolean(q.needs_review || q.needsReview),
-          needs_review: Boolean(q.needs_review || q.needsReview),
-          reviewReason: q.reviewReason || q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
-          reviewWarning: q.reviewWarning || (Boolean(q.needs_review || q.needsReview) ? 'Cần kiểm tra' : ''),
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          srs: {
-            repetition: 0,
-            interval: 0,
-            easeFactor: 2.5,
-            dueDate: Date.now(),
-            state: 'new'
-          },
-          stats: {
-            reviewsCount: 0,
-            correctCount: 0,
-            incorrectCount: 0,
-            lastReviewed: null
-          }
-        };
-      });
-
-      await db.createSnapshot('before_lms_import_' + targetDeckId);
-      await db.saveCardsBatch(cardsToSave, { forceNew: true });
-      this.markDbDirty?.();
-      await this._syncImportDeckSelector('lms-deck-select', targetSubjectId, targetDeckId);
-
-      if (this.activeSession && this.activeSession.deckId === targetDeckId) {
-        this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
-      }
-
-      const reviewSummary = this.countNeedsReviewCards(cardsToSave);
-      if (reviewSummary.total > 0) {
-        const suffix = reviewSummary.missingImageCount > 0 ? 'cần kiểm tra / thêm ảnh' : 'cần kiểm tra';
-        this.showToast(`Đã nhập ${cardsToSave.length} câu từ LMS — có ${reviewSummary.total} câu ${suffix}`, 'warning', {
-          duration: 8000,
-          actionLabel: 'Lọc ngay',
-          onAction: () => this.openBankNeedsReview(targetSubjectId)
+        const resolvedDeck = await this._resolveImportTargetDeck({
+          targetDeckId,
+          targetSubjectId,
+          inputName: document.getElementById('lms-new-deck-name')?.value,
+          inputDesc: document.getElementById('lms-new-deck-desc')?.value,
+          fallbackName: batchTopic ? `LMS: ${batchTopic}` : 'Bộ câu hỏi LMS',
+          fallbackDesc: 'Nhập từ LMS Moodle',
+          cardCount: questions.length,
+          deckSelectId: 'lms-deck-select',
+          nameInputId: 'lms-new-deck-name',
+          deferCreate: true
         });
-      } else {
-        this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
+        if (resolvedDeck.cancelled) return;
+        targetDeckId = resolvedDeck.deckId;
+        targetSubjectId = resolvedDeck.subjectId || targetSubjectId || 'subj_unassigned';
+
+        const defaultLetters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+        const cardsToSave = questions.map((q) => {
+          const qType = q.type || 'multiple_choice';
+          const isInputType = qType === 'numeric' || qType === 'short_text' || qType === 'cloze';
+          const isMulti = qType === 'multi_select';
+          const multiUpperSet = new Set(
+            (Array.isArray(q.correct_option_ids) ? q.correct_option_ids : (Array.isArray(q.correctOptionIds) ? q.correctOptionIds : []))
+              .map(id => String(id).trim().toUpperCase())
+          );
+
+          const rawOptions = (!isInputType && q.options) ? q.options.map((o, optIdx) => {
+            const optId = String(o.id || defaultLetters[optIdx] || `${optIdx + 1}`).toLowerCase();
+            const entry = {
+              id: optId,
+              text: o.text || (typeof o === 'string' ? o : '')
+            };
+            if (isMulti) {
+              entry.isCorrect = multiUpperSet.has(optId.toUpperCase());
+            }
+            return entry;
+          }) : [];
+
+          const optStrings = rawOptions.map(o => o.text);
+          let needsReview = Boolean(q.needs_review || q.needsReview);
+          let reviewReason = q.reviewReason || q.reviewWarning || '';
+          let reviewWarning = q.reviewWarning || '';
+
+          let chosenId = null;
+          let ansIdx = -1;
+          let correctIdsUpper = null;
+
+          if (!isInputType) {
+            if (isMulti) {
+              correctIdsUpper = rawOptions
+                .filter(o => o.isCorrect)
+                .map(o => o.id.toUpperCase());
+              if (correctIdsUpper.length === 0) {
+                needsReview = true;
+                if (!reviewWarning) reviewWarning = 'Chưa xác định đáp án đúng';
+                if (!reviewReason) reviewReason = reviewWarning;
+              } else {
+                chosenId = correctIdsUpper[0].toLowerCase();
+                ansIdx = rawOptions.findIndex(o => o.id === chosenId);
+              }
+            } else {
+              const rawChosen = q.correct_option_id ?? q.correctOptionId ?? null;
+              const normChosen = rawChosen !== null && rawChosen !== undefined ? String(rawChosen).trim().toLowerCase() : '';
+              const matchedIdx = normChosen ? rawOptions.findIndex(o => o.id === normChosen) : -1;
+              if (matchedIdx !== -1) {
+                chosenId = rawOptions[matchedIdx].id;
+                ansIdx = matchedIdx;
+              } else {
+                chosenId = null;
+                ansIdx = -1;
+                needsReview = true;
+                if (!reviewWarning) reviewWarning = 'Chưa xác định đáp án đúng';
+                if (!reviewReason) reviewReason = reviewWarning;
+              }
+            }
+          }
+
+          if (needsReview) {
+            if (!reviewWarning) reviewWarning = 'Cần kiểm tra';
+            if (!reviewReason) reviewReason = reviewWarning;
+          }
+
+          let clozeAnswers = null;
+          let correctAnswer = null;
+          if (qType === 'cloze') {
+            const blanks = typeof this.extractClozeBlanks === 'function' ? this.extractClozeBlanks(q.question || '') : [];
+            clozeAnswers = blanks.length > 0
+              ? blanks.map(b => b.answer)
+              : (Array.isArray(q.cloze_answers) ? q.cloze_answers.slice() : []);
+            correctAnswer = clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; ');
+          } else if (qType === 'numeric' || qType === 'short_text') {
+            correctAnswer = (q.correct_answer !== undefined && q.correct_answer !== null) ? String(q.correct_answer).trim() : '';
+          }
+
+          return {
+            id: db.generateUniqueCardId(),
+            deckId: targetDeckId,
+            subjectId: targetSubjectId,
+            type: qType,
+            question: q.question,
+            options: isInputType ? [] : optStrings,
+            rawOptions: isInputType ? [] : rawOptions,
+            correct_option_id: isInputType ? null : chosenId,
+            correctOptionId: isInputType ? null : chosenId,
+            ...(isMulti ? { correct_option_ids: correctIdsUpper, correctOptionIds: [...correctIdsUpper] } : {}),
+            correct_answer: correctAnswer,
+            ...(clozeAnswers ? { cloze_answers: clozeAnswers } : {}),
+            answerIndex: isInputType ? -1 : ansIdx,
+            explanation: q.explanation || '',
+            topic: q.topic || batchTopic || 'LMS',
+            tag: q.topic || batchTopic || 'LMS',
+            tags: ['Nguồn: LMS', ...(q.topic ? [q.topic] : []), ...(batchTopic ? [batchTopic] : [])],
+            difficulty: q.difficulty || 'medium',
+            source: 'lms',
+            needsReview: needsReview,
+            needs_review: needsReview,
+            reviewReason: reviewReason,
+            reviewWarning: reviewWarning,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            srs: {
+              repetition: 0,
+              interval: 0,
+              easeFactor: 2.5,
+              dueDate: Date.now(),
+              state: 'new'
+            },
+            stats: {
+              reviewsCount: 0,
+              correctCount: 0,
+              incorrectCount: 0,
+              lastReviewed: null
+            }
+          };
+        });
+
+        if (typeof db.createSnapshot === 'function') {
+          await db.createSnapshot('before_lms_import_' + targetDeckId);
+        }
+        await this._commitImportRecords({
+          pendingDeck: resolvedDeck.pendingDeck,
+          cardsToSave
+        });
+        this.setLastUsedSubject?.(targetSubjectId);
+        this.markDbDirty?.();
+        await this._syncImportDeckSelector('lms-deck-select', targetSubjectId, targetDeckId);
+
+        if (this.activeSession && this.activeSession.deckId === targetDeckId) {
+          this.activeSession.cards = [...(this.activeSession.cards || []), ...cardsToSave];
+        }
+
+        const reviewSummary = this.countNeedsReviewCards(cardsToSave);
+        if (reviewSummary.total > 0) {
+          const suffix = reviewSummary.missingImageCount > 0 ? 'cần kiểm tra / thêm ảnh' : 'cần kiểm tra';
+          this.showToast(`Đã nhập ${cardsToSave.length} câu từ LMS — có ${reviewSummary.total} câu ${suffix}`, 'warning', {
+            duration: 8000,
+            actionLabel: 'Lọc ngay',
+            onAction: () => this.openBankNeedsReview(targetSubjectId)
+          });
+        } else {
+          this.showToast(`Đã lưu thành công ${cardsToSave.length} câu hỏi từ LMS vào kho thẻ!`, 'success');
+        }
+        if (typeof Confetti !== 'undefined' && typeof Confetti.fire === 'function') {
+          Confetti.fire({ count: 60, duration: 2500 });
+        }
+
+        const rawInput = document.getElementById('lms-raw-input');
+        if (rawInput) rawInput.value = '';
+        this.clearLmsPreview({ silent: true });
+
+        await this.updateGlobalStats();
+        this.navigateTo('bank');
+      } catch (err) {
+        console.error(err);
+        if (typeof this.showToast === 'function') {
+          this.showToast(err?.message || 'Lỗi khi lưu câu hỏi LMS', 'danger');
+        }
       }
-      Confetti.fire({ count: 60, duration: 2500 });
-
-      const rawInput = document.getElementById('lms-raw-input');
-      if (rawInput) rawInput.value = '';
-      this.clearLmsPreview();
-
-      await this.updateGlobalStats();
-      this.navigateTo('bank');
     }, 'Đang lưu...');
   },
 

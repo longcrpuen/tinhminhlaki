@@ -722,42 +722,50 @@
     async saveCardsBatch(cards, options = {}) {
       await this.init();
       if (!Array.isArray(cards) || cards.length === 0) return [];
-  
+      const now = Date.now();
+      const preparedSubject = options.subject && typeof options.subject === 'object'
+        ? { ...options.subject, id: options.subject.id || ('subj_' + now + '_' + Math.random().toString(36).substring(2, 7)), createdAt: options.subject.createdAt || now, updatedAt: now, order: options.subject.order !== undefined ? options.subject.order : 100, color: options.subject.color || '#8b5cf6', icon: options.subject.icon || '📚' }
+        : null;
+      const preparedDeck = options.deck && typeof options.deck === 'object'
+        ? { ...options.deck, id: options.deck.id || ('deck_' + now + '_' + Math.random().toString(36).substring(2, 7)), subjectId: options.deck.subjectId || preparedSubject?.id || 'subj_unassigned', createdAt: options.deck.createdAt || now, updatedAt: now }
+        : null;
+
       // Pre-fetch all existing card IDs and their deckIds to prevent cross-deck ID collision
       const existingCards = await this.getAllCards();
       const existingMap = new Map();
       existingCards.forEach(c => existingMap.set(c.id, c.deckId));
-  
+
       // Pre-fetch decks for fast subjectId lookup
       const allDecks = await this.getAllDecks();
       const deckSubjMap = new Map();
       allDecks.forEach(d => deckSubjMap.set(d.id, d.subjectId || 'subj_unassigned'));
-  
+      if (preparedDeck) deckSubjMap.set(preparedDeck.id, preparedDeck.subjectId || 'subj_unassigned');
+
       const usedBatchIds = new Set();
-  
+
       for (const card of cards) {
         const isGeneric = this._isGenericCardId(card.id);
         const isCrossDeckCollision = card.id && existingMap.has(card.id) && card.deckId && existingMap.get(card.id) !== card.deckId;
         const isDuplicateInBatch = card.id && usedBatchIds.has(card.id);
-  
+
         if (options.forceNew || !card.id || isGeneric || isCrossDeckCollision || isDuplicateInBatch) {
           card.id = this.generateUniqueCardId();
         }
         usedBatchIds.add(card.id);
-  
-        // Attach subjectId if missing
+
+        if (preparedDeck && !card.deckId) card.deckId = preparedDeck.id;
         if (!card.subjectId && card.deckId) {
-          card.subjectId = deckSubjMap.get(card.deckId) || 'subj_unassigned';
+          card.subjectId = deckSubjMap.get(card.deckId) || preparedSubject?.id || 'subj_unassigned';
         }
-  
-        if (!card.createdAt) card.createdAt = Date.now();
-        card.updatedAt = Date.now();
-  
-        if (!card.srs) card.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: Date.now(), state: 'new' };
+
+        if (!card.createdAt) card.createdAt = now;
+        card.updatedAt = now;
+
+        if (!card.srs) card.srs = { repetition: 0, interval: 0, easeFactor: 2.5, dueDate: now, state: 'new' };
         if (!card.stats) card.stats = { reviewsCount: 0, correctCount: 0, incorrectCount: 0, lastReviewed: null };
         this._syncCardImages(card);
       }
-  
+
       let batchMediaRecords = [];
       let cardsToWrite = cards;
       let mutatedById = null;
@@ -771,8 +779,13 @@
         }
         batchMediaRecords = Array.from(mediaMap.values());
       }
-  
-      const txStores = batchMediaRecords.length > 0 ? ['media', 'cards'] : 'cards';
+
+      const txStoreList = [];
+      if (preparedSubject) txStoreList.push('subjects');
+      if (preparedDeck) txStoreList.push('decks');
+      if (batchMediaRecords.length > 0) txStoreList.push('media');
+      txStoreList.push('cards');
+      const txStores = txStoreList.length === 1 ? txStoreList[0] : txStoreList;
       const tx = this._tx(txStores, 'readwrite');
       return new Promise((resolve, reject) => {
         let settled = false;
@@ -781,7 +794,7 @@
           settled = true;
           reject(err || tx.error || new Error('saveCardsBatch transaction failed'));
         };
-  
+
         tx.oncomplete = () => {
           if (settled) return;
           settled = true;
@@ -798,8 +811,8 @@
           const nextRev = prevRev + 1;
           this.revision = nextRev;
           this._subjectCache = null;
-  
-          if (this._memCache && this._memCache.revision === prevRev && Array.isArray(this._memCache.cards)) {
+
+          if (!preparedSubject && !preparedDeck && this._memCache && this._memCache.revision === prevRev && Array.isArray(this._memCache.cards)) {
             const idxMap = new Map();
             for (let i = 0; i < this._memCache.cards.length; i++) {
               idxMap.set(this._memCache.cards[i].id, i);
@@ -817,34 +830,32 @@
             }
             this._memCache.revision = nextRev;
           } else {
-            this._memCache = {
-              revision: nextRev,
-              cards: null,
-              decks: null,
-              subjects: null
-            };
+            this._memCache = { revision: nextRev, cards: null, decks: null, subjects: null };
           }
           resolve(cards);
         };
         tx.onerror = (e) => fail(tx.error || e?.target?.error);
         tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('saveCardsBatch transaction aborted'));
-  
+
         try {
+          if (preparedSubject) tx.objectStore('subjects').put(preparedSubject);
+          if (preparedDeck) tx.objectStore('decks').put(preparedDeck);
           if (batchMediaRecords.length > 0) {
             const mediaStore = tx.objectStore('media');
-            for (const rec of batchMediaRecords) {
-              mediaStore.put(rec);
-            }
+            for (const rec of batchMediaRecords) mediaStore.put(rec);
           }
           const store = tx.objectStore('cards');
-          for (const card of cardsToWrite) {
-            store.put(card);
-          }
+          for (const card of cardsToWrite) store.put(card);
         } catch (err) {
           try { if (typeof tx.abort === 'function') tx.abort(); } catch (_) {}
           fail(err);
         }
       });
+    },
+
+    async commitImportBatch({ subject = null, deck = null, cards = [], forceNew = true, keepInlineDataUrl = false } = {}) {
+      const saved = await this.saveCardsBatch(cards, { subject, deck, forceNew, keepInlineDataUrl });
+      return { subject, deck, cards: saved };
     },
   
     async deleteCard(id) {
