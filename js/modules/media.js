@@ -556,6 +556,9 @@ export const mediaModule = {
     vp.dragMoved = false;
     vp.baseWidth = 0;
     vp.baseHeight = 0;
+    vp.stageMetrics = null;
+    vp.stageMetricsStale = true;
+    vp.lastToolbarKey = null;
     vp.suppressBackdropClickUntil = 0;
     this._setLightboxZoom(false, true);
     this._lightboxReqSeq = (this._lightboxReqSeq || 0) + 1;
@@ -597,6 +600,9 @@ export const mediaModule = {
     const vp = this._ensureLightboxViewport();
     vp.baseWidth = 0;
     vp.baseHeight = 0;
+    vp.stageMetrics = null;
+    vp.stageMetricsStale = true;
+    vp.lastToolbarKey = null;
 
     const img = document.getElementById('lightbox-image');
     const safeLightboxSrc = this.sanitizeImageUrl(images[idx], { allowBlob: true });
@@ -703,6 +709,9 @@ export const mediaModule = {
         targetTy: 0,
         baseWidth: 0,
         baseHeight: 0,
+        stageMetrics: null,
+        stageMetricsStale: true,
+        lastToolbarKey: null,
         rafId: null,
         lastFrameMs: 0,
         dragging: false,
@@ -734,7 +743,20 @@ export const mediaModule = {
     return Boolean(modal && modal.classList && (modal.classList.contains('show') || modal.classList.contains('active')));
   },
 
-  _getLightboxStageMetrics() {
+  _getLightboxStageMetrics({ force = false } = {}) {
+    const vp = this._ensureLightboxViewport();
+    if (!force && vp.stageMetrics && !vp.stageMetricsStale && vp.stageMetrics.stage?.isConnected !== false) {
+      const m = vp.stageMetrics;
+      return {
+        stage: m.stage,
+        stageWidth: m.stageWidth,
+        stageHeight: m.stageHeight,
+        centerX: m.centerX,
+        centerY: m.centerY,
+        baseWidth: vp.baseWidth || m.baseWidth,
+        baseHeight: vp.baseHeight || m.baseHeight
+      };
+    }
     const winW = (typeof window !== 'undefined' && Number(window.innerWidth)) ? Number(window.innerWidth) : 1280;
     const winH = (typeof window !== 'undefined' && Number(window.innerHeight)) ? Number(window.innerHeight) : 800;
     const modal = typeof document !== 'undefined' ? document.getElementById('modal-lightbox') : null;
@@ -749,10 +771,9 @@ export const mediaModule = {
     const left = rect ? rect.left : 0;
     const top = rect ? rect.top : 0;
     const img = typeof document !== 'undefined' ? document.getElementById('lightbox-image') : null;
-    const vp = this._ensureLightboxViewport();
     const baseWidth = vp.baseWidth || img?.clientWidth || img?.naturalWidth || Math.round(stageWidth * 0.6);
     const baseHeight = vp.baseHeight || img?.clientHeight || img?.naturalHeight || Math.round(stageHeight * 0.6);
-    return {
+    const computed = {
       stage,
       stageWidth,
       stageHeight,
@@ -761,12 +782,23 @@ export const mediaModule = {
       baseWidth,
       baseHeight
     };
+    vp.stageMetrics = computed;
+    vp.stageMetricsStale = false;
+    return computed;
   },
 
-  _syncLightboxToolbarUI() {
+  _syncLightboxToolbarUI(force = false) {
     if (typeof document === 'undefined') return;
     const vp = this._ensureLightboxViewport();
     const zoomed = vp.targetScale > 1.01;
+    const pctVal = Math.round(vp.targetScale * 100);
+    const atMax = vp.targetScale >= LIGHTBOX_MAX_SCALE - 0.01;
+    const atMin = vp.targetScale <= LIGHTBOX_MIN_SCALE + 0.01;
+    const atReset = !zoomed && Math.abs(vp.targetTx) < 0.5 && Math.abs(vp.targetTy) < 0.5;
+    const toolbarKey = `${zoomed ? 1 : 0}|${vp.dragging ? 1 : 0}|${pctVal}|${atMax ? 1 : 0}|${atMin ? 1 : 0}|${atReset ? 1 : 0}`;
+    if (!force && vp.lastToolbarKey === toolbarKey) return;
+    vp.lastToolbarKey = toolbarKey;
+
     const modal = document.getElementById('modal-lightbox');
     if (modal && modal.classList) {
       if (zoomed) modal.classList.add?.('is-zoomed');
@@ -774,7 +806,7 @@ export const mediaModule = {
       if (vp.dragging) modal.classList.add?.('is-dragging');
       else modal.classList.remove?.('is-dragging');
     }
-    const pctText = `${Math.round(vp.targetScale * 100)}%`;
+    const pctText = `${pctVal}%`;
     const pctBtn = document.getElementById('lightbox-zoom-pct');
     if (pctBtn) {
       pctBtn.textContent = pctText;
@@ -788,15 +820,15 @@ export const mediaModule = {
         zoomBtn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
         zoomBtn.setAttribute('aria-label', zoomed ? 'Phóng to thêm ảnh' : 'Phóng to ảnh');
       }
-      zoomBtn.disabled = vp.targetScale >= LIGHTBOX_MAX_SCALE - 0.01;
+      zoomBtn.disabled = atMax;
     }
     const zoomOutBtn = document.getElementById('lightbox-zoom-out');
     if (zoomOutBtn) {
-      zoomOutBtn.disabled = vp.targetScale <= LIGHTBOX_MIN_SCALE + 0.01;
+      zoomOutBtn.disabled = atMin;
     }
     const resetBtn = document.getElementById('lightbox-zoom-reset');
     if (resetBtn) {
-      resetBtn.disabled = !zoomed && Math.abs(vp.targetTx) < 0.5 && Math.abs(vp.targetTy) < 0.5;
+      resetBtn.disabled = atReset;
     }
   },
 
@@ -819,7 +851,7 @@ export const mediaModule = {
     const img = document.getElementById('lightbox-image');
     const vp = this._ensureLightboxViewport();
     if (!img) return;
-    const metrics = this._getLightboxStageMetrics();
+    const metrics = this._getLightboxStageMetrics({ force: true });
     const fit = computeLightboxAutoFit(img.naturalWidth, img.naturalHeight, metrics.stageWidth, metrics.stageHeight);
     if (fit) {
       vp.baseWidth = fit.width;
@@ -885,7 +917,7 @@ export const mediaModule = {
         vp.ty += (vp.targetTy - vp.ty) * alpha;
       }
 
-      const settled = !vp.dragging &&
+      const settled =
         Math.abs(vp.targetScale - vp.scale) < 0.001 &&
         Math.abs(vp.targetTx - vp.tx) < 0.25 &&
         Math.abs(vp.targetTy - vp.ty) < 0.25;
@@ -1009,7 +1041,7 @@ export const mediaModule = {
     vp.targetTy = clamped.ty;
     vp.tx = clamped.tx;
     vp.ty = clamped.ty;
-    this._applyLightboxTransform();
+    this._scheduleLightboxFrame();
     return true;
   },
 

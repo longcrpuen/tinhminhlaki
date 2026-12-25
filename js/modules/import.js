@@ -541,7 +541,22 @@ export const importModule = {
       const alertBox = document.getElementById('import-validation-alert');
 
       try {
-        const parsed = AIParser.parse(rawInput);
+        let parsed = null;
+        const canUseWorker = (typeof PERF_CONFIG === 'undefined' || PERF_CONFIG.USE_WEB_WORKER) && typeof this.callWorker === 'function';
+        if (canUseWorker) {
+          try {
+            const workerPromise = this.callWorker('PARSE_AI_JSON', { rawInput }, [], 15000);
+            const workerRes = workerPromise ? await workerPromise : null;
+            if (workerRes && Array.isArray(workerRes.cards)) {
+              parsed = workerRes;
+            }
+          } catch (workerErr) {
+            console.warn('[WebWorker] AI JSON parse error, falling back:', workerErr);
+          }
+        }
+        if (!parsed) {
+          parsed = AIParser.parse(rawInput);
+        }
 
         const alertItems = [];
         if (parsed.missingCount && parsed.missingCount > 0) {

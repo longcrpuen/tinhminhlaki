@@ -208,6 +208,8 @@ export const decksModule = {
     const totalDecksCount = summaries.reduce((acc, s) => acc + (s.decks?.length || 0), 0);
 
     if (totalDecksCount === 0 && summaries.length <= 1) {
+      this.unobserveArriveContainer?.(container);
+      this.unobserveRevealsIn?.(container);
       container.innerHTML = this.renderEmptyState({
         icon: 'cards',
         title: 'Chưa có bộ thẻ nào',
@@ -300,6 +302,8 @@ export const decksModule = {
 
     this._disconnectDecksObservers();
     this._resumeDecksInfiniteScroll = null;
+    this.unobserveArriveContainer?.(container);
+    this.unobserveRevealsIn?.(container);
     container.innerHTML = html;
 
     const DECK_BATCH_SIZE = 8;
@@ -469,9 +473,9 @@ export const decksModule = {
       }
     }
 
-    this.observeUnrevealedItems();
+    this.observeUnrevealedItems(container);
     if (typeof this.observeArriveGroups === 'function') {
-      this.observeArriveGroups(document.getElementById('view-decks'));
+      this.observeArriveGroups(container);
     }
 
     if (isSearchFocused) {

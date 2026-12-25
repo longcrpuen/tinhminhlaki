@@ -926,50 +926,6 @@ const AIParser = {
     return false;
   },
 
-  /**
-   * 4. So sánh xem 2 câu hỏi có trùng lặp không (do AI viết lại từ đầu)
-   */
-  _areQuestionsDuplicate(qA, qB) {
-    if (!qA || !qB) return false;
-
-    const textA = (typeof qA === 'object' ? (qA.question || qA.q || qA.title || '') : String(qA)).trim();
-    const textB = (typeof qB === 'object' ? (qB.question || qB.q || qB.title || '') : String(qB)).trim();
-
-    if (!textA || !textB) return false;
-
-    const normA = this._normalizeQuestionForComparison(textA);
-    const normB = this._normalizeQuestionForComparison(textB);
-
-    if (normA === normB) return true;
-
-    const metaA = {
-      norm: normA,
-      rawText: textA,
-      incomplete: this._isQuestionIncompleteForDedup(qA),
-      optionsSig: this._getOptionsSignatureForDedup(qA)
-    };
-    const metaB = {
-      norm: normB,
-      rawText: textB,
-      incomplete: this._isQuestionIncompleteForDedup(qB),
-      optionsSig: this._getOptionsSignatureForDedup(qB)
-    };
-    if (this._isTruncatedStemMatch(metaA, metaB)) {
-      return true;
-    }
-
-    const idA = qA.id ? String(qA.id).trim().toLowerCase() : '';
-    const idB = qB.id ? String(qB.id).trim().toLowerCase() : '';
-    if (idA && idB && idA === idB && (this._isQuestionIncompleteForDedup(qA) || this._isQuestionIncompleteForDedup(qB))) {
-      const minLen = Math.min(normA.length, normB.length);
-      if (minLen >= 15 && normA.slice(0, 20) === normB.slice(0, 20)) {
-        return true;
-      }
-    }
-
-    return false;
-  },
-
   _isQuestionMoreComplete(newQ, oldQ) {
     if (!oldQ) return true;
     if (!newQ) return false;
@@ -1039,18 +995,18 @@ const AIParser = {
         const p20 = meta.norm.slice(0, 20);
         let bucket = byPrefix20.get(p20);
         if (!bucket) {
-          bucket = [];
+          bucket = new Set();
           byPrefix20.set(p20, bucket);
         }
-        if (!bucket.includes(idx)) bucket.push(idx);
+        bucket.add(idx);
       }
       if (meta.id && meta.norm.length >= 15) {
         let idBucket = byId.get(meta.id);
         if (!idBucket) {
-          idBucket = [];
+          idBucket = new Set();
           byId.set(meta.id, idBucket);
         }
-        if (!idBucket.includes(idx)) idBucket.push(idx);
+        idBucket.add(idx);
       }
     };
 
@@ -1087,8 +1043,7 @@ const AIParser = {
             if (meta.norm.length >= 20) {
               const bucket = byPrefix20.get(meta.norm.slice(0, 20));
               if (bucket) {
-                for (let b = 0; b < bucket.length; b++) {
-                  const candIdx = bucket[b];
+                for (const candIdx of bucket) {
                   if (this._isTruncatedStemMatch(mergedMeta[candIdx], meta)) {
                     existingIdx = candIdx;
                     break;
@@ -1102,8 +1057,7 @@ const AIParser = {
               const idBucket = byId.get(meta.id);
               if (idBucket) {
                 const p20 = meta.norm.slice(0, 20);
-                for (let b = 0; b < idBucket.length; b++) {
-                  const candIdx = idBucket[b];
+                for (const candIdx of idBucket) {
                   const mMeta = mergedMeta[candIdx];
                   if (
                     (meta.incomplete || mMeta.incomplete) &&

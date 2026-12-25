@@ -91,6 +91,33 @@ export const studyFlashcardModule = {
     }
   },
 
+  _flashcardFlipEndHandler: null,
+  _flashcardFlipEndEl: null,
+  _flashcardResetRafId: null,
+  _flashcardSwitchRafId: null,
+
+  _clearFlashcardFlipState(flashcard = null) {
+    if (this._flashcardFlipEndEl && this._flashcardFlipEndHandler && typeof this._flashcardFlipEndEl.removeEventListener === 'function') {
+      this._flashcardFlipEndEl.removeEventListener('transitionend', this._flashcardFlipEndHandler);
+    }
+    if (this._flashcardFlipEndEl && this._flashcardFlipEndEl.style) {
+      this._flashcardFlipEndEl.style.willChange = 'auto';
+    }
+    this._flashcardFlipEndHandler = null;
+    this._flashcardFlipEndEl = null;
+    if (flashcard && flashcard.style) {
+      flashcard.style.willChange = 'auto';
+    }
+    if (this._flashcardResetRafId !== null && this._flashcardResetRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._flashcardResetRafId);
+      this._flashcardResetRafId = null;
+    }
+    if (this._flashcardSwitchRafId !== null && this._flashcardSwitchRafId !== undefined) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._flashcardSwitchRafId);
+      this._flashcardSwitchRafId = null;
+    }
+  },
+
   _renderFlashcardContent(card) {
     const fastNextBtn = document.getElementById('btn-quiz-fast-next');
     if (fastNextBtn) {
@@ -105,10 +132,17 @@ export const studyFlashcardModule = {
 
     const flashcard = document.getElementById('active-flashcard');
     if (flashcard) {
+      this._clearFlashcardFlipState(flashcard);
       flashcard.style.transition = 'none';
       flashcard.classList.remove('flipped');
-      void flashcard.offsetWidth;
-      flashcard.style.transition = '';
+      if (typeof requestAnimationFrame === 'function') {
+        this._flashcardResetRafId = requestAnimationFrame(() => {
+          this._flashcardResetRafId = null;
+          flashcard.style.transition = '';
+        });
+      } else {
+        flashcard.style.transition = '';
+      }
     }
     const flashcardArea = document.getElementById('study-flashcard-area');
     if (flashcardArea) flashcardArea.classList.remove('card-flipped');
@@ -290,15 +324,21 @@ export const studyFlashcardModule = {
     const flashcard = document.getElementById('active-flashcard');
     if (!flashcard) return;
 
+    this._clearFlashcardFlipState(flashcard);
+    if (flashcard.style.transition === 'none') {
+      flashcard.style.transition = '';
+    }
     flashcard.style.willChange = 'transform';
     flashcard.classList.toggle('flipped');
     sounds.playFlip();
 
-    const onFlipEnd = () => {
-      flashcard.style.willChange = 'auto';
-      flashcard.removeEventListener('transitionend', onFlipEnd);
+    const onFlipEnd = (e) => {
+      if (e && e.target && e.target !== flashcard) return;
+      this._clearFlashcardFlipState(flashcard);
     };
-    flashcard.addEventListener('transitionend', onFlipEnd, { once: true });
+    this._flashcardFlipEndEl = flashcard;
+    this._flashcardFlipEndHandler = onFlipEnd;
+    flashcard.addEventListener('transitionend', onFlipEnd);
 
     const isFlipped = flashcard.classList.contains('flipped');
     const flashcardArea = document.getElementById('study-flashcard-area');
@@ -358,13 +398,23 @@ export const studyFlashcardModule = {
     session.currentIndex++;
 
     if (flashcardEl && session.currentIndex < session.cards.length) {
+      this._clearFlashcardFlipState(flashcardEl);
       flashcardEl.style.transition = 'none';
       flashcardEl.classList.remove('flipped', 'switching-out', 'switching-in-start');
       this.renderActiveStudyCard();
+      this._clearFlashcardFlipState(flashcardEl);
+      flashcardEl.style.transition = 'none';
       flashcardEl.style.transform = 'translate3d(26px, 0, 0) scale(0.985) rotateY(0deg)';
-      void flashcardEl.offsetWidth;
-      flashcardEl.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
-      flashcardEl.style.transform = '';
+      if (typeof requestAnimationFrame === 'function') {
+        this._flashcardSwitchRafId = requestAnimationFrame(() => {
+          this._flashcardSwitchRafId = null;
+          flashcardEl.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
+          flashcardEl.style.transform = '';
+        });
+      } else {
+        flashcardEl.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
+        flashcardEl.style.transform = '';
+      }
       this._isSwitchingFlashcard = false;
     } else {
       this.renderActiveStudyCard();

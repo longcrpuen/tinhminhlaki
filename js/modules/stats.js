@@ -232,7 +232,7 @@ export const statsModule = {
 
     const [allCards, logs, allLogStats, streak, subjects, decks, dailyGoal, examHistory, studyHistory] = await Promise.all([
       db.getAllCards(),
-      typeof db.getLogsSince === 'function' ? db.getLogsSince(oneYearAgoTs) : db.getRecentLogs(2000),
+      typeof db.getLogsSince === 'function' ? db.getLogsSince(oneYearAgoTs, { statsProjection: true }) : db.getRecentLogs(2000),
       typeof db.getAllLogStats === 'function' ? db.getAllLogStats() : Promise.resolve(null),
       db.getMeta('streak', { count: 0, history: [] }),
       db.getAllSubjects(),
@@ -271,22 +271,9 @@ export const statsModule = {
             } : null
           };
         }
-        const lightLogs = new Array(logs.length);
-        for (let i = 0; i < logs.length; i++) {
-          const l = logs[i];
-          lightLogs[i] = {
-            timestamp: l.timestamp,
-            isCorrect: l.isCorrect,
-            cardId: l.cardId,
-            rating: l.rating,
-            prevState: l.prevState,
-            cramMode: l.cramMode,
-            mode: l.mode
-          };
-        }
         statsWorkerRes = await this.callWorker('COMPUTE_STATS', {
           cards: lightCards,
-          logs: lightLogs,
+          logs,
           allLogStats
         });
         if (seq !== this._renderSeq.stats) return;

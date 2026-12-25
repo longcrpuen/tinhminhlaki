@@ -882,40 +882,32 @@ export const eventsModule = {
       }
     });
 
-    // Keep fixed-tethered modal & portal dropdowns aligned on .modal-body/window scroll or viewport resize
+    // Keep fixed-tethered modal & portal dropdowns aligned on .modal-body/window scroll or viewport resize (coalesced via rAF)
     document.addEventListener('scroll', (e) => {
+      const activeWrap = this._activePortalDropdownWrap;
+      if (!activeWrap || !activeWrap.classList || !activeWrap.classList.contains('open')) return;
       const target = e.target;
       if (!target || !target.classList || !target.classList.contains('modal-body')) return;
-      const openWrap = typeof target.querySelector === 'function' ? target.querySelector('.cyber-dropdown.open') : null;
-      if (!openWrap) return;
-      const trigger = openWrap.querySelector('.cyber-dropdown-trigger');
-      if (trigger && typeof trigger.getBoundingClientRect === 'function' && typeof target.getBoundingClientRect === 'function') {
-        const tr = trigger.getBoundingClientRect();
-        const br = target.getBoundingClientRect();
-        if (tr.bottom <= br.top + 4 || tr.top >= br.bottom - 4) {
-          if (typeof this.closeAllCyberDropdowns === 'function') this.closeAllCyberDropdowns();
-          if (typeof this._resetModalCyberDropdownMenu === 'function') this._resetModalCyberDropdownMenu(openWrap);
-          return;
-        }
-      }
-      if (typeof this._positionModalCyberDropdown === 'function') {
-        this._positionModalCyberDropdown(openWrap);
+      if (typeof target.contains === 'function' && !target.contains(activeWrap)) return;
+      if (typeof this._schedulePortalDropdownReposition === 'function') {
+        this._schedulePortalDropdownReposition(activeWrap, { scrollContainer: target, forceMeasure: false });
       }
     }, { capture: true, passive: true });
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('scroll', () => {
-        if (typeof document.querySelector !== 'function') return;
-        const openPortalDd = document.querySelector('.cyber-dropdown.portal-dropdown.open');
-        if (openPortalDd && typeof this._positionModalCyberDropdown === 'function') {
-          this._positionModalCyberDropdown(openPortalDd);
+        const activeWrap = this._activePortalDropdownWrap;
+        if (!activeWrap || !activeWrap.classList || !activeWrap.classList.contains('open')) return;
+        if (!activeWrap.classList.contains('portal-dropdown')) return;
+        if (typeof this._schedulePortalDropdownReposition === 'function') {
+          this._schedulePortalDropdownReposition(activeWrap, { forceMeasure: false });
         }
       }, { passive: true });
       window.addEventListener('resize', () => {
-        if (typeof document.querySelector !== 'function') return;
-        const openModalDd = document.querySelector('.modal-box .cyber-dropdown.open, .cyber-dropdown.portal-dropdown.open');
-        if (openModalDd && typeof this._positionModalCyberDropdown === 'function') {
-          this._positionModalCyberDropdown(openModalDd);
+        const activeWrap = this._activePortalDropdownWrap;
+        if (!activeWrap || !activeWrap.classList || !activeWrap.classList.contains('open')) return;
+        if (typeof this._schedulePortalDropdownReposition === 'function') {
+          this._schedulePortalDropdownReposition(activeWrap, { forceMeasure: true });
         }
       }, { passive: true });
     }
@@ -1671,7 +1663,6 @@ export const eventsModule = {
     this.initSpotlightHover();
     this.initCardEditImagePaste();
     if (typeof this.initLightboxInteractions === 'function') this.initLightboxInteractions();
-    if (typeof this.initSmoothWheelGlide === 'function') this.initSmoothWheelGlide();
   },
 
   _detachSidebarLabels() {
@@ -1923,10 +1914,19 @@ export const eventsModule = {
     }
   },
 
-  observeUnrevealedItems() {
+  unobserveRevealsIn(root) {
+    if (!this._scrollObserver || !root || typeof root.querySelectorAll !== 'function') return;
+    root.querySelectorAll('.scroll-reveal-bound:not(.is-revealed)').forEach((el) => {
+      try { this._scrollObserver.unobserve(el); } catch (_) {}
+    });
+  },
+
+  observeUnrevealedItems(root = null) {
     if (!this._scrollObserver) return;
+    const scope = (root && typeof root.querySelectorAll === 'function') ? root : document;
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
     const selectors = '.study-mode-card, .deck-card, .subject-group, .stat-card, .lms-preview-card';
-    document.querySelectorAll(selectors).forEach((el, idx) => {
+    scope.querySelectorAll(selectors).forEach((el, idx) => {
       if (!el.classList.contains('scroll-reveal-bound')) {
         el.classList.add('scroll-reveal-bound', 'scroll-reveal-item');
         el.style.setProperty('--reveal-delay', `${(idx % 3) * 30}ms`);
