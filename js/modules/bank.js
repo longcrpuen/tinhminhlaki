@@ -629,6 +629,16 @@ export const bankModule = {
         cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
         // Never hold cards at opacity: 0; mark visible immediately and let CSS animation reveal smoothly
         cardEl.classList.add('bank-card-float-item', 'is-visible');
+        if ((offset + localIdx) < initialTarget) {
+          cardEl.classList.add('arrive-item');
+          if (typeof this.isArriveDisabled === 'function' && !this.isArriveDisabled()) {
+            cardEl.classList.add('arrive-pending');
+          }
+        } else if (typeof cardEl.addEventListener === 'function') {
+          cardEl.addEventListener('animationend', (e) => {
+            if (e.animationName === 'bankCardReveal') cardEl.classList.remove('is-visible');
+          }, { once: true });
+        }
         fragment.appendChild(cardEl);
       });
 

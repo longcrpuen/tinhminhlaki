@@ -343,7 +343,19 @@ export const decksModule = {
           const delayMs = isInitial ? Math.min(globalLocalIdx * 18, 90) : 0;
           globalLocalIdx++;
           cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
-          cardEl.classList.add('deck-card-reveal');
+          if (isInitial && globalLocalIdx <= 9) {
+            cardEl.classList.add('arrive-item');
+            if (typeof this.isArriveDisabled === 'function' && !this.isArriveDisabled()) {
+              cardEl.classList.add('arrive-pending');
+            }
+          } else {
+            cardEl.classList.add('deck-card-reveal');
+            if (typeof cardEl.addEventListener === 'function') {
+              cardEl.addEventListener('animationend', (e) => {
+                if (e.animationName === 'bankCardReveal') cardEl.classList.remove('deck-card-reveal');
+              }, { once: true });
+            }
+          }
           frag.appendChild(cardEl);
         });
         grid.appendChild(frag);
@@ -597,6 +609,11 @@ export const decksModule = {
           Array.from(tempWrap.children).forEach((cardEl, idx) => {
             cardEl.style.setProperty('--bank-float-delay', `${Math.min(idx * 18, 90)}ms`);
             cardEl.classList.add('deck-card-reveal');
+            if (typeof cardEl.addEventListener === 'function') {
+              cardEl.addEventListener('animationend', (e) => {
+                if (e.animationName === 'bankCardReveal') cardEl.classList.remove('deck-card-reveal');
+              }, { once: true });
+            }
             frag.appendChild(cardEl);
           });
           grid.appendChild(frag);

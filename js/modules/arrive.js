@@ -229,7 +229,9 @@ export const arriveModule = {
       const hero = container.querySelector('.hero-card, .editorial-hero-stage');
       if (hero) addGroup(hero, [hero]);
       const statsGrid = container.querySelector('.stats-grid');
-      if (statsGrid) addGroup(statsGrid, statsGrid.querySelectorAll('.stat-card'));
+      if (statsGrid && (!hero || typeof hero.contains !== 'function' || !hero.contains(statsGrid))) {
+        addGroup(statsGrid, statsGrid.querySelectorAll('.stat-card'));
+      }
       const modesGrid = container.querySelector('.study-modes-grid');
       if (modesGrid) addGroup(modesGrid, modesGrid.querySelectorAll('.study-mode-card, .mode-card'));
       const dashDecks = container.querySelector('#dashboard-decks-grid');
@@ -363,10 +365,16 @@ export const arriveModule = {
     }
     this._clearArriveSettleTimer(groupEl);
 
+    if (groupEl.classList?.contains?.('scroll-reveal-item')) {
+      groupEl.classList.add('is-revealed');
+    }
     const list = Array.isArray(items) ? items.slice() : [];
     if (this.isArriveDisabled()) {
       for (let i = 0; i < list.length; i++) {
         list[i].classList?.remove('arrive-pending', 'is-arriving');
+        if (list[i].classList?.contains?.('scroll-reveal-item')) {
+          list[i].classList.add('is-revealed');
+        }
       }
       return;
     }
@@ -382,6 +390,9 @@ export const arriveModule = {
       }
       if (item.classList) {
         item.classList.remove('arrive-pending');
+        if (item.classList.contains('scroll-reveal-item')) {
+          item.classList.add('is-revealed');
+        }
         item.classList.add('arrive-item', 'is-arriving');
       }
     }

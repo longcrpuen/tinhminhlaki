@@ -422,7 +422,6 @@ export const statsModule = {
     if (seq !== this._renderSeq.stats) return;
     await this.renderTopicPerformanceTable(allCards, statsWorkerRes?.topicStats || null);
     if (seq !== this._renderSeq.stats) return;
-    this.observeUnrevealedItems();
     if (seq === this._renderSeq.stats) {
       if (this._viewRendered) this._viewRendered.stats = true;
       if (this._renderedViewRevision) this._renderedViewRevision.stats = startRev;
