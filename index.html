@@ -799,6 +799,21 @@
               <span class="u-fs-0-85rem u-c-text-muted u-fw-600 u-tt-uppercase u-ls-0-05em" id="study-session-title">Ôn tập</span>
             </div>
 
+            <!-- SRS Nothing Due State -->
+            <div id="study-nothing-due-state" class="quiz-card empty-state is-hidden" hidden aria-live="polite">
+              <h3 id="study-nothing-due-title" class="quiz-question-text">Bạn đã hoàn thành hết thẻ đến hạn!</h3>
+              <p id="study-nothing-due-desc" class="u-c-text-secondary u-mt-8px"></p>
+              <div id="study-nothing-due-meta" class="u-fs-0-85rem u-c-text-muted u-mt-8px"></div>
+              <div class="u-d-flex u-justify-center u-gap-12px u-mt-24px">
+                <button type="button" id="btn-nothing-due-practice" class="btn btn-primary" data-action="start-nothing-due-practice">
+                  Luyện tập thêm (Không ảnh hưởng SM-2)
+                </button>
+                <button type="button" id="btn-nothing-due-back" class="btn btn-secondary" data-action="exit-study" data-target-view="dashboard">
+                  Quay lại
+                </button>
+              </div>
+            </div>
+
             <!-- MODE A: Multiple Choice Quiz Area -->
             <div id="study-quiz-area">
               <div class="quiz-card">
@@ -1004,7 +1019,7 @@
         <section id="view-exam" class="view-section">
           <div class="quiz-container">
             <div class="quiz-header-bar">
-              <button class="btn btn-secondary u-p-6px-12px u-fs-0-85rem" data-action="navigate" data-view="dashboard">
+              <button type="button" id="btn-exam-discard" class="btn btn-secondary u-p-6px-12px u-fs-0-85rem" data-action="exam-discard">
                 Hủy bài thi
               </button>
               <div class="streak-chip u-c-danger u-bc-danger-border u-bg-danger-bg">
@@ -2967,7 +2982,7 @@ Thực hiện chiến lược xây dựng giai cấp công nhân lớn mạnh, g
 
         <div id="edit-card-options-section" class="form-group">
           <label class="form-label">Các lựa chọn trả lời:</label>
-          <div class="u-d-flex u-flex-column u-gap-10px">
+          <div id="edit-card-options-list" class="u-d-flex u-flex-column u-gap-10px">
             <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px">
               <div class="u-d-flex u-items-center u-gap-8px">
                 <label class="edit-card-multi-check is-hidden"><input type="checkbox" id="edit-card-multi-a" data-opt="a" aria-label="Đáp án A đúng"><span>Đúng</span></label>

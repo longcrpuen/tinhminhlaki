@@ -4,6 +4,7 @@
  * Composes domain modules and manages startup, navigation & visibility lifecycle.
  */
 import { QUOTES } from '../quotes.js';
+import './csv-parser.js';
 import { eventsModule } from './modules/events.js';
 import { richTextModule } from './modules/rich-text.js';
 import { mediaModule } from './modules/media.js';

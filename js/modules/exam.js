@@ -23,6 +23,8 @@ function _stripLeadingOptionPrefix(rawOpt) {
   return (m && m[1].trim().length > 0) ? m[1].trim() : text;
 }
 
+import { resolveCanonicalCorrectIndex, resolveCanonicalCorrectIndices } from '../csv-parser.js';
+
 const _OPT_LETTER_REF_PATTERNS = [
   /(?<![\p{L}\p{N}_+#-])cả\s+(?:(?:hai|ba|bốn|2|3|4)\s+)?(?:(?:đáp\s+án|câu|phương\s+án|ý)\s+)?\(?[A-F]\)?(?:\s*[,&]\s*|\s+(?:và|hoặc|and|or)\s+)\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
   /(?<![\p{L}\p{N}_+#-])(?:đáp\s+án|câu|phương\s+án|ý)\s+\(?[A-F]\)?(?![\p{L}\p{N}_+#-])/iu,
@@ -67,60 +69,11 @@ function _isCatchAllOption(text) {
 }
 
 function _resolvePureCorrectIndex(card) {
-  const cType = card?.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
-  if (!card || cType === 'numeric' || cType === 'short_text' || cType === 'cloze') return -1;
-  const opts = card.options || card.rawOptions || [];
-  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-  const rawId = card.correct_option_id ?? card.correctOptionId ?? null;
-  if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
-    const targetId = String(rawId).trim().toLowerCase();
-    const byObjId = opts.findIndex((o, idx) => {
-      if (typeof o === 'object' && o !== null && o.id !== undefined) {
-        return String(o.id).trim().toLowerCase() === targetId;
-      }
-      return letters[idx] === targetId;
-    });
-    if (byObjId !== -1) return byObjId;
-    const letterIdx = letters.indexOf(targetId);
-    if (letterIdx !== -1 && letterIdx < opts.length) return letterIdx;
-  }
-  if (typeof card.answerIndex === 'number' && card.answerIndex >= 0 && card.answerIndex < opts.length) {
-    return card.answerIndex;
-  }
-  return 0;
+  return resolveCanonicalCorrectIndex(card);
 }
 
 function _resolvePureCorrectIndices(card) {
-  const cType = card?.type ? String(card.type).trim().toLowerCase() : 'multiple_choice';
-  if (!card || cType === 'numeric' || cType === 'short_text' || cType === 'cloze') return [];
-  if (cType !== 'multi_select') {
-    const idx = _resolvePureCorrectIndex(card);
-    return idx >= 0 ? [idx] : [];
-  }
-  const opts = card.options || card.rawOptions || [];
-  const letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-  const rawIds = Array.isArray(card.correct_option_ids)
-    ? card.correct_option_ids
-    : (Array.isArray(card.correctOptionIds) ? card.correctOptionIds : []);
-  const set = new Set();
-  rawIds.forEach((rawId) => {
-    if (typeof rawId === 'number' && Number.isInteger(rawId) && rawId >= 0 && rawId < opts.length) {
-      set.add(rawId);
-      return;
-    }
-    const targetId = String(rawId ?? '').trim().toLowerCase();
-    if (!targetId) return;
-    const byId = opts.findIndex((o, idx) => (typeof o === 'object' && o !== null && o.id !== undefined) ? String(o.id).trim().toLowerCase() === targetId : letters[idx] === targetId);
-    if (byId !== -1) { set.add(byId); return; }
-    const lIdx = letters.indexOf(targetId);
-    if (lIdx !== -1 && lIdx < opts.length) set.add(lIdx);
-  });
-  if (set.size === 0 && Array.isArray(card.rawOptions)) {
-    card.rawOptions.forEach((ro, idx) => {
-      if (ro && ro.isCorrect === true && idx < opts.length) set.add(idx);
-    });
-  }
-  return Array.from(set).sort((a, b) => a - b);
+  return resolveCanonicalCorrectIndices(card);
 }
 
 function _dedupeAIReviewItems(items) {
@@ -760,11 +713,15 @@ export const examModule = {
       : (matchedSubj?.name ? `Thi thử: ${matchedSubj.name}` : `Bài thi thử (${examCards.length} câu)`);
 
     this.activeSession = {
+      sessionId: (typeof this._createSessionId === 'function')
+        ? this._createSessionId('exam')
+        : `exam_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       mode: 'exam',
       title: examTitle,
       subjectId: subjId,
       deckId: resolvedDeckId,
       startTime: Date.now(),
+      deadlineAt: timerEnabled ? Date.now() + minutes * 60 * 1000 : null,
       displayMode: examDisplayMode,
       examLayout: examDisplayMode,
       cards: examCards,
@@ -778,7 +735,9 @@ export const examModule = {
       cardShuffledOptions: {},
       flaggedIndices: new Set(),
       answeredList: [],
-      submitted: false
+      submitted: false,
+      _isSubmitting: false,
+      _submitRetryState: null
     };
 
     this.navigateTo('exam');
@@ -920,6 +879,19 @@ export const examModule = {
     }
   },
 
+  _syncExamDeadlineTimer(session = this.activeSession, nowMs = Date.now()) {
+    if (!session || !session.timerEnabled) return null;
+    if (!Number.isFinite(session.deadlineAt)) {
+      const remSec = Number.isFinite(session.timeRemainingSec)
+        ? Math.max(0, session.timeRemainingSec)
+        : Math.max(0, (Number(session.timeLimitMinutes) || 10) * 60);
+      session.deadlineAt = nowMs + remSec * 1000;
+    }
+    const remainingSec = Math.max(0, Math.ceil((session.deadlineAt - nowMs) / 1000));
+    session.timeRemainingSec = remainingSec;
+    return remainingSec;
+  },
+
   initExamSession() {
     const session = this.activeSession;
     if (!session) return;
@@ -946,27 +918,33 @@ export const examModule = {
     if (!session.timerEnabled) {
       if (timerDisplay) timerDisplay.textContent = 'Không giới hạn';
     } else {
-      if (timerDisplay) timerDisplay.textContent = formatClock(session.timeRemainingSec);
-      let tickSaveCounter = 0;
-      this.examTimerInterval = setInterval(() => {
-        if (session.submitted) {
-          clearInterval(this.examTimerInterval);
-          this.examTimerInterval = null;
-          return;
-        }
-        session.timeRemainingSec--;
-        if (session.timeRemainingSec <= 0) {
-          clearInterval(this.examTimerInterval);
-          this.examTimerInterval = null;
-          this.submitExam();
-          return;
-        }
-        if (timerDisplay) timerDisplay.textContent = formatClock(session.timeRemainingSec);
-        tickSaveCounter++;
-        if (tickSaveCounter % 10 === 0) {
-          this.saveActiveSessionState?.();
-        }
-      }, 1000);
+      const initialRemaining = this._syncExamDeadlineTimer(session, Date.now());
+      if (timerDisplay) timerDisplay.textContent = formatClock(initialRemaining);
+      if (initialRemaining <= 0) {
+        this.submitExam({ fromExpiry: true });
+      } else {
+        let tickSaveCounter = 0;
+        this.examTimerInterval = setInterval(() => {
+          if (session.submitted || session._isSubmitting) {
+            clearInterval(this.examTimerInterval);
+            this.examTimerInterval = null;
+            return;
+          }
+          const rem = this._syncExamDeadlineTimer(session, Date.now());
+          if (rem <= 0) {
+            clearInterval(this.examTimerInterval);
+            this.examTimerInterval = null;
+            if (timerDisplay) timerDisplay.textContent = formatClock(0);
+            this.submitExam({ fromExpiry: true });
+            return;
+          }
+          if (timerDisplay) timerDisplay.textContent = formatClock(rem);
+          tickSaveCounter++;
+          if (tickSaveCounter % 10 === 0) {
+            this.saveActiveSessionState?.();
+          }
+        }, 1000);
+      }
     }
 
     this.renderExamQuestion();
@@ -1481,9 +1459,38 @@ export const examModule = {
     }
   },
 
+  async discardExamSession() {
+    const session = this.activeSession;
+    const confirmed = typeof this.openConfirmDialog === 'function'
+      ? await this.openConfirmDialog({
+          title: 'Hủy bài thi',
+          message: 'Bạn có chắc muốn hủy bài thi này? Tiến độ bài thi đang làm sẽ bị xóa hoàn toàn.',
+          confirmText: 'Hủy bài thi',
+          cancelText: 'Tiếp tục làm',
+          danger: true
+        })
+      : true;
+    if (!confirmed) return false;
+
+    if (this.examTimerInterval) {
+      clearInterval(this.examTimerInterval);
+      this.examTimerInterval = null;
+    }
+    this._detachExamBeforeUnload();
+    if (session) {
+      session.submitted = true;
+      session._discarded = true;
+    }
+    this.clearActiveSessionState?.(session?.sessionId || null);
+    this.activeSession = null;
+    this.showToast?.('Đã hủy bài thi và xóa bản nháp đã lưu.', 'info');
+    this.navigateTo?.('dashboard');
+    return true;
+  },
+
   async confirmSubmitExam() {
     const session = this.activeSession;
-    if (!session || session.submitted) return false;
+    if (!session || session.submitted || session._isSubmitting) return false;
     const total = (session.cards || []).length;
     let answered = 0;
     for (let i = 0; i < total; i++) {
@@ -1503,14 +1510,14 @@ export const examModule = {
         })
       : true;
 
-    if (!confirmed) return false;
+    if (!confirmed || session.submitted || session._isSubmitting || this.activeSession !== session) return false;
     await this.submitExam();
     return true;
   },
 
   examNextQuestion() {
     const session = this.activeSession;
-    if (!session || session.submitted) return;
+    if (!session || session.submitted || session._isSubmitting) return;
     if (session.currentIndex >= session.cards.length - 1) {
       return this.confirmSubmitExam();
     }
@@ -1525,120 +1532,186 @@ export const examModule = {
       this.examTimerInterval = null;
     }
     const session = this.activeSession;
-    if (!session || session.submitted) return;
-    session.submitted = true;
-    session.answeredList = [];
-    this._detachExamBeforeUnload();
-
-    let correct = 0;
+    if (!session || session.submitted || session._isSubmitting || session._discarded) return false;
+    session._isSubmitting = true;
     const now = Date.now();
     const flagSet = this._getExamFlagSet(session);
-    const persistTasks = [];
+    const retryState = (session._submitRetryState && typeof session._submitRetryState === 'object')
+      ? session._submitRetryState
+      : {
+          attemptId: session.sessionId || `exam_${now}_${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: now,
+          savedCardIndices: new Set(),
+          loggedCardIndices: new Set(),
+          examHistorySaved: false,
+          studyHistorySaved: false,
+          evaluated: null,
+          durationSec: null
+        };
+    session._submitRetryState = retryState;
 
-    session.cards.forEach((card, idx) => {
-      const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
-      const ans = session.userAnswers[idx];
-      const isAnswered = this._isExamCardAnswered(session, idx);
-      let isCorrect = false;
-      let clozePerBlank = null;
+    try {
+      let correct = 0;
+      const answeredList = [];
+      const cardTasks = [];
+      const logTasks = [];
 
-      if (cardType === 'numeric') {
-        isCorrect = this.compareNumericAnswer(ans, card.correct_answer);
-      } else if (cardType === 'short_text') {
-        isCorrect = typeof this.compareTextAnswer === 'function'
-          ? this.compareTextAnswer(ans, card.correct_answer)
-          : false;
-      } else if (cardType === 'cloze') {
-        const expectedBlanks = typeof this._getClozeExpectedBlanks === 'function'
-          ? this._getClozeExpectedBlanks(card)
-          : [];
-        if (typeof this._evaluateClozeAnswers === 'function') {
-          const evalRes = this._evaluateClozeAnswers(ans, expectedBlanks);
-          isCorrect = evalRes.isCorrect;
-          clozePerBlank = evalRes.perBlank;
-        }
-      } else if (cardType === 'multi_select') {
-        const shuffledList = session.cardShuffledOptions?.[idx];
-        const correctIndices = Array.isArray(shuffledList) && shuffledList.length > 0
-          ? shuffledList.map((o, pos) => (o && o.isCorrect ? pos : -1)).filter(pos => pos !== -1)
-          : (typeof this.getCorrectOptionIndices === 'function' ? this.getCorrectOptionIndices(card) : []);
-        const selectedIndices = Array.isArray(ans) ? ans : [];
-        isCorrect = typeof this.compareMultiSelectAnswer === 'function'
-          ? this.compareMultiSelectAnswer(selectedIndices, correctIndices)
-          : false;
-      } else {
-        const shuffledList = session.cardShuffledOptions?.[idx];
-        if (shuffledList && isAnswered) {
-          isCorrect = Boolean(shuffledList[ans]?.isCorrect);
-        } else if (isAnswered) {
-          isCorrect = ans === this.getCorrectOptionIndex(card);
+      if (retryState.durationSec === null) {
+        if (session.timerEnabled) {
+          this._syncExamDeadlineTimer(session, now);
+          const limitSec = Number.isFinite(session.timeLimitMinutes) ? session.timeLimitMinutes * 60 : null;
+          if (Number.isFinite(limitSec) && Number.isFinite(session.timeRemainingSec)) {
+            retryState.durationSec = Math.max(0, Math.min(limitSec, Math.round(limitSec - session.timeRemainingSec)));
+          } else if (Number.isFinite(session.startTime)) {
+            retryState.durationSec = Math.max(0, Math.round((now - session.startTime) / 1000));
+          } else {
+            retryState.durationSec = 0;
+          }
+        } else {
+          retryState.durationSec = Number.isFinite(session.startTime) ? Math.max(0, Math.round((now - session.startTime) / 1000)) : 0;
         }
       }
 
-      if (isCorrect) correct++;
-      session.answeredList.push({
-        index: idx,
-        card,
-        userAns: ans,
-        ...(cardType === 'multi_select' ? { selectedIndices: Array.isArray(ans) ? ans : [] } : {}),
-        ...(clozePerBlank ? { perBlank: clozePerBlank } : {}),
-        isAnswered,
-        isCorrect,
-        flagged: flagSet.has(idx)
+      session.cards.forEach((card, idx) => {
+        const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card?.type || 'multiple_choice');
+        const ans = session.userAnswers[idx];
+        const isAnswered = this._isExamCardAnswered(session, idx);
+        let isCorrect = false;
+        let clozePerBlank = null;
+
+        if (cardType === 'numeric') {
+          isCorrect = this.compareNumericAnswer(ans, card.correct_answer);
+        } else if (cardType === 'short_text') {
+          isCorrect = typeof this.compareTextAnswer === 'function'
+            ? this.compareTextAnswer(ans, card.correct_answer)
+            : false;
+        } else if (cardType === 'cloze') {
+          const expectedBlanks = typeof this._getClozeExpectedBlanks === 'function'
+            ? this._getClozeExpectedBlanks(card)
+            : [];
+          if (typeof this._evaluateClozeAnswers === 'function') {
+            const evalRes = this._evaluateClozeAnswers(ans, expectedBlanks);
+            isCorrect = evalRes.isCorrect;
+            clozePerBlank = evalRes.perBlank;
+          }
+        } else if (cardType === 'multi_select') {
+          const shuffledList = session.cardShuffledOptions?.[idx];
+          const correctIndices = Array.isArray(shuffledList) && shuffledList.length > 0
+            ? shuffledList.map((o, pos) => (o && o.isCorrect ? pos : -1)).filter(pos => pos !== -1)
+            : (typeof this.getCorrectOptionIndices === 'function' ? this.getCorrectOptionIndices(card) : []);
+          const selectedIndices = Array.isArray(ans) ? ans : [];
+          isCorrect = typeof this.compareMultiSelectAnswer === 'function'
+            ? this.compareMultiSelectAnswer(selectedIndices, correctIndices)
+            : false;
+        } else {
+          const shuffledList = session.cardShuffledOptions?.[idx];
+          if (shuffledList && isAnswered) {
+            isCorrect = Boolean(shuffledList[ans]?.isCorrect);
+          } else if (isAnswered) {
+            isCorrect = ans === this.getCorrectOptionIndex(card);
+          }
+        }
+
+        if (isCorrect) correct++;
+        answeredList.push({
+          index: idx,
+          card,
+          userAns: ans,
+          ...(cardType === 'multi_select' ? { selectedIndices: Array.isArray(ans) ? ans : [] } : {}),
+          ...(clozePerBlank ? { perBlank: clozePerBlank } : {}),
+          isAnswered,
+          isCorrect,
+          flagged: flagSet.has(idx)
+        });
+
+        // Persist answered mock-exam results into latest DB card.stats & review log without mutating card.srs
+        if (isAnswered && typeof db !== 'undefined' && db) {
+          if (!retryState.savedCardIndices.has(idx)) {
+            if (typeof db.recordCardStatsDelta === 'function') {
+              cardTasks.push({
+                idx,
+                promise: Promise.resolve(db.recordCardStatsDelta(card.id, {
+                  isCorrect,
+                  reviewedAt: retryState.timestamp
+                })).then((res) => {
+                  if (res && res.updated && res.card && res.card.stats) {
+                    card.stats = { ...res.card.stats };
+                  }
+                  return res;
+                })
+              });
+            } else if (typeof db.saveCard === 'function') {
+              const fallbackTask = async () => {
+                let latest = null;
+                if (typeof db.getCard === 'function') {
+                  latest = await db.getCard(card.id);
+                  if (!latest) return { updated: false, skippedDeleted: true };
+                } else {
+                  latest = card;
+                }
+                const nextStats = latest.stats && typeof latest.stats === 'object' ? { ...latest.stats } : {};
+                nextStats.reviewsCount = (Number(nextStats.reviewsCount) || 0) + 1;
+                if (isCorrect) nextStats.correctCount = (Number(nextStats.correctCount) || 0) + 1;
+                else nextStats.incorrectCount = (Number(nextStats.incorrectCount) || 0) + 1;
+                nextStats.lastReviewed = retryState.timestamp;
+                latest.stats = nextStats;
+                await db.saveCard(latest);
+                card.stats = { ...nextStats };
+                return { updated: true, skippedDeleted: false };
+              };
+              cardTasks.push({ idx, promise: fallbackTask() });
+            }
+          }
+          if (!retryState.loggedCardIndices.has(idx) && typeof db.logReview === 'function') {
+            logTasks.push({
+              idx,
+              promise: Promise.resolve(db.logReview({
+                deckId: card.deckId,
+                cardId: card.id,
+                rating: isCorrect ? 3 : 1,
+                isCorrect,
+                mode: 'exam'
+              }))
+            });
+          }
+        }
       });
 
-      // Persist answered mock-exam results into card.stats & review log without mutating card.srs
-      if (isAnswered) {
-        card.stats = card.stats || {};
-        card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
-        if (isCorrect) {
-          card.stats.correctCount = (card.stats.correctCount || 0) + 1;
-        } else {
-          card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
-        }
-        card.stats.lastReviewed = now;
-
-        if (typeof db !== 'undefined' && db) {
-          if (typeof db.saveCard === 'function') {
-            persistTasks.push(db.saveCard(card));
+      const allPersistItems = [...cardTasks.map(t => ({ kind: 'card', ...t })), ...logTasks.map(t => ({ kind: 'log', ...t }))];
+      const failures = [];
+      if (allPersistItems.length > 0) {
+        const settled = await Promise.allSettled(allPersistItems.map(item => item.promise));
+        settled.forEach((res, i) => {
+          const item = allPersistItems[i];
+          if (res.status === 'fulfilled') {
+            if (item.kind === 'card') retryState.savedCardIndices.add(item.idx);
+            else retryState.loggedCardIndices.add(item.idx);
+          } else {
+            failures.push({ kind: item.kind, idx: item.idx, reason: res.reason });
           }
-          if (typeof db.logReview === 'function') {
-            persistTasks.push(db.logReview({
-              deckId: card.deckId,
-              cardId: card.id,
-              rating: isCorrect ? 3 : 1,
-              isCorrect,
-              mode: 'exam'
-            }));
-          }
+        });
+        if (cardTasks.length > 0 || logTasks.length > 0) {
+          this.markDbDirty?.();
         }
       }
-    });
 
-    if (persistTasks.length > 0) {
-      await Promise.allSettled(persistTasks);
-      this.markDbDirty?.();
-    }
+      if (failures.length > 0) {
+        session.submitted = false;
+        session._isSubmitting = false;
+        await this.saveActiveSessionState?.(true);
+        this.showToast?.('Lưu kết quả bài thi thất bại. Vui lòng thử nộp bài lại.', 'danger');
+        return { ok: false, retryable: true, failures };
+      }
 
-    const total = session.cards.length;
-    const scorePct = total > 0 ? Math.round((correct / total) * 100) : 0;
-    const topicBreakdown = this.computeExamTopicBreakdown(session.answeredList);
-    session.topicBreakdown = topicBreakdown;
+      const total = session.cards.length;
+      const scorePct = total > 0 ? Math.round((correct / total) * 100) : 0;
+      const topicBreakdown = this.computeExamTopicBreakdown(answeredList);
+      const durationSec = retryState.durationSec || 0;
 
-    const durationSec = (
-      session.timerEnabled &&
-      Number.isFinite(session.timeLimitMinutes) &&
-      Number.isFinite(session.timeRemainingSec)
-    )
-      ? Math.max(0, Math.round(session.timeLimitMinutes * 60 - session.timeRemainingSec))
-      : (Number.isFinite(session.startTime) ? Math.max(0, Math.round((now - session.startTime) / 1000)) : 0);
-
-    if (typeof db !== 'undefined' && db && (typeof db.updateMeta === 'function' ||
-      (typeof db.getMeta === 'function' && typeof db.setMeta === 'function'))) {
-      try {
+      if (typeof db !== 'undefined' && db) {
         const entry = {
-          id: `exam_${now}_${Math.random().toString(36).slice(2, 7)}`,
-          timestamp: now,
+          id: retryState.attemptId,
+          timestamp: retryState.timestamp,
           title: session.title || `Bài thi thử (${total} câu)`,
           subjectId: session.subjectId || 'all',
           deckId: session.deckId || null,
@@ -1648,36 +1721,75 @@ export const examModule = {
           durationSec,
           topicBreakdown
         };
-        const appendEntry = (history) => [...(Array.isArray(history) ? history : []), entry].slice(-50);
-        if (typeof db.updateMeta === 'function') {
-          await db.updateMeta('exam_history', appendEntry);
-        } else {
-          await db.setMeta('exam_history', appendEntry(await db.getMeta('exam_history', [])));
-        }
-        if (typeof db.recordStudySession === 'function' && total >= 1 && !session._historyRecorded) {
-          session._historyRecorded = true;
-          await db.recordStudySession({
-            id: entry.id,
-            ts: now,
-            mode: 'exam',
-            deckId: entry.deckId,
-            deckName: entry.deckId ? '' : entry.title,
-            subjectId: entry.subjectId === 'all' ? null : entry.subjectId,
-            correct,
-            total,
-            accuracyPct: scorePct,
-            durationSec
-          });
-          this.markDbDirty?.();
-        }
-      } catch (histErr) {
-        console.warn('[Exam] Could not save exam_history:', histErr);
-      }
-    }
 
-    session.correctCount = correct;
-    session.incorrectCount = total - correct;
-    this.completeSession();
+        if (!retryState.examHistorySaved && (typeof db.updateMeta === 'function' ||
+          (typeof db.getMeta === 'function' && typeof db.setMeta === 'function'))) {
+          try {
+            const upsertEntry = (history) => {
+              const list = Array.isArray(history) ? history.filter(h => h && h.id !== entry.id) : [];
+              return [...list, entry].slice(-50);
+            };
+            if (typeof db.updateMeta === 'function') {
+              await db.updateMeta('exam_history', upsertEntry);
+            } else {
+              await db.setMeta('exam_history', upsertEntry(await db.getMeta('exam_history', [])));
+            }
+            retryState.examHistorySaved = true;
+          } catch (histErr) {
+            session.submitted = false;
+            session._isSubmitting = false;
+            await this.saveActiveSessionState?.(true);
+            this.showToast?.('Không thể lưu lịch sử bài thi. Vui lòng thử nộp bài lại.', 'danger');
+            return { ok: false, retryable: true, failures: [{ kind: 'exam_history', reason: histErr }] };
+          }
+        }
+
+        if (!retryState.studyHistorySaved && typeof db.recordStudySession === 'function' && total >= 1) {
+          try {
+            const recRes = await db.recordStudySession({
+              id: entry.id,
+              ts: retryState.timestamp,
+              mode: 'exam',
+              deckId: entry.deckId,
+              deckName: entry.deckId ? '' : entry.title,
+              subjectId: entry.subjectId === 'all' ? null : entry.subjectId,
+              correct,
+              total,
+              accuracyPct: scorePct,
+              durationSec
+            });
+            if (recRes === null) {
+              throw new Error('recordStudySession returned null');
+            }
+            retryState.studyHistorySaved = true;
+            session._historyRecorded = true;
+            this.markDbDirty?.();
+          } catch (studyHistErr) {
+            session.submitted = false;
+            session._isSubmitting = false;
+            await this.saveActiveSessionState?.(true);
+            this.showToast?.('Không thể lưu thống kê phiên thi. Vui lòng thử nộp bài lại.', 'danger');
+            return { ok: false, retryable: true, failures: [{ kind: 'study_history', reason: studyHistErr }] };
+          }
+        }
+      }
+
+      session.answeredList = answeredList;
+      session.topicBreakdown = topicBreakdown;
+      session.correctCount = correct;
+      session.incorrectCount = total - correct;
+      session.submitted = true;
+      session._isSubmitting = false;
+      this._detachExamBeforeUnload();
+      this.completeSession();
+      return { ok: true, correct, total, scorePct, durationSec };
+    } catch (err) {
+      session.submitted = false;
+      session._isSubmitting = false;
+      await this.saveActiveSessionState?.(true);
+      this.showToast?.('Lỗi khi nộp bài thi. Vui lòng thử lại.', 'danger');
+      return { ok: false, retryable: true, failures: [{ kind: 'unexpected', reason: err }] };
+    }
   },
 
   computeExamTopicBreakdown(answeredList) {
@@ -2098,8 +2210,25 @@ export const examModule = {
     } else {
       session.userAnswers[session.currentIndex] = optIdx;
     }
+    const prevActiveEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const prevActiveId = prevActiveEl?.id || '';
+    const wasOptionFocused = Boolean(prevActiveEl?.classList?.contains('quiz-option-btn'));
     this.saveActiveSessionState?.();
     this.renderExamQuestion();
+    if (typeof document !== 'undefined') {
+      if (prevActiveId === 'btn-exam-next' || prevActiveId === 'btn-exam-header-submit') {
+        const targetBtn = document.getElementById(prevActiveId);
+        if (targetBtn && typeof targetBtn.focus === 'function') {
+          targetBtn.focus({ preventScroll: true });
+        }
+      } else if (wasOptionFocused) {
+        const optBtns = document.getElementById('exam-options-container')?.querySelectorAll?.('.quiz-option-btn');
+        const nextOptBtn = optBtns && optBtns[optIdx];
+        if (nextOptBtn && typeof nextOptBtn.focus === 'function') {
+          nextOptBtn.focus({ preventScroll: true });
+        }
+      }
+    }
     return true;
   },
 

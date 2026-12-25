@@ -333,6 +333,9 @@ export const eventsModule = {
         case 'exit-study':
           this.exitStudySession(ds.targetView || 'decks');
           break;
+        case 'start-nothing-due-practice':
+          this.startPracticeFromNothingDue();
+          break;
         case 'toggle-blind-mode':
           this.toggleBlindMode();
           break;
@@ -418,6 +421,9 @@ export const eventsModule = {
           break;
         case 'exam-exit-review':
           this.exitExamReview();
+          break;
+        case 'exam-discard':
+          this.discardExamSession();
           break;
         case 'exam-scroll-q':
           if (ds.qidx !== undefined) {
@@ -1590,6 +1596,20 @@ export const eventsModule = {
             return;
           }
           if (e.key === 'ArrowRight' || e.key === 'Enter') {
+            if (e.key === 'Enter') {
+              const rawTarget = e.target || document.activeElement;
+              const targetEl = rawTarget?.closest ? (rawTarget.closest('button') || rawTarget) : rawTarget;
+              const isSubmitFocused = Boolean(
+                targetEl && (
+                  targetEl.id === 'btn-exam-header-submit' ||
+                  (targetEl.id === 'btn-exam-next' && session.currentIndex >= (session.cards?.length || 0) - 1) ||
+                  targetEl.dataset?.action === 'submit-exam'
+                )
+              );
+              if (isSubmitFocused) {
+                return;
+              }
+            }
             e.preventDefault();
             if (session.currentIndex < (session.cards?.length || 0) - 1) {
               this.examNextQuestion();

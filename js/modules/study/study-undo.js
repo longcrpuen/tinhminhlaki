@@ -97,10 +97,12 @@ export const studyUndoModule = {
     const snapshot = {
       index: session.currentIndex,
       cardId: card.id,
+      sessionId: session.sessionId || null,
+      _cancelled: false,
       prevSrs: this._clonePlain(card.srs),
       prevStats: this._clonePlain(card.stats),
       logId: null,
-      wasNewCard: !session.cramMode && (!card.srs?.dueDate || card.srs.state === 'new'),
+      wasNewCard: !session.cramMode && !session.srsIsolated && (!card.srs?.dueDate || card.srs.state === 'new'),
       subjectId: card.subjectId || (session?.subjectId && session.subjectId !== 'all' ? session.subjectId : null),
       mode: session.mode,
       prevCorrectCount: session.correctCount || 0,
@@ -231,6 +233,8 @@ export const studyUndoModule = {
     session.lastActionSnapshot = stack.length > 0 ? stack[stack.length - 1] : null;
     if (!snap) return false;
 
+    snap._cancelled = true;
+    const wasOnCompleteScreen = Boolean(session._historyRecorded);
     this._isUndoingStudyAction = true;
     try {
       if (snap._pendingPersistence) {
@@ -410,6 +414,9 @@ export const studyUndoModule = {
       session.currentIndex = Math.max(0, Math.min(snap.index, Math.max(0, (session.cards?.length || 1) - 1)));
       this._isSwitchingFlashcard = false;
       this._isCompletingSession = false;
+      if (wasOnCompleteScreen && session._historyRecorded) {
+        session._historyNeedsUpsert = true;
+      }
 
       if (typeof document !== 'undefined') {
         const completeModal = document.getElementById('modal-session-complete');
@@ -548,6 +555,7 @@ export const studyUndoModule = {
 
   async _applyStudyAnswerPersistence(session, card, { isCorrect, rating, mode, awaitDb = true, snapshot = null } = {}) {
     if (!session || !card) return;
+    if (snapshot?._cancelled) return;
     const cardKey = String(card.id);
     session.firstTryResults = (session.firstTryResults && typeof session.firstTryResults === 'object')
       ? session.firstTryResults
@@ -555,37 +563,41 @@ export const studyUndoModule = {
     if (!Object.prototype.hasOwnProperty.call(session.firstTryResults, cardKey)) {
       session.firstTryResults[cardKey] = Boolean(isCorrect);
     }
-    if (session.cramMode) {
-      session.cramUniqueIds = Array.isArray(session.cramUniqueIds)
-        ? session.cramUniqueIds
-        : Array.from(new Set((session.cards || []).map(c => c.id)));
-      if (!session.cramUniqueIds.includes(card.id)) session.cramUniqueIds.push(card.id);
-      session.cramMasteredIds = Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds : [];
+    const isIsolated = Boolean(session.cramMode || session.srsIsolated);
+    if (isIsolated) {
+      if (session.cramMode) {
+        session.cramUniqueIds = Array.isArray(session.cramUniqueIds)
+          ? session.cramUniqueIds
+          : Array.from(new Set((session.cards || []).map(c => c.id)));
+        if (!session.cramUniqueIds.includes(card.id)) session.cramUniqueIds.push(card.id);
+        session.cramMasteredIds = Array.isArray(session.cramMasteredIds) ? session.cramMasteredIds : [];
 
-      let requeued = false;
-      if (isCorrect) {
-        if (!session.cramMasteredIds.includes(card.id)) {
-          session.cramMasteredIds.push(card.id);
-        }
-      } else {
-        requeued = this._requeueCramCard(session, card);
-        if (requeued && snapshot) {
-          const foundIdx = (session.cards || []).findIndex((c, idx) => idx > (session.currentIndex || 0) && c && c.id === card.id);
-          if (foundIdx !== -1) {
-            snapshot.requeuedAt = foundIdx;
-            snapshot.requeuedRetryKey = 'cramRetryCounts';
+        let requeued = false;
+        if (isCorrect) {
+          if (!session.cramMasteredIds.includes(card.id)) {
+            session.cramMasteredIds.push(card.id);
+          }
+        } else {
+          requeued = this._requeueCramCard(session, card);
+          if (requeued && snapshot) {
+            const foundIdx = (session.cards || []).findIndex((c, idx) => idx > (session.currentIndex || 0) && c && c.id === card.id);
+            if (foundIdx !== -1) {
+              snapshot.requeuedAt = foundIdx;
+              snapshot.requeuedRetryKey = 'cramRetryCounts';
+            }
           }
         }
+
+        this._syncCramBadgeUI(session);
+        const counterEl = typeof document !== 'undefined' ? document.getElementById('study-counter') : null;
+        if (counterEl) counterEl.textContent = `${(session.currentIndex || 0) + 1} / ${(session.cards || []).length}`;
+        if (requeued && typeof this.showToast === 'function') {
+          this.showToast('Ôn thi gấp: Câu sai sẽ lặp lại sau vài câu nữa (giữ nguyên lịch SM-2).', 'info');
+        }
       }
 
-      this._syncCramBadgeUI(session);
-      const counterEl = typeof document !== 'undefined' ? document.getElementById('study-counter') : null;
-      if (counterEl) counterEl.textContent = `${(session.currentIndex || 0) + 1} / ${(session.cards || []).length}`;
-      if (requeued && typeof this.showToast === 'function') {
-        this.showToast('Ôn thi gấp: Câu sai sẽ lặp lại sau vài câu nữa (giữ nguyên lịch SM-2).', 'info');
-      }
-
-      // Strict SM-2 isolation: update card.stats & log activity without mutating card.srs
+      // Strict SM-2 isolation: apply stats delta to latest existing DB row & never resurrect deleted cards
+      const reviewedAt = Date.now();
       card.stats = card.stats || {};
       card.stats.reviewsCount = (card.stats.reviewsCount || 0) + 1;
       if (isCorrect) {
@@ -593,34 +605,66 @@ export const studyUndoModule = {
       } else {
         card.stats.incorrectCount = (card.stats.incorrectCount || 0) + 1;
       }
-      card.stats.lastReviewed = Date.now();
+      card.stats.lastReviewed = reviewedAt;
 
       if (typeof db !== 'undefined' && db) {
         const tasks = [];
-        if (typeof db.saveCard === 'function') tasks.push(db.saveCard(card));
-        if (typeof db.logReview === 'function') {
+        if (typeof db.recordCardStatsDelta === 'function') {
           tasks.push(
-            Promise.resolve(db.logReview({
-              deckId: card.deckId,
-              cardId: card.id,
-              rating,
-              isCorrect,
-              mode: 'cram',
-              cramMode: true,
-              prevState: (card.srs && card.srs.state) ? card.srs.state : 'new'
-            })).then((entry) => {
-              if (snapshot && entry && entry.id !== undefined && entry.id !== null) {
-                snapshot.logId = entry.id;
+            Promise.resolve(db.recordCardStatsDelta(card.id, { isCorrect, reviewedAt })).then((res) => {
+              if (res && res.updated && res.card?.stats) {
+                card.stats = { ...res.card.stats };
               }
-              return entry;
+              return res;
             })
           );
+        } else if (typeof db.saveCard === 'function') {
+          tasks.push((async () => {
+            if (typeof db.getCard === 'function') {
+              const latest = await db.getCard(card.id);
+              if (!latest) return { updated: false, skippedDeleted: true };
+              const nextStats = latest.stats && typeof latest.stats === 'object' ? { ...latest.stats } : {};
+              nextStats.reviewsCount = (Number(nextStats.reviewsCount) || 0) + 1;
+              if (isCorrect) nextStats.correctCount = (Number(nextStats.correctCount) || 0) + 1;
+              else nextStats.incorrectCount = (Number(nextStats.incorrectCount) || 0) + 1;
+              nextStats.lastReviewed = reviewedAt;
+              latest.stats = nextStats;
+              await db.saveCard(latest);
+              card.stats = { ...nextStats };
+              return { updated: true, skippedDeleted: false };
+            }
+            return db.saveCard(card);
+          })());
         }
+        if (typeof db.logReview === 'function') {
+          const logPromise = Promise.resolve(db.logReview({
+            deckId: card.deckId,
+            cardId: card.id,
+            rating,
+            isCorrect,
+            mode: session.cramMode ? 'cram' : (mode || session.mode),
+            cramMode: Boolean(session.cramMode),
+            prevState: (card.srs && card.srs.state) ? card.srs.state : 'new'
+          })).then(async (entry) => {
+            if (entry && entry.id !== undefined && entry.id !== null) {
+              if (snapshot?._cancelled) {
+                if (typeof db.deleteLog === 'function') {
+                  try { await db.deleteLog(entry.id); } catch (_) {}
+                }
+                return null;
+              }
+              if (snapshot) snapshot.logId = entry.id;
+            }
+            return entry;
+          });
+          tasks.push(logPromise);
+        }
+        const pending = Promise.all(tasks);
+        if (snapshot) snapshot._pendingPersistence = pending.catch(() => {});
         if (awaitDb) {
-          await Promise.all(tasks);
+          await pending;
         } else {
-          const pending = Promise.all(tasks).catch(err => console.error('Background cram save error:', err));
-          if (snapshot) snapshot._pendingPersistence = pending;
+          pending.catch(err => console.error('Background cram save error:', err));
         }
       }
       return;
@@ -685,20 +729,197 @@ export const studyUndoModule = {
             isCorrect,
             mode: mode || session.mode,
             prevState
-          })).then((entry) => {
-            if (snapshot && entry && entry.id !== undefined && entry.id !== null) {
-              snapshot.logId = entry.id;
+          })).then(async (entry) => {
+            if (entry && entry.id !== undefined && entry.id !== null) {
+              if (snapshot?._cancelled) {
+                if (typeof db.deleteLog === 'function') {
+                  try { await db.deleteLog(entry.id); } catch (_) {}
+                }
+                return null;
+              }
+              if (snapshot) snapshot.logId = entry.id;
             }
             return entry;
           })
         );
       }
+      const pending = Promise.all(tasks);
+      if (snapshot) snapshot._pendingPersistence = pending.catch(() => {});
       if (awaitDb) {
-        await Promise.all(tasks);
+        await pending;
       } else {
-        const pending = Promise.all(tasks).catch(err => console.error('Background SRS save error:', err));
-        if (snapshot) snapshot._pendingPersistence = pending;
+        pending.catch(err => console.error('Background SRS save error:', err));
       }
     }
+  },
+
+  _createSessionId(prefix = 'sess') {
+    const rand = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+    return `${prefix}_${Date.now().toString(36)}_${rand}`;
+  },
+
+  _ensureSessionId(session = this.activeSession) {
+    if (!session || typeof session !== 'object') return null;
+    if (!session.sessionId) {
+      session.sessionId = this._createSessionId(session.mode === 'exam' ? 'exam' : 'sess');
+    }
+    return session.sessionId;
+  },
+
+  _inspectNothingDueScope(scopeCards, capOpts = {}, nowTs = Date.now()) {
+    const list = Array.isArray(scopeCards) ? scopeCards : [];
+    const limit = Number.isInteger(capOpts?.newCardLimit) && capOpts.newCardLimit > 0 ? capOpts.newCardLimit : 0;
+    const studiedRaw = Number(capOpts?.newStudiedToday);
+    const studiedToday = Number.isFinite(studiedRaw) && studiedRaw > 0 ? Math.floor(studiedRaw) : 0;
+    let newCount = 0, buriedCount = 0, suspendedCount = 0, futureDueCount = 0, earliestDueDate = null;
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c) continue;
+      const srs = c.srs || {};
+      if (Boolean(srs.suspended)) { suspendedCount++; continue; }
+      if (Number.isFinite(srs.buriedUntil) && srs.buriedUntil > nowTs) { buriedCount++; continue; }
+      if (!srs.dueDate || srs.state === 'new') newCount++;
+      else { futureDueCount++; if (earliestDueDate === null || srs.dueDate < earliestDueDate) earliestDueDate = srs.dueDate; }
+    }
+    const capReached = limit > 0 && studiedToday >= limit && newCount > 0;
+    let reasonCode = 'caught_up', title = 'Bạn đã hoàn thành hết thẻ đến hạn!', description = 'Không còn thẻ nào đến hạn ôn tập SM-2 lúc này.';
+    if (capReached) {
+      reasonCode = 'daily_cap';
+      title = 'Đã đạt giới hạn thẻ mới hôm nay';
+      description = `Bạn đã học ${studiedToday}/${limit} thẻ mới hôm nay. Còn ${newCount} thẻ mới sẽ mở vào ngày mai.`;
+    } else if (futureDueCount === 0 && (buriedCount > 0 || suspendedCount > 0)) {
+      reasonCode = 'buried_suspended';
+      title = 'Không có thẻ khả dụng để ôn SM-2';
+      const parts = [];
+      if (buriedCount > 0) parts.push(`${buriedCount} thẻ đang gác sang mai`);
+      if (suspendedCount > 0) parts.push(`${suspendedCount} thẻ đang tạm ẩn`);
+      description = `Tất cả thẻ còn lại trong phạm vi này hiện không đến hạn (${parts.join(', ')}).`;
+    } else if (futureDueCount > 0 && earliestDueDate) {
+      const nextHint = (typeof SRS !== 'undefined' && typeof SRS.formatDueDate === 'function') ? SRS.formatDueDate(earliestDueDate) : '';
+      description = nextHint ? `Tất cả thẻ đến hạn đã được ôn xong. Thẻ kế tiếp sẽ đến hạn: ${nextHint}.` : 'Tất cả thẻ đến hạn đã được ôn xong.';
+    }
+    const metaParts = [];
+    if (futureDueCount > 0) metaParts.push(`${futureDueCount} thẻ hẹn tương lai`);
+    if (newCount > 0 && capReached) metaParts.push(`${newCount} thẻ mới chờ ngày mai`);
+    if (buriedCount > 0) metaParts.push(`${buriedCount} thẻ gác sang mai`);
+    if (suspendedCount > 0) metaParts.push(`${suspendedCount} thẻ tạm ẩn`);
+    return {
+      reasonCode, title, description, metaText: metaParts.join(' • '),
+      counts: { total: list.length, newCount, buriedCount, suspendedCount, futureDueCount, capReached, newCardLimit: limit, newStudiedToday: studiedToday }
+    };
+  },
+
+  _hideNothingDueState() {
+    this._nothingDueState = null;
+    if (typeof document === 'undefined') return;
+    const panel = document.getElementById('study-nothing-due-state');
+    if (panel) { panel.hidden = true; panel.classList?.add('is-hidden'); if (panel.style) panel.style.display = 'none'; }
+  },
+
+  _showNothingDueState({ deckId = null, subjectId = 'all', scopeTitle = 'Ôn Tập (SM-2)', scopeCards = [], capOpts = {} } = {}) {
+    const info = this._inspectNothingDueScope(scopeCards, capOpts, Date.now());
+    this.activeSession = null;
+    this._nothingDueState = {
+      nothingDue: true, deckId: deckId || null, subjectId: subjectId || 'all', scopeTitle,
+      reason: info.reasonCode, title: info.title, message: info.description, metaText: info.metaText,
+      counts: info.counts, canPractice: info.counts.total > 0
+    };
+    if (typeof this.navigateTo === 'function') this.navigateTo('study');
+    if (typeof document !== 'undefined') {
+      const titleEl = document.getElementById('study-session-title');
+      if (titleEl) titleEl.textContent = scopeTitle;
+      const counterEl = document.getElementById('study-counter');
+      if (counterEl) counterEl.textContent = '0 / 0';
+      const progressFill = document.getElementById('study-progress-fill');
+      if (progressFill?.style) { progressFill.style.setProperty('--study-progress-pct', '0%'); progressFill.style.setProperty('width', '0%', 'important'); }
+      const blindBtn = document.getElementById('btn-toggle-blind');
+      if (blindBtn?.style) blindBtn.style.display = 'none';
+      const cramBadge = document.getElementById('study-cram-badge');
+      if (cramBadge) cramBadge.hidden = true;
+      ['study-quiz-area', 'study-flashcard-area'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) { el.classList?.add('hidden-mode'); el.style?.setProperty('display', 'none', 'important'); }
+      });
+      const panel = document.getElementById('study-nothing-due-state');
+      if (panel) { panel.hidden = false; panel.classList?.remove('is-hidden'); if (panel.style) panel.style.removeProperty('display'); }
+      const hEl = document.getElementById('study-nothing-due-title');
+      if (hEl) hEl.textContent = info.title;
+      const dEl = document.getElementById('study-nothing-due-desc');
+      if (dEl) dEl.textContent = info.description;
+      const mEl = document.getElementById('study-nothing-due-meta');
+      if (mEl) mEl.textContent = info.metaText;
+      const practiceBtn = document.getElementById('btn-nothing-due-practice');
+      if (practiceBtn) practiceBtn.hidden = !this._nothingDueState.canPractice;
+    }
+    this._syncStudyUndoButtonUI?.(null);
+    this.showToast?.(info.description, 'info');
+    return this._nothingDueState;
+  },
+
+  async startPracticeFromNothingDue(overrideOptions = {}) {
+    const ctx = this._nothingDueState;
+    if (!ctx) return null;
+    const deckId = ctx.deckId || null;
+    const subjectId = (ctx.subjectId && ctx.subjectId !== 'all') ? ctx.subjectId : undefined;
+    this._hideNothingDueState();
+    return this.startSession(deckId, 'free', {
+      ...(subjectId ? { subjectId } : {}), cramMode: true, srsIsolated: true, ...overrideOptions
+    });
+  },
+
+  async _remapBackupForSurvivingCards(backup) {
+    const cards = [], indexMap = new Map(), cardCache = new Map();
+    for (let i = 0; i < backup.cardIds.length; i++) {
+      const cid = backup.cardIds[i];
+      const c = cardCache.has(cid) ? cardCache.get(cid) : await db.getCard(cid);
+      cardCache.set(cid, c || null);
+      if (c) { indexMap.set(i, cards.length); cards.push(c); }
+    }
+    if (cards.length === 0 || cards.length === backup.cardIds.length) return { cards, remappedBackup: backup };
+    const remap = (src) => {
+      if (!src || typeof src !== 'object') return {};
+      const next = {};
+      for (const [k, v] of Object.entries(src)) {
+        const oldIdx = Number(k);
+        if (indexMap.has(oldIdx)) next[indexMap.get(oldIdx)] = v;
+      }
+      return next;
+    };
+    const survivingIds = new Set(cards.map(c => String(c.id)));
+    const remappedFcHistory = backup.flashcardHistory ? remap(backup.flashcardHistory) : null;
+    const remappedUserAnswers = remap(backup.userAnswers);
+    let nextCorrect = backup.correctCount || 0, nextIncorrect = backup.incorrectCount || 0;
+    if (backup.mode === 'flashcard' && remappedFcHistory) {
+      const vals = Object.values(remappedFcHistory);
+      nextCorrect = vals.filter(r => Number(r) >= 3).length;
+      nextIncorrect = vals.filter(r => Number(r) < 3).length;
+    } else if (backup.mode !== 'exam' && Object.keys(remappedUserAnswers).length > 0) {
+      const vals = Object.values(remappedUserAnswers);
+      nextCorrect = vals.filter(a => Boolean(a && a.isCorrect)).length;
+      nextIncorrect = vals.filter(a => Boolean(a && !a.isCorrect)).length;
+    }
+    let nextCurrentIdx = indexMap.has(backup.currentIndex) ? indexMap.get(backup.currentIndex) : cards.length - 1;
+    if (!indexMap.has(backup.currentIndex)) {
+      for (let oldIdx = Number(backup.currentIndex) + 1; oldIdx < backup.cardIds.length; oldIdx++) {
+        if (indexMap.has(oldIdx)) { nextCurrentIdx = indexMap.get(oldIdx); break; }
+      }
+    }
+    return {
+      cards,
+      remappedBackup: {
+        ...backup,
+        currentIndex: Math.max(0, Math.min(nextCurrentIdx, cards.length - 1)),
+        correctCount: nextCorrect, incorrectCount: nextIncorrect,
+        userAnswers: remappedUserAnswers, flashcardHistory: remappedFcHistory,
+        cardShuffledOptions: remap(backup.cardShuffledOptions),
+        flaggedIndices: (Array.isArray(backup.flaggedIndices) ? backup.flaggedIndices : []).map(i => indexMap.get(Number(i))).filter(i => i !== undefined),
+        cramUniqueIds: Array.isArray(backup.cramUniqueIds) ? backup.cramUniqueIds.filter(id => survivingIds.has(String(id))) : null,
+        cramMasteredIds: Array.isArray(backup.cramMasteredIds) ? backup.cramMasteredIds.filter(id => survivingIds.has(String(id))) : null,
+        srsUniqueIds: Array.isArray(backup.srsUniqueIds) ? backup.srsUniqueIds.filter(id => survivingIds.has(String(id))) : null,
+        srsMasteredIds: Array.isArray(backup.srsMasteredIds) ? backup.srsMasteredIds.filter(id => survivingIds.has(String(id))) : null
+      }
+    };
   }
 };

@@ -239,7 +239,7 @@ function computeStatsData(cards = [], logs = [], allLogStats = null, nowMs = Dat
       heatmapMap[dateKey] = (heatmapMap[dateKey] || 0) + 1;
     }
 
-    if (l.cramMode === true || l.mode === 'cram') continue;
+    if (l.cramMode === true || l.mode === 'cram' || l.mode === 'exam') continue;
     const hasPrevState = typeof l.prevState === 'string' && l.prevState.length > 0;
     const isGraduated = hasPrevState
       ? (l.prevState === 'review' || l.prevState === 'mastered')

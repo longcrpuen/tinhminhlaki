@@ -1517,12 +1517,13 @@ export const modalsModule = {
     this.selectEditCardType('multiple_choice');
     document.getElementById('edit-card-question').value = '';
 
-    document.getElementById('edit-card-opt-a').value = '';
-    document.getElementById('edit-card-opt-b').value = '';
-    document.getElementById('edit-card-opt-c').value = '';
-    document.getElementById('edit-card-opt-d').value = '';
-    ['a', 'b', 'c', 'd'].forEach((k) => {
-      const cb = document.getElementById(`edit-card-multi-${k}`);
+    this._editCardOptionSlots = this._buildEditCardOptionSlots(null);
+    this._syncEditCardOptionSlotsUI(this._editCardOptionSlots, 'multiple_choice');
+
+    this._editCardOptionSlots.forEach((slot) => {
+      const optEl = document.getElementById(`edit-card-opt-${slot.key}`);
+      if (optEl) optEl.value = '';
+      const cb = document.getElementById(`edit-card-multi-${slot.key}`);
       if (cb) cb.checked = false;
     });
     const ansInput = document.getElementById('edit-card-correct-answer');
@@ -1532,7 +1533,7 @@ export const modalsModule = {
     document.getElementById('edit-card-explanation').value = '';
 
     this.setEditCardQuestionImages([]);
-    ['a', 'b', 'c', 'd'].forEach(k => this.setEditCardImage(k, null));
+    this._editCardOptionSlots.forEach((slot) => this.setEditCardImage(slot.key, null));
 
     const previewBox = document.getElementById('edit-card-preview-box');
     if (previewBox) previewBox.style.display = 'none';
@@ -1551,6 +1552,113 @@ export const modalsModule = {
     }
   },
 
+  _buildEditCardOptionSlots(card) {
+    const defaultKeys = ['a', 'b', 'c', 'd'];
+    if (!card || typeof card !== 'object') {
+      return defaultKeys.map(key => ({ key, label: key.toUpperCase() }));
+    }
+    const rawOpts = Array.isArray(card.rawOptions) ? card.rawOptions : [];
+    const displayOpts = Array.isArray(card.options) ? card.options : [];
+    const count = Math.max(rawOpts.length, displayOpts.length);
+    if (count === 0) {
+      return defaultKeys.map(key => ({ key, label: key.toUpperCase() }));
+    }
+
+    const used = new Set();
+    const slots = [];
+    for (let i = 0; i < count; i++) {
+      const ro = rawOpts[i];
+      const dOpt = displayOpts[i];
+      const rawId = (ro && typeof ro === 'object' && ro.id !== undefined && ro.id !== null)
+        ? String(ro.id).trim().toLowerCase()
+        : ((dOpt && typeof dOpt === 'object' && dOpt.id !== undefined && dOpt.id !== null)
+            ? String(dOpt.id).trim().toLowerCase()
+            : '');
+      let key = (rawId && /^[a-z0-9_-]+$/.test(rawId) && !used.has(rawId))
+        ? rawId
+        : String.fromCharCode(97 + i);
+      let fallbackCode = 97 + i;
+      while (used.has(key)) {
+        fallbackCode++;
+        key = fallbackCode <= 122 ? String.fromCharCode(fallbackCode) : `opt${fallbackCode}`;
+      }
+      used.add(key);
+      slots.push({ key, label: key.toUpperCase() });
+    }
+
+    const isSparse = slots.some((s, idx) => s.key !== String.fromCharCode(97 + idx));
+    if (!isSparse && slots.length < 4) {
+      for (const dk of defaultKeys) {
+        if (!used.has(dk)) {
+          used.add(dk);
+          slots.push({ key: dk, label: dk.toUpperCase() });
+        }
+        if (slots.length >= 4) break;
+      }
+    }
+    return slots;
+  },
+
+  _renderEditCardOptionRowHtml(slot, isMulti = false) {
+    const key = this._escapeHtml(slot.key);
+    const label = this._escapeHtml(slot.label || slot.key.toUpperCase());
+    return `
+      <div class="edit-card-opt-row u-d-flex u-flex-column u-gap-4px" data-opt-slot="${key}">
+        <div class="u-d-flex u-items-center u-gap-8px">
+          <label class="edit-card-multi-check${isMulti ? '' : ' is-hidden'}"><input type="checkbox" id="edit-card-multi-${key}" data-opt="${key}" aria-label="Đáp án ${label} đúng"><span>Đúng</span></label>
+          <span class="u-fw-700 u-w-24px">${label}:</span>
+          <input type="text" id="edit-card-opt-${key}" class="form-control" placeholder="Đáp án ${label} (LaTeX $...$, dán Ctrl+V ảnh)">
+        </div>
+        <div id="edit-card-img-zone-${key}" class="card-image-upload-zone card-image-upload-zone-opt" tabindex="0">
+          <input class="is-hidden" type="file" id="edit-card-img-file-${key}" accept="image/*" data-change-action="card-image-file" data-key="${key}">
+          <div id="edit-card-img-preview-${key}" class="card-image-preview-slot is-hidden">
+            <img alt="Ảnh đáp án ${label}" class="card-image-preview-thumb" role="button" tabindex="0" aria-label="Phóng to ảnh" data-action="open-lightbox-self" title="Bấm để phóng to">
+            <button type="button" class="btn-remove-card-image" data-action="clear-edit-opt-image" data-key="${key}">✕ Xóa ảnh</button>
+          </div>
+          <div id="edit-card-img-prompt-${key}" class="card-image-prompt-slot">
+            <button type="button" class="btn btn-secondary u-p-2px-8px u-fs-0-74rem" data-action="trigger-click" data-target="edit-card-img-file-${key}"><svg class="mono-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg> Chọn ảnh ${label}</button>
+            <span class="u-fs-0-72rem u-c-text-muted">hoặc bấm ô rồi nhấn Ctrl+V dán ảnh</span>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  _syncEditCardOptionSlotsUI(slots, cardType = 'multiple_choice') {
+    if (typeof document === 'undefined' || !Array.isArray(slots) || slots.length === 0) return;
+    const keysSig = slots.map(s => s.key).join(',');
+    const isStandardABCD = keysSig === 'a,b,c,d';
+    const isMulti = cardType === 'multi_select';
+
+    const listEl = document.getElementById('edit-card-options-list');
+    if (listEl) {
+      const prevSig = listEl.dataset?.slotsSig || 'a,b,c,d';
+      const missingAny = slots.some(s => !document.getElementById(`edit-card-opt-${s.key}`));
+      if (prevSig !== keysSig || missingAny) {
+        listEl.innerHTML = slots.map(s => this._renderEditCardOptionRowHtml(s, isMulti)).join('');
+        if (listEl.dataset) listEl.dataset.slotsSig = keysSig;
+      }
+    }
+
+    const menuEl = document.getElementById('edit-card-correct-dropdown-menu');
+    const selectEl = document.getElementById('edit-card-correct');
+    const prevCorrectSig = (menuEl?.dataset?.slotsSig) || 'a,b,c,d';
+    const needsCorrectRebuild = prevCorrectSig !== keysSig || !isStandardABCD;
+    if (needsCorrectRebuild) {
+      if (menuEl) {
+        menuEl.innerHTML = slots.map((s, idx) => `
+          <button type="button" class="cyber-dropdown-item${idx === 0 ? ' active' : ''}" data-action="select-edit-correct" data-opt="${this._escapeHtml(s.key)}">
+            <span>Đáp án ${this._escapeHtml(s.label)}</span>
+          </button>
+        `).join('');
+        if (menuEl.dataset) menuEl.dataset.slotsSig = keysSig;
+      }
+      if (selectEl) {
+        selectEl.innerHTML = slots.map(s => `<option value="${this._escapeHtml(s.key)}">${this._escapeHtml(s.label)}</option>`).join('');
+      }
+    }
+  },
+
   openEditCardModal(card) {
     this.ensureModalMounted('modal-edit-card');
     const subjGroup = document.getElementById('edit-card-subject-group');
@@ -1562,24 +1670,35 @@ export const modalsModule = {
     if (title) title.textContent = 'Sửa Nhanh Nội Dung Câu Hỏi';
 
     const cardType = typeof this.getCardType === 'function' ? this.getCardType(card) : (card.type || 'multiple_choice');
+    const slots = this._buildEditCardOptionSlots(card);
+    this._editCardOptionSlots = slots;
+    this._syncEditCardOptionSlotsUI(slots, cardType);
+
     document.getElementById('edit-card-id').value = card.id;
     document.getElementById('edit-card-topic').value = card.topic || card.tag || '';
     this.selectEditCardDifficulty(card.difficulty || 'medium');
     document.getElementById('edit-card-question').value = card.question || '';
     this.selectEditCardType(cardType);
 
-    ['a', 'b', 'c', 'd'].forEach((letterKey, i) => {
-      const el = document.getElementById(`edit-card-opt-${letterKey}`);
+    const existingCount = Math.max(
+      Array.isArray(card.rawOptions) ? card.rawOptions.length : 0,
+      Array.isArray(card.options) ? card.options.length : 0
+    );
+    slots.forEach((slot, i) => {
+      const el = document.getElementById(`edit-card-opt-${slot.key}`);
       if (el) {
-        const rawText = this.getCardRawOptionAt(card, i);
-        const { cleanText } = this.cleanOptionText(rawText, i);
-        el.value = cleanText;
+        if (i < existingCount) {
+          const rawText = this.getCardRawOptionAt(card, i);
+          const { cleanText } = this.cleanOptionText(rawText, i);
+          el.value = cleanText;
+        } else {
+          el.value = '';
+        }
       }
     });
 
-    const letters = ['a', 'b', 'c', 'd'];
     const ansIdx = this.getCorrectOptionIndex(card);
-    const curCorrect = letters[ansIdx] || 'a';
+    const curCorrect = (ansIdx >= 0 && slots[ansIdx]) ? slots[ansIdx].key : (slots[0]?.key || 'a');
     this.selectEditCardCorrect(curCorrect);
 
     const multiCorrectSet = new Set(
@@ -1587,8 +1706,8 @@ export const modalsModule = {
         ? this.getCorrectOptionIndices(card)
         : (ansIdx >= 0 ? [ansIdx] : [])
     );
-    letters.forEach((letterKey, i) => {
-      const cb = document.getElementById(`edit-card-multi-${letterKey}`);
+    slots.forEach((slot, i) => {
+      const cb = document.getElementById(`edit-card-multi-${slot.key}`);
       if (cb) cb.checked = cardType === 'multi_select' && multiCorrectSet.has(i);
     });
 
@@ -1603,10 +1722,10 @@ export const modalsModule = {
     document.getElementById('edit-card-explanation').value = card.explanation || '';
 
     this.setEditCardQuestionImages(this.getCardImages(card));
-    ['a', 'b', 'c', 'd'].forEach((letterKey, i) => {
+    slots.forEach((slot, i) => {
       const rawOpt = card.rawOptions && card.rawOptions[i];
       const optImg = (rawOpt && rawOpt.image) || (card.options && card.options[i] && card.options[i].image) || null;
-      this.setEditCardImage(letterKey, optImg);
+      this.setEditCardImage(slot.key, optImg);
     });
 
     const previewBox = document.getElementById('edit-card-preview-box');
@@ -1875,19 +1994,14 @@ export const modalsModule = {
 
     const cardType = document.getElementById('edit-card-type')?.value || 'multiple_choice';
     const q = document.getElementById('edit-card-question').value;
-    const a = document.getElementById('edit-card-opt-a').value;
-    const b = document.getElementById('edit-card-opt-b').value;
-    const c = document.getElementById('edit-card-opt-c').value;
-    const d = document.getElementById('edit-card-opt-d').value;
     const exp = document.getElementById('edit-card-explanation').value;
-    const correct = document.getElementById('edit-card-correct').value.toUpperCase();
+    const correct = (document.getElementById('edit-card-correct')?.value || 'a').toUpperCase();
     const ansInputVal = document.getElementById('edit-card-correct-answer')?.value || '';
+    const slots = (Array.isArray(this._editCardOptionSlots) && this._editCardOptionSlots.length >= 2)
+      ? this._editCardOptionSlots
+      : ['a', 'b', 'c', 'd'].map(k => ({ key: k, label: k.toUpperCase() }));
 
     const qImgs = this.getCardImages({ images: this._editCardImages?.question });
-    const aImg = this._editCardImages?.['a'];
-    const bImg = this._editCardImages?.['b'];
-    const cImg = this._editCardImages?.['c'];
-    const dImg = this._editCardImages?.['d'];
 
     const questionPreview = (cardType === 'cloze' && typeof this.formatClozeQuestion === 'function')
       ? this.formatClozeQuestion(q, { mode: 'revealed' })
@@ -1910,13 +2024,16 @@ export const modalsModule = {
       const isRight = (letterKey) => isMulti
         ? Boolean(document.getElementById(`edit-card-multi-${letterKey}`)?.checked)
         : correct === letterKey.toUpperCase();
+      const rowsHtml = slots.map((slot, idx) => {
+        const val = document.getElementById(`edit-card-opt-${slot.key}`)?.value || '';
+        const img = this._editCardImages?.[slot.key] || null;
+        if (idx >= 2 && !val && !img) return '';
+        return `<div><b>${this._escapeHtml(slot.label)}:</b> ${this.formatRichText(val)} ${isRight(slot.key) ? '✓' : ''} ${img ? this.renderCardImageHtml(img, `Ảnh ${slot.label}`, true) : ''}</div>`;
+      }).join('');
       answerPreviewHtml = `
         <div class="edit-preview-heading">Các lựa chọn:</div>
         <div class="edit-preview-options">
-          <div><b>A:</b> ${this.formatRichText(a)} ${isRight('a') ? '✓' : ''} ${aImg ? this.renderCardImageHtml(aImg, 'Ảnh A', true) : ''}</div>
-          <div><b>B:</b> ${this.formatRichText(b)} ${isRight('b') ? '✓' : ''} ${bImg ? this.renderCardImageHtml(bImg, 'Ảnh B', true) : ''}</div>
-          ${c || cImg ? `<div><b>C:</b> ${this.formatRichText(c)} ${isRight('c') ? '✓' : ''} ${cImg ? this.renderCardImageHtml(cImg, 'Ảnh C', true) : ''}</div>` : ''}
-          ${d || dImg ? `<div><b>D:</b> ${this.formatRichText(d)} ${isRight('d') ? '✓' : ''} ${dImg ? this.renderCardImageHtml(dImg, 'Ảnh D', true) : ''}</div>` : ''}
+          ${rowsHtml}
         </div>
       `;
     }
@@ -1949,16 +2066,17 @@ export const modalsModule = {
     const difficulty = document.getElementById('edit-card-difficulty').value;
     const question = document.getElementById('edit-card-question').value.trim();
 
-    const optA = document.getElementById('edit-card-opt-a').value.trim();
-    const optB = document.getElementById('edit-card-opt-b').value.trim();
-    const optC = document.getElementById('edit-card-opt-c').value.trim();
-    const optD = document.getElementById('edit-card-opt-d').value.trim();
+    const slots = (Array.isArray(this._editCardOptionSlots) && this._editCardOptionSlots.length >= 2)
+      ? this._editCardOptionSlots
+      : ['a', 'b', 'c', 'd'].map(k => ({ key: k, label: k.toUpperCase() }));
+    const slotEntries = slots.map((slot) => ({
+      key: slot.key,
+      label: slot.label || slot.key.toUpperCase(),
+      text: document.getElementById(`edit-card-opt-${slot.key}`)?.value?.trim() || '',
+      image: this._editCardImages?.[slot.key] || null
+    }));
 
     const questionImages = this.getCardImages({ images: this._editCardImages?.question });
-    const imgA = this._editCardImages?.['a'] || null;
-    const imgB = this._editCardImages?.['b'] || null;
-    const imgC = this._editCardImages?.['c'] || null;
-    const imgD = this._editCardImages?.['d'] || null;
     const explanation = document.getElementById('edit-card-explanation').value.trim();
 
     if (!question) {
@@ -1966,7 +2084,7 @@ export const modalsModule = {
       return;
     }
 
-    const defaultLetters = ['a', 'b', 'c', 'd'];
+    let keptSlots = [];
     let formattedOpts = [];
     let rawOpts = [];
     let optTextsForImgCheck = [];
@@ -1993,9 +2111,8 @@ export const modalsModule = {
       clozeAnswers = blanks.map(b => b.answer);
       correctAnswer = clozeAnswers.length === 1 ? clozeAnswers[0] : clozeAnswers.join(' ; ');
     } else {
-      const options = [optA, optB];
-      if (optC || imgC) options.push(optC);
-      if (optD || imgD) options.push(optD);
+      keptSlots = slotEntries.filter((entry, idx) => idx < 2 || Boolean(entry.text || entry.image));
+      const options = keptSlots.map(entry => entry.text);
 
       if (options.length < 2) {
         this.showToast('Cần ít nhất 2 lựa chọn A và B.', 'warning');
@@ -2005,14 +2122,14 @@ export const modalsModule = {
       const cleanOpts = options.map((t, idx) => this.cleanOptionText(t, idx).cleanText);
       optTextsForImgCheck = cleanOpts;
       formattedOpts = cleanOpts.map((t, idx) => {
-        const letter = defaultLetters[idx].toUpperCase();
+        const letter = keptSlots[idx].key.toUpperCase();
         return t ? `${letter}. ${t}` : `${letter}.`;
       });
 
       if (cardType === 'multi_select') {
         const checkedIndices = [];
-        for (let i = 0; i < cleanOpts.length; i++) {
-          if (document.getElementById(`edit-card-multi-${defaultLetters[i]}`)?.checked) {
+        for (let i = 0; i < keptSlots.length; i++) {
+          if (document.getElementById(`edit-card-multi-${keptSlots[i].key}`)?.checked) {
             checkedIndices.push(i);
           }
         }
@@ -2022,23 +2139,22 @@ export const modalsModule = {
         }
         const checkedSet = new Set(checkedIndices);
         answerIndex = checkedIndices[0];
-        chosenId = defaultLetters[answerIndex];
-        correctIdsUpper = checkedIndices.map(i => defaultLetters[i].toUpperCase());
+        chosenId = keptSlots[answerIndex].key;
+        correctIdsUpper = checkedIndices.map(i => keptSlots[i].key.toUpperCase());
         rawOpts = cleanOpts.map((t, idx) => {
-          const optImage = (idx === 0 ? imgA : (idx === 1 ? imgB : (idx === 2 ? imgC : imgD)));
-          const entry = { id: defaultLetters[idx], text: t, isCorrect: checkedSet.has(idx) };
+          const optImage = keptSlots[idx].image;
+          const entry = { id: keptSlots[idx].key, text: t, isCorrect: checkedSet.has(idx) };
           if (optImage) entry.image = optImage;
           return entry;
         });
       } else {
-        const letterMap = { a: 0, b: 1, c: 2, d: 3 };
-        const correctLetter = document.getElementById('edit-card-correct').value;
-        answerIndex = letterMap[correctLetter] ?? 0;
-        if (answerIndex >= options.length) answerIndex = 0;
-        chosenId = defaultLetters[answerIndex] || 'a';
+        const correctLetter = (document.getElementById('edit-card-correct')?.value || '').trim().toLowerCase();
+        const foundIdx = keptSlots.findIndex(entry => entry.key === correctLetter);
+        answerIndex = foundIdx !== -1 ? foundIdx : 0;
+        chosenId = keptSlots[answerIndex]?.key || 'a';
         rawOpts = cleanOpts.map((t, idx) => {
-          const optImage = (idx === 0 ? imgA : (idx === 1 ? imgB : (idx === 2 ? imgC : imgD)));
-          const entry = { id: defaultLetters[idx], text: t };
+          const optImage = keptSlots[idx].image;
+          const entry = { id: keptSlots[idx].key, text: t };
           if (optImage) entry.image = optImage;
           return entry;
         });
@@ -2115,7 +2231,7 @@ export const modalsModule = {
                 existingShuffled.forEach((optObj) => {
                   const origIdx = optObj.originalIdx;
                   if (origIdx >= 0 && origIdx < formattedOpts.length) {
-                    optObj.id = defaultLetters[origIdx];
+                    optObj.id = keptSlots[origIdx]?.key || String.fromCharCode(97 + origIdx);
                     optObj.text = formattedOpts[origIdx];
                     optObj.image = rawOpts[origIdx]?.image || null;
                     optObj.isCorrect = correctSet.has(origIdx);
@@ -2228,7 +2344,7 @@ export const modalsModule = {
       await this.updateGlobalStats();
 
       if (this._stagedEditMediaIds instanceof Set && this._stagedEditMediaIds.size > 0) {
-        const keptRefs = new Set([...questionImages, imgA, imgB, imgC, imgD].filter(Boolean));
+        const keptRefs = new Set([...questionImages, ...keptSlots.map(s => s.image)].filter(Boolean));
         const hasDiscarded = Array.from(this._stagedEditMediaIds).some((id) => !keptRefs.has(`media:${id}`));
         this._stagedEditMediaIds.clear();
         if (hasDiscarded && typeof db.gcOrphanedMedia === 'function') {
