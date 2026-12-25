@@ -881,12 +881,7 @@
   
       let deletedMediaIds = [];
       if (this._hasMediaStore() && candidateMediaIds.size > 0) {
-        const remainingCards = await this.getAllCards();
-        const liveIds = await this._collectRetainedMediaIds(remainingCards);
-        deletedMediaIds = Array.from(candidateMediaIds).filter((mid) => !liveIds.has(mid));
-        if (deletedMediaIds.length > 0) {
-          await this.deleteMediaBlobs(deletedMediaIds);
-        }
+        ({ deletedIds: deletedMediaIds } = await this.gcOrphanedMedia(candidateMediaIds));
       }
       return { deleted: Boolean(targetCard), id, deletedMediaIds };
     },

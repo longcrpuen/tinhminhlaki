@@ -1107,6 +1107,7 @@ test('[Wave F2-6] Lazy ascii-bg.js loading, SW v4.20.0, safe legacy DB check & s
     // 3. checkLegacyDbExists() probes without creating empty DBs & deleteLegacyDatabases() requires sentinel
     let upgradedAborted = 0;
     const deleteCalls = [];
+    const legacyNames = new Set(['MindSparksQuizDB', 'MindSparksLofiDB']);
     global.indexedDB = {
       open() {
         const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null };
@@ -1121,6 +1122,7 @@ test('[Wave F2-6] Lazy ascii-bg.js loading, SW v4.20.0, safe legacy DB check & s
       },
       deleteDatabase(name) {
         deleteCalls.push(name);
+        legacyNames.delete(name);
         const req = { onsuccess: null, onerror: null, onblocked: null };
         queueMicrotask(() => { if (typeof req.onsuccess === 'function') req.onsuccess(); });
         return req;
@@ -1132,7 +1134,7 @@ test('[Wave F2-6] Lazy ascii-bg.js loading, SW v4.20.0, safe legacy DB check & s
     assert.strictEqual(existsFalse, false, '[F2-6-10] checkLegacyDbExists returns false when absent');
     assert.strictEqual(upgradedAborted, 2, '[F2-6-11] Fallback probe aborts upgrade transactions so no empty DBs are created');
 
-    global.indexedDB.databases = async () => [{ name: 'MindSparksQuizDB', version: 3 }];
+    global.indexedDB.databases = async () => [...legacyNames].map(name => ({ name }));
     assert.strictEqual(await inst.checkLegacyDbExists(), true, '[F2-6-12] checkLegacyDbExists detects MindSparksQuizDB via databases()');
 
     // Without sentinel: MUST refuse deletion
@@ -1141,16 +1143,18 @@ test('[Wave F2-6] Lazy ascii-bg.js loading, SW v4.20.0, safe legacy DB check & s
     assert.strictEqual(refused.status, 'refused_missing_sentinel', '[F2-6-14] Reports refused_missing_sentinel status');
     assert.strictEqual(deleteCalls.length, 0, '[F2-6-15] Never calls deleteDatabase without sentinel');
 
-    // With sentinel: deletes MindSparksQuizDB & MindSparksLofiDB
+    // A quiz migration marker covers only the quiz database.
     committed.meta.set('legacy_db_migrated_v1', {
       key: 'legacy_db_migrated_v1',
       value: { status: 'migrated', migratedAt: Date.now() }
     });
+    global.localStorage.setItem('tinhminh_lofi_db_migrated', 'skipped_non_empty');
     const deleted = await inst.deleteLegacyDatabases();
     assert.strictEqual(deleted.deleted, true, '[F2-6-16] Deletes legacy DBs once sentinel is verified');
-    assert.deepStrictEqual(deleteCalls, ['MindSparksQuizDB', 'MindSparksLofiDB'], '[F2-6-17] Calls deleteDatabase on both legacy DBs');
+    assert.deepStrictEqual(deleteCalls, ['MindSparksQuizDB'], '[F2-6-17] A verified quiz marker cannot authorize audio cleanup');
 
-    // Settings UI button visibility & confirm dialog flow
+    // Settings can offer independent audio cleanup after its migration is verified.
+    global.localStorage.setItem('tinhminh_lofi_db_migrated', 'migrated');
     const cleanupBtn = makeMockEl('button', 'btn-cleanup-legacy-db');
     cleanupBtn.hidden = true;
     global.document.getElementById = (id) => (id === 'btn-cleanup-legacy-db' ? cleanupBtn : null);
@@ -1165,6 +1169,7 @@ test('[Wave F2-6] Lazy ascii-bg.js loading, SW v4.20.0, safe legacy DB check & s
     assert.strictEqual(await cleanupHarness.handleCleanupLegacyDb(), true, '[F2-6-20] handleCleanupLegacyDb deletes after confirmation');
     assert.strictEqual(cleanupBtn.hidden, true, '[F2-6-21] Cleanup button hides after deletion');
     assert.strictEqual(cleanupToasts.at(-1)?.type, 'success', '[F2-6-22] Cleanup shows success toast');
+    assert.deepStrictEqual(deleteCalls, ['MindSparksQuizDB', 'MindSparksLofiDB'], '[F2-6-23] Audio cleanup uses its own migration marker');
   } finally {
     global.document = prevDoc;
     global.window = prevWin;

@@ -1633,10 +1633,9 @@ export const examModule = {
       ? Math.max(0, Math.round(session.timeLimitMinutes * 60 - session.timeRemainingSec))
       : (Number.isFinite(session.startTime) ? Math.max(0, Math.round((now - session.startTime) / 1000)) : 0);
 
-    if (typeof db !== 'undefined' && db && typeof db.getMeta === 'function' && typeof db.setMeta === 'function') {
+    if (typeof db !== 'undefined' && db && (typeof db.updateMeta === 'function' ||
+      (typeof db.getMeta === 'function' && typeof db.setMeta === 'function'))) {
       try {
-        const rawHistory = await db.getMeta('exam_history', []);
-        const prevHistory = Array.isArray(rawHistory) ? rawHistory : [];
         const entry = {
           id: `exam_${now}_${Math.random().toString(36).slice(2, 7)}`,
           timestamp: now,
@@ -1649,9 +1648,12 @@ export const examModule = {
           durationSec,
           topicBreakdown
         };
-        const nextHistory = [...prevHistory, entry];
-        const cappedHistory = nextHistory.length > 50 ? nextHistory.slice(-50) : nextHistory;
-        await db.setMeta('exam_history', cappedHistory);
+        const appendEntry = (history) => [...(Array.isArray(history) ? history : []), entry].slice(-50);
+        if (typeof db.updateMeta === 'function') {
+          await db.updateMeta('exam_history', appendEntry);
+        } else {
+          await db.setMeta('exam_history', appendEntry(await db.getMeta('exam_history', [])));
+        }
         if (typeof db.recordStudySession === 'function' && total >= 1 && !session._historyRecorded) {
           session._historyRecorded = true;
           await db.recordStudySession({

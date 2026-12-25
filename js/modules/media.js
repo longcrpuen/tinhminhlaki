@@ -471,20 +471,15 @@ export const mediaModule = {
     const canUseMediaStore =
       typeof db !== 'undefined' &&
       db &&
-      typeof db.putMediaBlob === 'function' &&
+      typeof db._blobToDataUrl === 'function' &&
       typeof db._hasMediaStore === 'function' &&
       db._hasMediaStore();
 
     if (canUseMediaStore) {
       const blob = await this.compressImageToWebPBlob(fileOrBlob, maxWidth, quality);
       if (!blob) return null;
-      const mediaId = await db.putMediaBlob(blob);
-      this._cacheMediaObjectUrl(mediaId, blob);
-      if (!(this._stagedEditMediaIds instanceof Set)) {
-        this._stagedEditMediaIds = new Set();
-      }
-      this._stagedEditMediaIds.add(mediaId);
-      return `media:${mediaId}`;
+      // Keep the draft inline until saveCard commits the card and its image blobs together.
+      return db._blobToDataUrl(blob);
     }
 
     return this.compressImageToWebP(fileOrBlob, maxWidth, quality);

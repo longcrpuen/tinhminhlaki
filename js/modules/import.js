@@ -539,6 +539,7 @@ export const importModule = {
 
         await db.createSnapshot('before_import_' + targetDeckId);
         await db.saveCardsBatch(cardsToSave, { forceNew: true });
+        this.markDbDirty?.();
         await this._syncImportDeckSelector('import-deck-select', targetSubjectId, targetDeckId);
 
         if (this.activeSession && this.activeSession.deckId === targetDeckId) {
@@ -1688,6 +1689,7 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
 
       await db.createSnapshot('before_lms_import_' + targetDeckId);
       await db.saveCardsBatch(cardsToSave, { forceNew: true });
+      this.markDbDirty?.();
       await this._syncImportDeckSelector('lms-deck-select', targetSubjectId, targetDeckId);
 
       if (this.activeSession && this.activeSession.deckId === targetDeckId) {
@@ -1816,26 +1818,36 @@ Do địa vị chính trị - xã hội của giai cấp công nhân quy định
             reader.readAsText(file);
           });
           const json = JSON.parse(text);
+          let rollbackSnapshotId;
           if (mode === 'replace') {
-            if (!json || !Array.isArray(json.decks) || !Array.isArray(json.cards)) {
-              throw new Error('File JSON không đúng cấu trúc backup của TinhMinhLaKey.');
+            db.validateBackup(json, mode, { requireFullBackup: true });
+            const legacyNote = json.review_logs === undefined ? ' File này không chứa lịch sử ôn tập. Bạn có thể lấy lại lịch sử hiện tại từ điểm khôi phục.' : '';
+            const ok = await this.openConfirmDialog?.({
+              title: 'Ghi đè toàn bộ thư viện?',
+              message: `Bản sao lưu chứa ${json.decks.length} bộ thẻ và ${json.cards.length} câu hỏi. Một điểm khôi phục sẽ được lưu trước khi ghi đè.${legacyNote}`,
+              confirmText: 'Ghi đè ngay',
+              cancelText: 'Hủy',
+              danger: true
+            });
+            if (!ok) return;
+
+            let snapshot;
+            try {
+              snapshot = await db.createSnapshot('before_backup_replace', { includeHistory: true });
+            } catch (err) {
+              this.showToast(`Không thể tạo điểm khôi phục. Đã hủy ghi đè. ${err.message}`, 'error');
+              return;
             }
-            if (typeof this.openConfirmDialog === 'function') {
-              const ok = await this.openConfirmDialog({
-                title: 'Ghi đè toàn bộ thư viện?',
-                message: `Bản sao lưu chứa ${json.decks.length} bộ thẻ và ${json.cards.length} câu hỏi. Thao tác này sẽ thay thế dữ liệu hiện tại (một snapshot tự động sẽ được lưu trước khi ghi đè).`,
-                confirmText: 'Ghi đè ngay',
-                cancelText: 'Hủy',
-                danger: true
-              });
-              if (!ok) return;
+            if (typeof snapshot?.id !== 'string' || !snapshot.id || !Number.isFinite(snapshot.timestamp)
+              || !Array.isArray(snapshot.decks) || !Array.isArray(snapshot.cards)) {
+              this.showToast('Không thể tạo điểm khôi phục. Đã hủy ghi đè.', 'error');
+              return;
             }
-            if (typeof db.createSnapshot === 'function') {
-              await db.createSnapshot().catch(() => {});
-            }
+            rollbackSnapshotId = snapshot.id;
           }
-          const res = await db.importAll(json, mode);
+          const res = await db.importAll(json, mode, { rollbackSnapshotId, requireFullBackup: mode === 'replace' });
           if (typeof this.markDbDirty === 'function') this.markDbDirty();
+          await this.syncRollbackSnapshotsUI?.();
           this.showToast(`Khôi phục thành công ${res.decksCount} bộ thẻ và ${res.cardsCount} câu hỏi!`, 'success');
           this.updateGlobalStats();
           this.renderDashboard();

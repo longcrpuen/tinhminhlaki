@@ -190,11 +190,11 @@ class QuizDatabase {
     this.invalidateSubjectCache();
   }
 
-  async init() {
-    if (this.db) return this.db;
+  init() {
+    if (this.db) return Promise.resolve(this.db);
     if (this.initPromise) return this.initPromise;
 
-    this.initPromise = new Promise((resolve, reject) => {
+    const opening = new Promise((resolve, reject) => {
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
       request.onupgradeneeded = (event) => {
@@ -246,7 +246,10 @@ class QuizDatabase {
 
         // Meta / Settings store
         if (!db.objectStoreNames.contains('meta')) {
-          db.createObjectStore('meta', { keyPath: 'key' });
+          const meta = db.createObjectStore('meta', { keyPath: 'key' });
+          if (event.oldVersion === 0) {
+            meta.put({ key: QuizDatabase.SAMPLE_DECK_PENDING_KEY, value: true });
+          }
         }
 
         // Media Blob store (v3)
@@ -261,38 +264,41 @@ class QuizDatabase {
 
       request.onsuccess = async (event) => {
         const dbConn = event.target.result;
-        this.db = dbConn;
-
-        if (dbConn) {
-          dbConn.onversionchange = () => {
-            try { dbConn.close(); } catch (_) {}
-            if (this.db === dbConn) {
-              this.db = null;
-              this.initPromise = null;
-            }
-          };
-          dbConn.onclose = () => {
-            if (this.db === dbConn) {
-              this.db = null;
-              this.initPromise = null;
-            }
-          };
-        }
+        const forgetConnection = () => {
+          if (this.initPromise === pending || this.db === dbConn) {
+            if (this.initPromise === pending) reject(new Error('IndexedDB connection closed during initialization'));
+            this.db = null;
+            this.initPromise = null;
+            this.invalidateSubjectCache();
+          }
+        };
+        dbConn.onversionchange = () => {
+          try { dbConn.close(); } catch (_) {}
+          forgetConnection();
+        };
+        dbConn.onclose = forgetConnection;
 
         try {
-          await this._migrateLegacyQuizDBIfNeeded(dbConn);
-          await this._migrateIfNeeded();
-          await this._checkAndSeedDefaultData();
-          if (this._hasMediaStore()) {
-            await this.migrateInlineCardImagesToMedia();
+          // Startup helpers can use the connection without exposing a partially initialized DB.
+          const startup = Object.assign(Object.create(this), {
+            db: dbConn,
+            init: () => Promise.resolve(dbConn)
+          });
+          startup.invalidateSubjectCache();
+          await startup._migrateLegacyQuizDBIfNeeded(dbConn);
+          await startup._migrateIfNeeded();
+          await startup._checkAndSeedDefaultData();
+          if (startup._hasMediaStore()) {
+            await startup.migrateInlineCardImagesToMedia();
           }
+          if (this.initPromise !== pending) throw new Error('IndexedDB connection closed during initialization');
+          this.db = dbConn;
+          this.initPromise = null;
           resolve(dbConn);
         } catch (err) {
           try {
             if (dbConn && typeof dbConn.close === 'function') dbConn.close();
           } catch (_) {}
-          this.db = null;
-          this.initPromise = null;
           reject(err);
         }
       };
@@ -300,13 +306,17 @@ class QuizDatabase {
       request.onerror = (event) => {
         const err = event?.target?.error || new Error('IndexedDB open failed');
         console.error('IndexedDB error:', err);
-        this.db = null;
-        this.initPromise = null;
         reject(err);
       };
     });
 
-    return this.initPromise;
+    // Handle synchronous open errors after assigning the shared readiness promise.
+    const pending = opening.catch((err) => {
+      if (this.initPromise === pending) this.initPromise = null;
+      throw err;
+    });
+    this.initPromise = pending;
+    return pending;
   }
 
   _isQuotaExceededError(err) {
@@ -338,6 +348,7 @@ class QuizDatabase {
 
 QuizDatabase.LEGACY_DB_NAME = LEGACY_DB_NAME;
 QuizDatabase.LEGACY_QUIZ_LOFI_DB_NAME = LEGACY_QUIZ_LOFI_DB_NAME;
+QuizDatabase.SAMPLE_DECK_PENDING_KEY = 'sample_deck_pending_v1';
 
 (function attachDbMixins(root) {
   const registry = (root && root.__TinhMinhDbMixins) || {};
