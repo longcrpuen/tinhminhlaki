@@ -850,7 +850,8 @@ export const eventsModule = {
     };
 
     document.addEventListener('click', (e) => {
-      const target = e.target;
+      const rawTarget = e.target;
+      const target = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget;
       if (!target || typeof target.closest !== 'function') return;
 
       const stopOnly = target.closest('[data-stop-propagation="true"]');
