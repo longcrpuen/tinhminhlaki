@@ -105,9 +105,13 @@ export function mergeTrendSessions(studyHistory = [], examHistory = [], options 
       deckMap.set(s.deckId, decksById.get(s.deckId)?.name || s.deckName);
     }
   });
-  const deckOptions = Array.from(deckMap.entries())
+  let deckOptions = Array.from(deckMap.entries())
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  if (options.orderDecks) {
+    const ranked = deckOptions.map(option => ({ ...decksById.get(option.id), ...option }));
+    deckOptions = options.orderDecks(ranked).map(({ id, name }) => ({ id, name }));
+  }
 
   const activeDeckId = (requestedDeckId !== 'all' && deckMap.has(requestedDeckId)) ? requestedDeckId : 'all';
   const deckFiltered = activeDeckId === 'all'
@@ -650,7 +654,10 @@ export const statsModule = {
     const merged = mergeTrendSessions(
       legacyExamOnly ? [] : (Array.isArray(studyHistory) ? studyHistory : []),
       Array.isArray(examHistory) ? examHistory : [],
-      { tab: activeTab, deckId: requestedDeck, decks: options?.decks || this._statsTrendCache?.decks || [] }
+      {
+        tab: activeTab, deckId: requestedDeck, decks: options?.decks || this._statsTrendCache?.decks || [],
+        orderDecks: typeof db === 'undefined' ? undefined : db.sortDecksBySubjectOrder
+      }
     );
     if (!legacyExamOnly) {
       this._statsTrendTab = activeTab;

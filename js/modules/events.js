@@ -850,7 +850,8 @@ export const eventsModule = {
     };
 
     document.addEventListener('click', (e) => {
-      const target = e.target;
+      const rawTarget = e.target;
+      const target = rawTarget && rawTarget.nodeType === 3 ? rawTarget.parentElement : rawTarget;
       if (!target || typeof target.closest !== 'function') return;
 
       const stopOnly = target.closest('[data-stop-propagation="true"]');
@@ -1124,6 +1125,7 @@ export const eventsModule = {
     }
 
     this.setupDelegatedEvents();
+    this._setupDeckReordering?.();
     this.initScrollTopButton();
 
     // Capture-phase listener for Mode 5: Ôn theo Môn & Chương (0ms instant response)
