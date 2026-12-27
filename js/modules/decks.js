@@ -545,8 +545,12 @@ export const decksModule = {
 
   _addDeckReorderHandle(card) {
     if (this._decksSearchQuery) return;
-    card.querySelector('.dashboard-deck-actions')?.insertAdjacentHTML('afterbegin',
-      '<button type="button" class="deck-drag-handle" aria-label="Kéo để sắp xếp bộ thẻ" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight">⋮⋮</button>');
+    const actions = card.querySelector('.dashboard-deck-actions');
+    if (!actions) return;
+    const handleHtml = '<button type="button" class="deck-drag-handle" aria-label="Kéo để sắp xếp bộ thẻ" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight">⋮⋮</button>';
+    const deleteBtn = actions.querySelector('.deck-delete-btn');
+    if (deleteBtn) deleteBtn.insertAdjacentHTML('beforebegin', handleHtml);
+    else actions.insertAdjacentHTML('beforeend', handleHtml);
   },
 
   _escapeCssAttr(val) {
