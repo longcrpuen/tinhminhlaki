@@ -1124,6 +1124,7 @@ export const eventsModule = {
     }
 
     this.setupDelegatedEvents();
+    this._setupDeckReordering?.();
     this.initScrollTopButton();
 
     // Capture-phase listener for Mode 5: Ôn theo Môn & Chương (0ms instant response)

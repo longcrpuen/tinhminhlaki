@@ -3,8 +3,26 @@
  */
 (function (root) {
   'use strict';
-
   const methods = {
+    updateSubjectsOrder(orderedIds) {
+      return this._updateLibraryOrder('subjects', orderedIds);
+    },
+    updateDecksOrder(subjectId, orderedDeckIds) {
+      return this._updateLibraryOrder('decks', orderedDeckIds, subjectId);
+    },
+    async _updateLibraryOrder(storeName, ids, subjectId) {
+      await this.init();
+      const startRevision = this.revision;
+      const records = await this._writeLibraryOrder(storeName, ids, subjectId);
+      // The app's dirty notification also invalidates the singleton's caches.
+      const beforeNotification = this.revision;
+      this.onOrderChange?.();
+      if (this.revision === beforeNotification) this.invalidateSubjectCache();
+      if (beforeNotification === startRevision) {
+        this._memCache[storeName] = storeName === 'subjects'
+          ? this.sortSubjectsByOrder(records) : this.sortDecksBySubjectOrder(records);
+      }
+    },
     // --- SUBJECTS (V2) ---
     async ensureDefaultSubject() {
       const defaultId = 'subj_unassigned';
@@ -42,7 +60,7 @@
         const def = await this.ensureDefaultSubject();
         subjects = [def];
       }
-      subjects.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0));
+      subjects = this.sortSubjectsByOrder(subjects);
       if (this.revision === startRev) {
         if (!this._memCache) this._memCache = { revision: this.revision };
         if (this._memCache.revision !== startRev) {
@@ -78,10 +96,7 @@
       if (!subject.color) subject.color = '#8b5cf6';
       if (!subject.icon) subject.icon = '📚';
       subject.updatedAt = Date.now();
-  
-      const tx = this._tx('subjects', 'readwrite');
-      const store = tx.objectStore('subjects');
-      await this._promisify(store.put(subject));
+      await this._saveOrderedEntity('subjects', subject);
       this.invalidateSubjectCache();
       return subject;
     },
@@ -160,7 +175,7 @@
       const store = tx.objectStore('decks');
       if (store.indexNames && typeof store.indexNames.contains === 'function' && store.indexNames.contains('subjectId')) {
         const index = store.index('subjectId');
-        return this._promisify(index.getAll(subjectId));
+        return this.sortItemsByOrder(await this._promisify(index.getAll(subjectId)));
       }
       const all = await this.getAllDecks();
       return all.filter(d => (d.subjectId || 'subj_unassigned') === subjectId);
@@ -312,7 +327,7 @@
       const startRev = this.revision;
       const tx = this._tx('decks', 'readonly');
       const store = tx.objectStore('decks');
-      const decks = await this._promisify(store.getAll());
+      const decks = this.sortDecksBySubjectOrder(await this._promisify(store.getAll()));
       if (this.revision === startRev) {
         if (!this._memCache || this._memCache.revision !== startRev) {
           this._memCache = { revision: startRev, cards: null, decks: null, subjects: null };
@@ -339,10 +354,7 @@
       }
       deck.updatedAt = Date.now();
       if (!deck.createdAt) deck.createdAt = Date.now();
-  
-      const tx = this._tx('decks', 'readwrite');
-      const store = tx.objectStore('decks');
-      await this._promisify(store.put(deck));
+      await this._saveOrderedEntity('decks', deck);
   
       // Keep cards in sync unless told to skip
       if (!options.skipCardSync) {
@@ -837,27 +849,23 @@
         tx.onerror = (e) => fail(tx.error || e?.target?.error);
         tx.onabort = (e) => fail(tx.error || e?.target?.error || new Error('saveCardsBatch transaction aborted'));
 
-        try {
-          if (preparedSubject) tx.objectStore('subjects').put(preparedSubject);
-          if (preparedDeck) tx.objectStore('decks').put(preparedDeck);
+        const write = async () => {
+          if (preparedSubject) await this._putOrderedEntity(tx.objectStore('subjects'), 'subjects', preparedSubject);
+          if (preparedDeck) await this._putOrderedEntity(tx.objectStore('decks'), 'decks', preparedDeck);
           if (batchMediaRecords.length > 0) {
             const mediaStore = tx.objectStore('media');
             for (const rec of batchMediaRecords) mediaStore.put(rec);
           }
           const store = tx.objectStore('cards');
           for (const card of cardsToWrite) store.put(card);
-        } catch (err) {
+        };
+        write().catch(err => {
           try { if (typeof tx.abort === 'function') tx.abort(); } catch (_) {}
           fail(err);
-        }
+        });
       });
     },
 
-    async commitImportBatch({ subject = null, deck = null, cards = [], forceNew = true, keepInlineDataUrl = false } = {}) {
-      const saved = await this.saveCardsBatch(cards, { subject, deck, forceNew, keepInlineDataUrl });
-      return { subject, deck, cards: saved };
-    },
-  
     async deleteCard(id) {
       await this.init();
       const targetCard = await this.getCard(id);

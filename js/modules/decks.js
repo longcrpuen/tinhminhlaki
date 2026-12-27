@@ -1,3 +1,44 @@
+const SUBJECT_REORDER_CHIP = '#decks-subject-quickbar .subject-jump-pill:not([data-subject-id="all"])';
+const DECK_REORDER_HANDLE = '.deck-drag-handle';
+const TOUCH_HOLD_MS = 235;
+
+function getReorderItem(trigger) {
+  if (trigger.matches(SUBJECT_REORDER_CHIP)) return trigger;
+  return trigger.closest('.deck-card');
+}
+
+function reorderSiblings(item) {
+  const isSubject = item.matches('.subject-jump-pill');
+  return Array.from(item.parentElement.children).filter(node => isSubject
+    ? node.matches('.subject-jump-pill') && node.dataset.subjectId !== 'all'
+    : node.matches('.deck-card'));
+}
+
+function moveReorderNode(item, before) {
+  const parent = item.parentElement;
+  if (typeof parent.moveBefore === 'function') parent.moveBefore(item, before);
+  else parent.insertBefore(item, before);
+}
+
+function getDropTarget(drag) {
+  const { bounds, slots, x, y, isSubject, scrollDelta } = drag;
+  const localX = x + (isSubject ? scrollDelta : 0);
+  const localY = y + (isSubject ? 0 : scrollDelta);
+  if (x < bounds.left || x > bounds.right || localY < bounds.top || localY > bounds.bottom) return null;
+  let best = null;
+  let distance = Infinity;
+  for (const { item, rect } of slots) {
+    const dx = isSubject ? localX - (rect.left + rect.right) / 2 : Math.max(rect.left - localX, localX - rect.right, 0);
+    const dy = isSubject ? 0 : Math.max(rect.top - localY, localY - rect.bottom, 0);
+    const score = dx * dx + dy * dy;
+    if (score < distance) {
+      best = item;
+      distance = score;
+    }
+  }
+  return best === drag.item ? null : best;
+}
+
 export const decksModule = {
   _selectedDecksSubjectId: 'all',
   _decksSearchQuery: '',
@@ -8,6 +49,231 @@ export const decksModule = {
   _decksScrollFallbackMain: null,
   _resumeDecksInfiniteScroll: null,
   _pendingCollapsedSubjectDecks: null,
+
+  _setupDeckReordering() {
+    const view = document.getElementById('view-decks');
+    if (!view) return;
+    db.onOrderChange = () => this.markDbDirty();
+    let drag = null;
+    let suppressClickId = null;
+
+    const frame = now => {
+      if (!drag) return;
+      if (!view.classList.contains('active')) {
+        finish();
+        return;
+      }
+      drag.raf = null;
+      const { item, isSubject, startX, startY, x, y, scroller } = drag;
+      if (drag.scrolling) {
+        scroller.scrollLeft = drag.initialScroll + startX - x;
+        return;
+      }
+      const { bounds, initialScroll, maxScroll } = drag;
+      const withinList = x >= bounds.left && x <= bounds.right && y + (isSubject ? 0 : drag.scrollDelta) >= bounds.top
+        && y + (isSubject ? 0 : drag.scrollDelta) <= bounds.bottom;
+      if (withinList) {
+        const position = isSubject ? x : y;
+        const startEdge = isSubject ? bounds.left : 0;
+        const endEdge = isSubject ? bounds.right : drag.viewportHeight;
+        const speed = Math.max(0, 32 - (endEdge - position)) - Math.max(0, 32 - (position - startEdge));
+        const current = initialScroll + drag.scrollDelta;
+        const elapsed = Math.min(now - (drag.previousFrame ?? now - 16), 32);
+        const next = Math.round(Math.min(maxScroll, Math.max(0, current + speed * elapsed / 48)));
+        if (next !== current && speed) {
+          drag.scrollDelta = next - initialScroll;
+          if (isSubject) scroller.scrollLeft = next;
+          else window.scrollTo({ top: next, behavior: 'instant' });
+          scheduleFrame();
+        }
+      }
+      drag.previousFrame = now;
+      const scrollDelta = drag.scrollDelta;
+      item.style.transform = `translate3d(${x - startX + (isSubject ? scrollDelta : 0)}px, ${isSubject ? 0 : y - startY + scrollDelta}px, 0)`;
+      const target = getDropTarget(drag);
+      if (target !== drag.target) {
+        drag.target?.classList.remove('is-reorder-target');
+        target?.classList.add('is-reorder-target');
+        drag.target = target;
+      }
+    };
+    const scheduleFrame = () => {
+      if (drag.raf === null) drag.raf = requestAnimationFrame(frame);
+    };
+
+    const activate = () => {
+      if (!view.classList.contains('active')) {
+        finish();
+        return;
+      }
+      const { item, trigger, pointerId, isSubject, scroller } = drag;
+      const siblings = reorderSiblings(item);
+      if (siblings.length < 2) return;
+      drag.bounds = item.parentElement.getBoundingClientRect();
+      drag.slots = siblings.map(node => ({ item: node, rect: node.getBoundingClientRect() }));
+      drag.initialScroll = isSubject ? scroller.scrollLeft : window.scrollY;
+      drag.viewportHeight = window.innerHeight;
+      drag.maxScroll = isSubject ? scroller.scrollWidth - scroller.clientWidth
+        : document.scrollingElement.scrollHeight - drag.viewportHeight;
+      drag.active = true;
+      trigger.setPointerCapture(pointerId);
+      item.classList.add('is-reordering');
+      scheduleFrame();
+    };
+
+    const finish = (event, commit = false) => {
+      if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+      const { item, trigger, pointerId, active, scrolling, listeners, target, hold, raf } = drag;
+      if (commit) {
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        if (scrolling) drag.scroller.scrollLeft = drag.initialScroll + drag.startX - drag.x;
+      }
+      const destination = commit && active && view.classList.contains('active') ? getDropTarget(drag) : null;
+      drag = null;
+      clearTimeout(hold);
+      if (raf !== null) cancelAnimationFrame(raf);
+      listeners.abort();
+      if (active || scrolling) suppressClickId = pointerId;
+      if (!commit && trigger.hasPointerCapture(pointerId)) trigger.releasePointerCapture(pointerId);
+      if (active) {
+        // Clear the drag offset before restoring the card's hover transition.
+        item.classList.replace('is-reordering', 'is-reorder-settling');
+        item.style.removeProperty('transform');
+        target?.classList.remove('is-reorder-target');
+        requestAnimationFrame(() => requestAnimationFrame(() => item.classList.remove('is-reorder-settling')));
+      }
+      if (destination) this._commitDeckReorder(item, destination, trigger);
+    };
+    this._cancelDeckReorder = () => finish();
+
+    view.addEventListener('pointerdown', event => {
+      suppressClickId = null;
+      if (drag || this._savingDeckOrder || !event.isPrimary || event.button !== 0) return;
+      const trigger = event.target.closest(`${SUBJECT_REORDER_CHIP}, ${DECK_REORDER_HANDLE}`);
+      if (!trigger) return;
+      const item = getReorderItem(trigger);
+      const isSubject = item === trigger;
+      if (!isSubject && this._decksSearchQuery) return;
+      const touchHold = isSubject && event.pointerType === 'touch';
+      const scroller = isSubject ? item.parentElement : null;
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      drag = {
+        item, trigger, isSubject, scroller, listeners, pointerId: event.pointerId,
+        startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
+        initialScroll: scroller?.scrollLeft || 0, scrollDelta: 0, raf: null
+      };
+      if (touchHold) drag.hold = setTimeout(activate, TOUCH_HOLD_MS);
+      window.addEventListener('pointermove', move => {
+        if (move.pointerId !== drag.pointerId) return;
+        drag.x = move.clientX;
+        drag.y = move.clientY;
+        if (!drag.active && !drag.scrolling) {
+          const distance = Math.hypot(drag.x - drag.startX, drag.y - drag.startY);
+          if (touchHold && distance >= 8) {
+            clearTimeout(drag.hold);
+            // Keep native vertical panning. The same horizontal gesture scrolls before the hold and reorders after it.
+            drag.scrolling = true;
+          } else if (!touchHold && distance >= 6) {
+            activate();
+          }
+        }
+        if (drag && (drag.active || drag.scrolling)) scheduleFrame();
+      }, options);
+      (scroller || window).addEventListener('scroll', () => {
+        if (!drag.active) return;
+        drag.scrollDelta = (scroller ? scroller.scrollLeft : window.scrollY) - drag.initialScroll;
+        scheduleFrame();
+      }, { ...options, passive: true });
+      window.addEventListener('pointerup', up => finish(up, true), options);
+      window.addEventListener('pointercancel', cancel => finish(cancel), options);
+      trigger.addEventListener('lostpointercapture', lost => finish(lost), options);
+      window.addEventListener('blur', () => finish(), options);
+      window.addEventListener('resize', () => finish(), options);
+      window.addEventListener('keydown', key => {
+        if (key.key !== 'Escape') return;
+        if (drag.active) {
+          key.preventDefault();
+          key.stopImmediatePropagation();
+        }
+        finish();
+      }, { ...options, capture: true });
+    });
+
+    view.addEventListener('click', event => {
+      if (suppressClickId === null || event.pointerId !== suppressClickId || !event.detail) return;
+      suppressClickId = null;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+
+    view.addEventListener('keydown', event => {
+      if (drag || this._savingDeckOrder) return;
+      const trigger = event.target.closest(`${SUBJECT_REORDER_CHIP}, ${DECK_REORDER_HANDLE}`);
+      if (!trigger) return;
+      const item = getReorderItem(trigger);
+      const isSubject = item === trigger;
+      if (isSubject ? !event.shiftKey || !['ArrowLeft', 'ArrowRight'].includes(event.key) : this._decksSearchQuery) return;
+      const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+      if (!delta) return;
+      const siblings = reorderSiblings(item);
+      const target = siblings[siblings.indexOf(item) + delta];
+      event.preventDefault();
+      if (target) this._commitDeckReorder(item, target, trigger);
+    });
+  },
+
+  async _commitDeckReorder(item, target, trigger) {
+    const isSubject = item === trigger;
+    const siblings = reorderSiblings(item);
+    const from = siblings.indexOf(item);
+    const to = siblings.indexOf(target);
+    if (this._savingDeckOrder || from === to || to === -1) return;
+    const renderSeq = this._renderSeq.decks;
+    const originalNext = item.nextElementSibling;
+    const wasFocused = document.activeElement === trigger;
+    const gridSubjectId = item.parentElement.dataset.subjectGrid;
+    this._savingDeckOrder = true;
+    moveReorderNode(item, from < to ? target.nextElementSibling : target);
+    const ids = reorderSiblings(item).map(node => isSubject ? node.dataset.subjectId : node.dataset.deckId);
+
+    let movedGroup;
+    let originalGroupNext;
+    if (isSubject && this._selectedDecksSubjectId === 'all') {
+      const container = document.getElementById('decks-list-container');
+      const groups = new Map(Array.from(container.querySelectorAll('.subject-group'), group => [group.dataset.subjectId, group]));
+      movedGroup = groups.get(item.dataset.subjectId);
+      if (movedGroup) {
+        originalGroupNext = movedGroup.nextElementSibling;
+        const nextGroup = ids.slice(to + 1).map(id => groups.get(id)).find(Boolean);
+        moveReorderNode(movedGroup, nextGroup || container.querySelector('.decks-lazy-sentinel'));
+      }
+    }
+    if (wasFocused) trigger.focus({ preventScroll: true });
+    try {
+      if (isSubject) await db.updateSubjectsOrder(ids);
+      else await db.updateDecksOrder(gridSubjectId, ids);
+      if (this.currentView === 'decks' && this._renderSeq.decks === renderSeq) {
+        this._viewRendered.decks = true;
+        this._renderedViewRevision.decks = db.revision;
+      }
+    } catch (error) {
+      if (item.isConnected) moveReorderNode(item, originalNext);
+      if (movedGroup?.isConnected) moveReorderNode(movedGroup, originalGroupNext);
+      if (wasFocused && trigger.isConnected) trigger.focus({ preventScroll: true });
+      this.showToast('Không thể lưu thứ tự sắp xếp.', 'warning');
+      console.warn('[Decks] Could not save order:', error);
+    } finally {
+      this._savingDeckOrder = false;
+    }
+  },
+
+  _addDeckReorderHandle(card) {
+    if (this._decksSearchQuery) return;
+    card.querySelector('.dashboard-deck-actions')?.insertAdjacentHTML('afterbegin',
+      '<button type="button" class="deck-drag-handle" aria-label="Kéo để sắp xếp bộ thẻ" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight">⋮⋮</button>');
+  },
 
   _escapeCssAttr(val) {
     const str = String(val ?? '');
@@ -134,6 +400,7 @@ export const decksModule = {
     if (seq !== this._renderSeq.decks) return;
     const container = document.getElementById('decks-list-container');
     if (!container) return;
+    this._cancelDeckReorder?.();
 
     const quickbar = document.getElementById('decks-subject-quickbar');
     if (quickbar) {
@@ -154,7 +421,7 @@ export const decksModule = {
           if (s.id === 'subj_unassigned' && (!s.decks || s.decks.length === 0)) continue;
           const isActive = activeSubj === s.id;
           pillsHtml += `
-            <button type="button" class="subject-jump-pill ${isActive ? 'active' : ''}" data-action="filter-decks-subject" data-subject-id="${this._escapeHtml(s.id)}">
+            <button type="button" class="subject-jump-pill ${isActive ? 'active' : ''}" data-action="filter-decks-subject" data-subject-id="${this._escapeHtml(s.id)}" aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight">
               <span class="mono-emoji">${this.renderSubjectIcon(s.icon)}</span>
               <span>${this._escapeHtml(s.name)}</span>
               <span class="jump-pill-badge">${s.decks?.length || 0}</span>
@@ -340,6 +607,7 @@ export const decksModule = {
         tempWrap.innerHTML = cardsHtml.join('');
         const frag = document.createDocumentFragment();
         Array.from(tempWrap.children).forEach((cardEl) => {
+          this._addDeckReorderHandle(cardEl);
           const delayMs = isInitial ? Math.min(globalLocalIdx * 18, 90) : 0;
           globalLocalIdx++;
           cardEl.style.setProperty('--bank-float-delay', `${delayMs}ms`);
@@ -607,6 +875,7 @@ export const decksModule = {
           }).join('');
           const frag = document.createDocumentFragment();
           Array.from(tempWrap.children).forEach((cardEl, idx) => {
+            this._addDeckReorderHandle(cardEl);
             cardEl.style.setProperty('--bank-float-delay', `${Math.min(idx * 18, 90)}ms`);
             cardEl.classList.add('deck-card-reveal');
             if (typeof cardEl.addEventListener === 'function') {

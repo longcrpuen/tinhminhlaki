@@ -10,6 +10,11 @@
   const backupHistoryDefaults = { streak: { count: 0, lastDate: null, history: [] }, study_history: [], exam_history: [] };
   const backupSettingDefaults = { theme: 'dark', soundEnabled: true, dailyGoal: 20 };
 
+  function normalizeLibraryOrder(record) {
+    if (!Number.isFinite(record.sortOrder)) delete record.sortOrder;
+    return record;
+  }
+
   async function commitBackupWrite(tx, write) {
     const committed = new Promise((resolve, reject) => {
       tx.oncomplete = resolve;
@@ -23,7 +28,116 @@
     return result;
   }
 
+  const ORDER_STEP = 1000;
+  const deckSubjectId = deck => deck.subjectId || 'subj_unassigned';
+  const compareLegacySubjects = (a, b) => (a.order ?? 9999) - (b.order ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0);
+
+  function sortItemsByOrder(items, fallbackCompare = () => 0) {
+    return items.slice().sort((a, b) => {
+      const aOrdered = Number.isFinite(a.sortOrder);
+      const bOrdered = Number.isFinite(b.sortOrder);
+      if (aOrdered !== bOrdered) return aOrdered ? -1 : 1;
+      return (aOrdered ? a.sortOrder - b.sortOrder : 0) || fallbackCompare(a, b);
+    });
+  }
+
+  function sortDecksBySubjectOrder(decks) {
+    if (!decks.some(deck => Number.isFinite(deck.sortOrder))) return decks;
+    const groups = new Map();
+    for (const deck of decks) {
+      const subjectId = deckSubjectId(deck);
+      if (!groups.has(subjectId)) groups.set(subjectId, []);
+      groups.get(subjectId).push(deck);
+    }
+    // Keep each subject's positions in the unfiltered list. Its ranks are local to that subject.
+    for (const [subjectId, group] of groups) {
+      groups.set(subjectId, sortItemsByOrder(group).reverse());
+    }
+    return decks.map(deck => groups.get(deckSubjectId(deck)).pop());
+  }
+
+  async function putOrderedEntity(database, store, storeName, row) {
+    const previous = await database._promisify(store.get(row.id));
+    const isDeck = storeName === 'decks';
+    if (previous && (!isDeck || deckSubjectId(previous) === deckSubjectId(row))) {
+      // An edit may have opened before a reorder in another tab.
+      if (Number.isFinite(previous.sortOrder)) row.sortOrder = previous.sortOrder;
+      else delete row.sortOrder;
+    } else if (previous || !Number.isFinite(row.sortOrder)) {
+      let peers = await database._promisify(store.getAll());
+      if (isDeck) peers = peers.filter(deck => deckSubjectId(deck) === deckSubjectId(row));
+      peers = sortItemsByOrder(peers, isDeck ? undefined : compareLegacySubjects);
+      const lastOrder = peers.at(-1)?.sortOrder;
+      const nextOrder = lastOrder + ORDER_STEP;
+      if (!Number.isFinite(nextOrder) || nextOrder <= lastOrder) {
+        // Materialize legacy slots before assigning the new item the last rank.
+        peers.forEach((peer, index) => {
+          const sortOrder = index * ORDER_STEP;
+          if (peer.sortOrder !== sortOrder) store.put({ ...peer, sortOrder });
+        });
+        row.sortOrder = peers.length * ORDER_STEP;
+      } else {
+        row.sortOrder = nextOrder;
+      }
+    }
+    store.put(row);
+  }
+
+  function saveOrderedEntity(database, storeName, row) {
+    const tx = database._tx(storeName, 'readwrite');
+    return commitBackupWrite(tx, () => putOrderedEntity(database, tx.objectStore(storeName), storeName, row));
+  }
+
+  async function writeLibraryOrder(database, storeName, orderedIds, subjectId) {
+    if (!Array.isArray(orderedIds) || orderedIds.length < 2 || new Set(orderedIds).size !== orderedIds.length) {
+      throw new Error('Thứ tự sắp xếp không hợp lệ.');
+    }
+    const tx = database._tx(storeName, 'readwrite');
+    return commitBackupWrite(tx, async () => {
+      const store = tx.objectStore(storeName);
+      const all = await database._promisify(store.getAll());
+      const isDeck = storeName === 'decks';
+      const scope = sortItemsByOrder(isDeck ? all.filter(deck => deckSubjectId(deck) === subjectId) : all,
+        isDeck ? undefined : compareLegacySubjects);
+      const byId = new Map(scope.map(row => [row.id, row]));
+      if (orderedIds.some(id => !byId.has(id))) throw new Error('Danh sách sắp xếp đã thay đổi.');
+
+      // A collapsed/empty group or a lazy batch can leave some items out of the DOM.
+      const requested = new Set(orderedIds);
+      const updated = new Map();
+      let requestedIndex = 0;
+      scope.forEach((row, index) => {
+        const item = requested.has(row.id) ? byId.get(orderedIds[requestedIndex++]) : row;
+        const sortOrder = index * ORDER_STEP;
+        if (item.sortOrder === sortOrder) return;
+        const next = { ...item, sortOrder };
+        updated.set(item.id, next);
+        store.put(next);
+      });
+      return all.map(row => updated.get(row.id) || row);
+    });
+  }
+
   const methods = {
+    sortItemsByOrder,
+    sortDecksBySubjectOrder,
+    sortSubjectsByOrder: items => sortItemsByOrder(items, compareLegacySubjects),
+
+    _saveOrderedEntity(storeName, row) {
+      return saveOrderedEntity(this, storeName, row);
+    },
+    _putOrderedEntity(store, storeName, row) {
+      return putOrderedEntity(this, store, storeName, row);
+    },
+    _writeLibraryOrder(storeName, orderedIds, subjectId) {
+      return writeLibraryOrder(this, storeName, orderedIds, subjectId);
+    },
+
+    async commitImportBatch({ subject = null, deck = null, cards = [], forceNew = true, keepInlineDataUrl = false } = {}) {
+      const saved = await this.saveCardsBatch(cards, { subject, deck, forceNew, keepInlineDataUrl });
+      return { subject, deck, cards: saved };
+    },
+
     // --- IMPORT / EXPORT ---
     async importDeckWithCards(data) {
       let parsed;
@@ -761,15 +875,15 @@
       const defaultSubject = { id: 'subj_unassigned', name: 'Chưa phân loại', color: '#8b5cf6', icon: '📁', order: 9999, createdAt: now };
       const subjects = new Map((data.subjects ?? []).map(row => {
         const id = subjectIdMap.get(String(row.id));
-        return [id, {
+        return [id, normalizeLibraryOrder({
           ...row, id, createdAt: row.createdAt || now, updatedAt: now, order: row.order ?? 100,
           color: row.color || '#8b5cf6', icon: row.icon || '📚'
-        }];
+        })];
       }));
       const decks = new Map(data.decks.map(row => {
         const id = deckIdMap.get(String(row.id));
         const subjectId = subjectIdMap.get(String(row.subjectId)) || row.subjectId || defaultSubject.id;
-        return [id, { ...row, id, subjectId, createdAt: row.createdAt || now, updatedAt: now }];
+        return [id, normalizeLibraryOrder({ ...row, id, subjectId, createdAt: row.createdAt || now, updatedAt: now })];
       }));
       let cards = data.cards.map(row => {
         const card = this._cloneCardForMutation({
@@ -849,6 +963,16 @@
           const oldSubjects = await this._promisify(subjectStore.getAll());
           const oldDecks = await this._promisify(deckStore.getAll());
           resolveLibraryReferences(oldSubjects, oldDecks);
+          // Older backups carry no rank to replace a local manual order.
+          for (const [previous, imported] of [[oldSubjects, subjects], [oldDecks, decks]]) {
+            for (const row of previous) {
+              const next = imported.get(row.id);
+              if (next && !Number.isFinite(next.sortOrder) && Number.isFinite(row.sortOrder)
+                && (next.subjectId || defaultSubject.id) === (row.subjectId || defaultSubject.id)) {
+                next.sortOrder = row.sortOrder;
+              }
+            }
+          }
           const oldCards = await this._promisify(cardStore.getAll());
           const oldCardsById = new Map(oldCards.map(card => [card.id, card]));
           const reservedCardIds = new Set([...oldCardsById.keys(), ...cards.map(card => card.id)]);
