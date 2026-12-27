@@ -1621,7 +1621,7 @@
     html body .btn-import-copy-prompt { flex: 1 1 180px; min-height: 44px; justify-content: center; text-align: center; white-space: normal; }
     html body .import-textarea-header { flex-wrap: wrap; gap: 8px; }
     html body .btn-import-sample { min-height: 40px; padding: 8px 14px; font-size: var(--fs-sm); }
-    html body .import-submit-row { width: 100%; }
+    html body .import-submit-row { width: 100%; flex-direction: column; align-items: stretch; }
     html body .btn-import-submit { width: 100%; min-height: 46px; justify-content: center; }
     html body #view-settings .ascii-scene-settings-bar, html body #view-settings .ascii-scene-settings-bar.is-ascii-inactive { background: transparent; border: none; border-top: 1px solid var(--border-subtle, var(--glass-border-subtle, rgba(255, 255, 255, 0.12))); border-radius: 0; box-shadow: none; margin: 2px 0 0 0; padding: 12px 0 0 0; }
     html body .toast.toast-has-action { border-radius: 16px; flex-wrap: wrap; padding: 12px 14px; }

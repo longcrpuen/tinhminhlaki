@@ -134,6 +134,389 @@ function normalizeCardType(rawType) {
 }
 
 /**
+ * Normalize question text for deduplication:
+ * lowercase, collapse non-alphanumeric Unicode runs to a single space, and trim.
+ */
+function normalizeQuestionKey(text) {
+  return String(text ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * Append incoming question items into an existing bank/deck, skipping duplicates
+ * based on normalized `question` text. Pure function, does not mutate inputs.
+ * @param {Array<Object>} existingItems
+ * @param {Array<Object>} incomingItems
+ * @returns {{ merged: Array<Object>, addedCount: number, duplicateCount: number }}
+ */
+function mergeQuestionBanks(existingItems = [], incomingItems = []) {
+  const base = Array.isArray(existingItems) ? existingItems : [];
+  const incoming = Array.isArray(incomingItems) ? incomingItems : [];
+  const merged = [...base];
+  const seen = new Set();
+
+  for (let i = 0; i < base.length; i++) {
+    const key = normalizeQuestionKey(base[i]?.question);
+    if (key) seen.add(key);
+  }
+
+  let addedCount = 0;
+  let duplicateCount = 0;
+
+  for (let i = 0; i < incoming.length; i++) {
+    const item = incoming[i];
+    const key = normalizeQuestionKey(item?.question);
+    if (key && seen.has(key)) {
+      duplicateCount++;
+      continue;
+    }
+    if (key) seen.add(key);
+    merged.push(item);
+    addedCount++;
+  }
+
+  return { merged, addedCount, duplicateCount };
+}
+
+/**
+ * Extract all fenced code blocks (json/jsonl/jsonc/json5/plain) from AI output,
+ * ignoring inner code fences (e.g., ```c, ```text) embedded inside JSON strings.
+ * Returns null if no fenced blocks exist.
+ */
+function _extractForgivingFencedBlocks(cleanedText) {
+  if (!cleanedText || cleanedText.indexOf('```') === -1) return null;
+  const lines = cleanedText.split(/\r?\n/);
+  const blocks = [];
+  let inFence = false;
+  let fenceTicks = 3;
+  let innerFenceDepth = 0;
+  let fenceLines = [];
+
+  const flush = () => {
+    const content = fenceLines.join('\n').trim();
+    fenceLines = [];
+    inFence = false;
+    fenceTicks = 3;
+    innerFenceDepth = 0;
+    if (content) blocks.push(content);
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!inFence) {
+      const singleLine = line.match(/^[ \t]*(`{3,})[ \t]*(?:jsonl?|jsonc|json5)?[ \t]*([\{\[][\s\S]*?)`{3,}[ \t]*$/i);
+      if (singleLine) {
+        const inline = singleLine[2].trim();
+        if (inline) blocks.push(inline);
+        continue;
+      }
+      const openBare = line.match(/^[ \t]*(`{3,})[ \t]*(?:jsonl?|jsonc|json5)?[ \t]*$/i);
+      if (openBare) {
+        inFence = true;
+        fenceTicks = openBare[1].length;
+        innerFenceDepth = 0;
+        fenceLines = [];
+        continue;
+      }
+      const openInline = line.match(/^[ \t]*(`{3,})[ \t]*(?:jsonl?|jsonc|json5)?[ \t]+([\{\[].*)$/i);
+      if (openInline) {
+        inFence = true;
+        fenceTicks = openInline[1].length;
+        innerFenceDepth = 0;
+        fenceLines = [openInline[2]];
+        continue;
+      }
+    } else {
+      if (/^[ \t]*`{3,}[a-zA-Z0-9_+#.-]+[ \t]*$/.test(line) && !/^[ \t]*`{3,}(?:jsonl?|jsonc|json5)[ \t]*$/i.test(line)) {
+        innerFenceDepth++;
+        fenceLines.push(line);
+        continue;
+      }
+      const closeMatch = line.match(/^[ \t]*(`{3,})(?:[ \t]*$|[ \t]+[^`].*$)/);
+      if (closeMatch) {
+        if (innerFenceDepth > 0) {
+          innerFenceDepth--;
+          fenceLines.push(line);
+        } else if (closeMatch[1].length >= fenceTicks) {
+          flush();
+        } else {
+          fenceLines.push(line);
+        }
+        continue;
+      }
+      const inlineClose = innerFenceDepth === 0 ? line.match(/^(.*[\}\]])[ \t]*(`{3,})[ \t]*$/) : null;
+      if (inlineClose && inlineClose[2].length >= fenceTicks) {
+        fenceLines.push(inlineClose[1]);
+        flush();
+        continue;
+      }
+      fenceLines.push(line);
+    }
+  }
+
+  if (inFence) flush();
+  return blocks.length > 0 ? blocks : null;
+}
+
+function _unwrapQuizContainer(val) {
+  if (!val || typeof val !== 'object') return null;
+  if (Array.isArray(val)) {
+    return { items: val, meta: null };
+  }
+  const wrapperKeys = ['questions', 'cards', 'items', 'data'];
+  for (let i = 0; i < wrapperKeys.length; i++) {
+    const k = wrapperKeys[i];
+    if (Array.isArray(val[k])) {
+      return { items: val[k], meta: val };
+    }
+  }
+  if (
+    typeof val.question === 'string' ||
+    typeof val.q === 'string' ||
+    Array.isArray(val.options) ||
+    (val.options && typeof val.options === 'object')
+  ) {
+    return { items: [val], meta: null };
+  }
+  return null;
+}
+
+/**
+ * Locate the opening `[` of a top-level wrapper array ("questions"|"cards"|"items"|"data")
+ * inside a possibly truncated JSON object, respecting string literals and escapes.
+ * Returns { arrayStartIdx, meta } or null.
+ */
+function _findWrappedArrayStart(src) {
+  let inString = false;
+  let escape = false;
+  let depth = 0;
+  let strStart = -1;
+
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inString) {
+      if (escape) {
+        escape = false;
+      } else if (ch === '\\') {
+        escape = true;
+      } else if (ch === '"') {
+        inString = false;
+        if (depth === 1 && strStart !== -1) {
+          const key = src.slice(strStart + 1, i);
+          if (key === 'questions' || key === 'cards' || key === 'items' || key === 'data') {
+            let j = i + 1;
+            while (j < src.length && /\s/.test(src[j])) j++;
+            if (src[j] === ':') {
+              j++;
+              while (j < src.length && /\s/.test(src[j])) j++;
+              if (src[j] === '[') {
+                // Best-effort extraction of top-level metadata before the array
+                let meta = null;
+                try {
+                  const prefix = src.slice(0, j) + ']}';
+                  const cleanedPrefix = AIParser._sanitizeJsonString(prefix);
+                  const parsedMeta = JSON.parse(cleanedPrefix);
+                  if (parsedMeta && typeof parsedMeta === 'object' && !Array.isArray(parsedMeta)) {
+                    meta = parsedMeta;
+                  }
+                } catch (_) {}
+                return { arrayStartIdx: j, meta };
+              }
+            }
+          }
+        }
+        strStart = -1;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      strStart = i;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth = Math.max(0, depth - 1);
+    }
+  }
+  return null;
+}
+
+function _parseJsonCandidateStrictOrSanitized(str) {
+  if (!str || typeof str !== 'string') return { ok: false, value: null };
+  const trimmed = str.trim();
+  if (!trimmed) return { ok: false, value: null };
+
+  try {
+    return { ok: true, value: JSON.parse(AIParser._sanitizeJsonLatexEscapes(trimmed)) };
+  } catch (_) {}
+
+  try {
+    const sanitized = AIParser._sanitizeJsonString(trimmed);
+    return { ok: true, value: JSON.parse(sanitized) };
+  } catch (_) {}
+
+  const smartNormalized = AIParser._normalizeStructuralSmartQuotes(trimmed);
+  if (smartNormalized !== trimmed) {
+    try {
+      const sanitized = AIParser._sanitizeJsonString(smartNormalized);
+      return { ok: true, value: JSON.parse(sanitized) };
+    } catch (_) {}
+  }
+
+  return { ok: false, value: null };
+}
+
+/**
+ * Forgiving Quiz JSON Parser (pure utility, zero dependencies).
+ * 1. Extracts all fenced code blocks (json/jsonl/plain) if present; otherwise parses raw text directly.
+ * 2. Cascade parse strategy:
+ *    a) Standard JSON.parse (with trailing-comma/sanitize retry), supporting arrays,
+ *       wrapper objects (questions/cards/items/data), and single objects.
+ *    b) Fallback brace-depth state-machine scanner (tracking inString, escape, depth):
+ *       jumps past opening `[` of wrapped arrays if truncated, then extracts and parses
+ *       every complete top-level `{...}` object (supports JSONL & mid-object/mid-string truncation).
+ * @param {string} rawText
+ * @returns {{ items: Array<Object>, salvaged: boolean, skippedCount: number }}
+ */
+function parseForgivingQuizJson(rawText) {
+  if (!rawText || typeof rawText !== 'string') {
+    return { items: [], salvaged: false, skippedCount: 0 };
+  }
+
+  const cleaned = AIParser._stripInvisibleChars(rawText).trim();
+  if (!cleaned) {
+    return { items: [], salvaged: false, skippedCount: 0 };
+  }
+
+  const fencedBlocks = _extractForgivingFencedBlocks(cleaned);
+  const segments = fencedBlocks || [cleaned];
+
+  const allItems = [];
+  let salvaged = false;
+  let skippedCount = 0;
+
+  for (let s = 0; s < segments.length; s++) {
+    const seg = segments[s].trim();
+    if (!seg) continue;
+
+    // Cascade (a): Standard JSON.parse (+ trailing comma / sanitize retry)
+    const directAttempt = _parseJsonCandidateStrictOrSanitized(seg);
+    if (directAttempt.ok) {
+      const unwrapped = _unwrapQuizContainer(directAttempt.value);
+      if (unwrapped) {
+        allItems.push(...unwrapped.items);
+        continue;
+      }
+    }
+
+    // If raw text has leading/trailing chatter around a single valid JSON block, try slicing first {/[ to last }/]
+    const firstBrace = seg.indexOf('{');
+    const firstBracket = seg.indexOf('[');
+    let jsonStart = -1;
+    if (firstBrace !== -1 && firstBracket !== -1) jsonStart = Math.min(firstBrace, firstBracket);
+    else jsonStart = firstBrace !== -1 ? firstBrace : firstBracket;
+
+    if (jsonStart === -1) continue;
+
+    const lastBrace = seg.lastIndexOf('}');
+    const lastBracket = seg.lastIndexOf(']');
+    const jsonEnd = Math.max(lastBrace, lastBracket);
+    if (jsonStart > 0 || (jsonEnd !== -1 && jsonEnd < seg.length - 1)) {
+      if (jsonEnd > jsonStart) {
+        const sliced = seg.slice(jsonStart, jsonEnd + 1);
+        const slicedAttempt = _parseJsonCandidateStrictOrSanitized(sliced);
+        if (slicedAttempt.ok) {
+          const unwrapped = _unwrapQuizContainer(slicedAttempt.value);
+          if (unwrapped) {
+            allItems.push(...unwrapped.items);
+            continue;
+          }
+        }
+      }
+    }
+
+    // Cascade (b): Fallback brace-depth state-machine scanner (inString, escape, depth)
+    const scanTarget = seg.slice(jsonStart);
+    let scanStart = 0;
+    let isContainerArray = false;
+    let sawClosingBracket = false;
+
+    if (scanTarget.startsWith('{')) {
+      const wrapped = _findWrappedArrayStart(scanTarget);
+      if (wrapped) {
+        scanStart = wrapped.arrayStartIdx + 1;
+        isContainerArray = true;
+      }
+    } else if (scanTarget.startsWith('[')) {
+      scanStart = 1;
+      isContainerArray = true;
+    }
+
+    let inString = false;
+    let escape = false;
+    let depth = 0;
+    let objStart = -1;
+
+    for (let i = scanStart; i < scanTarget.length; i++) {
+      const ch = scanTarget[i];
+
+      if (inString) {
+        if (escape) {
+          escape = false;
+        } else if (ch === '\\') {
+          escape = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        if (depth === 0) objStart = i;
+        depth++;
+      } else if (ch === '}') {
+        if (depth > 0) {
+          depth--;
+          if (depth === 0 && objStart !== -1) {
+            const rawObj = scanTarget.slice(objStart, i + 1);
+            const parsedObj = _parseJsonCandidateStrictOrSanitized(rawObj);
+            if (parsedObj.ok && parsedObj.value && typeof parsedObj.value === 'object') {
+              const unwrapped = _unwrapQuizContainer(parsedObj.value);
+              if (unwrapped) {
+                allItems.push(...unwrapped.items);
+              } else {
+                allItems.push(parsedObj.value);
+              }
+            } else {
+              skippedCount++;
+              salvaged = true;
+            }
+            objStart = -1;
+          }
+        }
+      } else if (ch === ']' && depth === 0 && isContainerArray) {
+        sawClosingBracket = true;
+        break;
+      }
+    }
+
+    if (depth > 0 || inString || objStart !== -1) {
+      skippedCount++;
+      salvaged = true;
+    } else if (isContainerArray && !sawClosingBracket) {
+      salvaged = true;
+    }
+  }
+
+  return { items: allItems, salvaged, skippedCount };
+}
+
+/**
  * Smart AI Parser for TinhMinhLaKey
  * Supports the Standard JSON Format (with LaTeX Math $...$ and $$...$$),
  * robust per-question validation without crashing the whole file,
@@ -143,6 +526,9 @@ const AIParser = {
   extractClozeBlanks,
   hasClozeSyntax,
   normalizeCardType,
+  normalizeQuestionKey,
+  mergeQuestionBanks,
+  parseForgivingQuizJson,
   stripCitationArtifacts(text) {
     return stripCitationArtifacts(text);
   },
@@ -593,8 +979,10 @@ const AIParser = {
     return Boolean(
       (Array.isArray(data.questions) && data.questions.length > 0) ||
       (Array.isArray(data.cards) && data.cards.length > 0) ||
-      (data.quiz_title && (Array.isArray(data.questions) || Array.isArray(data.cards))) ||
-      (data.deckName && (Array.isArray(data.questions) || Array.isArray(data.cards))) ||
+      (Array.isArray(data.items) && data.items.length > 0) ||
+      (Array.isArray(data.data) && data.data.length > 0) ||
+      (data.quiz_title && (Array.isArray(data.questions) || Array.isArray(data.cards) || Array.isArray(data.items) || Array.isArray(data.data))) ||
+      (data.deckName && (Array.isArray(data.questions) || Array.isArray(data.cards) || Array.isArray(data.items) || Array.isArray(data.data))) ||
       this._isSingleQuestionObject(data)
     );
   },
@@ -1029,7 +1417,11 @@ const AIParser = {
           ? block.questions
           : (Array.isArray(block.cards)
             ? block.cards
-            : (this._isSingleQuestionObject(block) ? [block] : [])));
+            : (Array.isArray(block.items)
+              ? block.items
+              : (Array.isArray(block.data)
+                ? block.data
+                : (this._isSingleQuestionObject(block) ? [block] : [])))));
 
       for (const q of qs) {
         const meta = extractMeta(q);
@@ -1168,22 +1560,59 @@ const AIParser = {
 
     // =========================================================================
     // FALLBACK 1 & 2: Khi JSON.parse trực tiếp thất bại
-    // Tách các khối JSON (tự sửa lỗi cú pháp, tự cứu block bị cụt, gộp multi-block & khử trùng lặp)
+    // Tách các khối JSON (tự sửa lỗi cú pháp, tự cứu block bị cụt, hỗ trợ JSONL, gộp multi-block & khử trùng lặp)
     // =========================================================================
     const jsonBlocks = this._extractJsonBlocks(trimmed);
     const parsedDataList = [];
+    let anySalvaged = false;
+    let totalSkipped = 0;
 
     for (let i = 0; i < jsonBlocks.length; i++) {
-      const repaired = this._tryRepairAndParseJson(jsonBlocks[i]);
+      const rawBlock = jsonBlocks[i];
+      const strictAttempt = _parseJsonCandidateStrictOrSanitized(rawBlock);
+      if (strictAttempt.ok && this._isQuizJsonData(strictAttempt.value)) {
+        parsedDataList.push(strictAttempt.value);
+        continue;
+      }
+
+      const forgivingBlock = parseForgivingQuizJson(rawBlock);
+      if (forgivingBlock.items.length > 0 && this._isQuizJsonData(forgivingBlock.items)) {
+        if (forgivingBlock.salvaged) anySalvaged = true;
+        totalSkipped += forgivingBlock.skippedCount;
+        const wrappedMeta = rawBlock.trim().startsWith('{') ? _findWrappedArrayStart(rawBlock.trim())?.meta : null;
+        if (wrappedMeta && typeof wrappedMeta === 'object') {
+          parsedDataList.push({ ...wrappedMeta, questions: forgivingBlock.items });
+        } else {
+          parsedDataList.push(forgivingBlock.items);
+        }
+        continue;
+      }
+
+      const repaired = this._tryRepairAndParseJson(rawBlock);
       if (this._isQuizJsonData(repaired)) {
+        anySalvaged = true;
+        totalSkipped += 1;
         parsedDataList.push(repaired);
+      }
+    }
+
+    if (parsedDataList.length === 0) {
+      const forgivingAll = parseForgivingQuizJson(trimmed);
+      if (forgivingAll.items.length > 0 && this._isQuizJsonData(forgivingAll.items)) {
+        anySalvaged = forgivingAll.salvaged;
+        totalSkipped = forgivingAll.skippedCount;
+        parsedDataList.push(forgivingAll.items);
       }
     }
 
     if (parsedDataList.length > 0) {
       const mergedJson = this._mergeParsedJsonBlocks(parsedDataList);
       if (this._isQuizJsonData(mergedJson)) {
-        return this._normalizeJsonData(mergedJson, { mergedBlockCount: parsedDataList.length });
+        return this._normalizeJsonData(mergedJson, {
+          mergedBlockCount: parsedDataList.length,
+          salvaged: anySalvaged,
+          skippedCount: totalSkipped
+        });
       }
     }
 
@@ -1200,7 +1629,9 @@ const AIParser = {
         rawCardsCount: textCards.length,
         expectedCount: null,
         missingCount: 0,
-        mergedBlockCount: 1
+        mergedBlockCount: 1,
+        salvaged: false,
+        skippedCount: 0
       };
     }
 
@@ -1233,7 +1664,7 @@ const AIParser = {
       description = typeof data.description === 'string' ? data.description.trim() : '';
       subject = (typeof data.subject === 'string' ? data.subject : (typeof data.subjectName === 'string' ? data.subjectName : (typeof data.subject_name === 'string' ? data.subject_name : ''))).trim();
       expectedCount = this._extractExpectedCount(data);
-      rawQuestions = data.questions || data.cards || [];
+      rawQuestions = data.questions || data.cards || data.items || data.data || [];
     }
 
     if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) {
@@ -1686,7 +2117,9 @@ const AIParser = {
       rawCardsCount: rawQuestions.length,
       expectedCount: expectedCount,
       missingCount: missingCount,
-      mergedBlockCount: meta.mergedBlockCount || 1
+      mergedBlockCount: meta.mergedBlockCount || 1,
+      salvaged: Boolean(meta.salvaged),
+      skippedCount: Number(meta.skippedCount) || 0
     };
   },
 
@@ -1854,9 +2287,13 @@ const AIParser = {
     const safeDifficulty = ['easy', 'medium', 'hard'].includes(rawDiff) ? rawDiff : 'medium';
     const topicLabel = topic || '[DÁN NỘI DUNG / CHỦ ĐỀ / TÀI LIỆU TẠI ĐÂY]';
 
+    const isBatchMode = !isAutoCount && safeCount > 45;
+
     const openingRule = isAutoCount
       ? `ƯU TIÊN XUẤT DUY NHẤT 1 KHỐI \`\`\`json CHỨA TOÀN BỘ 100% CÂU HỎI TRONG 1 LẦN TRẢ LỜI. Toàn bộ phản hồi PHẢI bắt đầu ngay bằng \`\`\`json và kết thúc ngay bằng \`\`\`; CẤM tự ý chia nhỏ thành Phần 1/Phần 2 khi chưa chạm giới hạn độ dài, CẤM viết lời dẫn đầu/cuối, CẤM chèn lời giải thích rườm rà hay bình luận // giữa các câu hỏi. CHỈ KHI chạm giới hạn output token của model mới dừng giữa tài liệu: phải đóng sạch mảng \`questions\` và đóng \`\`\` thành 1 JSON hợp lệ \`JSON.parse()\` tại câu hoàn chỉnh cuối cùng xuất được, để lượt sau người dùng gõ \`"tiếp"\` sẽ xuất nối tiếp từ \`q{k+1}\` thành 1 khối \`\`\`json hợp lệ kế tiếp (tuyệt đối không lặp câu cũ).`
-      : `CHỈ XUẤT DUY NHẤT 1 KHỐI \`\`\`json CHỨA TOÀN BỘ 100% CÂU HỎI TRONG 1 LẦN TRẢ LỜI. Toàn bộ phản hồi PHẢI bắt đầu ngay bằng \`\`\`json và kết thúc ngay bằng \`\`\` duy nhất; CẤM TUYỆT ĐỐI tự ý chia thành Phần 1/Phần 2, CẤM mở block \`\`\`json thứ hai, CẤM dừng giữa chừng bảo người dùng gõ 'tiếp', CẤM viết lời dẫn đầu/cuối, CẤM chèn lời giải thích rườm rà hay bình luận // giữa các câu hỏi.`;
+      : (isBatchMode
+        ? `VÌ SỐ CÂU YÊU CẦU (${safeCount}) > 45: CHỐNG MỆT MỎI — MỖI LƯỢT CHỈ XUẤT TỐI ĐA 45 CÂU HỎI TRONG 1 KHỐI \`\`\`json SẠCH DUY NHẤT (ví dụ lượt 1 xuất q1..q45 với \`"total_questions": 45\`), CẤM viết lời dẫn đầu hay bình luận // giữa các câu hỏi, và kết thúc phản hồi bằng ĐÚNG 1 dòng bên dưới khối \`\`\`: Gõ "tiếp" để sinh đợt câu hỏi kế tiếp (không trùng các câu đã tạo).`
+        : `CHỈ XUẤT DUY NHẤT 1 KHỐI \`\`\`json CHỨA TOÀN BỘ 100% CÂU HỎI TRONG 1 LẦN TRẢ LỜI. Toàn bộ phản hồi PHẢI bắt đầu ngay bằng \`\`\`json và kết thúc ngay bằng \`\`\` duy nhất; CẤM TUYỆT ĐỐI tự ý chia thành Phần 1/Phần 2, CẤM mở block \`\`\`json thứ hai, CẤM dừng giữa chừng bảo người dùng gõ 'tiếp', CẤM viết lời dẫn đầu/cuối, CẤM chèn lời giải thích rườm rà hay bình luận // giữa các câu hỏi.`);
 
     const roleLine = isAutoCount
       ? `Hãy đóng vai một chuyên gia giáo dục và biên soạn TỰ ĐỘNG ĐẦY ĐỦ TOÀN BỘ câu hỏi trắc nghiệm ôn tập chất lượng cao theo đúng cấu trúc và dung lượng thực tế của tài liệu (đánh số thứ tự liên tục từ \`"q1"\` đến \`"qN"\` với N là tổng số câu xác định được) về chủ đề: "${topicLabel}".`
@@ -1936,12 +2373,14 @@ ${schemaHeader}
         { "id": "c", "text": "$2$", "image": "" },
         { "id": "d", "text": "$x$", "image": "" }
       ],
-      "correct_option_id": "a",
-      "explanation": "Áp dụng công thức $(x^n)' = n \\\\cdot x^{n-1}$ với $n = 2$, ta có $(x^2)' = 2x$. Phương án $x^2$ sai do giữ nguyên hàm gốc; phương án $2$ sai do nhầm sang đạo hàm cấp hai; phương án $x$ sai do thiếu hệ số nhân $2$."
+      "explanation": "Áp dụng công thức $(x^n)' = n \\\\cdot x^{n-1}$ với $n = 2$, ta có $(x^2)' = 2x$. Phương án $x^2$ sai do giữ nguyên hàm gốc; phương án $2$ sai do nhầm sang đạo hàm cấp hai; phương án $x$ sai do thiếu hệ số nhân $2$.",
+      "correct_option_id": "a"
     }
   ]
 }
 \`\`\`
+
+- BẮT BUỘC đặt trường \`"explanation"\` TRƯỚC trường \`"correct_option_id"\` trong mọi object câu hỏi: luôn viết lời giải thích và suy luận đáp án xong trước rồi mới chốt \`"correct_option_id"\` để chống lệch chỉ số đáp án ở các câu cuối lượt.
 
 2. Xử lý câu bị thiếu dữ kiện/ảnh:
    - Nếu vẫn thiếu phần đề bài sau khi đã ghép các ảnh: ưu tiên dùng tìm kiếm (nếu có) theo dữ kiện sẵn có; chỉ lấy bổ sung khi tìm được câu gốc khớp chính xác 100% số liệu/ngữ cảnh (cấm tự bịa số liệu). Nếu không tìm được, bỏ câu đó khỏi mảng \`questions\` và ghi chú số câu bị thiếu vào trường \`"description"\` ngay bên trong JSON (tuyệt đối không viết văn bản ngoài khối \`\`\`json).
@@ -1953,6 +2392,7 @@ ${rule3BlockLine}
 - CẤM TUYỆT ĐỐI: nối chuỗi kiểu code (" + ", ' + '), xuống dòng thô trong chuỗi JSON (mọi xuống dòng phải dùng \\n), hoặc tự ngắt để viết lại từ q1 giữa chừng khi gặp câu có hình ảnh/bảng biểu.
 - CẤM TUYỆT ĐỐI việc chèn các ký hiệu trích dẫn nguồn hoặc đánh dấu trang/đoạn (như [cite: 1, 2], [cite_start], [cite_end], [1], [2], [source], 【1†source】). Mọi lựa chọn và câu hỏi phải có văn phong đồng nhất.
 ${rule3TokenLine}
+- Quy tắc chống mệt mỏi (batching > 45 câu): nếu tổng số câu yêu cầu > 45, chỉ xuất tối đa 45 câu mỗi lượt trong 1 khối \`\`\`json sạch duy nhất và kết thúc bằng đúng 1 dòng: \`Gõ "tiếp" để sinh đợt câu hỏi kế tiếp (không trùng các câu đã tạo).\`
 - Escape đúng \\" và \\\\ cho MỌI lệnh LaTeX (kể cả lệnh ngắn như \\\\max, \\\\min, \\\\lambda, \\\\to, \\\\nabla, \\\\frac, \\\\le, \\\\ge và ký tự C như \\\\0, \\\\n — CẤM gõ 1 dấu \\ đơn trong JSON). Trong văn bản giải thích/câu hỏi, ưu tiên dùng backtick \`...\` thay cho ngoặc kép " để hạn chế lỗi escape.
 - Quy tắc hiển thị hệ phương trình & bài toán tối ưu (BẮT BUỘC): Với bài toán tối ưu (QHTT, quy hoạch lồi, KKT), hệ phương trình, hệ bất phương trình hoặc hàm phân nhánh, BẮT BUỘC trình bày hàm mục tiêu (nếu có) bằng block $$...$$ riêng và đặt toàn bộ hệ ràng buộc/phương trình vào khối ngoặc nhọn $$\\\\begin{cases} ... \\\\\\\\ ... \\\\end{cases}$$ (mỗi điều kiện 1 dòng rõ ràng; trong chuỗi JSON cần escape \`\\\\\\\\\` cho dấu xuống dòng LaTeX \`\\\\\` và \`\\\\begin{cases}\` / \`\\\\end{cases}\`). CẤM viết dồn hàm mục tiêu và các ràng buộc thành một dòng văn xuôi nối bằng dấu chấm phẩy \`;\` hay cụm "với các ràng buộc ...".
 - Nếu đề bài hoặc phương án có ký hiệu đô-la tiền tệ (ví dụ $50), bắt buộc ghi chữ USD (ví dụ: 50 USD) thay vì ký hiệu $ để không làm vỡ bộ render công thức toán LaTeX ($...$, $$...$$) của app.
@@ -1977,7 +2417,7 @@ ${rule3TokenLine}
   + Nêu rõ TẠI SAO các phương án nhiễu còn lại sai (chỉ ra ngắn gọn lỗi sai cốt lõi trong 1 câu; không viết dài dòng để tiết kiệm token tối đa).
   + Đối với câu hỏi toán học, định lượng và tính toán: (a) trình bày ngắn gọn từng bước biến đổi hoặc công thức tính ra đáp án đúng bằng LaTeX ($...$); (b) chẩn đoán nhanh nguyên nhân sai của từng phương án nhiễu (ví dụ: sai dấu, nhầm công thức, thiếu hệ số, sai điều kiện biên hoặc nhầm bậc/đơn vị — tuyệt đối không gọi chữ cái A/B/C/D). Với câu hỏi lý thuyết/khái niệm đơn giản, giữ giải thích cực ngắn gọn (1–2 câu).
   + CẤM TUYỆT ĐỐI viết câu mẫu sáo rỗng hoặc chung chung kiểu "Theo quy tắc chuẩn, đáp án đúng là...".
-  + CHỐNG LƯỜI KHI SINH NHIỀU CÂU: Mỗi câu hỏi phải có lời giải thích riêng biệt bám sát ngữ cảnh đề bài, không lặp lại khuôn mẫu câu.
+  + CHỐNG LƯỜI KHI SINH NHIỀU CÂU: Mỗi câu hỏi phải có lời giải thích riêng biệt bám sát ngữ cảnh đề bài, không lặp lại khuôn mẫu câu. Duy trì mặt bằng chất lượng đồng đều từ câu đầu tiên đến câu cuối cùng: phương án nhiễu hợp lý và giải thích súc tích 1–2 câu, tuyệt đối không giảm chất lượng ở các câu cuối.
 
 ${finalChecklist}`;
   },
@@ -2577,6 +3017,9 @@ const LMSParser = {
 if (typeof window !== 'undefined') {
   window.AIParser = AIParser;
   window.LMSParser = LMSParser;
+  window.parseForgivingQuizJson = parseForgivingQuizJson;
+  window.mergeQuestionBanks = mergeQuestionBanks;
+  window.normalizeQuestionKey = normalizeQuestionKey;
   window.cleanRawText = cleanRawText;
   window.parseQuestions = parseQuestions;
   window.extractClozeBlanks = extractClozeBlanks;
@@ -2589,6 +3032,9 @@ if (typeof window !== 'undefined') {
 if (typeof self !== 'undefined') {
   self.AIParser = AIParser;
   self.LMSParser = LMSParser;
+  self.parseForgivingQuizJson = parseForgivingQuizJson;
+  self.mergeQuestionBanks = mergeQuestionBanks;
+  self.normalizeQuestionKey = normalizeQuestionKey;
   self.cleanRawText = cleanRawText;
   self.parseQuestions = parseQuestions;
   self.extractClozeBlanks = extractClozeBlanks;
@@ -2600,6 +3046,9 @@ if (typeof self !== 'undefined') {
 }
 if (typeof global !== 'undefined') {
   global.LMSParser = LMSParser;
+  global.parseForgivingQuizJson = parseForgivingQuizJson;
+  global.mergeQuestionBanks = mergeQuestionBanks;
+  global.normalizeQuestionKey = normalizeQuestionKey;
   global.cleanRawText = cleanRawText;
   global.parseQuestions = parseQuestions;
   global.extractClozeBlanks = extractClozeBlanks;
@@ -2613,6 +3062,9 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     AIParser,
     LMSParser,
+    parseForgivingQuizJson,
+    mergeQuestionBanks,
+    normalizeQuestionKey,
     cleanRawText,
     parseQuestions,
     extractClozeBlanks,

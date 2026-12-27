@@ -595,8 +595,18 @@ export const importModule = {
           return;
         }
 
+        const appendMode = Boolean(document.getElementById('import-append-mode')?.checked);
         const select = document.getElementById('import-deck-select');
         let targetDeckId = select ? select.value : '__new__';
+        if (appendMode && (!targetDeckId || targetDeckId === '__new__')) {
+          const activeDeckCandidate = this.activeSession?.deckId || this.currentDeckId || '';
+          if (activeDeckCandidate && typeof db.getDeck === 'function') {
+            const existingActive = await db.getDeck(activeDeckCandidate);
+            if (existingActive) {
+              targetDeckId = existingActive.id;
+            }
+          }
+        }
         const isExistingDeckSelection = Boolean(targetDeckId && targetDeckId !== '__new__');
 
         let targetSubjectId = document.getElementById('import-subject-select')?.value || this.lastUsedSubjectId;
@@ -644,13 +654,50 @@ export const importModule = {
         targetDeckId = resolvedDeck.deckId;
         targetSubjectId = resolvedDeck.subjectId || targetSubjectId || 'subj_unassigned';
 
-        const cardsToSave = parsed.cards.map(c => ({
+        let cardsToSave = parsed.cards.map(c => ({
           ...c,
           id: db.generateUniqueCardId(),
           deckId: targetDeckId,
           subjectId: targetSubjectId,
           source: c.source || 'ai'
         }));
+
+        let addedCount = cardsToSave.length;
+        let duplicateCount = 0;
+
+        if (appendMode) {
+          let existingCards = [];
+          if (!resolvedDeck.created) {
+            if (typeof db.getCardsByDeck === 'function') {
+              existingCards = (await db.getCardsByDeck(targetDeckId)) || [];
+            } else if (typeof db.getAllCards === 'function') {
+              const allCards = await db.getAllCards();
+              existingCards = (allCards || []).filter((c) => String(c.deckId) === String(targetDeckId));
+            }
+          }
+          const mergeFn = typeof AIParser?.mergeQuestionBanks === 'function'
+            ? AIParser.mergeQuestionBanks
+            : (typeof globalThis.mergeQuestionBanks === 'function' ? globalThis.mergeQuestionBanks : null);
+          if (mergeFn) {
+            const mergeRes = mergeFn(existingCards, cardsToSave);
+            addedCount = mergeRes.addedCount;
+            duplicateCount = mergeRes.duplicateCount;
+            cardsToSave = mergeRes.merged.slice(existingCards.length);
+          }
+        }
+
+        const isSalvaged = Boolean(parsed.salvaged);
+        const salvagedSkipped = (Number(parsed.skippedCount) || 0) + (Array.isArray(parsed.errors) ? parsed.errors.length : 0);
+
+        if (cardsToSave.length === 0) {
+          const dupMsg = `Đã thêm 0 câu mới (lọc bỏ ${duplicateCount} câu trùng)`;
+          const msg = isSalvaged
+            ? `Đã tự cứu ${parsed.cards.length} câu hợp lệ (bỏ qua ${salvagedSkipped} câu lỗi/cắt ngang) — ${dupMsg}`
+            : dupMsg;
+          this.showToast(msg, 'info');
+          document.getElementById('import-raw-input').value = '';
+          return;
+        }
 
         if (typeof db.createSnapshot === 'function') {
           await db.createSnapshot('before_import_' + targetDeckId);
@@ -673,7 +720,13 @@ export const importModule = {
           let prefix = parsed.mergedBlockCount > 1
             ? `Đã gộp ${parsed.mergedBlockCount} khối và nhập ${cardsToSave.length} câu`
             : `Đã nhập ${cardsToSave.length} câu`;
-          if (parsed.errors && parsed.errors.length > 0) {
+          if (isSalvaged && appendMode && duplicateCount > 0) {
+            prefix = `Đã tự cứu ${parsed.cards.length} câu hợp lệ (bỏ qua ${salvagedSkipped} câu lỗi/cắt ngang) — Đã thêm ${addedCount} câu mới (lọc bỏ ${duplicateCount} câu trùng)`;
+          } else if (isSalvaged) {
+            prefix = `Đã tự cứu ${parsed.cards.length} câu hợp lệ (bỏ qua ${salvagedSkipped} câu lỗi/cắt ngang)`;
+          } else if (appendMode && duplicateCount > 0) {
+            prefix = `Đã thêm ${addedCount} câu mới (lọc bỏ ${duplicateCount} câu trùng)`;
+          } else if (parsed.errors && parsed.errors.length > 0) {
             prefix = `Đã nhập ${cardsToSave.length} câu (bỏ qua ${parsed.errors.length} lỗi)`;
           } else if (parsed.missingCount > 0) {
             prefix = `Đã nhập ${cardsToSave.length}/${parsed.expectedCount} câu (thiếu ${parsed.missingCount} câu)`;
@@ -690,12 +743,22 @@ export const importModule = {
           let msg = parsed.mergedBlockCount > 1
             ? `Đã tự động gộp ${parsed.mergedBlockCount} khối JSON và lưu thành công ${cardsToSave.length} câu hỏi!`
             : `Đã lưu thành công ${cardsToSave.length} câu hỏi vào bộ thẻ!`;
-          if (parsed.errors && parsed.errors.length > 0) {
+          let toastType = parsed.missingCount > 0 ? 'warning' : 'success';
+          if (isSalvaged && appendMode && duplicateCount > 0) {
+            msg = `Đã tự cứu ${parsed.cards.length} câu hợp lệ (bỏ qua ${salvagedSkipped} câu lỗi/cắt ngang) — Đã thêm ${addedCount} câu mới (lọc bỏ ${duplicateCount} câu trùng)`;
+            toastType = 'warning';
+          } else if (isSalvaged) {
+            msg = `Đã tự cứu ${parsed.cards.length} câu hợp lệ (bỏ qua ${salvagedSkipped} câu lỗi/cắt ngang)`;
+            toastType = 'warning';
+          } else if (appendMode && duplicateCount > 0) {
+            msg = `Đã thêm ${addedCount} câu mới (lọc bỏ ${duplicateCount} câu trùng)`;
+            toastType = 'success';
+          } else if (parsed.errors && parsed.errors.length > 0) {
             msg = `Đã lưu ${cardsToSave.length} câu hợp lệ (Bỏ qua ${parsed.errors.length} câu bị lỗi).`;
           } else if (parsed.missingCount > 0) {
             msg = `Đã lưu ${cardsToSave.length}/${parsed.expectedCount} câu (AI xuất thiếu ${parsed.missingCount} câu).`;
           }
-          this.showToast(msg, parsed.missingCount > 0 ? 'warning' : 'success');
+          this.showToast(msg, toastType);
         }
         Confetti.fire({ count: 60, duration: 2500 });
 

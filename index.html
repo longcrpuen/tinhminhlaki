@@ -1238,7 +1238,11 @@
                 <!-- Validation Feedback Area -->
                 <div class="is-hidden" id="import-validation-alert"></div>
 
-                <div class="import-submit-row u-d-flex u-justify-flex-end u-gap-12px u-mt-20px">
+                <div class="import-submit-row u-d-flex u-justify-space-between u-items-center u-gap-12px u-mt-20px">
+                  <label class="csv-header-toggle" for="import-append-mode">
+                    <input type="checkbox" id="import-append-mode">
+                    <span>Nối vào bộ đề hiện tại</span>
+                  </label>
                   <button type="button" id="btn-import-submit" class="btn btn-primary btn-import-submit u-p-12px-28px" data-action="process-import">
                     Lưu vào kho thẻ & Ôn tập
                   </button>
